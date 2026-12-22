@@ -30,7 +30,7 @@ Delta round: asked again after a fix, with the work-unit folder instead of a ran
 ## Severity
 
 - Blocker: stops the gate. An AC nobody can test, a claim the code contradicts, a code or tool claim with no cite, an open question left, a path that does not exist and no ticket creates, an order that needs a ticket built before its blocker, an AC covered by no ticket.
-- High: an out-of-scope line with no owner, parallel tickets that share a symbol or helper in different files. Parallel tickets that share only a path, a seam or a `Restates:` file are not High.
+- High: an out-of-scope line with no owner, parallel tickets that share a symbol or helper in different files, a blocker whose reason is not valid, a shared format with no exact example or not copied word for word. Parallel tickets that share only a path, a seam or a `Restates:` file are not High.
 - Medium: a missing `Tests:` level, an unlisted restating file, a hit that `Reuse:` does not name, a `Touches:` line that omits a file the change must edit, a ticket over 5 files or more than one subsystem, a ticket outside the 100 to 400 line band with no reason, a claim you could not verify.
 - Low and Nit: wording.
 
@@ -41,8 +41,8 @@ Only a Blocker stops the gate; everything else goes into the handoff as a warnin
 One finding per line, in this exact shape, with em dashes (U+2014):
 
 ```
-- [<Blocker|High|Medium|Low|Nit>] <path>:<line> — <problem> — fix: <fix> — <observed|unverified>
+- [<Blocker|High|Medium|Low|Nit>] <path>:<line> — <problem> — fix: <fix> — <observed|unverified> · cause: <cause>
 ```
 
-`<path>:<line>` is one line of the artifact the finding is about (`stories.md`, `decisions.md` or a ticket file), and the problem quotes the text at that line. A code claim that is wrong is quoted from the artifact; put the code `file:line` you read in the problem text. The bracket holds the severity word only. The fix always follows ` — fix: `, and the line ends with `observed` or `unverified`, nothing after it. A file read at the tip is observed for what it holds; anything else is unverified and Medium at most.
+`<path>:<line>` is one line of the artifact the finding is about (`stories.md`, `decisions.md` or a ticket file), and the problem quotes the text at that line. A code claim that is wrong is quoted from the artifact; put the code `file:line` you read in the problem text. The bracket holds the severity word only. The fix always follows ` — fix: `, and the line ends with `observed` or `unverified`, then ` · cause: <cause>`, one name of: docs-stale (a doc is stale after a change); weak-test (a test cannot fail, or is timing-based); unstated-behaviour (a behaviour was chosen silently, where nothing states it); duplicate (a helper, constant or test setup is duplicated); untrue-name (a name, comment or id is no longer true); failure-path (a failure path is mis-mapped or swallowed); unvalidated-input (an input is not validated); untested-branch (a new branch or path has no test); race-order (a race, an ordering or a lifecycle problem); unbounded-work (work that is unbounded or unthrottled); missing-guard (a state or ownership guard is missing); data-safety (a missing index or constraint, or an unsafe migration); unclear-text (instruction or doc text that is unclear, cannot apply, or contradicts another rule); layout (line length, alignment, wrap or numbering order); wrong-result (a wrong value or answer on some input); rule-broken (a written rule of the repository is broken); other (none of the above). Pick the main one, or `other` when none fits. A file read at the tip is observed for what it holds; anything else is unverified and Medium at most.
 Then one line for each clean check, never starting with a bracket: `fine: <class> — <what you checked>`. Stay within the word limit.

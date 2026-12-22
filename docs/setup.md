@@ -16,7 +16,7 @@ Then run `/reload-plugins` in a session, or start a new session. The skill list 
 
 ## Python
 
-A marketplace install needs `python` 3.13 on the PATH under that name (ADR-0064); claude.ai and Cowork do not install the plugin. The plugin uses only the standard library, so there is nothing to install. It also needs git 2.31 or later.
+A marketplace install needs `python` 3.13 on the PATH under that name (ADR-0064); claude.ai and Cowork do not install the plugin. The plugin uses only the standard library, so there is nothing to install. It also needs git 2.31 or later; conduct with runners, and keeping an older review in `check pre-merge`, need git 2.38.
 
 ## The sandbox and the home folder
 
@@ -59,7 +59,7 @@ Feature work goes interview, specify, slice, conduct, ship.
 Bugs go diagnose, then build.
 ```
 
-The wording is the skill's: [skills/setup/SKILL.md](../plugins/anomaly/skills/setup/SKILL.md) owns the lines, so what it prints can differ from this block.
+The wording is the skill's: [skills/setup/SKILL.md](../plugins/anomaly/skills/setup/SKILL.md) owns the lines, so what it prints can differ from this block. When the repo has tests that read files across the repo, the block can also suggest a `wide_tests` line; see [Ports and the repo layer](reference.md#ports-and-the-repo-layer).
 
 A user who skips the paste keeps a plugin that Claude does not reach for.
 

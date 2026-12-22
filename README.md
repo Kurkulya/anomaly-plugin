@@ -14,7 +14,7 @@ current one. It keeps no prompt text unless you set `prompt_excerpts: on` in the
 
 ## Install
 
-You need `python` 3.13 or later and git 2.31 or later on the PATH.
+You need `python` 3.13 or later and git 2.31 or later on the PATH; conduct with runners, and keeping an older review in `check pre-merge`, need git 2.38.
 
 Claude Code:
 
@@ -55,7 +55,7 @@ interview → (explore) → specify → slice → conduct → ship
 | `/anomaly:explore` | Only when the answer is found by trying: a throwaway branch until you say "settled". |
 | `/anomaly:specify` | Writes the stories and their acceptance criteria. |
 | `/anomaly:slice` | Cuts the stories into tickets, each with what it covers and what blocks it. |
-| `anomaly:conduct` | Builds all tickets in waves on one branch, then takes it to a ready pull request. |
+| `anomaly:conduct` | Builds all tickets on one branch, starting each once its blockers are done, up to the ticket limit, then takes it to a ready pull request. |
 | `anomaly:build` | Builds one ticket: a failing test, the code, a review and a verified merge. |
 | `anomaly:ship` | Opens the pull request as a draft and takes it to ready. |
 | `anomaly:review` | Sends a diff or a plan to the reviewer agents (code, feature, security). |
@@ -73,7 +73,7 @@ work → measure → observe ("retro") → calibrate (weekly)
 | `anomaly:observe` | Records what went wrong and what went well in a session. |
 | `anomaly:calibrate` | The weekly review: ranks the backlog and fixes one batch as an experiment. |
 | `anomaly:assess` | Judges a new link or idea against your recorded evidence. |
-| `anomaly:findings` | Gives each finding a reviewer raised a cause and an origin label, then names the weak points of the pipeline. |
+| `anomaly:findings` | Labels raised review findings with a cause and an origin when their text is saved (`finding_text: on`), then names the weak points of the pipeline. |
 | `anomaly:setup` | Fills your profile, with a plain-words key card for each key. |
 
 **Audits and decisions**: `anomaly:architecture` audits a repo, `anomaly:tests` finds tests you can

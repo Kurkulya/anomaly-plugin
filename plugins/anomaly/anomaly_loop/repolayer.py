@@ -6,7 +6,7 @@ root with `..` is refused with a RecordError when the commands are read.
 
 Precedence, highest first; within a tier the sources are read in the order listed:
 1. Explicit: a line `<label>: `<text>`` in CLAUDE.md, then AGENTS.md (optionally a `- ` or `* `
-   list item, the label optionally in bold; labels verify, e2e, install, codegen, and hook path
+   list item, the label optionally in bold; labels verify, e2e, install, codegen, wide_tests, and hook path
    written `hook path`, `hook_path`, `hook-path`, `hooks path`, in any case; no other text is
    read), then a package.json script or a Makefile target named exactly verify, e2e or codegen.
 2. The override file.
@@ -61,7 +61,7 @@ GIT_CONFIG = 'git config core.hooksPath'
 CORE_DEFAULT = 'core default'
 KNOWN_KEYS = (*REPO_COMMANDS, BASE_KEY, UI_CHECK_KEY, RISK_PATTERNS_KEY, *OVERRIDE_KEYS)   # the override file's keys
 HOST_MODELS_KEY = re.compile(rf'{re.escape(MODELS_KEY)}\.[a-z][a-z0-9_-]*')
-LABEL_LINE = re.compile(r'\s*(?:[-*]\s+)?(?:\*\*)?(verify|e2e|install|codegen|hooks?[ _-]path)(?:\*\*)?\s*:'
+LABEL_LINE = re.compile(r'\s*(?:[-*]\s+)?(?:\*\*)?(verify|e2e|install|codegen|wide_tests|hooks?[ _-]path)(?:\*\*)?\s*:'
                         r'\s*(?:\*\*)?\s*`([^`]+)`', re.IGNORECASE)
 MAKE_RULE = re.compile(r'([A-Za-z0-9][A-Za-z0-9_. -]*?)\s*::?(?!:?=)')
 FLUTTER_SDK = re.compile(r'^\s+sdk:\s*flutter\s*$', re.MULTILINE)

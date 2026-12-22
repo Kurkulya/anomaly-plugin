@@ -280,7 +280,6 @@ OVERRIDING_ENV = (                   # (variable, the warning's consequence): th
 SPAWN_DEPTH_ENV = 'CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH'   # `ports` warns when it is an integer below MIN_SPAWN_DEPTH
 MIN_SPAWN_DEPTH = 2                  # the build runner is a subagent that dispatches subagents of its own
 USER_STOPS = (                       # (name, core default), in the order `ports` prints them (ADR-0035)
-    ('parallel_pick', 'auto'),
     ('context_stop', 'auto'),
     ('last_ticket', 'auto'),
     ('observe_offer', 'auto'),
@@ -293,7 +292,9 @@ USER_STOPS = (                       # (name, core default), in the order `ports
 USER_STOP_VALUES = ('auto', 'ask')
 MR_LINES_KEY = 'mr_lines'            # profile key only (not in OVERRIDE_KEYS): the MR size budget in changed lines
 MR_LINES_DEFAULT = 1500              # core default of MR_LINES_KEY
-REPO_COMMANDS = ('verify', 'e2e', 'install', 'codegen', 'hook_path', 'byte_caps')   # hook_path: a folder, not a command
+PARALLEL_TICKETS_KEY = 'parallel_tickets'   # profile key only: the most tickets of one work unit that run at once
+PARALLEL_TICKETS_DEFAULT = 4         # core default of PARALLEL_TICKETS_KEY
+REPO_COMMANDS = ('verify', 'e2e', 'install', 'codegen', 'hook_path', 'byte_caps', 'wide_tests')   # hook_path: a folder, not a command
 INSTRUCTION_FILES = ('CLAUDE.md', 'AGENTS.md')   # a line `<label>: `<text>`` names a command explicitly
 EXPLICIT_SCRIPTS = ('verify', 'e2e', 'codegen')  # package.json scripts and Makefile targets named like the command
 GUESSED_SCRIPTS = (('verify', 'test'), ('e2e', 'test:e2e'), ('codegen', 'generate'))   # guessed, below the override
@@ -318,7 +319,7 @@ UI_CHECK_KEY = 'ui_check'            # override key: the block of APP_FACTS line
 # ---------- seeded-defect benchmark (`bench score`) ----------
 
 FINDING_SEVERITIES = ('Blocker', 'High', 'Medium', 'Low', 'Nit')   # the reviewers' scale, most severe first
-FINDING_STATES = ('observed', 'unverified')   # the last field of a finding line
+FINDING_STATES = ('observed', 'unverified')   # the state field of a finding line; only the optional cause follows it
 BENCH_FOUND_FLOOR = 'Medium'         # a finding on a planted defect counts as found at this severity or above
 BENCH_FALSE_HIGH = ('Blocker', 'High')   # a finding this severe that matches no planted defect is a false High
 BENCH_WINDOW = 3                     # a finding matches a planted range this many lines to either side
@@ -387,7 +388,8 @@ SESSION_NAME_PREFIX = 'session name: '   # the printed line that names a session
 SESSION_NAME_SEPARATOR = ' · '       # between the parts of a session name: `<unit> · <stage>` and ` · <NN>`
 SESSION_NAME_FROM = 'from '          # before the ticket number in a conduct session name: `<unit> · conduct · from <NN>`
 BACKFILL_STAMPS_FILE = 'backfill-transcripts.json'   # in the data folder, never committed: {home, transcripts: {transcript: {size, mtime, rebuilt, failed}}} of the last good run
-RAISED_FINDINGS_FILE = 'raised-findings.jsonl'   # in home: one row per finding line a reviewer raised, written by `raised collect`
+RAISED_FINDINGS_FILE = 'raised-findings.jsonl'   # in home: one row without text per finding line a reviewer raised, written by `raised collect`
+RAISED_TEXT_FILE = 'raised-text.jsonl'   # in home: the path, line, problem and fix of a stored finding, by its id
 RAISED_SCAN_FILE = 'raised-scan.json'   # in home: the stamps of the transcripts the last `raised collect` read
 RAISED_LOCK_FILE = 'raised.lock'   # in home: held by a `raised collect` run from reading the stored rows to the end of its writes (ADR-0026)
 RAISED_LABELS_FILE = 'finding-labels.jsonl'   # in home: one row per label of a raised finding; a row is only appended, and only `--relabel-other` drops a model `other` cause

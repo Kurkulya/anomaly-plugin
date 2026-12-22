@@ -11,6 +11,76 @@ A release starts with a pull request that sets the new number in both files and 
 release-only key, whose public half is in `.github/allowed_signers`, and publishes a GitHub
 Release with that section as its notes (ADR-0068).
 
+## v0.13.0 — 2026-12-22
+
+Breaking changes (action needed):
+
+- Conduct has no waves any more, so `anomaly conduct next` prints
+  `schema: 2`: the actions `start` and `wait` replace `wave`, and the
+  fields `mode` and `pick` are gone. If a script reads its output, accept
+  `schema: 2` and the new actions, and name the tickets it runs with
+  `--running`. See
+  [ADR-0109](docs/adr/0109-conduct-starts-a-ticket-when-its-blockers-are-merged.md).
+- The user stop `parallel_pick` is gone; the new ticket limit replaces it.
+  Remove the line from `user_stops` in your profile or repo override file.
+  Until then `anomaly ports` prints a warning and goes on.
+- `check slice` refuses a number in `Blocked by:` that has no reason. Write
+  `Blocked by: 01 (<reason>)`. Units that are already sliced still run. See
+  [ADR-0110](docs/adr/0110-a-blocker-needs-a-reason-and-tickets-may-share-files.md).
+- `wave` in `anomaly progress --json` is now always 0. A panel that shows
+  it can drop it.
+- Conduct with runners needs git 2.38 or later. Everything else still
+  needs git 2.31, except that `check pre-merge` also needs 2.38 to keep an
+  older review.
+
+Added:
+
+- Conduct starts each ticket as soon as its blockers are merged, up to the
+  ticket limit. The new optional profile key `parallel_tickets` sets that
+  limit (core default: 4). See
+  [ADR-0109](docs/adr/0109-conduct-starts-a-ticket-when-its-blockers-are-merged.md).
+- Each ticket has a merge turn: its branch takes in the integration branch
+  and is tested before it merges. The new optional command `wide_tests`, a
+  line in your instruction file or repo override file, names the wider
+  tests to run there; setup suggests it when the repo has tests that read
+  files across the repo. See
+  [ADR-0111](docs/adr/0111-a-ticket-branch-takes-in-the-tip-and-is-tested-before-it-merges.md).
+- `check slice` prints the build plan: what starts first, what starts after
+  what, which tickets wait for a shared helper, and the critical path.
+- `anomaly ticket built` records when the build of a ticket ended.
+- `anomaly raised forget-text` shows how many review findings have their
+  text stored in your home folder; `--write` removes that text.
+- The code, feature, security and plan reviewers name the cause of each
+  finding, so a cause is known when no text is stored. See
+  [ADR-0107](docs/adr/0107-the-reviewer-names-the-cause-of-each-finding.md).
+- On the Claude host, the main window and the anomaly subagents are told to
+  open plugin files with Read, `cat` or `head`, never `sed`.
+
+Changed:
+
+- Every review finding is now stored in your home folder without its text:
+  ids, date, severity, outcome, cause and similar facts. No key turns this
+  off. The path, line, problem and fix are still saved only with
+  `finding_text: on`, now in a file of their own. See
+  [ADR-0106](docs/adr/0106-a-raised-finding-is-stored-by-default-without-its-text.md).
+- Parallel tickets may change the same file; only tickets that touch the
+  same shared helper wait for each other. See
+  [ADR-0110](docs/adr/0110-a-blocker-needs-a-reason-and-tickets-may-share-files.md).
+- `check pre-merge` keeps a review when the only later commits are clean
+  merges of the integration branch.
+- The UI check of a ticket that a conduct runner builds runs at its merge
+  turn, so two tickets never need one dev-server port.
+- Slice, conduct and the slice offer after specify ask before they start a
+  new session. On your yes they start and detach it at once, and they show
+  no card. See
+  [ADR-0108](docs/adr/0108-a-session-starts-on-a-yes-not-from-a-card.md).
+
+Fixed:
+
+- `raised batch` and `raised hand-sample` pick from all stored findings,
+  not from the oldest sessions first. See
+  [ADR-0105](docs/adr/0105-label-batches-are-a-simple-random-sample-by-hash.md).
+
 ## v0.12.0 — 2026-12-19
 
 Added:

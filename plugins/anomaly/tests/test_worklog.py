@@ -1063,7 +1063,7 @@ class ReportHostIsolationTest(ReportCase):
                 code, out, err = run_cli('conduct', 'next', str(unit_dir), '--json', '--home', str(self.home),
                                          *extra, environ=environ)
                 self.assertEqual((code, err), (0, ''), out)
-                cost_line = json.loads(out)['report'][-1]
+                cost_line = next(line for line in json.loads(out)['report'] if line.startswith('cost:'))
                 self.assertTrue(value_in(cost_line, str(int(expected))), (label, cost_line))
 
                 code, out, err = run_cli('progress', '--json', '--unit', self.UNIT, '--repo', str(repo.root),
@@ -1075,6 +1075,7 @@ class ReportHostIsolationTest(ReportCase):
         (self.home / 'profile.md').unlink(missing_ok=True)
         self.assertEqual(progress.located_report(str(repo.root), self.UNIT, self.home,
                                                  host='antigravity')['cost']['weighted_tokens'], 222.0)
-        self.assertTrue(value_in(conduct.wave_lines(unit_dir, self.home, host='antigravity')[-1], '222'))
+        lines = conduct.wave_lines(unit_dir, self.home, host='antigravity')
+        self.assertTrue(value_in(next(line for line in lines if line.startswith('cost:')), '222'))
 
 

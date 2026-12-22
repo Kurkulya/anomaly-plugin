@@ -1649,8 +1649,10 @@ class GateLineTest(MrCase):
         self.put_ticket('01', 'alpha', 'look .anomaly/demo-unit/proof/01-look.md')
         self.put_ticket('02', 'bravo', 'look wave 3')
         result = self.run_gate('verified', self.c2)
-        assert_cli_error(self, result, '02-bravo')
+        assert_cli_error(self, result, '02-bravo', 'ticket proof <ticket> look <report path>')
         self.assertNotIn('01-alpha', result[2])
+        self.assertRegex(result[2], r'(?i)\bUI[ _-]?check\b')
+        self.assertNotRegex(result[2], r'(?i)\bwave(?:’s|\'s)? (?:ui[ _-]?check|report|check)\b')
         self.assertFalse((self.folder / 'mr.md').exists())
 
     def test_verified_passes_once_the_wave_proof_is_a_report_path_and_reviewed_ignores_an_open_wave_proof(self):

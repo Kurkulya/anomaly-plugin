@@ -93,13 +93,18 @@ models:
 # Optional: the MR size budget in changed lines, a positive whole number. Above it slice
 # proposes a split and conduct marks the MR "over budget". Core default: 1500.
 # mr_lines: 1500
+# Optional: the ticket limit, the most tickets of one work unit that run at the same time, a
+# positive whole number. `conduct next` uses it; `ports` prints it. Core default: 4.
+# parallel_tickets: 4
 # Optional: `on` lets `measure` keep a short redacted excerpt of each typed prompt in the
 # data folder, read by the digest's repeated-prompts section. Core default: off, no excerpt kept.
 # prompt_excerpts: on
 # Optional: `off` stops the stage starts from printing the `session name:` line. Core default: on.
 # session_names: off
-# Optional: `on` lets the raised commands keep the text of review findings in your home folder.
-# Core default: off, no finding text kept.
+# Optional: each review finding is saved in your home folder without its text. `on` also saves the path,
+# line, problem and fix of findings collected from then on. With the key off,
+# `anomaly raised forget-text --write` removes stored text.
+# Core default: off, no finding text saved.
 # finding_text: on
 ---
 

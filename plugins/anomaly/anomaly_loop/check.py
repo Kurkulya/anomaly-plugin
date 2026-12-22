@@ -1,6 +1,7 @@
 """check: the invariants the pipeline enforces from ticket files and git, as one command.
 
-  pre-merge   exit 0 only when `Reviewed:` and one of `Green:` or `Verified:` name the head being merged, the
+  pre-merge   exit 0 only when `Reviewed:` and one of `Green:` or `Verified:` name the head being merged
+              (`Reviewed:` may be older when only clean merges of the integration branch came after it), the
               acceptance test is unchanged since its red commit (or the ticket notes why, or it has no
               behaviour AC), and the ticket has its `Proof:` lines
   pre-push    exit 0 only when `Reviewed:` and `Verified:` both name the current head: in the mr.md of a
@@ -9,11 +10,11 @@
               docs/formats.md, or an AC names a missing reference/ or explore/ file, or references.md
               breaks its shape, order or files; oversize files and a bad D-n cite only warn
   slice       exit 1 when the tickets of a work unit cannot be run by build (an AC in no Covers:,
-              a missing line, a bad Status:, a bad Model:, a blocker with no file or in a cycle, a path:NN
-              anchor, a missing reference/ or explore/ file an AC names); a ticket over 5 KB (copied lines not counted) only warns, and so does one whose
+              a missing line, a bad Status:, a bad Model:, a blocker with no reason, no file or in a
+              cycle, a path:NN anchor, a missing reference/ or explore/ file an AC names); a ticket over 5 KB (copied lines not counted) only warns, and so does one whose
               Touches: names README.md or the glossary file with no docs AC in its Covers:, or whose Size: line is missing, in another shape or outside 100-400 with no reason. Prints as
-              `stories` does (`slice check passed`); with no error the `wave N:` lines and a
-              `critical path:` line print after the warnings, before the passed line.
+              `stories` does (`slice check passed`); with no error the plan (`at the start:`, `after`,
+              `waits for` and `critical path:` lines) prints after the warnings, before the passed line.
   subagent-bash  the PreToolUse hook check (ADR-0022): reads the hook JSON on standard input and
               prints a deny when a subagent's Bash command writes a file through the shell; exit 0
               always, and no output for anything else (it fails open)
@@ -24,13 +25,19 @@ warning as `warning: <file>: ...`; it exits 1 on any error, 0 otherwise (clean p
 
 The next two paragraphs are about pre-merge only. Each failed invariant is one line on stdout, named
 by its ticket line (`Reviewed:`, `Green:`, `Verified:`, `Red:`, `Test:`, `Proof:`), and the exit code is 1, as for
-`ticket gate`; an error (a missing ticket, a head that is not a commit) is one `anomaly:` line and
-exit 2. Nothing is written but the index's file stats: `git update-index --refresh` runs first, so a
-file dirty by its stat only (for example a line-ending change) cannot make the merge that follows
-refuse. A passing check prints a `note:` line for a test file excused by `Red-changed:`, then one
-`passed` line. The ticket lines are read with ticket.load; every commit id in them is normalised
-with git before it is compared, so a short id equals the full one. The test file is read from git
-at the `Red:` commit and at the head.
+`ticket gate`; an error (a missing ticket, a `--head` or `--onto` that is not a commit) is one `anomaly:`
+line and exit 2. Only the index's file stats and the objects of a repeated merge are written:
+`git update-index --refresh` runs first, so a file dirty by its stat only (for example a line-ending
+change) cannot make the merge that follows refuse. A passing check prints a `note:` line for a test
+file excused by `Red-changed:`, then one `passed` line. The ticket lines are read with ticket.load;
+every commit id in them is normalised with git before it is compared, so a short id equals the full
+one. The test file is read from git at the `Red:` commit and at the head, or at the `Reviewed:`
+commit when an older review is kept.
+
+An older review is kept (ADR-0111, review_kept) when every commit on the first-parent line from the
+`Reviewed:` commit to the head is a two-parent merge whose second parent is on the integration branch
+(`--onto`, else the checked-out branch) and `git merge-tree` repeats it to the same tree, and that
+branch does not already hold the head.
 
 A `Red-changed:` line excuses a change to the test file since the `Red:` commit, and also a missing
 `Red:` line (a docs-only ticket has no acceptance test); the check then passes and prints the reason
@@ -48,6 +55,7 @@ import json
 import re
 import shlex
 import sys
+from itertools import combinations
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from . import files, gitrepo, log, paths, ports, profile, ticket
@@ -68,23 +76,53 @@ def repo_option(repo_arg):
     return f' --repo {shlex.quote(repo_arg)}' if repo_arg else ''
 
 
-def head_problem(repo, key, value, head, what='merged', fix=None):
+def head_problem(repo, key, value, head, what='merged', fix=None, why=''):
     """One line when the ticket's `<key>:` value is not the head being `what` (merged, or pushed), else None.
-    The line ends with the `fix` command when one is given."""
+    `why` follows that statement when the value is a commit other than the head; the line ends with the `fix`
+    command when one is given."""
     if not value:
         return f'{key}: no {key}: line; the head being {what} ({gitrepo.short(head)}) has no record{fix_suffix(fix)}'
     found = ticket.named_commit(repo, value)
     if found is None:
         return f'{key}: {ticket.not_a_commit(value)}{fix_suffix(fix)}'
     if found != head:
-        return f'{key}: {value} is not the head being {what} ({gitrepo.short(head)}){fix_suffix(fix)}'
+        return f'{key}: {value} is not the head being {what} ({gitrepo.short(head)}){why}{fix_suffix(fix)}'
     return None
 
 
-def acceptance_test_result(repo, parsed, head, target, repo_arg=None):
-    """(problem, note) for the acceptance test rule: the file at the head equals the file at the
-    `Red:` commit, or a `Red-changed:` line says why it changed or why there is no `Red:` line. Each
-    test path of the line is checked; the first problem wins over any note. At most one of the two is set.
+def review_kept(repo, reviewed, head, onto, onto_name):
+    """(kept, why) for a `Reviewed:` commit that is not the head. It is kept when every commit on the first-parent
+    line from it to the head is a merge of the integration branch (the commit `onto`; `onto_name` is its `--onto`
+    value, None when not given and the branch is HEAD) that git can repeat without a conflict to the same tree
+    (ADR-0111), unless that branch already holds the head. `why` says what is wrong for the refused line; '' when
+    the reviewed commit is not on that line, so there is nothing to add."""
+    name = onto_name or 'HEAD'
+    try:
+        commits = gitrepo.first_parent_line(repo, reviewed, head)
+        if commits is None:
+            return False, ''
+        if gitrepo.is_ancestor(repo, head, onto):
+            hint = '' if onto_name else '; name the integration branch with --onto <branch>'
+            return False, f'; {name} already holds the head, so it cannot show which merges came after the review{hint}'
+        for commit in commits:
+            refused = f'; the review is not kept: {gitrepo.short(commit.sha)}'
+            if len(commit.parents) != 2 or not gitrepo.is_ancestor(repo, commit.parents[1], onto):
+                return False, f'{refused} is not a two-parent merge of a commit on {name}'
+            tree = gitrepo.merged_tree(repo, *commit.parents)
+            if tree is None:
+                return False, f'{refused} is a merge that had a conflict'
+            if tree != commit.tree:
+                return False, f'{refused} is a merge that holds a hand edit'
+    except gitrepo.GitError as error:
+        return False, f'; the review is not kept, git cannot check the later commits: {error}'
+    return True, ''
+
+
+def acceptance_test_result(repo, parsed, commit, target, repo_arg=None, where='the head'):
+    """(problem, note) for the acceptance test rule: the file at `commit` (called `where` in messages: the head,
+    or the reviewed commit of a kept review) equals the file at the `Red:` commit, or a `Red-changed:`
+    line says why it changed or why there is no `Red:` line. Each test path of the line is checked;
+    the first problem wins over any note. At most one of the two is set.
     A ticket with ACs and no `behaviour` one needs no `Red:` line; its `Proof:` lines are checked apart (proof_problem)."""
     reasons = '; '.join(parsed.red_changed)
     if parsed.red is None:
@@ -100,7 +138,8 @@ def acceptance_test_result(repo, parsed, head, target, repo_arg=None):
     red = ticket.named_commit(repo, sha)
     if red is None:
         return f'Red: {ticket.not_a_commit(sha)}', None
-    results = [test_file_result(repo, red, path.strip().replace('\\', '/'), head, parsed.red_changed, reasons, target, repo_arg)
+    results = [test_file_result(repo, red, path.strip().replace('\\', '/'), commit, parsed.red_changed, reasons, target,
+                                repo_arg, where)
                for path in paths.split(TICKET_FIELD_SEPARATOR)]
     problems = [problem for problem, _ in results if problem]
     notes = [note for _, note in results if note]
@@ -117,32 +156,41 @@ def proof_problem(parsed):
             + '; a ticket needs one for each look and measure kind its ACs use (record it with ticket proof)')
 
 
-def test_file_result(repo, red, path, head, red_changed, reasons, target, repo_arg=None):
+def test_file_result(repo, red, path, commit, red_changed, reasons, target, repo_arg=None, where='the head'):
     """(problem, note) for one test path of the `Red:` line, as acceptance_test_result describes. A problem
     ends with the `ticket red` command for the ticket `target` that fixes it."""
     at_red = gitrepo.file_at(repo, red, path)
     if at_red is None:
         fix = f'ticket red {shlex.quote(target)} <sha> <paths>{repo_option(repo_arg)}'
         return f'Red: {path} is not in the red commit {gitrepo.short(red)}{fix_suffix(fix)}', None
-    at_head = gitrepo.file_at(repo, head, path)
-    if at_head == at_red:
+    found = gitrepo.file_at(repo, commit, path)
+    if found == at_red:
         return None, None
     if red_changed:
         return None, f'note: {path} changed since its red commit {gitrepo.short(red)}; the ticket says why: {reasons}'
-    what = 'is not in the head' if at_head is None else 'changed'
+    changed = 'changed' if where == 'the head' else f'changed at {where}'
+    what = f'is not in {where}' if found is None else changed
     fix = f"ticket red {shlex.quote(target)} --changed '<reason>'"
     return (f'Test: {path} {what} since its red commit {gitrepo.short(red)} and the ticket has no Red-changed: line'
             f'{fix_suffix(fix)}'), None
 
 
-def pre_merge(repo, parsed, head, target, repo_arg=None):
-    """(problems, notes) for a ticket (the reference `target` as given) and the head being merged. A fix command
-    ends with ` --repo <repo_arg>` when the check got one."""
-    def checked(key, value):
+def pre_merge(repo, parsed, head, target, onto, onto_name, repo_arg=None):
+    """(problems, notes) for a ticket (the reference `target` as given), the head being merged and the integration
+    branch (the commit `onto`; `onto_name` is its `--onto` value, None when not given). A fix command ends with
+    ` --repo <repo_arg>` when the check got one."""
+    def checked(key, value, why=''):
         return head_problem(repo, key, value, head,
-                            fix=f'ticket {key.lower()} {shlex.quote(target)} <sha>{repo_option(repo_arg)}')
+                            fix=f'ticket {key.lower()} {shlex.quote(target)} <sha>{repo_option(repo_arg)}', why=why)
     green, verified = checked('Green', parsed.green), checked('Verified', parsed.verified)
-    problems = [checked('Reviewed', parsed.reviewed)]
+    tested, where = head, 'the head'   # the commit whose test file is compared
+    reviewed = parsed.reviewed and ticket.named_commit(repo, parsed.reviewed)
+    kept, why = False, ''
+    if reviewed and reviewed != head:
+        kept, why = review_kept(repo, reviewed, head, onto, onto_name)
+    if kept:
+        tested, where = reviewed, f'the reviewed commit {gitrepo.short(reviewed)}'
+    problems = [None if kept else checked('Reviewed', parsed.reviewed, why)]
     if green and verified:   # neither line names the head
         if not parsed.green and not parsed.verified:
             tail = f' {shlex.quote(target)} <sha>{repo_option(repo_arg)}'
@@ -151,7 +199,7 @@ def pre_merge(repo, parsed, head, target, repo_arg=None):
                             f'{fix_suffix(fix)}')
         else:
             problems += [problem for problem, value in ((green, parsed.green), (verified, parsed.verified)) if value]
-    problem, note = acceptance_test_result(repo, parsed, head, target, repo_arg)
+    problem, note = acceptance_test_result(repo, parsed, tested, target, repo_arg, where)
     problems += [problem, proof_problem(parsed)]
     return [line for line in problems if line], [note] if note else []
 
@@ -540,7 +588,7 @@ def line_anchor(body):
 
 # The shapes below are the exact text of the Ticket block in docs/formats.md.
 STATUS_SHAPE = 'Status: ready-for-agent | ready-for-human (<why>)'
-BLOCKED_SHAPE = 'Blocked by: none | 01, 03'
+BLOCKED_SHAPE = 'Blocked by: none | 01 (<reason>), 03 (<reason>)'
 COVERS_SHAPE = 'Covers: AC-2, AC-5 | none'
 SIZE_LINE = re.compile(r'~(\d+) lines(?: — (.+))?')   # the value of `Size:` (shape: plugins/anomaly/docs/formats.md); group 2: the reason
 SIZE_MIN, SIZE_MAX = 100, 400   # the band of the `Size:` number, both ends inside
@@ -555,7 +603,7 @@ NUMBERED_ITEM = re.compile(r'\d+\.\s+\S')
 RESULT_WORD = re.compile(r':\s*(?:confirmed|refuted)\b', re.IGNORECASE)
 PROBE_WORD = re.compile(r'\bprobe\b', re.IGNORECASE)
 HYPOTHESES_MIN, HYPOTHESES_MAX = 3, 5
-CLI_LINES = ('Result', 'Metrics', 'Reviewed', 'Verified', 'Green', 'Red', 'Red-changed', 'Proof')   # written later by the CLI
+CLI_LINES = ('Result', 'Metrics', 'Built', 'Reviewed', 'Verified', 'Green', 'Red', 'Red-changed', 'Proof')   # written later by the CLI
 
 
 def blocker_cycle(graph, start):
@@ -590,13 +638,47 @@ def status_errors(lines, parsed):
     return []
 
 
-def blocked_errors(lines, parsed, empty_is_error=False):
+def reason_problems(value):
+    """The problem of each blocker number in a `Blocked by:` value that has no good reason: a `(...)` group
+    right after the number, not blank and with no parenthesis inside. A number inside a group is not a blocker.
+    A `)` that closes nothing, between a blocker and the next one, counts as a parenthesis of its reason."""
+    groups, opened, strays = {}, [], []   # groups: where each outermost closed group starts -> where it ends
+    for index, char in enumerate(value):
+        if char == '(':
+            opened.append(index)
+        elif char == ')' and opened:
+            start = opened.pop()
+            if not opened:
+                groups[start] = index
+        elif char == ')':
+            strays.append(index)
+    blockers = [match for match in ticket.BLOCKER_NUMBER.finditer(value)
+                if not any(start < match.start() < end for start, end in groups.items())]
+    limits = [match.start() for match in blockers[1:]] + [len(value)]
+    problems = []
+    for match, limit in zip(blockers, limits):
+        number, start = match.group(1), len(value) - len(value[match.end():].lstrip())
+        end = groups.get(start)
+        if end is None:
+            problems.append(f'blocker {number} has no reason in parentheses right after it')
+        elif not value[start + 1:end].strip():
+            problems.append(f'the reason of blocker {number} is empty')
+        elif any(char in '()' for char in value[start + 1:end]) or any(end < stray < limit for stray in strays):
+            problems.append(f'the reason of blocker {number} holds a parenthesis')
+    return problems
+
+
+def blocked_errors(lines, parsed, empty_is_error=False, need_reasons=False):
     """(line number, message) pairs for a missing or unreadable `Blocked by:` line. With `empty_is_error`
-    an empty value is reported as empty, not as unreadable."""
+    an empty value is reported as empty, not as unreadable. With `need_reasons` each blocker also needs its
+    reason (reason_problems), and those problems are reported in place of the unreadable one."""
     if not parsed.has_blocked_line:
         return [(1, f'no Blocked by: line ({BLOCKED_SHAPE})')]
     if empty_is_error and not parsed.blocked_by.strip():
         return [(where(lines, 'Blocked by'), f'Blocked by: is empty ({BLOCKED_SHAPE})')]
+    problems = reason_problems(parsed.blocked_by) if need_reasons else []
+    if problems:
+        return [(where(lines, 'Blocked by'), f'Blocked by: {problem} ({BLOCKED_SHAPE})') for problem in problems]
     if parsed.blockers_unreadable:
         return [(where(lines, 'Blocked by'), f'Blocked by: "{parsed.blocked_by}" {ticket.BLOCKED_UNREADABLE} '
                                              f'({BLOCKED_SHAPE})')]
@@ -626,12 +708,12 @@ def model_errors(lines, parsed):
 
 
 def ticket_errors(name, text, parsed, folder, graph, key_line=KEY_LINE_CORE):
-    """Errors for one ticket file: the missing or wrong lines, an unresolved blocker, a line anchor.
-    The key line is the `key_line` line.
+    """Errors for one ticket file: the missing or wrong lines, a blocker with no good reason, an unresolved
+    blocker, a line anchor. The key line is the `key_line` line.
     Fills `graph` with the resolved blockers of the ticket, keyed by its number."""
     lines = ticket.split_lines(text)
     errors = [f'{name}:{number}: {message}'
-              for number, message in status_errors(lines, parsed) + blocked_errors(lines, parsed)]
+              for number, message in status_errors(lines, parsed) + blocked_errors(lines, parsed, need_reasons=True)]
     if parsed.has_blocked_line and not parsed.blockers_unreadable:
         number = TICKET_NUMBER.match(name.rsplit('/', 1)[-1]).group(1)
         graph[number] = []
@@ -760,7 +842,7 @@ def size_warnings(name, lines, parsed, light):
 def slice(folder, key_line=KEY_LINE_CORE, glossary_file=GLOSSARY_FILE_CORE):
     """(errors, warnings) for the tickets of a work-unit folder (`tickets/NN-slug.md`) and its
     stories.md: an AC in no ticket's Covers:, a missing Status:, Blocked by:, Covers:, Tests: or key
-    line (the `key_line` line), a Status: that is no status word, a blocker with no ticket file or in a cycle, a `path:NN`
+    line (the `key_line` line), a Status: that is no status word, a blocker with no good reason, with no ticket file or in a cycle, a `path:NN`
     line anchor (fenced code blocks, copied `- D-n:` and `- T-n:` lines and the indented Amended lines under them are not checked), an AC that names a missing `reference/<file>` or `explore/<file>` path (named_reference_errors). A ticket over 5 KB, copied lines not counted, only warns; so does a ticket whose `Touches:` names
     `README.md` or the glossary file (`glossary_file`: the profile's file name, CONTEXT.md by default) with no `docs` AC in its `Covers:` (hub_warnings). A ticket's `Size:` line only warns (size_warnings): a number outside 100-400 with no reason, no line, or a line not in the SIZE_LINE shape."""
     folder = unit_folder(folder)
@@ -796,24 +878,12 @@ def slice(folder, key_line=KEY_LINE_CORE, glossary_file=GLOSSARY_FILE_CORE):
     return errors, warnings
 
 
-def wave_line(number, wave, tickets, ledger, conduct):
-    """The `wave N:` line (D-18) of one wave: the tickets conduct.wave_step marks `par` first, then the others
-    with the clash reason conduct gives."""
-    step = conduct.wave_step([(found, tickets[found].touches) for found in wave], ledger)
-    picked = step['tickets']
-    if step['mode'] == conduct.PARALLEL:
-        head = ' '.join(pick['ticket'] for pick in picked if pick['pick'] == conduct.PAR) + ' in parallel'
-        rest, joiner = [pick for pick in picked if pick['pick'] != conduct.PAR], '; then '
-    else:
-        head, rest, joiner = picked[0]['ticket'], picked[1:], ', then '
-    tail = ', '.join(f'{pick["ticket"]} ({pick["reason"]})' for pick in rest)
-    return f'wave {number}: {head}{joiner + tail if tail else ""}'
-
-
-def waves_view(folder):
-    """The lines of the planned waves and the critical path for a unit with no slice error: one `wave N:` line per
-    wave (a wave holds the tickets whose blockers are all in earlier waves, whatever their status), then a
-    `critical path:` line (the longest `Blocked by:` chain, a tie going to the lower numbers)."""
+def plan_view(folder):
+    """The lines of the build plan for a unit with no slice error, tickets of any status: `at the start:` (no
+    blocker); one `after <blockers>:` line per set of blockers, fewer blockers first, then the lower numbers; one
+    `waits for` line per pair that shares a seam helper (conduct.shared_helpers) with no direct or indirect blocker
+    between the two, the one with the longer blocker chain waiting, on a tie the one with the shorter chain behind
+    it (conduct.chain_lengths), then the higher number; then a `critical path:` line (the longest `Blocked by:` chain, a tie going to the lower numbers)."""
     from . import conduct   # inside the function: conduct imports frontier, which imports this module
     folder = unit_folder(folder)
     tickets = {}
@@ -824,15 +894,29 @@ def waves_view(folder):
     if not tickets:
         return []
     ledger = conduct.ledger_owners(folder)
-    lines, placed, pending, chains = [], set(), sorted(tickets), {}
+    pending, chains, before, groups = sorted(tickets), {}, {}, {}
     while pending:
-        wave = [number for number in pending if all(blocker in placed for blocker in tickets[number].blockers)]
-        lines.append(wave_line(len(lines) + 1, wave, tickets, ledger, conduct))
-        for number in wave:
-            behind = [chains[blocker] for blocker in tickets[number].blockers]
+        ready = [number for number in pending if all(blocker in chains for blocker in tickets[number].blockers)]
+        for number in ready:
+            blockers = tuple(sorted(set(tickets[number].blockers)))
+            behind = [chains[blocker] for blocker in blockers]
             chains[number] = min(behind, key=lambda chain: (-len(chain), chain), default=[]) + [number]
-        placed.update(wave)
-        pending = [number for number in pending if number not in placed]
+            before[number] = set(blockers).union(*(before[blocker] for blocker in blockers))
+            groups.setdefault(blockers, []).append(number)
+        pending = [number for number in pending if number not in chains]
+    lines = []
+    for blockers in sorted(groups, key=lambda found: (len(found), found)):
+        names = f'{", ".join(blockers[:-1])} and {blockers[-1]}' if len(blockers) > 1 else ''.join(blockers)
+        head = f'after {names}' if blockers else 'at the start'
+        lines.append(f'{head}: {", ".join(sorted(groups[blockers]))}')
+    behind = conduct.chain_lengths({number: found.blockers for number, found in tickets.items()})
+    for one, two in combinations(sorted(tickets), 2):
+        if one in before[two] or two in before[one]:
+            continue
+        shared = conduct.shared_helpers(tickets[one].touches, tickets[two].touches, ledger)
+        if shared:
+            first, waiter = sorted((one, two), key=lambda number: (len(chains[number]), -behind[number], number))
+            lines.append(f'{waiter} waits for {first} (same helper: {", ".join(shared)})')
     longest = min(chains.values(), key=lambda chain: (-len(chain), chain))
     lines.append(f'critical path: {" → ".join(longest)} ({len(longest)} of {len(tickets)} tickets)')
     return lines
@@ -848,16 +932,23 @@ def register(commands, common):
         help='exit 0 only when the ticket may be merged; name each failed invariant (exit 1)',
         description=('Exit 0 only when Reviewed: and one of Green: or Verified: name the head being merged and the\n'
                      'acceptance test is unchanged since its Red: commit, or a Red-changed: line says why.\n'
+                     'Reviewed: may name an older commit when every first-parent commit after it is a two-parent\n'
+                     'merge of the integration branch (--onto) that git repeats without a conflict to the same\n'
+                     'tree, and that branch does not already hold the head; the test file is then compared at\n'
+                     'the Reviewed: commit. Green: or Verified: must still name the head.\n'
                      'Each failed invariant is one line on stdout and the exit code is 1; an error is exit 2.\n'
                      'A Red-changed: line also excuses a missing Red: line (a docs-only ticket); the reason\n'
                      'is printed as a note: line. ticket red removes earlier Red-changed: lines when it\n'
                      'records the first Red: line or a different sha. A ticket with no behaviour AC needs no\n'
                      'Red: line. Every ticket needs a Proof: line (ticket proof) for each of look and measure\n'
-                     'its ACs use, a Red: line or not; Proof: look wave <n> counts. Nothing is written except the index\'s\n'
-                     'file stats (git update-index --refresh runs first); run it in the checkout that will merge.'))
+                     'its ACs use, a Red: line or not; an old Proof: look wave <n> line counts. Nothing is written except the index\'s\n'
+                     'file stats (git update-index --refresh runs first) and the objects git may add when it\n'
+                     'repeats a merge; run it in the checkout that will merge.'))
     merge.add_argument('ticket', help='path of the ticket file')
     merge.add_argument('--head', default='HEAD',
                        help='the commit being merged: a commit id or a branch (default: HEAD of --repo)')
+    merge.add_argument('--onto', metavar='BRANCH',
+                       help='the integration branch whose clean merges keep an older review (default: HEAD of --repo)')
     merge.add_argument('--repo', help=gitrepo.REPO_HELP)
     merge.set_defaults(handler=run_pre_merge)
     push = actions.add_parser(
@@ -904,7 +995,9 @@ def register(commands, common):
                      'in no ticket\'s Covers:, a ticket with no Status:, Blocked by:, Covers:, Tests: or key line\n'
                      '(the line the key_line port names: the override file in --home of the folder\'s repo,\n'
                      'over the profile),\n'
-                     'a Status: that is no status word, a blocker with no ticket file or in a cycle, a path:NN\n'
+                     'a Status: that is no status word, a blocker with no ticket file or in a cycle, a blocker\n'
+                     'with no reason in parentheses right after it, or with a blank one or one that holds a\n'
+                     'parenthesis, a path:NN\n'
                      'line anchor (not in a fenced block or a copied - D-n: or - T-n: line and the indented Amended lines under it; a host:port after :// or @\n'
                      'is not one, a bare example.com:8080 is; a path right after @ such as @check.py:42, or in a\n'
                      'URL path right after the host (no port) such as https://host/x/check.py:42, is skipped\n'
@@ -912,10 +1005,11 @@ def register(commands, common):
                      'Warnings: a ticket over 5 KB, copied lines not counted; a ticket whose Touches: names\n'
                      'README.md or the glossary file (the profile\'s glossary_file, CONTEXT.md when unset) and covers no docs AC; a ticket whose Size: line is missing, not ~<n> lines, or outside 100-400 with no reason.\n'
                      'Each is one line on stdout; exit 1 on any error, 0 otherwise; an error (a folder that is\n'
-                     'not there) is one anomaly: line and exit 2. With no error it then prints one wave N: line\n'
-                     'per wave (tickets whose blockers are all in earlier waves, parallel ones first, then the\n'
-                     'ones that clash, as conduct next marks them) and a critical path: line (the longest\n'
-                     'Blocked by: chain), before the passed line.'))
+                     'not there) is one anomaly: line and exit 2. With no error it then prints the plan: at the\n'
+                     'start: (no blocker), one after <blockers>: line per set of blockers, one <NN> waits for <NN>\n'
+                     '(same helper: <names>) line per pair that shares a seams.md helper with no direct or indirect\n'
+                     'blocker between them, and a critical path: line (the longest Blocked by: chain), before the\n'
+                     'passed line.'))
     check_slice.add_argument('folder', help='the work-unit folder (holds stories.md and tickets/)')
     check_slice.set_defaults(handler=run_slice)
     actions.add_parser(
@@ -958,7 +1052,7 @@ def run_slice(args, environ):
     glossary = profile.load_profile(home).values.get('glossary_file')
     glossary_file = profile.one_line(glossary) if profile.is_set(glossary) else GLOSSARY_FILE_CORE
     errors, warnings = slice(args.folder, key_line, glossary_file)
-    return print_check('slice', errors, warnings, args.folder, [] if errors else waves_view(args.folder))
+    return print_check('slice', errors, warnings, args.folder, [] if errors else plan_view(args.folder))
 
 
 def run_subagent_bash(args, environ):
@@ -976,8 +1070,9 @@ def run_pre_merge(args, environ):
     parsed = ticket.parse(ticket.read_text(path), slug=Path(path).stem)
     repo = gitrepo.repo_for(args.repo)
     head = gitrepo.require_commit(repo, args.head)
+    onto = gitrepo.require_commit(repo, 'HEAD' if args.onto is None else args.onto)
     gitrepo.refresh_index(repo)
-    problems, notes = pre_merge(repo, parsed, head, args.ticket, args.repo)
+    problems, notes = pre_merge(repo, parsed, head, args.ticket, onto, args.onto, args.repo)
     if problems:
         for line in problems:
             print(line)

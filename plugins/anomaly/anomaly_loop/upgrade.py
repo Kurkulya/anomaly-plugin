@@ -22,7 +22,7 @@ from . import hosts, paths, profile
 from .files import RecordError, write_lines
 from .flags import plural
 
-VERSION = '0.12.0'
+VERSION = '0.13.0'
 
 VERSION_TABLE = {
     '0.2.0': 'removed `worklog report`, `conduct status`, the `upstream` command and port, and the `/anomaly:pilot` skill',
@@ -51,6 +51,9 @@ VERSION_TABLE = {
                'with `raised report` and the `anomaly:findings` skill'),
     '0.12.0': ('a unit can carry outside references in `references.md` (the new optional `reference_source` port), '
                'and `check stories` and `check slice` refuse a missing or unused reference'),
+    '0.13.0': ('conduct starts each ticket when its blockers are merged, up to `parallel_tickets` (the user stop '
+               '`parallel_pick` is gone), `conduct next` prints schema 2, `Blocked by:` numbers need a reason, and '
+               'conduct with runners needs git 2.38'),
 }
 
 DASH = '—'

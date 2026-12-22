@@ -20,8 +20,8 @@ PLAIN_HOST = re.compile(r'[A-Za-z0-9.-]+')   # a host printed in a suggestion re
 
 
 def refuse_ports_problems(key, text):
-    """RecordError with the reason when the `ports` check of `key` (resolve_mr_lines, resolve_models or
-    resolve_user_stops) reports a problem on the values of `text`."""
+    """RecordError with the reason when the `ports` check of `key` (resolve_mr_lines, resolve_parallel_tickets,
+    resolve_models or resolve_user_stops) reports a problem on the values of `text`."""
     values = parse_profile(text.removeprefix(BOM))
     if key == 'models' or key.startswith('models.'):
         target_host = paths.DEFAULT_HOST if key == 'models' else key.split('.', 1)[1]
@@ -33,7 +33,8 @@ def refuse_ports_problems(key, text):
         if problems:
             raise RecordError('profile set: ' + '; '.join(problems))
         return
-    checks = {'mr_lines': ports.resolve_mr_lines, 'user_stops': ports.resolve_user_stops}
+    checks = {'mr_lines': ports.resolve_mr_lines, 'parallel_tickets': ports.resolve_parallel_tickets,
+              'user_stops': ports.resolve_user_stops}
     if key in checks:
         problems = checks[key](values)[1]
         if problems:

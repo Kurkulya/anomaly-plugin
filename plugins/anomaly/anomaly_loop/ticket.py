@@ -15,7 +15,8 @@ A ticket is a markdown file `.anomaly/<work-unit>/tickets/NN-<slug>.md` (or one 
   verified    add or replace `Verified: <sha>`        (additive line)
   red         write `Red: <sha> · <test path>` (the first one, or a different sha, removes the earlier
               `Red-changed:` lines), or add `Red-changed: <reason>`  (additive lines)
-  proof       write `Proof: look <report path>`, `Proof: look wave <n>` or `Proof: measure <command> = <value>`,
+  built       write `Built: <t>`, when the build of an in-progress ticket ended; the first time is kept
+  proof       write `Proof: look <report path>` or `Proof: measure <command> = <value>`,
               replacing the line of that kind; on a ticket with no behaviour AC it stands in for `Red:`,
               and a look or measure AC needs its `Proof:` line on any ticket
   adhoc       write `.anomaly/adhoc/<date>-<slug>.md` under the main checkout from a task text or --from a checked draft
@@ -29,6 +30,7 @@ and takes the line ending of that neighbour. Handlers never read the clock: `arg
 block are examples: they are never read as state lines or checkboxes. A leading byte order mark
 is kept on write and does not hide the first line.
 """
+import argparse
 import re
 import sys
 import unicodedata
@@ -43,9 +45,9 @@ from .constants import (KEY_LINE_CORE, NO_START_WARNING, PROOF_KINDS, TICKET_ADH
 from .files import RecordError
 from .records import require_one_line
 
-LINE_ORDER = ('Status', 'Metrics', 'Reviewed', 'Verified', 'Green', 'Red', 'Red-changed', 'Proof', 'Result')
+LINE_ORDER = ('Status', 'Metrics', 'Built', 'Reviewed', 'Verified', 'Green', 'Red', 'Red-changed', 'Proof', 'Result')
 HEADER_KEYS = (KEY_LINE_CORE, 'Covers', 'Blocked by', 'Tests', 'Model')   # where a line goes when none before it exists
-SHOWN_KEYS = ('Status', 'Blocked by', 'Covers', KEY_LINE_CORE, 'Tests', 'Model', 'Repro', 'Base', 'Reviewed', 'Verified',
+SHOWN_KEYS = ('Status', 'Blocked by', 'Covers', KEY_LINE_CORE, 'Tests', 'Model', 'Repro', 'Base', 'Built', 'Reviewed', 'Verified',
               'Green', 'Red', 'Red-changed', 'Proof')   # Base: the work unit's integration branch, which build reads here;
                                       # KEY_LINE_CORE marks the slot of the key line, shown under the `key_line` name
 IMPLEMENTER_ROLES = ('implement', 'implement_wide')   # the values of a ticket's `Model:` line: the implementer's model role
@@ -58,7 +60,7 @@ BOM = chr(0xFEFF)   # a byte order mark; written as a code point so the file hol
 BEHAVIOUR, LOOK, MEASURE, DOCS = PROOF_KINDS  # unpacked, so the words keep one owner; a changed length fails here;
                                               # the order is behaviour, look, measure, docs
 PROOF_LINE_KINDS = (LOOK, MEASURE)          # the kinds a `Proof:` line proves: behaviour has `Red:`, docs needs no line
-PROOF_WAVE = 'wave'                         # `Proof: look wave <n>`: a look proof deferred to the wave's ui_check
+PROOF_WAVE = 'wave'                         # an old `Proof: look wave <n>` line: a look proof still open, read, never written
 
 LINE_SPLIT = re.compile(r'(\r\n|\n|\r)')
 FENCE = re.compile(r'\s{0,3}(`{3,}|~{3,})')
@@ -465,6 +467,20 @@ def set_status(text, status, now):
     return join_lines(lines)
 
 
+def record_built(text, now):
+    """The text with `Built: <now>`, when the build of an in-progress ticket ended, or None when the ticket
+    already holds the line: the first time stays. Another status is refused."""
+    lines = split_lines(text)
+    require_status(lines)
+    status = parse(text).status
+    if status != TICKET_STATUS_IN_PROGRESS:
+        raise RecordError(f'ticket built takes a ticket that is {TICKET_STATUS_IN_PROGRESS}, this one is {status}')
+    if find_lines(lines, 'Built'):
+        return None
+    put_line(lines, 'Built', now.strftime(TICKET_TIME_FORMAT))
+    return join_lines(lines)
+
+
 def record_sha(text, key, sha):
     """The text with one `Reviewed: <sha>`, `Verified: <sha>` or `Green: <sha>` line, added or replaced."""
     lines = split_lines(text)
@@ -512,21 +528,17 @@ def proof_field(what, value):
     return value
 
 
-def record_proof(text, kind, values, wave=None):
-    """The text with one `Proof:` line of this kind, added or replaced: `look <report path>`, `look wave <n>`
-    (a look proof deferred to the wave's check, which a later report path replaces) or
-    `measure <command> = <value>`. Another kind is refused, naming the allowed ones."""
+def record_proof(text, kind, values):
+    """The text with one `Proof:` line of this kind, added or replaced: `look <report path>` (which also
+    replaces an old `look wave <n>` line) or `measure <command> = <value>`. Another kind is refused, naming
+    the allowed ones."""
     if kind not in PROOF_LINE_KINDS:
         raise RecordError(f'a proof kind is {" or ".join(PROOF_LINE_KINDS)}, got: {kind}')
     lines = split_lines(text)
     require_status(lines)
-    if wave is not None:
-        if kind != LOOK or values:
-            raise RecordError(f'--wave takes a {LOOK} proof and no report path')
-        value = f'{LOOK} {PROOF_WAVE} {wave}'
-    elif kind == LOOK:
+    if kind == LOOK:
         if len(values) != 1:
-            raise RecordError(f'a {LOOK} proof takes one report path, or --wave <n>')
+            raise RecordError(f'a {LOOK} proof takes one report path')
         value = f'{LOOK} {proof_field("the report path", values[0])}'
     else:
         if len(values) != 2:
@@ -542,8 +554,8 @@ def record_proof(text, kind, values, wave=None):
 
 
 def is_wave_proof(value):
-    """True for a `Proof:` value that is an open wave proof, `look wave <n>` as record_proof writes it; a report path
-    that holds the word `wave` is not one."""
+    """True for a `Proof:` value that is an old open wave proof, `look wave <n>`; a report path that holds the word
+    `wave` is not one."""
     return value.split()[:2] == [LOOK, PROOF_WAVE]
 
 
@@ -721,6 +733,7 @@ def register(commands, common):
     action('gate', run_gate, 'exit 0 only when every blocker is done and the ticket is ready-for-agent or in-progress; else say why (exit 1); a startable ticket\'s copies are checked (exit 2 on a changed main line)')
     status = action('set-status', run_set_status, 'rewrite Status:; in-progress also writes Metrics: started')
     status.add_argument('status', help='one word, for example in-progress or done')
+    action('built', run_built, "write Built: <time>, when an in-progress ticket's build ended; the first time is kept")
     result = action('result', run_result, 'tick the ACs, write Status: done, Result: and Metrics:')
     result.add_argument('--branch', required=True, help='the ticket branch that was merged')
     result.add_argument('--merge', help='merge commit: a commit id or any ref such as a branch '
@@ -751,13 +764,12 @@ def register(commands, common):
     red.add_argument('paths', nargs='*', metavar='path', help='each acceptance test file of the red commit')
     red.add_argument('--repo', help=gitrepo.REPO_HELP)
     red.add_argument('--changed', help='the reason the test file changed after its red commit')
-    proof = action('proof', run_proof, 'write Proof: look <report path>, Proof: look wave <n> or '
+    proof = action('proof', run_proof, 'write Proof: look <report path> or '
                                        'Proof: measure <command> = <value>, replacing the line of that kind')
     proof.add_argument('kind', help=' or '.join(PROOF_LINE_KINDS))
     proof.add_argument('values', nargs='*', metavar='value',
                        help=f'{LOOK}: the ui_check report path; {MEASURE}: the command, then the value')
-    proof.add_argument('--wave', type=records.count_option,
-                       help=f'write {LOOK} {PROOF_WAVE} <n>: the proof waits for the wave\'s ui_check report')
+    proof.add_argument('--wave', nargs='?', const='', help=argparse.SUPPRESS)   # removed; kept so run_proof can say what to run
     amended = action('amend', run_amend, 'add one Amended <date>: <text> line per note at the end of the file, '
                                          'or below an AC-n / D-n / T-n line',
                      'path of the ticket, stories.md or decisions.md')
@@ -777,15 +789,19 @@ def register(commands, common):
 
 
 def edit(path, change):
-    """Read the ticket, apply `change(text)` and save; a refusal names the file."""
+    """Read the ticket, apply `change(text)` and save, then return the saved text; a `change` that returns None
+    writes nothing. A refusal names the file."""
     path = resolve_reference(path)
     text = read_text(path)
     try:
-        files.write_text(path, change(text))
+        changed = change(text)
+        if changed is not None:
+            files.write_text(path, changed)
     except RecordError as error:
         raise RecordError(f'{path}: {error}') from None
     except gitrepo.GitError as error:
         raise gitrepo.GitError(f'{path}: {error}') from None
+    return changed
 
 
 def print_blocker_warnings(path, parsed):
@@ -941,8 +957,17 @@ def run_red(args, environ):
     return 0
 
 
+def run_built(args, environ):
+    if edit(args.ticket, lambda text: record_built(text, args.now)) is None:
+        first = value_of(split_lines(read_text(resolve_reference(args.ticket))), 'Built')
+        print(f'Built: {first} is kept; nothing is written')
+    return 0
+
+
 def run_proof(args, environ):
-    edit(args.ticket, lambda text: record_proof(text, args.kind, args.values, args.wave))
+    if args.wave is not None:
+        raise RecordError(f'--wave is removed; run the UI check, then `ticket proof <ticket> {LOOK} <report path>`')
+    edit(args.ticket, lambda text: record_proof(text, args.kind, args.values))
     return 0
 
 

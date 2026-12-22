@@ -763,7 +763,7 @@ class ProfileExplainTest(unittest.TestCase):
         rows = self.rows(lines, profile.OPTIONAL_KEYS)
         self.assertCellsInOrder(lines[1], '', ['key', 'meaning', 'now', 'default'])
         self.assertTrue(lines[1].rstrip().endswith('default'), 'default is the last header word')
-        self.assertEqual(len(rows), 23)
+        self.assertEqual(len(rows), 24)
         now = {'build_skills': 'none', 'mr_lines': '900', 'models.claude': 'explore: sonnet; build: opus'}
         for key, row in rows.items():
             with self.subTest(key=key):
@@ -771,6 +771,8 @@ class ProfileExplainTest(unittest.TestCase):
                 self.assertCellsInOrder(row, key, [now.get(key, self.DASH), default])
                 self.assertTrue(row.rstrip().endswith(default), 'default is the last column')
         self.assertEqual(profile.KEY_CARDS['mr_lines'].default, '1500')
+        self.assertIn('parallel_tickets', rows)
+        self.assertEqual(profile.KEY_CARDS['parallel_tickets'].default, '4')
         self.assertNotIn('suggestion', '\n'.join(lines).lower())
         self.assertFalse([key for key in profile.PROFILE_KEYS if key in rows], 'no required key row')
 
@@ -792,6 +794,7 @@ class ProfileSetRefusalsTest(unittest.TestCase):
             self.assertEqual(run_cli('profile', 'set', 'tracker', 'a board', '--home', tmp)[0], 0)
             before = (home / 'profile.md').read_bytes()
             for key, value in (('mr_lines', 'abc'), ('models', 'explore: x huge'), ('user_stops', 'foo: maybe'),
+                               ('parallel_tickets', '0'), ('parallel_tickets', 'abc'),
                                ('models.antigravity', 'explore: sonnet medium'), ('models.codex', 'explore: bad effort level'),
                                ('default_host', 'unknown-ai'), ('mr_tool', '""'), ('mr_tool', '"   "'), ('mr_tool', '"<glab or gh>"'),
                                ('tracker', '---'), ('tracker', '# note'), ('implementers', 'a: b\n---')):

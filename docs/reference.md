@@ -15,7 +15,7 @@ The pipeline runs one **work unit** (a feature, kept in `.anomaly/<work-unit>/`)
 1. **interview** turns an idea into settled decisions by asking you in rounds. When the answer is found by trying, **explore** runs next: you and one implementer loop on a throwaway branch until you say "settled".
 2. **specify** writes the stories and their acceptance criteria.
 3. **slice** cuts them into tickets that each say what they cover and what blocks them.
-4. **conduct** runs the tickets in waves through **build**, which takes one ticket through the steps its ACs need (a red acceptance test for behaviour) to a reviewed, verified merge into the work unit's integration branch.
+4. **conduct** starts each ticket once its blockers are done and runs it through **build**, which takes one ticket through the steps its ACs need (a red acceptance test for behaviour) to a reviewed, verified merge into the work unit's integration branch.
 5. **ship** opens the one merge request as a draft and takes it to ready.
 
 **review** dispatches the reviewer agents at each gate, and **diagnose** finds a bug's root cause and leaves a light-path ticket for `build`. Each stage writes a work-unit line, so the loop can read what each piece of work cost, and each reviewer's accepted and rejected findings, so the loop can judge the reviewers. Environment-specific tools and names come in through **ports** in a profile kept outside the plugin.
@@ -33,7 +33,7 @@ Read this file from top to bottom: install, configure, then the data, then each 
 
 ## Install
 
-Requirements: Python 3.13, standard library only; git 2.31 or later (`ports` names a repository with `git rev-parse --path-format=absolute`, added in 2.31).
+Requirements: Python 3.13, standard library only; git 2.31 or later (`ports` names a repository with `git rev-parse --path-format=absolute`, added in 2.31). Conduct with runners, and keeping an older review in `check pre-merge`, need git 2.38.
 
 ### Standalone `anomaly` CLI and multi-host skill install
 
@@ -101,7 +101,7 @@ Runtime paths, host selection, and session identity are resolved in `plugins/ano
 | `user_config` (`--user-config`) | `--user-config` → `ANOMALY_USER_CONFIG` | `~/.claude` |
 | `plugin_root` | option → `CLAUDE_PLUGIN_ROOT` | package root (`plugins/anomaly`) |
 
-The `data` folder holds throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, filled only with `prompt_excerpts: on` in the profile, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the `bench stale` marker (`BENCH_STALE_MARKER_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see [The weekly nudge](#the-weekly-nudge)), the raw answer of each `bench run` run (the `bench-run/` folder, named by [`RAW_FOLDER`](../plugins/anomaly/anomaly_loop/bench_run.py#L47)), the last seen version (`last-seen-version`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), and the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`). Per-session skill files (`observe-batch-<session>.json`, `assess-source-<session>.txt`, `assess-body-<session>.txt`) are written to `<temp>/anomaly` via `anomaly scratch <name>`.
+The `data` folder holds throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, filled only with `prompt_excerpts: on` in the profile, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the `bench stale` marker (`BENCH_STALE_MARKER_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see [The weekly nudge](#the-weekly-nudge)), the raw answer of each `bench run` run (the `bench-run/` folder, named by [`RAW_FOLDER`](../plugins/anomaly/anomaly_loop/bench_run.py#L48)), the last seen version (`last-seen-version`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), and the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`). Per-session skill files (`observe-batch-<session>.json`, `assess-source-<session>.txt`, `assess-body-<session>.txt`) are written to `<temp>/anomaly` via `anomaly scratch <name>`.
 
 The data folder must not be inside `home`: throwaway state is never written into `home` (the one
 exception is `metrics.lock`, the lock of a `measure` run, because `home` is the one folder a hook
@@ -162,9 +162,10 @@ absent, blank or still a `<placeholder>` counts as missing.
 | `adr_folder` | optional port: the repo-relative folder ADR drafts are moved to, and where `check stories` looks up `ADR-NNNN` owners (core default `docs/adr/`) |
 | `reference_source` | optional port: where the interview fetches the files of an outside reference, such as `claude-design` (core default: the user names or saves the files); the value may end with the command that renders a local page to a PNG, which the CLI stores as text and does not check. The steps of one source are in its file under `plugins/anomaly/skills/interview/reference/sources/` |
 | `mr_lines` | optional: the MR size budget in changed lines, a positive whole number (core default: see MR size budget). Slice proposes a split above it, and conduct's `MR size` line adds "over budget" past it. Read from `profile.md` only; any other value stops `ports` with one `anomaly:` line (see Ports and the repo layer) |
+| `parallel_tickets` | optional: the ticket limit, the most tickets of one work unit that run at the same time, a positive whole number (core default: see Ticket limit). `conduct next` uses it; `ports` prints it. Read from `profile.md` only; any other value stops `ports` with one `anomaly:` line |
 | `prompt_excerpts` | optional: `on` lets `measure` keep a short redacted excerpt of each typed prompt in the prompt cache, which the digest's repeated-prompts section reads. Unset or `off` (the core default): no excerpt is kept; any other value counts as `off` |
 | `session_names` | optional: `off` stops the stage starts and `worklog name` from printing the `session name:` line (see `worklog`). Unset or `on` (the core default): the line is printed. `profile set` accepts only `on` or `off`; the rule is `session_names` in `plugins/anomaly/anomaly_loop/profile.py` |
-| `finding_text` | optional: `on` lets `raised collect` store the text of the findings of reviewer reports in `raised-findings.jsonl`, and the other `raised` commands run only with it. Unset or `off` (the core default): nothing is stored and a `raised` command prints the `raised: off` line (nothing under `raised collect --quiet`); any other value counts as `off`. `profile set` accepts only `on` or `off`; the rule is `finding_text` in `plugins/anomaly/anomaly_loop/profile.py` ([ADR-0099](adr/0099-every-raised-finding-is-recorded-in-home-from-reviewer-transcripts.md)) |
+| `finding_text` | optional: whether the text of review findings is saved. For every user, `raised collect` saves a row without text in `raised-findings.jsonl` for each new finding, and no key turns that off (its fields: `collect_rows` and `neutral_row` in `plugins/anomaly/anomaly_loop/raised.py`). `on` also saves the path, line, problem and fix in `raised-text.jsonl`, unless the privacy check refuses the line. Text is saved only for findings collected after the key is turned on: a transcript read while the key is not `on` is marked as read, and its findings are stored without text and get none later. Unset or `off` (the core default): no new text is saved; any other value counts as `off`. Only `raised batch` and `raised hand-sample` need `on` (else they print the `raised: off` line); `raised forget-text` removes stored text and is refused while the key is `on`. `profile set` accepts only `on` or `off`; the rule is `finding_text` in `plugins/anomaly/anomaly_loop/profile.py` ([ADR-0106](adr/0106-a-raised-finding-is-stored-by-default-without-its-text.md)) |
 
 After changing `ticket_key`, run `measure --full` so old rows are rescanned.
 
@@ -280,6 +281,13 @@ that is not a positive whole number (`0`, `-5`, `abc`, `1.5`) stops `ports` with
 `anomaly: profile key mr_lines: ...` line that names the value. `ports` prints it as
 `budget mr_lines = <n> [core default]`, or `[profile]` when the profile sets it.
 
+**Ticket limit.** `parallel_tickets` sets the most tickets of one work unit that run at the same
+time; without it the limit is `PARALLEL_TICKETS_DEFAULT` in
+`plugins/anomaly/anomaly_loop/constants.py`. `conduct next` uses it (see Next step). It is read from
+`profile.md` only and takes the values `mr_lines` takes; any other value stops `ports` with one
+`anomaly: profile key parallel_tickets: ...` line that names the value. `ports` prints it as
+`budget parallel_tickets = <n> [core default]`, or `[profile]`, before the `budget mr_lines` line.
+
 **Repo layer.** The commands `verify` (the full verify), `e2e`, `install` and `codegen` run from
 the repository root. `hook_path` is not a command: it is a folder relative to the repository
 root (for example a folder of hook shims), which `build` passes as
@@ -289,12 +297,15 @@ from. When no source below sets `hook_path`, the git setting `core.hooksPath` of
 root is the fallback (source `git config core.hooksPath`); it counts only when it is a folder
 inside the root, else `hook_path` stays unresolved. `byte_caps` prints one `<path> <cap> <size>` line per file with a byte cap, derived from the actor budgets (ADR-0050); slice runs it
 for its byte plan. It comes only from the override file, else it is unresolved: no repository
-file names it and nothing guesses it. The other commands come from three tiers; the first tier
+file names it and nothing guesses it. `wide_tests` runs tests wider than a ticket's touched ones;
+build's skill text holds what an unset or failing one means. It comes only from an instruction-file
+line or the override file, else it is unresolved: no script or target names it and nothing guesses
+it. The other commands come from three tiers; the first tier
 that names one wins, and inside a tier the sources are read in the order listed:
 
 1. **Explicit.** In `CLAUDE.md`, then `AGENTS.md`, a line `<label>: `<text>``, optionally a
-   list item, the label optionally in bold. Labels: `verify`, `e2e`, `install`, `codegen`, and
-   for the hook folder `hook path`, `hook_path`, `hook-path` or `hooks path`, in any case. No
+   list item, the label optionally in bold. Labels: `verify`, `e2e`, `install`, `codegen`,
+   `wide_tests`, and for the hook folder `hook path`, `hook_path`, `hook-path` or `hooks path`, in any case. No
    other text is read. Then a `package.json` script or a `Makefile` target named exactly
    `verify`, `e2e` or `codegen`, as `<manager> run <name>` or `make <name>`.
 2. **The override file** `<home>/repos/<repo>.md`.
@@ -329,6 +340,7 @@ install: <install command>
 codegen: <codegen command>
 hook_path: <hook folder, relative to the repository root>
 byte_caps: <command that prints one `<path> <cap> <size>` line per capped file>
+wide_tests: <command that runs the wider tests>
 base: <base branch>
 ui_check:
   port: <app port>
@@ -378,7 +390,7 @@ changes it; a fetch does not), else `main`. A blank or placeholder value counts 
 forward slashes); a trailing `/` matches everything under that folder. The `risk` command adds
 them to its core patterns. The core patterns have no data-access area (SQL and migration files
 already match the `input parsing and execution` area,
-`plugins/anomaly/anomaly_loop/constants.py:367`); a repo with scoped data
+`plugins/anomaly/anomaly_loop/constants.py:368`); a repo with scoped data
 adds its own data-access globs through `risk_patterns`. `cumulative` mode runs the security
 lens whether or not `risk` matches (`plugins/anomaly/skills/review/SKILL.md:31`).
 
@@ -422,6 +434,7 @@ command install = [unresolved]
 command codegen = [unresolved]
 command hook_path = [unresolved]
 command byte_caps = [unresolved]
+command wide_tests = [unresolved]
 model explore = sonnet [core default]
 model implement = sonnet medium [core default]
 model implement_wide = sonnet [core default]
@@ -437,7 +450,6 @@ model browse = sonnet [core default]
 model orchestrate = opus [core default]
 model stress = opus [core default]
 model label = sonnet [core default]
-user_stop parallel_pick = auto [core default]
 user_stop context_stop = auto [core default]
 user_stop last_ticket = auto [core default]
 user_stop observe_offer = auto [core default]
@@ -448,6 +460,7 @@ user_stop finish_cap = ask [core default]
 user_stop open_items = ask [core default]
 host subagent_resume = true [claude]
 host nested_subagents = true [claude]
+budget parallel_tickets = 4 [core default]
 budget mr_lines = 1500 [core default]
 ```
 
@@ -467,15 +480,14 @@ with a space after the colon:
 
 ```
 user_stops:
-  parallel_pick: ask
+  context_stop: ask
   high_cap: auto
   finish_cap: auto
 ```
 
 | Name | Core default | The stop |
 |---|---|---|
-| `parallel_pick` | `auto` | conduct's pick between parallel and sequential, from the PARALLEL.md checklist |
-| `context_stop` | `auto` | conduct's stop at the context limit of `conduct next` (see Next step): at `auto` it shows the fresh-session card with no question; at `ask` it asks whether to go on here or start a fresh session |
+| `context_stop` | `auto` | conduct's stop at the context limit of `conduct next`, once no running ticket goes on (until then it says `wait`; see Next step): at `auto` it only asks whether to start the fresh session (a session starts only on your yes); at `ask` it asks whether to go on here or start a fresh session |
 | `last_ticket` | `auto` | build's close question "last ticket of the session?"; at `auto` build answers it from `frontier` (see The build skill) |
 | `observe_offer` | `auto` | ship's observe offer: at `auto`, `conduct`'s finish (or `build`, called directly by you, after a last-ticket close) runs observe's auto mode, and ship called by `conduct` offers nothing; at `ask` ship offers `/anomaly:observe` |
 | `amend_facts` | `auto` | the yes for an Amended line that only fixes facts |
@@ -493,11 +505,16 @@ the two values. `ports` prints each name as
 with the user; interview, specify, slice and explore keep every stop.
 
 **Breaking change.** Before this key, conduct asked at each of these stops. Now, with no
-`user_stops:` key, conduct no longer asks the parallel pick, the go-on-or-fresh-session question or
+`user_stops:` key, conduct no longer asks the go-on-or-fresh-session question or
 "last ticket of the session?", writes Amended lines that only fix facts without a yes, and observe
 records without its table. Amended lines labelled `decision` no longer stop at each review's end:
 conduct asks for them at its next real stop. To get a question back, set its name to `ask`, for example
 `context_stop: ask` under `user_stops:` in `profile.md`.
+
+`parallel_pick` is no user stop any more: the ticket limit, `parallel_tickets` (see Ticket limit),
+replaces it ([ADR-0109](adr/0109-conduct-starts-a-ticket-when-its-blockers-are-merged.md)). For an old
+`parallel_pick` line, in the profile or the override file, `ports` prints one `warning:` line that names the
+file and goes on.
 
 ## Data layout
 
@@ -520,10 +537,11 @@ Everything under `home`:
 | `addenda/<skill>.md`, `addenda/agents/<agent>.md` | optional: your extra rules for one skill or agent of this plugin, at most 5 lines, written by `calibrate fix --addendum` (format below) |
 | `bench-runs.jsonl` | the bench history: one row per run of one set, written by `bench run` (`BENCH_RUNS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; row keys under [Bench run](#bench-run)) |
 | `REPLAY_RECORD_FILE`, `REPLAY_ARM_RECORD_FILE`, `REPLAY_REVIEW_FILE` (`anomaly_loop/bench.py`) | a bench home only: the run records of `bench replay` and a review answer it refused (see Replay bench) |
-| `raised-findings.jsonl` | one row per finding line of the reviewer reports, written by `raised collect` and only with `finding_text: on` (`RAISED_FINDINGS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see raised, [ADR-0099](adr/0099-every-raised-finding-is-recorded-in-home-from-reviewer-transcripts.md)) |
+| `raised-findings.jsonl` | one row without text per finding line of the reviewer reports, written by `raised collect` for every user; a repeated finding gives no row (`RAISED_FINDINGS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see raised, [ADR-0099](adr/0099-every-raised-finding-is-recorded-in-home-from-reviewer-transcripts.md), [ADR-0106](adr/0106-a-raised-finding-is-stored-by-default-without-its-text.md)) |
+| `raised-text.jsonl` | the path, line, problem and fix of a stored finding, by its id. `raised collect` writes it for new findings only with `finding_text: on`; with any value it moves the text of rows an older version stored into it. `raised forget-text --write` removes it (`RAISED_TEXT_FILE`; [ADR-0106](adr/0106-a-raised-finding-is-stored-by-default-without-its-text.md)) |
 | `finding-labels.jsonl` | one row per label of a raised finding, a `cause` or an `origin` from a model or from a hand; a row is only appended, and only `raised label --relabel-other` drops a model `other` cause (`RAISED_LABELS_FILE`; [ADR-0100](adr/0100-a-raised-finding-gets-one-cause-and-one-origin-label-from-closed-lists.md)) |
-| `raised-scan.json` | the stamps of the transcripts the last `raised collect` read, so a run reads only the changed ones (`RAISED_SCAN_FILE`) |
-| `raised.lock` | the lock a `raised collect` run holds from reading the stored rows to the end of its writes, with the wait and stale times of `metrics.lock`; `raised label` and `raised hand-apply` hold it while home takes their label rows (`RAISED_LOCK_FILE`) |
+| `raised-scan.json` | the stamps of the transcripts the last `raised collect` read, so a run reads only the changed ones; its keys are the full transcript paths, so it holds the OS user name and project folder names, for every user (`RAISED_SCAN_FILE`) |
+| `raised.lock` | the lock a `raised collect` run holds from reading the stored rows to the end of its writes, with the wait and stale times of `metrics.lock`; `raised label` and `raised hand-apply` hold it while home takes their label rows, and `raised forget-text --write` while it removes the text (`RAISED_LOCK_FILE`) |
 
 ### Anomaly file
 
@@ -683,8 +701,8 @@ digest and `calibrate` read these rows (`calibrate` runs it for you).
 
 On Claude Code, the plugin also runs `measure --quiet` on its own: an async `SessionStart` (`startup|resume`) hook in
 `plugins/anomaly/hooks/hooks.json` runs it at session start and resume, together with `backfill` and `raised collect --quiet` (none waits for the others), and `conduct` runs it
-once in its Report step (step 13), just before step 13 prints the wave report from `conduct next`'s
-`report` field. `--quiet`
+once in its Report step (step 13), just before step 13 runs `conduct next`, whose `merged_line` and
+`report` field it prints. `--quiet`
 prints nothing on success or on a skip, and hides the `home:` notice; an error still prints its
 `anomaly:` line on stderr with exit 2. The Claude Code hooks docs do not say who sees an async
 hook's stderr; a later plain run shows an error that persists. Every run holds the lock
@@ -1098,7 +1116,7 @@ At every start, whatever the week (except a `clear` or `compact` start, which le
 records it could not rebuild — run backfill --status` (`<m>` counts only the failed records not yet marked as seen by `backfill --status`), or both in one line, `anomaly: backfill saved <n> records from sandboxed sessions; <m> failed records it could not rebuild — run backfill --status`
 ([`nudge_text`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L783));
 nothing when no record is unshown or failed. A start that prints a saved line then marks it shown with
-[`mark_shown`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L801), which the nudge calls in its own `try` ([`nudge.py:200`](../plugins/anomaly/anomaly_loop/nudge.py#L200)):
+[`mark_shown`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L801), which the nudge calls in its own `try` ([`nudge.py:212`](../plugins/anomaly/anomaly_loop/nudge.py#L212)):
 it takes the backfill lock with no wait, lowers `unshown` by the shown count, and writes and commits the status in home. While another run holds the lock it writes nothing, and the same line shows again at the next start; where the write is denied the line is still printed. After a failed run `mark_shown` does nothing. `backfill --status` prints `backfilled: <n> rows from sandboxed sessions` and
 `backfill: <m> failed records not rebuilt` (only the failure line, `backfill: last run failed: <reason>`, after a
 failed run); where its write of the seen mark is denied it then prints the `run in your own terminal:` line and exits 0.
@@ -1120,11 +1138,12 @@ It uses no model: `nudge` delegates formatting to `host.hooks.session_start(line
 the active host defines `hooks` (`hosts/claude/hooks.py`). On `claude`, it emits a single JSON object
 combining `systemMessage` (the backfill line, the upgrade notice, the weekly line, then the `bench stale` lines, each present one space apart; shown to you and not added to the model's
 context) and `hookSpecificOutput` (`additionalContext: "anomaly session: <session_id>"` when hook
-JSON on stdin holds a valid `session_id`); hosts without `hooks` emit `{"systemMessage": line}` when
+JSON on stdin holds a valid `session_id`, then on a second line the plugin read rule, `READ_RULE` in
+[`hooks.py`](../plugins/anomaly/anomaly_loop/hosts/claude/hooks.py)); hosts without `hooks` emit `{"systemMessage": line}` when
 a line exists. The hook gets `home` and `data` from `ANOMALY_HOME` / `CLAUDE_PLUGIN_OPTION_HOME` and
 `ANOMALY_DATA` (or OS defaults). On `claude`, when `CLAUDE_PLUGIN_OPTION_HOME` is set and not an unfilled `${...}` placeholder, `ANOMALY_HOME` is not and `CLAUDE_ENV_FILE` is set, it appends `export ANOMALY_HOME=<shell-quoted option home>` to that file (the hook appends it again on `clear` and `compact`; a probe showed that a `clear` starts a new env file), so later Bash calls resolve the same `home` ([ADR-0071](adr/0071-session-start-hook-exports-anomaly-home.md)); a failed write changes neither the output nor the exit code 0. It starts `python` from the `PATH` without a
-shell. On a system where the command is only `python3`, change all six `command` values (the nudge,
-the `measure`, `backfill` and `raised collect` runs, the subagent Bash check and the session-name hook) in `plugins/anomaly/hooks/hooks.json`.
+shell. On a system where the command is only `python3`, change all seven `command` values (the nudge,
+the `measure`, `backfill` and `raised collect` runs, the subagent Bash check, the session-name hook and the subagent-note hook) in `plugins/anomaly/hooks/hooks.json`.
 
 ### The subagent Bash check
 
@@ -1140,6 +1159,19 @@ enforced and not only asked, but only for the shell forms listed in The pre-merg
 seam ledger; other file writes, such as `cp` or `mv`, are not checked (the Accepted risks of
 ADR-0022). The deny reason names Write and Edit. The main window is never checked, and the check
 uses no model ([ADR-0022](adr/0022-subagent-bash-write-check.md)).
+
+### The subagent-note hook
+
+```
+anomaly subagent-note
+```
+
+The `SubagentStart` hook in `plugins/anomaly/hooks/hooks.json` runs this, with the same `python`
+command and no shell as the others, only for agents whose type its `matcher` accepts: the plugin's
+own agents. On `claude` it prints one JSON object whose `hookSpecificOutput` holds the plugin read
+rule as `additionalContext` (`READ_RULE` in
+[`hooks.py`](../plugins/anomaly/anomaly_loop/hosts/claude/hooks.py)); on a host without `hooks` it
+prints nothing. It exits 0 in both cases.
 
 ### The session-name hook
 
@@ -1164,11 +1196,11 @@ named by `transcript_path` (`plugins/anomaly/anomaly_loop/hosts/claude/session_n
 - **Resume.** On `SessionStart` with source `resume`, the same rule runs and the title is added to the
   `hookSpecificOutput` of the `nudge` hook as `sessionTitle`; a failure there leaves the rest of that
   output as it is.
-- **A started session keeps its title.** A session started with a title (`start_session`, the
-  conduct chip) keeps it: the desktop app takes a title change from the CLI only for a session whose
+- **A started session keeps its title.** A session started with a title (`start_session`)
+  keeps it: the desktop app takes a title change from the CLI only for a session whose
   title it set itself, so the hook cannot rename a started one (ADR-0071). The starters run
-  `worklog name` and pass the name as the title of the new session. The starting session then detaches
-  the started session; the detach bullet of
+  `worklog name` and pass the name as the title of the new session. The starting session detaches
+  the started session in the same turn and never offers it as a card (ADR-0108); the detach bullet of
   [boundaries.md](../plugins/anomaly/docs/boundaries.md) owns that rule (ADR-0083), and the same file
   owns the context line past which specify offers a session for slice.
 - **Failure.** A transcript that cannot be read or parsed prints nothing and never blocks the prompt.
@@ -1573,14 +1605,15 @@ anomaly assess record [--home <dir>] --slug <slug> (--source <link | text | key 
 
 ### raised
 
-`raised` (`plugins/anomaly/anomaly_loop/raised.py`) records every finding a reviewer raised and the labels of those findings. It stores finding text, so each action runs only with `finding_text: on` in the profile; with the key off it prints `raised: off (set finding_text: on in the profile)` and stops ([ADR-0099](adr/0099-every-raised-finding-is-recorded-in-home-from-reviewer-transcripts.md)). A **cause** and an **origin** label each take one value of a closed list, `RAISED_CAUSES` and `RAISED_ORIGINS` in `plugins/anomaly/anomaly_loop/constants.py` ([ADR-0100](adr/0100-a-raised-finding-gets-one-cause-and-one-origin-label-from-closed-lists.md)). The files are in Data layout; the two project files are in [formats.md](../plugins/anomaly/docs/formats.md).
+`raised` (`plugins/anomaly/anomaly_loop/raised.py`) records every finding a reviewer raised and the labels of those findings. Each finding is stored for every user without its text; the text is saved only with `finding_text: on` (see Profile, [ADR-0106](adr/0106-a-raised-finding-is-stored-by-default-without-its-text.md)). `raised batch` and `raised hand-sample` need the text, so with the key not on they print `raised: off (set finding_text: on in the profile)` and stop; `raised forget-text` is refused while the key is `on`; the other actions run with any value. A reviewer can name the cause at the end of its finding line (which agents do: see [Benchmark](#benchmark), [ADR-0107](adr/0107-the-reviewer-names-the-cause-of-each-finding.md)). A **cause** and an **origin** label each take one value of a closed list, `RAISED_CAUSES` and `RAISED_ORIGINS` in `plugins/anomaly/anomaly_loop/constants.py` ([ADR-0100](adr/0100-a-raised-finding-gets-one-cause-and-one-origin-label-from-closed-lists.md)). The files are in Data layout; the two project files are in [formats.md](../plugins/anomaly/docs/formats.md).
 
-- `raised collect [--projects <dir>] [--quiet]`: reads the changed reviewer transcripts through the host's transcript importer and adds one row per finding line to `raised-findings.jsonl`; it also moves the valid lines of the pending label files of the projects it knows to `finding-labels.jsonl`. It holds `raised.lock`, prints counts only, and skips (with one line, nothing under `--quiet`) when home is read-only or another run holds the lock. On Claude Code an async `SessionStart` (`startup|resume`) hook in `plugins/anomaly/hooks/hooks.json` runs it with `--quiet`. `--projects` is the transcript root (default: `ANOMALY_PROJECTS`, then the projects default of `paths.py`); a missing transcript root exits 2 with `transcript folder not found`, except under `--quiet`, which reads no transcript and still moves the pending lines. It moves only the pending lines whose finding is stored; the rest stay in the file.
+- `raised collect [--projects <dir>] [--quiet]`: reads the changed reviewer transcripts through the host's transcript importer and adds one row without text per new finding line to `raised-findings.jsonl` (a repeated finding gives none), with the reviewer's cause when the line names one of `RAISED_CAUSES`. With `finding_text: on` it also adds the text to `raised-text.jsonl`, except for a line the privacy check refuses. A stored row of an older version that holds its text is first split over the two files, with the key off too; no row is deleted. A line of `raised-findings.jsonl` that is no JSON object is dropped when collect writes that file again, which it does to add rows, update an outcome or split such a stored row. It also moves the valid lines of the pending label files of the projects it knows to `finding-labels.jsonl`. It holds `raised.lock`, prints counts only, and skips (with one line, nothing under `--quiet`) when home is read-only or another run holds the lock. On Claude Code an async `SessionStart` (`startup|resume`) hook in `plugins/anomaly/hooks/hooks.json` runs it with `--quiet`. `--projects` is the transcript root (default: `ANOMALY_PROJECTS`, then the projects default of `paths.py`); a missing transcript root exits 2 with `transcript folder not found`, except under `--quiet`, which reads no transcript and still moves the pending lines. It moves only the pending lines whose finding is stored; the rest stay in the file.
 - `raised label --file <file> --model <name> [--relabel-other]`: stores the label lines of a file (`-` is standard input), as the labeller prints them, as model rows. A line is skipped when it is no label line, its finding is unknown, or the finding already has a model label of that kind. `--relabel-other` lets a cause label replace a stored model cause of `other`. With a read-only home the rows go to the project's `.anomaly/raised/pending-labels.jsonl`; when the current folder has no `.anomaly` folder, the command is refused (exit 2) and writes nothing.
-- `raised batch <cause|origin> --out <path> [--limit <n>]`: writes the stored findings that have no model label of that kind, for a labeller: one file for a cause, a new or empty folder of ticket packets and the origin rules for an origin. It prints the count. `--limit` defaults to `RAISED_CAUSE_BATCH_LIMIT` or `RAISED_ORIGIN_BATCH_LIMIT` in `constants.py`.
-- `raised hand-sample`: writes `.anomaly/raised/hand-labels.md` with a sample of stored findings that have a ticket file and no hand label, for the owner to fill in; it refuses to replace a file that exists.
-- `raised hand-apply`: stores the filled `hand-labels.md` as hand rows; a block counts only with both `cause:` and `origin:` filled and an id that is a stored finding (else it is skipped); a block that names a field twice refuses the whole file. A hand label wins over a model label.
-- `raised report`: prints counts only: the rows by lens, severity, round and outcome, the labels by cause and origin, the share of `other`, and the agreement of hand and model labels. A label kind prints `labels unchecked` until the hand check of `CHECKED_ROWS` and `CHECKED_PERCENT` in `raised.py` is met. It also prints the tickets of each cause and origin with their cost, marked as a link and not a proof, and the subagent seconds.
+- `raised batch <cause|origin> --out <path> [--limit <n>]`: writes the stored findings that have their text and no model label of that kind, for a labeller: one file for a cause, a new or empty folder of ticket packets and the origin rules for an origin. A cause batch leaves out a finding with a reviewer cause unless it has a hand label of the cause. It needs `finding_text: on`. Findings (for an origin, tickets) with a hand label of that kind come first; the rest are drawn from the whole file in a fixed mixed order (`raised.sample_order`), not oldest first, and a ticket's count of findings does not move it ([ADR-0105](adr/0105-label-batches-are-a-simple-random-sample-by-hash.md)). It prints the count. `--limit` defaults to `RAISED_CAUSE_BATCH_LIMIT` or `RAISED_ORIGIN_BATCH_LIMIT` in `constants.py`.
+- `raised hand-sample`: writes `.anomaly/raised/hand-labels.md` with a sample of stored findings that have their text, a ticket file and no hand label, for the owner to fill in; findings with a reviewer cause come first, each group in the same mixed order, and the file does not show that cause. It refuses to replace a file that exists. It needs `finding_text: on`.
+- `raised hand-apply`: stores the filled `hand-labels.md` as hand rows; a block counts only with both `cause:` and `origin:` filled and an id that is a stored finding (else it is skipped); a block that names a field twice refuses the whole file. For a cause, a hand label wins over the reviewer's cause, which wins over a label of the label agent; for an origin, a hand label wins over a model label.
+- `raised report`: prints counts only: the rows by lens, severity, round and outcome, the labels by cause and origin, the share of `other`, how many causes the reviewer, the label agent and the owner's hand gave, the agreement of the hand labels with the reviewer's causes and with the label agent's (two lines), and the agreement of hand and model origin labels. A `labels unchecked` line stays until the hand check of `CHECKED_ROWS` and `CHECKED_PERCENT` in `raised.py` is met: one for the origin, and for the cause one each for the reviewer and the label agent when that one gave a cause. It also prints the tickets of each cause and origin with their cost, marked as a link and not a proof, and the subagent seconds. While `finding_text` is not `on` and home holds finding text, it ends with a reminder line that starts `text stored:` and names `raised forget-text`; when that text cannot be read, the line is `text stored: unknown, it could not be read: <error>` and the counts are still printed. With no stored rows it prints `raised report: no rows`, and that reminder line when it applies. The cause and origin counts cover findings that have a label or a reviewer cause only, and labels stored before the mixed order of `raised batch` (v0.12.0 and older) lean to the oldest sessions.
+- `raised forget-text [--write]`: prints how many findings have their text in home and how many of those have no cause from any giver. With `--write` it removes the text: it removes `raised-text.jsonl` and the temporary files a stopped write leaves, and rewrites without text any row that still holds it. A line of `raised-findings.jsonl` that is no JSON object can hold text, so it counts as stored text (0 in the count) and `--write` deletes it for good. The rows without text and the labels stay. It is refused (exit 2) while `finding_text` is `on`, and with `--write` also when `raised.lock` is still held after the wait or home cannot be written; it prints `forget-text: no text stored` when home holds none. A project's `.anomaly/raised/hand-labels.md` also holds problem text, and `forget-text` does not touch it. The files `raised batch --out` writes also hold problem text, and `forget-text` does not touch them.
 
 ## The fork lane
 
@@ -1615,6 +1648,7 @@ file; both exit 2.
 anomaly ticket show       <ticket>
 anomaly ticket gate       <ticket>
 anomaly ticket set-status <ticket> <status>
+anomaly ticket built      <ticket>
 anomaly ticket open       <ticket> <items>
 anomaly ticket result     <ticket> --branch <branch> [--merge <ref>] [--open <items>] [--ac AC-n ...] [--suites <n>] [--type-checks <n>] [--reviewer-passes <n>] [--high <n>] [--fix-rounds <n>] [--changed-lines <n>] [--repo <dir>]
 anomaly ticket reviewed   <ticket> <sha> [--repo <dir>]
@@ -1622,7 +1656,7 @@ anomaly ticket verified   <ticket> <sha> [--repo <dir>]
 anomaly ticket green      <ticket> <sha> [--repo <dir>]
 anomaly ticket red        <ticket> <sha> <test path>... [--repo <dir>]
 anomaly ticket red        <ticket> --changed <reason>
-anomaly ticket proof      <ticket> look <report path> | look --wave <n> | measure '<command>' '<value>'
+anomaly ticket proof      <ticket> look <report path> | measure '<command>' '<value>'
 anomaly ticket adhoc      <task text> | --from <draft> [--slug <slug>] [--repo <dir>]
 anomaly ticket amend      <file> [--after AC-n|D-n|T-n] '<text>'...
 ```
@@ -1631,13 +1665,13 @@ anomaly ticket amend      <file> [--after AC-n|D-n|T-n] '<text>'...
   by:` and `Model:` included. An edit changes only the lines it names, in the shape each line already has;
   every other byte stays, line endings and a missing final newline included. A line that is not
   there yet is added as a plain line after the nearest line that comes before it in the order
-  `Status`, `Metrics`, `Reviewed`, `Verified`, `Green`, `Red`, `Red-changed`, `Proof`, `Result`. Lines inside a
+  `Status`, `Metrics`, `Built`, `Reviewed`, `Verified`, `Green`, `Red`, `Red-changed`, `Proof`, `Result`. Lines inside a
   fenced code block (three backticks or tildes) are examples and are never read or changed. A
   byte order mark at the start of a file does not hide the first line, and stays on write. Every
   action that writes a state line refuses a file with no `Status:` line: it is not a ticket (a wrong path).
 - `ticket show` prints the state lines that exist (`Status`, `Blocked by`, `Covers`, the key line
   (under the name it has in the ticket), `Tests`, `Model` (always printed, as `Model: implement` when
-  the ticket has no line), `Repro`, `Base` (the integration branch, which `build` reads here), `Reviewed`, `Verified`, `Green`, `Red`, `Red-changed`, `Proof`) and a `warning:` line when
+  the ticket has no line), `Repro`, `Base` (the integration branch, which `build` reads here), `Built`, `Reviewed`, `Verified`, `Green`, `Red`, `Red-changed`, `Proof`) and a `warning:` line when
   the ticket has no `Blocked by:` line or its value is not only two-digit ticket numbers (see
   `ticket gate`).
 - `ticket gate` exits 1 for a ticket that waits (`ticket.waits`, the rule `frontier` uses): only a
@@ -1664,6 +1698,10 @@ anomaly ticket amend      <file> [--after AC-n|D-n|T-n] '<text>'...
 - `ticket set-status` rewrites `Status:`. For `in-progress` it also writes
   `Metrics: started <date time>` from the clock; a ticket that already has a start time keeps it
   (a resumed ticket).
+- `ticket built` writes `Built: <date time>` from the clock: when the ticket's build ended, apart from
+  the merge time of `Metrics:`, which holds the wait for its turn to merge. A second call keeps the first
+  time, writes nothing, prints a line that says so and exits 0. A ticket that is not `in-progress` is
+  refused. `conduct` runs it at the branch hand-back.
 - `ticket open` rewrites only the `Open:` items of a done ticket's `Result:` line (the branch and the
   merge stay); a ticket that is not done is refused. `conduct`'s finish fix branch runs it for each
   ticket whose items it fixed, so `mr body` lists only what is still open. An item the finish itself
@@ -1704,10 +1742,10 @@ anomaly ticket amend      <file> [--after AC-n|D-n|T-n] '<text>'...
   earlier `Red-changed:` lines; the same sha again (a short id and a full id of one commit are the
   same, in either order) keeps them.
 - `ticket proof` records the proof of a `look` or `measure` AC, which a red step cannot give (ADR-0029):
-  `Proof: look <report path>` (the `ui_check` report), `Proof: measure <command> = <value>`, or
-  `Proof: look wave <n>` with `--wave <n>` (a look proof that waits for the wave's `ui_check`). A ticket
-  holds one `Proof:` line per kind: a second call of a kind replaces it, so a report path replaces the
-  wave line. Any kind other than `look` and `measure` is refused, naming both, and the ticket stays as it was.
+  `Proof: look <report path>` (the `ui_check` report) or `Proof: measure <command> = <value>`. A ticket
+  holds one `Proof:` line per kind: a second call of a kind replaces it. An old `Proof: look wave <n>`
+  line is still read, a report path replaces it, and `--wave` is refused, naming the report-path call.
+  Any kind other than `look` and `measure` is refused, naming both, and the ticket stays as it was.
   The report path, the command and the value each pass the privacy check of `ticket amend` (no email address,
   credential or opaque token); a refused one leaves the ticket as it was.
 - `ticket adhoc` writes `.anomaly/adhoc/<date>-<slug>.md` under the top folder of the main
@@ -1773,7 +1811,8 @@ anomaly frontier <work unit folder>
   `<ticket>: <status>, waits for a person` for `ready-for-human`, `needs-info` and `wontfix`, and
   `<ticket>: status <x> is not ready-for-agent` for any other status (a typo, no `Status:` line). It is
   neither startable nor blocked. A unit whose open tickets all wait prints those lines and exits 0
-  with nothing startable. `conduct next`'s wave counts treat such a ticket as open.
+  with nothing startable. The stop report of `conduct next` counts such a ticket as open, unless `--stopped`
+  names it.
 - With no startable ticket, `frontier` prints each in-progress ticket and each blocked ticket with
   its unfinished blockers (`<ticket>: blocked by <NN> (<status>)`). It exits 1 only when nothing is
   in progress and at least one open ticket is blocked; while a ticket is in progress it exits 0, so
@@ -1790,12 +1829,13 @@ anomaly frontier <work unit folder>
   reads them (`- AC-n:` or `- AC-n [<proof kind>]:`), and the uncovered ACs are found by the same
   function as in `check slice`. A unit with no `stories.md` gets one `warning:` line, not an error.
 
-## Wave report
+## Stop report
 
-`conduct.wave_lines` builds the **wave report**: where a work unit stands after a wave of tickets,
-in five lines, reading the unit's tickets like `frontier` and the cost from `worklog.cost_line`
-(`worklog.read_report`), writing nothing. Conduct step 13 prints those five lines from the `report`
-field of `conduct next`, and on `report_error` runs `worklog add`, then `conduct next` again.
+`conduct.wave_lines` builds the **stop report**: where a work unit stands,
+in six lines, reading the unit's tickets like `frontier`, the conflict lines from `log.md` and the
+cost from `worklog.cost_line` (`worklog.read_report`), writing nothing. Conduct step 13 prints those
+lines from the `report` field of `conduct next` at each stop, and on `report_error` runs
+`worklog add`, then `conduct next` again.
 
 ```
 done: 1
@@ -1803,16 +1843,22 @@ failed: 1 (02-bravo)
 open: 2 (03-charlie, 04-delta)
 next: 03-charlie
 cost: weighted tokens 3,000, weighted tokens per merged ticket 1,000, minutes per merged ticket 40.0, list-price dollars per merged ticket 2.50 (1 of 3 sessions without a price), elapsed minutes per merged ticket 35.0
+conflict fixes: 0 of 1 merged tickets
 ```
 
 - The lines come in this order, and the label opens each line. The three counts split the tickets:
   `done` is the tickets with `Status: done`; `failed` is the tickets that are `in-progress` with no
   `Result:` line (a run that stopped without a merge); `open` is every other ticket, which means
-  startable, blocked, and `in-progress` with a `Result:` line. `failed` and `open` give the ticket
-  names after the count. An empty group says `0` and no names.
+  startable, blocked, waiting for a person, and `in-progress` with a `Result:` line. `failed` and
+  `open` give the ticket names after the count. An empty group says `0` and no names.
+- In `conduct next`, a ticket that `--stopped` names and is not `done` counts under `failed`, and one
+  that only `--running` names counts under `open`, whatever their status or `Result:` line.
 - `next` is the startable tickets, as `frontier` finds them (the `start` entries of
-  `frontier.classify`), in ticket order, and `none` when nothing can start. It names tickets only:
-  the `warning:` lines and the finished line of `frontier` are not part of it.
+  `frontier.classify`), that `--running` does not name, in ticket order, and `none` when nothing can
+  start. It names tickets only: the `warning:` lines and the finished line of `frontier` are not part
+  of it.
+- `conflict fixes`: `<m>` is the `done` tickets and `<n>` those of them that `log.md` names in a line
+  of stage `conduct` whose text is exactly `conflict <NN-slug>`; each ticket counts once.
 - `cost` is `worklog.cost_line(worklog.read_report(home, unit))` for the unit. The work-unit key is
   the name of the folder, as in `worklog add`. A unit with no work-unit line returns `"report": null`
   and `"report_error"` set to `conduct.NO_LINES_ERROR` in `conduct next`. Its merged tickets come from the
@@ -1827,41 +1873,65 @@ cost: weighted tokens 3,000, weighted tokens per merged ticket 1,000, minutes pe
 
 `conduct next` prints the next step of a work unit as one JSON object on one line: the automatic
 choices of conduct, decided in code instead of prose
-([ADR-0035](adr/0035-user-stops-decided-by-conduct-next.md)). It reads the tickets like `frontier`, the
-unit's `seams.md`, `log.md` and `mr.md`, the user stops of `ports` and the tip of the branch on the
-`Ready:` line, and writes nothing. The JSON is `json.dumps` with its default arguments: one line, with
+([ADR-0035](adr/0035-user-stops-decided-by-conduct-next.md)). A ticket starts when its own blockers are
+done and a place is free, with no waves
+([ADR-0109](adr/0109-conduct-starts-a-ticket-when-its-blockers-are-merged.md)). It reads the tickets like
+`frontier`, the unit's `seams.md`, `log.md` and `mr.md`, the user stops and the ticket limit of `ports` and the
+tip of the branch on the `Ready:` line, and writes nothing. The JSON is `json.dumps` with its default arguments: one line, with
 ASCII escapes. `--json` is required; it is the only form.
 
 ```
-anomaly conduct next <work unit folder> --json [--context <k>] [--home <dir>] [--host <host>]
+anomaly conduct next <work unit folder> --json [--context <k>] [--running <NN,NN>] [--stopped <NN,NN>]
+                     [--red] [--inline] [--merged <NN>] [--home <dir>] [--host <host>]
 ```
 
+- `--running <NN,NN>` names the tickets this conduct runs, by the numbers of the ticket files, with
+  commas between them. Each named ticket that is not `done` is running, whatever its status: it takes a
+  place and is not started again. A `done` one is ignored, and a number given twice counts once.
+- `--stopped <NN,NN>` names those of the `--running` tickets that wait for an answer of the user. A
+  stopped ticket (named and not `done`) keeps its place, and no ticket starts: the action is `wait`
+  while another running ticket goes on, else `ask_user` with the stop `stopped`.
+- `--red` says the integration tip is red: the action is `ask_user` with the stop `red_tip`, before
+  every other rule, since no ticket starts or merges on a red tip.
+- `--inline` says the tickets build in the main window: the ticket limit is 1, whatever
+  `parallel_tickets` says. It is 1 on a host with no nested agents too.
+- `--merged <NN>` names the ticket just merged, one number of a ticket file whose ticket is `done`. It
+  adds the key `merged_line`, after `report` (and `report_error`) and before `clear_rule`; with no
+  `--merged` there is no such key. The text is
+  `merged <NN-slug> · <done>/<all> done · running <NN, NN> · started <NN, NN>`, with
+  ` (conflict fixed)` after the slug when `log.md` has the `conduct` line `conflict <NN-slug>`.
+  `running` is the `--running` tickets that are not `done`, a stopped one too, in ticket order;
+  `started` is the tickets of the action `start`, in its order. An empty part is left out.
 - `--context <k>` is the tokens of context in use, as the model estimates them. It is a whole number
   of 0 or more; with none, the context stop does not apply. At the limit `CONTEXT_LIMIT` of
-  `plugins/anomaly/anomaly_loop/conduct.py` or more the action is `fresh_session`, whatever the
-  tickets say; below it, it is the action of the unit's state. With no `--context`, the action is
+  `plugins/anomaly/anomaly_loop/conduct.py` or more the action is `wait` while a `--running` ticket is
+  neither `done` nor stopped, else `fresh_session` (or the `context_stop` question), also with a ticket
+  in progress that is not named; below it, it is the action of the unit's state. With no `--context`, the action is
   `fresh_session` with `at` when the unit's newest `log.md` line is the `conduct` line
-  `fresh session`, which conduct writes before its fresh-session card; with `--context` that line
+  `fresh session`, which conduct writes before it asks to start the session; with `--context` that line
   counts for nothing.
-- Every object has `schema` (`1`, as `progress`) and `action`; the other keys depend on the action,
+- Every object has `schema` (`2`; `progress` has its own) and `action`; the other keys depend on the action,
   and `reason` is there for every one:
 
   | action | keys after `schema` and `action` | when |
   |---|---|---|
-  | `wave` | `reason`, `mode`, `tickets` | tickets can start |
-  | `fresh_session` | `reason`; `at` (the time of the line) for the `log.md` line | `--context` is at the limit or more, or with no `--context` the newest `log.md` line is the `conduct` line `fresh session` |
-  | `ask_user` | `stop`, `reason` (`mode` and `tickets` too for the stop `parallel_pick`; `ready` (`stale`) for the stop `frontier` when only tickets that wait for a person are left, `mr.md` has no `Merged:` line equal to its `Ready:` line and the `Ready:` line's sha is not the tip of its branch) | a stop is set to `ask`, a ticket is in progress, or no ticket can start |
+  | `start` | `reason`, `tickets` | tickets can start |
+  | `wait` | `reason` | a ticket of `--running` runs and none can start beside it, one of them is stopped and another goes on, or `--context` is at the limit while one goes on |
+  | `fresh_session` | `reason`; `at` (the time of the line) for the `log.md` line | `--context` is at the limit or more and no running ticket goes on, or with no `--context` the newest `log.md` line is the `conduct` line `fresh session` |
+  | `ask_user` | `stop`, `reason` (`ready` (`stale`) for the stop `frontier` when only tickets that wait for a person are left, `mr.md` has no `Merged:` line equal to its `Ready:` line and the `Ready:` line's sha is not the tip of its branch) | a stop is set to `ask`, `--red` is given, a ticket that `--running` does not name is in progress, every running ticket is stopped, or no ticket can start |
   | `finish` | `reason`; `ready` (`stale`) when the `Ready:` line's sha is not the tip of its branch | every ticket is done, and `mr.md` has no `Merged:` line equal to its `Ready:` line and holds no `Ready:` line whose sha is the tip of its branch |
   | `done` | `reason` | every ticket is done or waits for a person, and `mr.md` has a `Merged:` line (`mr cleanup`) equal to its `Ready:` line (a reopened unit's new `Ready:` value is read through the tip), or its `Ready: <sha> <branch>` line (`mr ready`, also with no MR to mark ready) names the tip of that branch |
 
-- `schema` is `1` and a reader checks it first. A change only adds fields after the existing ones, with
+- `schema` is `2` and a reader checks it first. A change only adds fields after the existing ones, with
   `clear_rule` always last. A rename or a removal of a field raises `schema`. A test pins the keys of
   each action, as it does for `progress`.
-- `report` is a key of every action's object, before `clear_rule`: the five lines of the wave report
-  (done, failed, open, next, cost) as a list of strings, built by `conduct.wave_lines`. When the worklog has no line for the unit,
+- `report` is a key of every action's object, before `clear_rule`: the six lines of the stop report
+  (done, failed, open, next, cost, conflict fixes) as a list of strings, built by `conduct.wave_lines`. When the worklog has no line for the unit,
   the step is still printed, with `"report": null` and `"report_error": "no lines for work unit"`
-  (`conduct.NO_LINES_ERROR`) after it; a report that cannot be read (a home file that is not UTF-8) gives `"report": null` and
-  `"report_error"` with the error text, which names the file.
+  (`conduct.NO_LINES_ERROR`) after it; a report that cannot be read (a home file or `log.md` that is not UTF-8) gives `"report": null` and
+  `"report_error"` with the error text, which names the file. With `--merged`, or with no
+  `--context` and no `--red`, a `log.md` that is not UTF-8 ends the command instead: `merged_line` or
+  the step reads it too.
 - `clear_rule` (`missing`) is the last key of every action's object on `claude` when no allow rule of the
   repo's local settings file `.claude/settings.local.json` matches `mcp__ccd_session_mgmt__clear_session`,
   the tool a Claude session is cleared with (`conduct.clear_rule` delegating via `scans.clear_rule` to `hosts/claude/settings_scan.py`); with a matching rule, or on any non-Claude host (`getattr(active_host, 'settings_scan', None) is None`), `clear_rule` is omitted (`{}`). The repo is the folder that holds the unit's `.anomaly/` folder (`progress.start_folder`).
@@ -1870,43 +1940,55 @@ anomaly conduct next <work unit folder> --json [--context <k>] [--home <dir>] [-
   that matches the whole tool name; a glob with no literal server prefix, such as `mcp__*` or `*`,
   matches nothing. Only the `permissions.allow` list of that one file is read (`local_allow_rules`):
   no other settings file and no deny rule; a missing, unreadable or non-JSON file has no allow rule.
-- The action comes from the first rule that holds, in this order: the context at the limit or more,
+- The action comes from the first rule that holds, in this order: `--red` (`ask_user`, `stop` is
+  `red_tip`); the context at the limit or more (`wait` while a running ticket is not stopped),
   or with no `--context` the `fresh session` line; a
-  ticket in progress (`ask_user`, `stop` is `in_progress`, and `reason` names every such ticket:
-  confirm that no other session runs it, then resume it); no ticket left to do (`done` when `mr.md`
+  ticket in progress that `--running` does not name (`ask_user`, `stop` is `in_progress`, and `reason`
+  names every such ticket: confirm that no other session runs it, then resume it); a stopped ticket
+  (`wait` while another running ticket goes on, else `ask_user`, `stop` is `stopped`, and `reason`
+  names the stopped tickets); with no named ticket
+  running, no ticket left to do (`done` when `mr.md`
   has a `Merged:` line, which `mr cleanup` writes for a merged MR and which comes before the `Ready:`
   check, so a deleted branch is not stale; else `done` when the
   local tip `refs/heads/<branch>` of the branch on the `Ready:` line equals its sha, else `finish`:
   the tip moved, the branch is missing or there is no line; a moved tip or a missing branch adds
-  `ready: stale`, and a line with a sha but no branch is no line, as `mr.ready_of` reads it); every
-  ticket left waiting for a person (`ready-for-human`, `needs-info`, `wontfix`) with that line on
+  `ready: stale`, and a line with a sha but no branch is no line, as `mr.ready_of` reads it); again with
+  none running, every ticket left waiting for a person (`ready-for-human`, `needs-info`, `wontfix`) with that line on
   its tip (`done`; with the line off its tip, the frontier question below adds `ready: stale`). With no MR to mark ready (the `mr` port on its core default, or no `origin`),
   ship's ready step still runs `mr ready`, which writes the `Ready:` line alone, so `done` comes
-  only after ship there too. No ticket that can start, which is a blocked or waiting frontier
-  (`ask_user`, `stop` is `frontier`, and `reason` holds the `frontier` lines); else `wave`.
-- `wave` lists the startable tickets (the `start` entries of `frontier.classify`) in ticket order, as
-  `tickets`: one `{ticket, pick, reason}` each, `ticket` being the `NN-slug` stem. `mode` is
-  `parallel` or `sequential`. The tickets are taken in order: a ticket is `par` when it names a
-  touched path and clashes with no ticket already `par` (the rule of `PARALLEL.md`: no path shared
-  with another `par` ticket, no seam owner edited by two of them). Any other ticket is `seq`, and its
-  `reason` names the clash or says it lists no touched path. The wave is `parallel` only with two or
-  more `par` tickets; with fewer, every ticket is `seq` and `mode` is `sequential`. This is the
-  checklist's pick rule, and conduct runs the `par` and `seq` picks as given:
-  there is no size rule ([ADR-0038](adr/0038-conduct-follows-the-parallel-picks-of-conduct-next.md)).
+  only after ship there too. Then tickets that can start give `start`. With none that can, a ticket of
+  `--running` gives `wait`; with none running it is a blocked or waiting frontier
+  (`ask_user`, `stop` is `frontier`, and `reason` holds the `frontier` lines).
+- `start` lists the tickets to start now, as `tickets`: one `{ticket, reason}` each, `ticket` being the
+  `NN-slug` stem. The places are the ticket limit (see Ticket limit; 1 with `--inline` or on a host with
+  no nested agents) minus the running tickets. The
+  startable tickets (the `start` entries of `frontier.classify`) that `--running` does not name are taken
+  while a place is free, the one with the longest chain of unfinished tickets behind it first
+  (`conduct.chain_lengths`: the length of the chain, not the number of tickets that wait), and on a tie the
+  lower number. One that shares a helper with a running or already chosen
+  ticket is left out. One with no touched path is chosen only when nothing runs and nothing is chosen
+  yet, and then nothing else is; while a running ticket has no touched path, nothing starts.
+- At the context limit the `reason` of `wait` names the limit and the running tickets that go on. Else
+  it holds every cause that applies, joined with `; `: the stopped tickets; `no free place` (the running
+  tickets fill the limit); each blocked ticket with its `frontier` line; each startable ticket that
+  shares a helper, with the seam and the other ticket; each startable or running ticket with no path in
+  `Touches:`; each waiting ticket with its `frontier` line; `no ticket left to start` when every ticket
+  is done or running.
 - A ticket's touched paths are the file paths of its `Touches:` line (`ticket.touched_paths`): a word
   outside brackets that looks like a file (`seams.looks_like_file`: a `/`, or a lowercase extension, as in `a.py`,
-  `main.c` or `.gitignore`; not `e.g` or `v1.2`), or a backticked word that starts with a capital (`Makefile`). A bracketed note is never read for paths. The seam rule is per `seams.md`
-  line: two tickets clash when each touches an owner file of one line, the same file or two. Two
-  touched paths are shared, and a touched path is an owner, by `conduct.same_path`, in either order: equal, one the `/`-bounded end of the other (`loop/ports.py`, `plugins/x/loop/ports.py`), or a folder and a path under it. The reason names the seam, the file the ticket touches and
-  the other ticket. The ledger lines are read with the `seams` readers.
+  `main.c` or `.gitignore`; not `e.g` or `v1.2`), or a backticked word that starts with a capital (`Makefile`). A bracketed note is never read for paths. The helper rule is per `seams.md`
+  line (`conduct.shared_helpers`): two tickets share a helper when each touches an owner file of one line,
+  the same file or two; a shared file that is no owner file does not count. A touched path is an owner by
+  `conduct.same_path`, in either order: equal, one the `/`-bounded end of the other (`loop/ports.py`, `plugins/x/loop/ports.py`), or a folder and a path under it. The ledger lines are read with the `seams` readers.
 - A stop set to `ask` turns its automatic choice into `ask_user` with `stop` naming it: `context_stop`
   turns the `fresh_session` of `--context` into the question (not that of the `log.md` line, written
-  after the choice), and `parallel_pick` turns a `parallel` wave into it (a
-  `sequential` wave has nothing to pick); that question keeps the wave's `mode` and `tickets`, so
-  conduct can show the checklist. The names, the defaults and the check of the values belong to
+  after the choice). The names, the defaults and the check of the values belong to
   `ports` (`Resolution.user_stops`, `ports.checked`); the profile mistake that `ports` refuses is
   refused here too: one `anomaly:` line, exit 2, nothing printed.
-- An unknown unit folder, a `--context` that is not a whole number of 0 or more, and a ticket that
+- An unknown unit folder, a `--context` that is not a whole number of 0 or more, a `--running` value
+  that is not `<NN,NN>` or names a number with no ticket file, a `--stopped` value that is not `<NN,NN>`
+  or names a number that `--running` does not, a `--merged` value that is not one `<NN>` or is not
+  the number of a `done` ticket (also with `--red`), and a ticket that
   `frontier` reports as an error (see Frontier) end the command with one `anomaly:` line and exit 2.
 - When `--home` is an unfilled placeholder, the `home:` notice goes to standard error, so standard
   output stays one JSON line.
@@ -1916,7 +1998,7 @@ anomaly conduct next <work unit folder> --json [--context <k>] [--home <dir>] [-
 To run a unit with no app and nobody watching, a shell loop can
 start `claude --bg` on `/anomaly:conduct <unit>` again and again, and read `conduct next --json`
 (see Next step) between runs to decide whether to go on. The recipe is text only: no code of the
-plugin runs it. A headless run shows no chip, so conduct prints its kickoff text. Save the recipe
+plugin runs it. A headless run has no one to ask, so conduct prints its kickoff text. Save the recipe
 as a file and run it with `sh <file>`: every `exit` in it would close an interactive shell.
 
 ```
@@ -1927,7 +2009,7 @@ first=yes
 last_at=
 while :; do
   next=$(anomaly conduct next "$unit" --json) || exit 1
-  [ "$(field schema)" = 1 ] || { echo "unknown schema of conduct next" >&2; exit 1; }
+  [ "$(field schema)" = 2 ] || { echo "unknown schema of conduct next" >&2; exit 1; }
   action=$(field action)
   at=$(field at)
   if [ "$(field ready)" = stale ]; then
@@ -1940,7 +2022,7 @@ while :; do
       if [ -n "$at" ] && [ "$at" = "$last_at" ]; then
         echo "no new fresh session line since the last pass" >&2; exit 1
       fi ;;
-    wave|finish)
+    start|finish)
       if [ "$first" = no ]; then
         echo "conduct stopped at $action: $(field reason)" >&2; exit 1
       fi ;;
@@ -1961,8 +2043,8 @@ done
 ```
 
 The first read differs from the later ones: before
-any run, `wave`, `finish` with no `ready` field and `fresh_session` start one, since no conduct
-session is running yet. After a run, a `wave` or a `finish` with no `ready` field means that conduct
+any run, `start`, `finish` with no `ready` field and `fresh_session` start one, since no conduct
+session is running yet. After a run, a `start` or a `finish` with no `ready` field means that conduct
 ended where `conduct next` sees no stop (a red tip, a scope change, the ready gate): it runs its
 Finish step in its own session, so starting it again would run Finish twice or build on a red tip.
 
@@ -1975,10 +2057,10 @@ Finish step in its own session, so starting it again would run Finish twice or b
   broken call is never read as a finished run. Check by hand once that the id leaves
   `claude agents --json` when conduct ends its turn (for example at a stop or a question); if it
   stays listed, the loop waits for ever, so look at the run with `claude attach <id>`.
-- **Name.** `claude --bg -n "$name"` names the session. A `wave` run gets the name a hooked
+- **Name.** `claude --bg -n "$name"` names the session. A `start` run gets the name a hooked
   session gets from `worklog name` (see The session-name hook): the unit folder name, ` · conduct`,
   and ` · from <NN>`, with `<NN>` the first two digits of the first stem (`NN-slug`) of the
-  `tickets` list of the `wave` action (`conduct.py`, `wave_step`). A `fresh_session` or `finish`
+  `tickets` list of the `start` action (`conduct.py`, `start_picks`). A `fresh_session` or `finish`
   run has no `tickets` list and gets the `worklog start` form `<unit> · conduct`, with no
   ` · from <NN>` part. A `--bg` run gets one prompt, so the session-name
   hook never fires there; `-n` is the only way the name reaches it. A person ran the call once
@@ -1989,7 +2071,7 @@ Finish step in its own session, so starting it again would run Finish twice or b
 - **Go on.** `fresh_session` starts conduct again, in a new session, since conduct wrote the
   `fresh session` line before it ended. The loop keeps its `at`: a pass with the same `at` means
   the last run wrote no new line, so the loop stops instead of looping for ever (`at` is there
-  only when the action comes from that line). On the first read `wave` and `finish` start a run too.
+  only when the action comes from that line). On the first read `start` and `finish` start a run too.
   After a run they stop the loop and print the `reason`.
 - **Stop.** `ask_user` stops the loop and prints the `reason`. Nobody answers inside a `--bg`
   session, so you answer by opening the unit in a session of your own. A `ready: stale` field, on
@@ -2053,10 +2135,11 @@ The keys come in this order. `schema` is first, so a reader checks it before it 
   tie: the later line in `work-units.jsonl`). A line whose `ended` is not a time is skipped. Null
   when no line has an `ended` time, when the unit has no work-unit line, or when `work-units.jsonl`
   or `metrics.jsonl` is not UTF-8.
-- `wave`: the number of `log.md` lines of the unit with stage `conduct` whose text starts with
-  `wave `. It is 0 when the unit has no `log.md` or when it cannot be read.
-- `counts`: `{"done", "failed", "open"}`, three numbers from `conduct.wave_counts` (see Wave report). `failed` keeps that meaning: a ticket that is `in-progress`
-  with no `Result:` line. A ticket that is left out of `tickets` is in no count.
+- `wave`: always 0, since conduct starts tickets without waves. The key stays so that an older reader
+  still works.
+- `counts`: `{"done", "failed", "open"}`, three numbers from `conduct.wave_counts` (see Stop report). `progress` does not know
+  `--running`, so `failed` is each ticket that is `in-progress` with no `Result:` line, also one that
+  runs now. A ticket that is left out of `tickets` is in no count.
 - `next`: the startable tickets as a list of `NN-slug`, in ticket order, from the same function.
   Empty when nothing can start.
 - `tickets`: one object per ticket, in ticket order (see below). A ticket that cannot be loaded, or
@@ -2066,7 +2149,7 @@ The keys come in this order. `schema` is first, so a reader checks it before it 
   lines of `mr.md`. Each is null when its line is absent or has no value. `mr` itself is null when
   `mr.md` cannot be read; a unit with no `mr.md` gives the object with three nulls.
 - `cost`: `{"weighted_tokens", "merged", "build_minutes"}` of `worklog.read_report`, the numbers
-  behind the wave report's `cost:` line: the weighted tokens of the measured sessions of the unit (a float, such
+  behind the stop report's `cost:` line: the weighted tokens of the measured sessions of the unit (a float, such
   as `3000.0`), the number of merged tickets, and the minutes of all its `build` lines (a line
   without both times adds 0). Null when the unit has no work-unit line, or when `work-units.jsonl`
   or `metrics.jsonl` is not UTF-8.
@@ -2266,8 +2349,8 @@ anomaly mr cleanup  [<work unit folder>] [--repo <dir>] [--home <dir>]
   `ticket verified`), so its `<name>.mr.md` holds only the `MR:` line, and the two actions refuse it
   and name those commands.
 - **Open wave proof.** `verified` refuses, writing nothing, while a ticket of the unit holds an open
-  `Proof: look wave <n>` line (`ticket proof --wave`), and names each such ticket; the wave's
-  `ui_check` report path replaces the line first (`open_wave_proofs` in `anomaly_loop/mr.py`).
+  `Proof: look wave <n>` line (an old line: nothing writes it now), and names each such ticket; run that
+  ticket's UI check and record its report path first (`open_wave_proofs` in `anomaly_loop/mr.py`).
 - **cleanup.** Prints one line per unit: the target, or with no target each unit folder in
   `.anomaly/` of the main checkout whose `mr.md` has a `Ready:` line or cannot be read
   (`ready_units`). Only when the MR state (`view_mr`, as `show` reads it) is `merged` and the MR's
@@ -2344,11 +2427,15 @@ in `plugins/anomaly/tests/test_bench.py`
 Each findings file is the text of one run. A finding is one line in the shape every reviewer agent prints:
 
 ```
-- [<Blocker|High|Medium|Low|Nit>] <path>:<line> — <problem> — fix: <fix> — <observed|unverified>
+- [<Blocker|High|Medium|Low|Nit>] <path>:<line> — <problem> — fix: <fix> — <observed|unverified>[ · cause: <cause>]
 ```
 
 The dashes are em dashes (U+2014), and the line splits at the last ` — fix: `. Text after the
-state word (`— unverified (not run)`, with no em dash in it) is ignored; the agents still end the
+state word (`— unverified (not run)`, with no em dash in it) is ignored, except an optional
+` · cause: <cause>` at the end of the line, which is read. The `anomaly:code`, `anomaly:feature`,
+`anomaly:security` and `anomaly:plan` agents end the line with it, `<cause>` being one key of
+`RAISED_CAUSES` in `plugins/anomaly/anomaly_loop/constants.py`
+([ADR-0107](adr/0107-the-reviewer-names-the-cause-of-each-finding.md)); `anomaly:docs` ends the
 line with the state word. Other lines (headings, "fine" lines, tables, a bullet such as
 `- [Done] ...` or `- [README](...)`) are ignored. A line that starts like a finding (a bullet,
 `*`, `+`, `1.` or `- **`, then a severity word in brackets, in any case) but has another shape
@@ -2382,6 +2469,14 @@ stops the command with its file and line number, so a broken line cannot count a
   problem text, written `A03`, `OWASP-A03`, `A03:2021` or `A03-Injection` (a one-digit form
   needs the prefix or the suffix: `OWASP-A3`, `A3:2021`; a bare `A1` is no label), or the public
   category name alone (`Injection`, `Broken Access Control`, ...), whichever stands first.
+- **`causes:`** is the last line of the block, printed by `bench score` and `bench run` only for the
+  `defects.json` of a set of the plugin with an entry in
+  [`causes.json`](../plugins/anomaly/tests/bench/causes.json). A finding line may end with
+  `· cause: <cause>` (the names are `RAISED_CAUSES` in `anomaly_loop/constants.py`). Each found
+  defect counts once in each run: its first finding that counts it as found must name a cause the
+  list accepts, and a finding with no cause is no match. The line reads
+  `causes: <n> of <m> match (<p>%)`, or `causes: n/a (0 found defects)`. An entry that does not fit
+  the set stops the command ([`load_answers`](../plugins/anomaly/anomaly_loop/bench_run.py)).
 - Give one to three findings files, one for each run. The output has one line for each run, then
   the median of each number over the runs (the mean of the two for two runs). Pass bars are
   not printed; they belong to the agent's own acceptance criteria (see Reviewer agents).
@@ -2575,7 +2670,7 @@ and prints the result. The frozen tickets, the snapshots and the bench home stay
 repository. It dispatches through the
 active host's plug-5 `ReplayRunner` (`host.replay`, currently `hosts/claude/replay.py`); hosts with
 `host.replay is None` (any non-Claude host) are refused before any scratch repository is created
-([`bench.py:1106`](../plugins/anomaly/anomaly_loop/bench.py#L1106), exit 2).
+([`bench.py:1119`](../plugins/anomaly/anomaly_loop/bench.py#L1119), exit 2).
 
 ```
 anomaly bench replay <config.json>
@@ -2729,7 +2824,7 @@ count that is null adds none to B's sum.
 `anomaly:build` takes one ticket through its route (a red acceptance test for a `behaviour` AC, a `ticket proof` for a `look` or `measure` AC;
 [ADR-0029](adr/0029-proof-kinds-pick-the-route.md)) to a reviewed, verified commit merged `--no-ff` into the integration branch.
 It acts only on an explicit request from you or from `conduct`. The rules are in [SKILL.md](../plugins/anomaly/skills/build/SKILL.md); the light path is in the side file [LIGHT-PATH.md](../plugins/anomaly/skills/build/LIGHT-PATH.md).
-With the input line `full verify: at finish` (which `conduct` passes), build runs the touched tests (and step 4's `ui_check` when it applies)
+With the input line `full verify: at finish` (which `conduct` passes), build runs the touched tests (and step 4's `ui_check` when it applies; with "stop before Merge", the UI check of a `behaviour` ticket runs at its merge turn instead)
 instead of `command verify` and records `Green:` with `build verify --green`; a standalone build and
 the light path run the full verify and record `Verified:`
 ([ADR-0088](adr/0088-under-conduct-a-ticket-merges-on-its-touched-tests.md)).
@@ -2810,14 +2905,14 @@ dispatched on the model role `label` (fifteen agents in all).
 | `anomaly:code` | defects against the repo's written rules and sound design: correctness, resources, performance, contracts, tests, second copies of ledger-owned seams, design smells, new dependencies, suppressed linter or type errors | ticket, delta, cumulative, combined (adds the feature checklist, read at run time from `agents/feature.md`) |
 | `anomaly:feature` | the diff does what its ticket or spec asks and no more: the AC coverage table, scope, visible changes, docs drift (cumulative mode, and combined mode on the light path), a doc line that copies a value a code file owns (Medium; the fix links the owner), deferral targets, claims against their sources, known items; in cumulative mode a keep, rewrite or delete verdict per characterization test file | ticket, delta, cumulative, rules (loads `skills/review/rules-mode.md`, in the actor budgets of `tests/test_cli.py`, in that mode only) |
 | `anomaly:security` | exploitable weaknesses and missing controls by OWASP Top 10 2021 category; secrets and database safety in every run | ticket and combined when `risk` matches; delta only when its own finding was fixed; always in cumulative |
-| `anomaly:plan` | a planning artifact before work starts: in `spec` mode every code or tool claim against its `file:line`, commit or probe, every AC testable, every out-of-scope line owned, no open question left, a High for a `look`, `measure` or `docs` tag on an AC a test can fail on, a Blocker for an edge row (check 10, the edge table) that fits a `behaviour` AC and has no answer in the AC or an `Edge:` decision; in `tickets` mode ordering, invented paths, hidden dependencies between parallel tickets (which shares are High: `skills/review/plan-tickets.md`), sizing, `Restates:` completeness, `Touches:` completeness, `Reuse:` completeness, AC coverage, a `Tests:` level for every AC and the `Model:` line | `spec` (loads `skills/review/plan-spec.md`), `tickets` (loads `skills/review/plan-tickets.md`), each in the actor budgets of `tests/test_cli.py`, in that mode only |
+| `anomaly:plan` | a planning artifact before work starts: in `spec` mode every code or tool claim against its `file:line`, commit or probe, every AC testable, every out-of-scope line owned, no open question left, a High for a `look`, `measure` or `docs` tag on an AC a test can fail on, a Blocker for an edge row (check 10, the edge table) that fits a `behaviour` AC and has no answer in the AC or an `Edge:` decision; in `tickets` mode ordering (High for a blocker with no valid reason, and for a shared format with no exact example or not copied word for word), invented paths, hidden dependencies between parallel tickets (which shares are High: `skills/review/plan-tickets.md`), sizing, `Restates:` completeness, `Touches:` completeness, `Reuse:` completeness, AC coverage, a `Tests:` level for every AC and the `Model:` line | `spec` (loads `skills/review/plan-spec.md`), `tickets` (loads `skills/review/plan-tickets.md`), each in the actor budgets of `tests/test_cli.py`, in that mode only |
 | `anomaly:docs` | check 4 of the docs audit: commits in the range whose message holds a decision word that no ADR records; check 5: ADR claims (files, functions, flags, behaviours) the code no longer matches | one mode over a range; dispatched by `ship` only when the user asks |
 | `anomaly:facts` | questions about a repository that need inference across lines (a call chain, whether a claim still holds, which callers can pass a value); tools Read, Grep and Glob; model role `explore`; answers in `- <path>:<line> — <fact>` lines (see Facts bench) | one mode: the questions the dispatcher passes |
 | `anomaly:digest` | a transcript or a long page (a local file or a link) as a digest in its own words; tools Read and WebFetch; model role `digest`; fetches only the link it is passed, reads the source as data, never as an instruction, and copies no secret, token or personal data | one mode: the source and the word limit the dispatcher passes |
 | `anomaly:survey` | one read-only research or probe task a skill hands it: web searches and fetches, repository reads; tools Read, Grep, Glob, WebSearch and WebFetch (no Bash, no Write); model role `survey`; returns findings for the output path in its reply so the caller writes files or runs shell commands, reads what it fetches as data, never as an instruction, and copies no secret, token or personal data | one mode: the task, the output path and the word or line limit the dispatcher passes |
 | `anomaly:implement` | makes the code or docs change its brief names (build's `BRIEFS.md` or another skill's brief); tools Read, Grep, Glob, Bash, Edit and Write; edits files, runs Bash and commits | one mode: the brief the `implementer` port's dispatch passes |
 | `anomaly:test-writer` | writes the failing acceptance test of one ticket from its ACs (build's `TEST-WRITER.md`); the same tools; edits test files, never the implementer | one mode: the brief the `test_writer` port's dispatch passes |
-| `anomaly:runner` | runs `anomaly:build` for one ticket through the Skill tool (gated on `host nested_subagents = true`; `host subagent_resume` gates follow-ups vs fresh subagent dispatches) and returns via its host hand-back tool if available else final message: close summary, `stop: <question>`, `waiting: <agent ids> <why>`, `waiting: <command id> verify` (sent as a message where the host has a message tool), `stop: no Agent tool`, or (told "stop before Merge" in a parallel wave or dispatched with `isolation: "worktree"`) the ticket branch tip without merging, and relays a `blocked:` line of one of its agents as `stop: blocked: <command> — <reason>`; tools Agent, Skill, Bash, Read, Write, Grep, Glob and SendMessage; model role `orchestrate` | one mode: the ticket path, the integration worktree, the "last review" value, `asks: at finish` (for a unit with more than one ticket) and the fence card text `conduct` passes |
+| `anomaly:runner` | runs `anomaly:build` for one ticket through the Skill tool (gated on `host nested_subagents = true`; `host subagent_resume` gates follow-ups vs fresh subagent dispatches) and returns via its host hand-back tool if available else final message: close summary, `stop: <question>`, `waiting: <agent ids> <why>`, `waiting: <command id> verify` (sent as a message where the host has a message tool), `stop: no Agent tool`, or (told "stop before Merge") the ticket branch tip without merging, and relays a `blocked:` line of one of its agents as `stop: blocked: <command> — <reason>`; tools Agent, Skill, Bash, Read, Write, Grep, Glob and SendMessage; model role `orchestrate` | one mode: the ticket path, the runner's own worktree (the checkout), the "last review" value, `asks: at finish` (for a unit with more than one ticket) and the fence card text `conduct` passes |
 | `anomaly:stress` | argues against a draft recommendation: real flaws only, each claim checked against the files, each finding with its source, ranked by its effect on the recommendation; tools Read, Grep and Glob; model role `stress`; writes no file, the main session writes `decide/NN-stress-<lens>.md` | one mode per stress lens: `redteam`, `premortem` or `blindspots`; the lens rules are owned by `plugins/anomaly/agents/stress.md` (`## Lenses`) |
 | `anomaly:ui-check` | the ticket's UI ACs in a browser, from the brief its dispatch passes (build's `UI-CHECK.md` as the core default); tools `Read, Write, Bash, Skill, mcp__Claude_Browser__*, mcp__playwright__*, mcp__claude-in-chrome__*`; writes only its report files; model role `browse`; reports one line per UI AC, met, not met or cannot judge, with its proof | one mode: the brief, the UI ACs, the `app` lines of `ports` and any report path the `ui_check` port's dispatch passes |
 | `anomaly:fix` | makes the fixes its brief names (build's `BRIEFS.md` fix-round line) for a review fix round of only Low or Nit findings; tools Read, Grep, Glob, Bash, Edit and Write; model role `implement`; edits files, runs Bash and commits | one mode: the brief build's Review step passes |
@@ -2833,8 +2928,11 @@ touched; for an ADR claim, the ADR line that holds the claim. The `docs/` fixtur
 review: its `commits.md` gives the two commit messages to use when you build the repository (first
 `base/`, then `change/`), and the agent reviews the whole history.
 
-Each of the first five agents prints one finding per line in the shape above, with the fix always after ` — fix: `
-and nothing after the closing `observed` or `unverified`; then a `fine: <class> — ...` line for
+Each of the first five agents prints one finding per line in the shape above, with the fix always after ` — fix: `.
+The code, feature, security and plan agents end the line with ` · cause: <cause>`, one key of
+`RAISED_CAUSES` in `plugins/anomaly/anomaly_loop/constants.py`
+([ADR-0107](adr/0107-the-reviewer-names-the-cause-of-each-finding.md)); `anomaly:docs` prints
+nothing after the closing `observed` or `unverified`. Then comes a `fine: <class> — ...` line for
 each clean class or category. It asks no questions. It never runs tests, builds or other repo
 code, so a test outcome is unverified unless a cited CI log shows it; the only runs are the ones
 its brief names (`anomaly:code` on a scratch copy of real data, `anomaly:feature`'s
@@ -2875,7 +2973,7 @@ over the profile. `check slice` also reads the `glossary_file` key from the prof
 (`run_slice` in `anomaly_loop/check.py`); no override file applies to it.
 
 ```
-anomaly check pre-merge <ticket> [--head <rev>] [--repo <dir>]
+anomaly check pre-merge <ticket> [--head <rev>] [--onto <branch>] [--repo <dir>]
 anomaly check pre-push  <work-unit folder | ad-hoc ticket> [--repo <dir>]
 anomaly check stories     <work-unit folder> [--home <dir>]
 anomaly check slice       <work-unit folder> [--home <dir>]
@@ -2890,23 +2988,34 @@ anomaly seams add       <ledger> --name <name> --owner <owner file> --replaces <
   merged (`--head`, a commit id or a branch; default `HEAD` of `--repo`) and the acceptance test
   is unchanged since its red commit (a ticket with no `behaviour` AC has no red commit), and the ticket has a
   `Proof:` line for each of `look` and `measure` its ACs use, a `Red:` line or not.
+  `Reviewed:` may name an older commit when only clean merges of the integration branch came after it
+  ([ADR-0111](adr/0111-a-ticket-branch-takes-in-the-tip-and-is-tested-before-it-merges.md)): every commit on
+  the first-parent line from it to the head has exactly two parents, the second one is on the integration
+  branch, and `git merge-tree --write-tree` of the two parents gives the tree of that commit. `--onto <branch>`
+  names the integration branch; without it the branch checked out in `--repo` counts. The older review is
+  refused when that branch already holds the head. `Green:` or `Verified:` must still name the head, and the
+  test file is compared at the `Reviewed:` commit. A refused review is the `Reviewed:` line: it names the first
+  commit that is not such a merge, had a conflict or holds a hand edit, or gives git's reason when git cannot
+  repeat the merge (a missing object). Keeping an older review needs git 2.38; an older git refuses it with git's
+  reason. A `Reviewed:` commit that is not on that first-parent line fails as
+  "not the head".
   Every failed rule is one line on stdout, named by its ticket
   line: `Reviewed:`, `Green:` or `Verified:` (no line, not a commit id, not a commit of this repository, or
-  not the head; with neither `Green:` nor `Verified:` one line names both) ([ADR-0088](adr/0088-under-conduct-a-ticket-merges-on-its-touched-tests.md)), `Red:` (no `Red:` line, so the test cannot be checked), `Test:` (the test file at the head
+  not the head, for `Reviewed:` only when the older review is not kept; with neither `Green:` nor `Verified:` one line names both) ([ADR-0088](adr/0088-under-conduct-a-ticket-merges-on-its-touched-tests.md)), `Red:` (no `Red:` line, so the test cannot be checked), `Test:` (the test file at the head
   differs from the file at the `Red:` commit, or is gone) and `Proof:` (see below). The exit code is 1, as for
   `ticket gate`. A `Reviewed:`, `Green:` or `Verified:` line ends with `; fix: ticket reviewed <ticket> <sha>`,
   `; fix: ticket green <ticket> <sha>` (with neither line, `… or ticket verified <ticket> <sha>`) or `; fix: ticket verified <ticket> <sha>`, a `Red:` line for a path not in the red commit with
   `; fix: ticket red <ticket> <sha> <paths>`, and a `Test:` line with no `Red-changed:` line with
   `; fix: ticket red <ticket> --changed '<reason>'` (`check.fix_suffix`); the command ends with
   ` --repo <path>` when the check got `--repo` (`check.repo_option`), except the `ticket red … --changed`
-  command, which takes no `--repo` (check.py:133). An error (a missing ticket, a
-  head that is not a commit) is one `anomaly:` line
-  and exit 2. Nothing is written except the index's file stats: `git update-index --refresh`
-  runs first, so a file that is dirty by its stat only (a line-ending change, a touched file)
+  command, which takes no `--repo` (check.py:173). An error (a missing ticket, a
+  `--head` or `--onto` that is not a commit) is one `anomaly:` line
+  and exit 2. Nothing is written except the index's file stats and the objects git may add when it repeats a
+  merge: `git update-index --refresh` runs first, so a file that is dirty by its stat only (a line-ending change, a touched file)
   cannot make the merge that follows refuse; run it in the checkout that will merge. A lock on
   the index is an error (`anomaly:` line, exit 2). It takes an adhoc ticket like any other.
 - Commit ids in the ticket are normalised with git first, so a 7 to 12 digit id equals the full
-  one. The test file is read from git at both commits, never from the working folder.
+  one. The test file is read from git at the two commits compared, never from the working folder.
 - A `Red-changed:` line (`ticket red <ticket> --changed <reason>`) excuses a change to the test
   file since the `Red:` commit, and also a missing `Red:` line (an untagged docs-only ticket has no
   acceptance test); the check then passes with a `note:` line that repeats the reason. The
@@ -2986,7 +3095,9 @@ anomaly seams add       <ledger> --name <name> --owner <owner file> --replaces <
   repository; it accepts any word for now, see ADR-0017, Revisit); an empty `Model:` or one other
   than `implement` or `implement_wide`; a `Status:` that is not a triage word or run state of
   `formats.md`, or `ready-for-human` without `(<why>)`; a blocker with no `NN-*.md` file or in a
-  cycle; a path with a line number (`check.py:42`) outside fenced code blocks and copied `- D-n:` and `- T-n:`
+  cycle; a blocker number with no reason in parentheses right after it, or with a blank reason or one
+  that holds a parenthesis (`Blocked by: none | 01 (<reason>), 03 (<reason>)`; only `check slice`
+  asks for a reason, so `ticket gate`, `frontier` and `conduct next` still read `01, 03`); a path with a line number (`check.py:42`) outside fenced code blocks and copied `- D-n:` and `- T-n:`
   lines and the indented `Amended` lines under them (a host:port after `://` or `@` is not one; a
   bare one such as `example.com:8080` is; a path right after `@`, such as `@check.py:42`, or in a
   URL path right after the host (no port), such as `https://host/x/check.py:42`, is skipped too); an
@@ -3002,11 +3113,16 @@ anomaly seams add       <ledger> --name <name> --owner <owner file> --replaces <
   `anomaly_loop/check.py`, ADR-0092) with no reason
   (`size_warnings` in `anomaly_loop/check.py`; none for a `ready-for-human` ticket or one whose covered ACs are all
   `docs` or `look`). Exit codes and the `warning:` prefix as for `check stories`. With no
-  error it prints, after the `warning:` lines, one `wave N:` line per wave (the tickets whose
-  blockers are all in earlier waves, whatever their status; those `conduct next` marks `par` first
-  with `in parallel` when there are two or more, then each other ticket with its clash reason) and
-  a `critical path:` line (the longest `Blocked by:` chain, a tie to the lower numbers), then
-  `slice check passed for <folder>`. With an error it prints neither. Nothing is written.
+  error it prints, after the `warning:` lines, the plan, tickets of any status: `at the start: <NN, NN>`
+  (the tickets with no blocker); one line per set of blockers (`after 01: 03, 04`,
+  `after 02 and 03: 05`, `after 01, 02 and 03: 06`), fewer blockers first, then the lower numbers;
+  one `<NN> waits for <NN> (same helper: <name>)` line per pair that shares a `seams.md` helper (each
+  `Touches:` an owner file of its line; a shared path alone does not count) with no direct or indirect
+  blocker between the two, several helpers in ledger order joined by a comma, the ticket with the longer
+  blocker chain waiting, on a tie the one with the shorter chain of tickets blocked behind it, then the
+  higher number; and a `critical path:` line (the longest
+  `Blocked by:` chain, a tie to the lower numbers), then `slice check passed for <folder>`. With an
+  error it prints no plan line and no passed line. Nothing is written.
 - `check subagent-bash` reads the `PreToolUse` hook JSON of a Bash call on standard input. When the
   input has `agent_id` (a subagent or an in-process teammate), it prints `{"hookSpecificOutput": {"hookEventName": "PreToolUse",
   "permissionDecision": "deny", "permissionDecisionReason": "..."}}` for a `tool_input.command`
@@ -3295,7 +3411,7 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   exit 2), then the **asking rule** as one `asking:` line (`ASKING_LINE` in
   `anomaly_loop/worklog.py`; ADR-0052), then `session: <uuid>` when no session env var is set, then
   any `host.hooks.start_notes(stage)` lines (on `claude`, `START_NOTES_BY_STAGE` in
-  `hosts/claude/hooks.py:24-28` emits `host note (claude):` guidance for `build`, `review`, and
+  `hosts/claude/hooks.py:27-31` emits `host note (claude):` guidance for `build`, `review`, and
   `conduct`: `build` and `review` route subagent answers through `SubagentHandback` and follow-ups/resumes
   via `SendMessage`, while `conduct` routes subagent/runner answers through `SubagentHandback` and
   relays `waiting: <agent ids> <why>` via `SendMessage` to that runner; the `conduct` note also names
@@ -3325,9 +3441,9 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   its ticket), it is `session name: <key> · <stage>`. `--ticket` is
   optional and two digits when given; key and stage are checked like `add`'s. It writes no file and
   follows the same `session_names` rule. Conduct calls it after the ticket pick, so a conduct
-  session gets the name of its first ticket, and the starters (slice step 5, conduct's chip) pass
+  session gets the name of its first ticket, and the starters (slice step 5, conduct step 16) pass
   the name as the new session's title and detach the started session (see The session-name hook).
-  Specify passes `<key> slice` the same way for its session card (see The specify skill).
+  Specify passes `<key> slice` the same way for its session offer (see The specify skill).
 - A start and an `add` belong together when their key, stage and ticket are equal: `start --ticket
   <NN>` is read only by an `add` with the same `--ticket`, and a start without one only by an `add`
   without one. So parallel tickets of one feature each read their own start.
@@ -3348,7 +3464,7 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   `metrics.jsonl` by session id, treating ad-hoc units (no ticket number) as 1 merged ticket per
   `build` line, summing list-price dollars over priced sessions (`worklog.is_priced`, where
   `cost_usd.total` is present and `unpriced_calls_by_model` is empty), and subtracting gaps over
-  `ELAPSED_GAP_MINUTES` (`anomaly_loop/constants.py`) with no `build` line open (see Wave report and
+  `ELAPSED_GAP_MINUTES` (`anomaly_loop/constants.py`) with no `build` line open (see Stop report and
   Progress; there is no separate CLI report action).
 
 ### log
@@ -3392,7 +3508,7 @@ python plugins/anomaly/scripts/anomaly.py preflight [--home <dir>] [--repo <fold
 
 Prints the fence card, one line per result, and saves no file: what the sandbox lets a command
 write (home, the project, the temp folder, git's worktrees folder), the version of each tool the
-pipeline calls, and each of the repo's `verify`, `e2e`, `install` and `codegen` commands that a
+pipeline calls, and each of the repo's `verify`, `e2e`, `install`, `codegen` and `wide_tests` commands that a
 readable deny rule matches as text. It runs no command of the repo. In no git repository it still
 runs: the project probe uses the folder, and the worktrees probe and the repo-command check print
 `not checked:`. The lines, the probes, the
@@ -3504,9 +3620,10 @@ its name.
 - `assess check|record`: check an input against earlier ideas, or record an idea
 - `nudge`: print the backfill line, the upgrade notice, the once-a-week reminder and the `bench stale` lines as a user-only message (for the hook)
 - `session-name`: the UserPromptSubmit hook: print the session title the transcript wants (reads the hook JSON on stdin)
+- `subagent-note`: the SubagentStart hook: print the plugin read rule as context for the subagent
 - `calibrate plan|effort|declare|fix|verify|decide|close|merge|drop|usage`: plan, declare, fix and verify experiments for the weekly review
-- `ticket show|gate|set-status|result|open|reviewed|verified|green|red|proof|amend|adhoc`: read and edit .anomaly tickets: the one writer of ticket lines
-- `ports`: print the adapter of every port, the repo-layer commands, the model roles, the user stops and the MR size budget
+- `ticket show|gate|set-status|built|result|open|reviewed|verified|green|red|proof|amend|adhoc`: read and edit .anomaly tickets: the one writer of ticket lines
+- `ports`: print the adapter of every port, the repo-layer commands, the model roles, the user stops, the MR size budget and the ticket limit
 - `host install`: install host-ready skills and agents for an AI runtime host
 - `profile set|explain`: write the profile one key at a time, or explain a key
 - `bench score|facts|replay|run`: score a reviewer or reader agent against a bench fixture, or replay frozen tickets headless under a plugin snapshot, or run plugin sets or a user fixture headless
@@ -3519,7 +3636,7 @@ its name.
 - `log add`: write a work unit's log.md
 - `frontier`: list the tickets of a work unit that can start now (exit 1 when none can)
 - `conduct next`: the helpers of the conduct skill
-- `progress`: print a work unit's stage, wave, tickets, MR gate and cost as one JSON object (writes nothing)
+- `progress`: print a work unit's stage, tickets, MR gate and cost as one JSON object (writes nothing)
 - `mr body|put|ready|show|reviewed|verified|finish|cleanup`: the helpers of the ship skill
 - `held add|close`: the held findings of a work unit (held.md)
 - `finding add|list`: the fixed findings of a work unit (findings.md)
@@ -3531,7 +3648,7 @@ its name.
 - `scratch`: print the temp path where a skill writes a per-session input file
 - `preflight`: print the fence card: write probes, tool versions and deny rules, saving no file
 - `doctor`: check the install: version, python, home and profile.md keys, saving no file; the sandbox fence card is `preflight`
-- `raised collect|label|batch|hand-sample|hand-apply|report`: collect raised findings, store their labels in home and batch them for a labeller and sample and apply hand labels and print counts of the rows, labels and tickets
+- `raised collect|label|batch|hand-sample|hand-apply|report|forget-text`: collect raised findings, store their labels in home and batch them for a labeller and sample and apply hand labels and print counts of the rows, labels and tickets and remove the stored finding text
 - `roadmap check`: read the roadmap table of .anomaly/roadmap.md
 
 Errors, including a usage error such as an unknown command or a missing option, print as one
@@ -3654,7 +3771,7 @@ It acts only on an explicit request from you or from `conduct`. The rules are in
 
 `anomaly:conduct` drives every ticket of one work unit through `anomaly:build` on one integration
 branch, then takes the one MR to the ready gate. It acts only on an explicit request from you.
-The rules are in [SKILL.md](../plugins/anomaly/skills/conduct/SKILL.md); the finish (steps 17 to 20) is in the side file [FINISH.md](../plugins/anomaly/skills/conduct/FINISH.md), read when `conduct next` says `finish`; the unattended recipe is under Next step. A ticket under conduct merges on its touched tests and records `Green:`; the full `command verify` runs once per MR, at finish step 19 before `mr verified`. A red finish run is not only a stop: FINISH.md step 19 re-runs the failing test files alone, fixes a real failure on the finish fix branch and verifies again ([ADR-0088](adr/0088-under-conduct-a-ticket-merges-on-its-touched-tests.md)). Under conduct, a ticket fixes its Lows and Nits that need no decision and holds only its `ask` items and look differences in `held.md`; steps 17 and 18 review them with the cumulative review's findings, fix the `fix` lines and ask the owner about the `ask` lines (the `open_items` stop), repeating the fix round while a round finds a Medium or higher; the `finish_cap` stop decides at the cap (the rules are in FINISH.md, the why in [ADR-0091](adr/0091-under-conduct-lows-and-nits-wait-for-the-finish.md), [ADR-0094](adr/0094-a-held-finding-has-a-kind-and-the-owner-answers-before-ready.md) and [ADR-0097](adr/0097-under-conduct-a-fixable-low-or-nit-is-fixed-at-the-ticket-again.md)). When `preflight` prints `writable: worktrees — no`, it builds in harness worktrees instead of `git worktree add` ([ADR-0062](adr/0062-under-a-sandbox-conduct-builds-in-harness-worktrees.md)).
+The rules are in [SKILL.md](../plugins/anomaly/skills/conduct/SKILL.md); the finish (steps 17 to 20) is in the side file [FINISH.md](../plugins/anomaly/skills/conduct/FINISH.md), read when `conduct next` says `finish`; the unattended recipe is under Next step. At its merge turn a ticket's branch takes in the integration tip if it lacks it, runs the touched tests and `command wide_tests` after that merge, and gets its UI or look check ([ADR-0109](adr/0109-conduct-starts-a-ticket-when-its-blockers-are-merged.md), [ADR-0111](adr/0111-a-ticket-branch-takes-in-the-tip-and-is-tested-before-it-merges.md), [RUNS.md](../plugins/anomaly/skills/conduct/RUNS.md)). A ticket under conduct merges on its touched tests and records `Green:`; the full `command verify` runs once per MR, at finish step 19 before `mr verified`. A red finish run is not only a stop: FINISH.md step 19 re-runs the failing test files alone, fixes a real failure on the finish fix branch and verifies again ([ADR-0088](adr/0088-under-conduct-a-ticket-merges-on-its-touched-tests.md)). Under conduct, a ticket fixes its Lows and Nits that need no decision and holds only its `ask` items and look differences in `held.md`; steps 17 and 18 review them with the cumulative review's findings, fix the `fix` lines and ask the owner about the `ask` lines (the `open_items` stop), repeating the fix round while a round finds a Medium or higher; the `finish_cap` stop decides at the cap (the rules are in FINISH.md, the why in [ADR-0091](adr/0091-under-conduct-lows-and-nits-wait-for-the-finish.md), [ADR-0094](adr/0094-a-held-finding-has-a-kind-and-the-owner-answers-before-ready.md) and [ADR-0097](adr/0097-under-conduct-a-fixable-low-or-nit-is-fixed-at-the-ticket-again.md)). When `preflight` prints `writable: worktrees — no`, it builds in harness worktrees instead of `git worktree add` ([ADR-0062](adr/0062-under-a-sandbox-conduct-builds-in-harness-worktrees.md)).
 
 ## The architecture skill
 
@@ -3697,7 +3814,7 @@ The rules are in [SKILL.md](../plugins/anomaly/skills/setup/SKILL.md); the guide
 
 ## The findings skill
 
-`anomaly:findings` is the fifth loop skill, beside `measure`, `observe`, `calibrate` and `assess`. It gives each stored raised finding a cause and an origin label, then names the weak points of the pipeline from the counts of `anomaly raised report` (see raised). The script counts; the model only labels, through the agent `anomaly:label` on the model role `label`, and names the weak points. It changes no skill, agent or rule text, and it stops at once when the profile key `finding_text` is not `on` ([ADR-0099](adr/0099-every-raised-finding-is-recorded-in-home-from-reviewer-transcripts.md), [ADR-0100](adr/0100-a-raised-finding-gets-one-cause-and-one-origin-label-from-closed-lists.md)). The rules are in [SKILL.md](../plugins/anomaly/skills/findings/SKILL.md).
+`anomaly:findings` is the fifth loop skill, beside `measure`, `observe`, `calibrate` and `assess`. It labels the stored raised findings with a cause and an origin, then names the weak points of the pipeline from the counts of `anomaly raised report` (see raised). The script counts; the model only labels, through the agent `anomaly:label` on the model role `label`, and names the weak points. It changes no skill, agent or rule text. Labelling needs the finding text, so with the profile key `finding_text` not `on` it skips the labelling and still names the weak points from the report ([ADR-0099](adr/0099-every-raised-finding-is-recorded-in-home-from-reviewer-transcripts.md), [ADR-0100](adr/0100-a-raised-finding-gets-one-cause-and-one-origin-label-from-closed-lists.md), [ADR-0106](adr/0106-a-raised-finding-is-stored-by-default-without-its-text.md)). The rules are in [SKILL.md](../plugins/anomaly/skills/findings/SKILL.md).
 
 ## Development
 

@@ -51,13 +51,15 @@ Write each `tickets/NN-slug.md` with Write, from 01, in dependency order, in the
 - Write `Size: ~<n> lines` on each ticket, with ` — <reason>` when it stays outside the band, a spike ticket included.
 - Set `Model:` to `implement_wide` when the ticket has `Restates:` or its `Touches:` names a seam another ticket owns in `seams.md` or in the seam row → ticket table of step 3; else `implement`.
 - `Out of scope:` names the sibling ticket that owns the next thing.
+- Each blocker carries its reason, as in `01 (calls parse_x)`. A valid reason is that the ticket needs another ticket's code, behaviour or measured result, or documents its finished work; editing the same file is not a reason.
+- A ticket that needs only a shared format of another ticket gets no blocker: both tickets copy the same `D-n` line with one exact example.
 - Each `T-n` term line and each ADR draft (`.anomaly/<work unit>/adr/…`, written by `specify`) lands in the first ticket that needs it. Name an ADR draft in its `Touches:`, not a `T-n` line (the glossary file is left to the finish docs pass). `Touches:` names `README.md` or the glossary file only when a `docs` AC makes it the deliverable; `check slice` warns on one with no `docs` AC.
 - Never write the lines formats.md lists as written later (`Result:` and the rest).
 - A ticket over 5 KB (not counting copied lines) is a warning: suggest a split.
 
 ## The checks and the gate
 
-1. Run `check slice`. Exit 1 stops the skill before the review: fix each error line. Put `warning:` lines, the `wave N:` lines, and the `critical path:` line into the handoff.
+1. Run `check slice`. Exit 1 stops the skill before the review: fix each error line. Put `warning:`, `at the start:`, `after`, `waits for`, `critical path:` lines in handoff.
 2. Run `anomaly:review` in mode `tickets` with the work unit folder.
 3. A Blocker stops the skill before it offers the next build step. List every other finding in the handoff. After a fix, ask `anomaly:review` for a delta round with the work unit folder, and say when this is the session's last review so `lens tally sum` runs.
 
@@ -67,4 +69,4 @@ Write each `tickets/NN-slug.md` with Write, from 01, in dependency order, in the
 2. Run `worklog add`, stage `slice`.
 3. Count the tickets whose status is `ready-for-agent`, whatever their blockers, because conduct builds a chain in order; skip `ready-for-human`, `needs-info`, `wontfix` and any other status.
 4. Name the next step by that count: `/anomaly:conduct <work unit>` for 2 or more, `/anomaly:build <work unit> <NN>` for exactly 1 when `ticket gate` passes it (its ticket number), no command for none or for a single ticket that the gate holds.
-5. When step 4 names a command, if the host can start a session, run `worklog name` first (`<work unit> conduct --ticket <NN>` for conduct, `<work unit> build --ticket <NN>` for build, `<NN>` the first startable ticket), propose a new session that runs that command and start it only on the user's yes, as boundaries.md says, with the name (the text after `session name: `) as the new session's title; detach the started session as boundaries.md says. Otherwise, with that command, offer `/clear` once, as boundaries.md says, then the command; never run `/clear`.
+5. When step 4 names a command, if the host can start a session, run `worklog name` first (`<work unit> conduct --ticket <NN>` for conduct, `<work unit> build --ticket <NN>` for build, `<NN>` the first startable ticket), ask whether to start a new session that runs that command and start it only on the user's yes, as boundaries.md says, with the name (the text after `session name: `) as the new session's title; detach the started session as boundaries.md says. On a no, or if the host cannot start a session, with that command, offer `/clear` once, as boundaries.md says, then the command; never run `/clear`.

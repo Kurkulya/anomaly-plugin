@@ -15,25 +15,25 @@ from tests.fixtures import assert_cli_error, run_cli, write_text
 from tests.test_check import slice_ticket
 from tests.test_frontier import stories_text, without_line
 
-LABELS = ('done', 'failed', 'open', 'next', 'cost')
+LABELS = ('done', 'failed', 'open', 'next', 'cost', 'conflict fixes')
 
 # The JSON of `conduct next <unit folder> --json [--context <k>]` (ticket 03): the field names and values the
-# tests read. A wave is `{schema, action: wave, reason, mode, tickets: [{ticket, pick, reason}]}`; a question is
+# tests read. A start is `{schema, action: start, reason, tickets: [{ticket, reason}]}`; a question is
 # `{schema, action: ask_user, stop, reason}`; the other actions hold `schema`, `action` and `reason` (`finish` may
 # add `ready`); every object may end with `clear_rule: missing`.
 SCHEMA, ACTION, REASON = 'schema', 'action', 'reason'
-MODE, TICKETS, TICKET, PICK, STOP = 'mode', 'tickets', 'ticket', 'pick', 'stop'
+TICKETS, TICKET, STOP = 'tickets', 'ticket', 'stop'
 IN_PROGRESS = 'in_progress'   # the `stop` of a question about a ticket that is already running
-WAVE, FRESH_SESSION, ASK_USER, FINISH = 'wave', 'fresh_session', 'ask_user', 'finish'
+START, WAIT, FRESH_SESSION, ASK_USER, FINISH = 'start', 'wait', 'fresh_session', 'ask_user', 'finish'
 DONE, AT = 'done', 'at'   # the action of a unit whose MR is ready on the current tip (D-56); the time field of `fresh_session` (D-67)
 READY, STALE = 'ready', 'stale'   # the field of a `finish` whose `Ready:` line is not its branch's tip, and its value (D-56, Amended)
-REPORT, REPORT_ERROR = 'report', 'report_error'   # the wave report of `conduct next` and its error text (AC-9, AC-10)
+REPORT, REPORT_ERROR = 'report', 'report_error'   # the stop report of `conduct next` and its error text (AC-9, AC-10)
+MERGED_LINE = 'merged_line'   # the field `--merged <NN>` adds, after the report fields and before `clear_rule`
 CLEAR_RULE, MISSING = 'clear_rule', 'missing'   # the last key of every object when no allow entry matches the clear tool (D-6, D-13)
 CLEAR_TOOL = 'mcp__ccd_session_mgmt__clear_session'
 CLEAR_SERVER = 'mcp__ccd_session_mgmt'
 FRESH_LINE = '2026-10-24 12:30 conduct: fresh session\n'   # the line `log add <unit> --stage conduct 'fresh session'` writes
 FRESH_AT = '2026-10-24 12:30'
-PARALLEL, SEQUENTIAL, PAR, SEQ = 'parallel', 'sequential', 'par', 'seq'
 CONTEXT_LIMIT = 300000   # at this many tokens or more the context stop applies (D-7)
 
 
@@ -66,14 +66,16 @@ class WaveReportTest(test_worklog.ReportCase):
     def cost_of_report(self):
         return worklog.cost_line(worklog.read_report(self.home, self.UNIT))
 
-    def test_wave_lines_builds_five_lines_labelled_done_failed_open_next_cost_with_the_counts_and_tickets(self):
-        """Alpha is done; bravo is in progress with no Result line, so failed; charlie can start; delta waits."""
+    def test_wave_lines_builds_six_lines_labelled_done_failed_open_next_cost_conflict_fixes_with_the_counts(self):
+        """Alpha is done; bravo is in progress with no Result line, so failed; charlie can start; delta waits. With no
+        log.md no merged ticket needed a conflict fix."""
         self.write_files()
         lines = self.wave_lines_of(self.unit(self.wave_tickets()))
-        self.assertEqual(len(lines), 5, lines)
+        self.assertEqual(len(lines), 6, lines)
         for line, label in zip(lines, LABELS):
             self.assertTrue(line.startswith(label), (label, line))
-        done, failed, opened, following, _ = lines
+        done, failed, opened, following, _, conflicts = lines
+        self.assertEqual(conflicts, 'conflict fixes: 0 of 1 merged tickets')
         self.assertTrue(has_count(done, 1), done)
         self.assertTrue(has_count(failed, 1) and 'bravo' in failed, failed)
         self.assertTrue(has_count(opened, 2) and 'charlie' in opened and 'delta' in opened, opened)
@@ -97,7 +99,7 @@ class WaveReportTest(test_worklog.ReportCase):
         tickets = self.wave_tickets()
         tickets['02-bravo'] = slice_ticket('02', blocked='01', status='in-progress', body='Result: branch · sha\n')
         lines = self.wave_lines_of(self.unit(tickets))
-        done, failed, opened, following, _ = lines
+        done, failed, opened = lines[:3]
         self.assertTrue(has_count(failed, 0) and 'bravo' not in failed, failed)
         self.assertTrue(has_count(opened, 3) and 'bravo' in opened, opened)
         self.assertTrue(has_count(done, 1), done)
@@ -109,7 +111,7 @@ class WaveReportTest(test_worklog.ReportCase):
         del tickets['04-delta']
         tickets['03-charlie'] = slice_ticket('03', blocked='02')
         lines = self.wave_lines_of(self.unit(tickets))
-        self.assertEqual(len(lines), 5, lines)
+        self.assertEqual(len(lines), 6, lines)
         self.assertTrue('none' in lines[3] and not any(name in lines[3] for name in ('alpha', 'bravo', 'charlie')),
                         lines[3])
 
@@ -118,11 +120,11 @@ class WaveReportTest(test_worklog.ReportCase):
         lines = self.wave_lines_of(self.unit(self.wave_tickets()))
         self.assertEqual(lines[4], self.cost_of_report())
 
-    def test_a_unit_with_no_measured_session_still_builds_five_lines_and_its_cost_line(self):
+    def test_a_unit_with_no_measured_session_still_builds_six_lines_and_its_cost_line(self):
         self.write_files([self.line('build', 'sess-delta', '16:12', started='16:02', ticket='01')], weighted={})
         folder = self.unit({'01-alpha': slice_ticket('01', status='done'), '02-bravo': slice_ticket('02', blocked='01')})
         lines = self.wave_lines_of(folder)
-        self.assertEqual(len(lines), 5, lines)
+        self.assertEqual(len(lines), 6, lines)
         for line, label in zip(lines, LABELS):
             self.assertTrue(line.startswith(label), (label, line))
         self.assertTrue(has_count(lines[1], 0), lines[1])
@@ -182,19 +184,36 @@ class ConductNextTest(test_progress.ProgressCase):
         self.assertEqual(len(out.splitlines()), 1, out)
         return json.loads(out)
 
-    def assert_keys(self, found, *keys):
-        """The object's keys are `keys`, then `report`, then `clear_rule` last, with the value `missing` (the test repo
-        has no allow entry for the clear tool unless the test writes one). AC-9: every object holds `report`."""
-        self.assertEqual(list(found), [*keys, REPORT, CLEAR_RULE], found)
+    def assert_keys(self, found, *keys, after_report=()):
+        """The object's keys are `keys`, then `report`, then `after_report`, then `clear_rule` last, with the value
+        `missing` (the test repo has no allow entry for the clear tool unless the test writes one)."""
+        self.assertEqual(list(found), [*keys, REPORT, *after_report, CLEAR_RULE], found)
         self.assertEqual(found[CLEAR_RULE], MISSING)
 
     def write_allow(self, *entries):
         """The repo's `.claude/settings.local.json` with these `permissions.allow` entries."""
         write_text(self.repo.root / '.claude' / 'settings.local.json', json.dumps({'permissions': {'allow': list(entries)}}))
 
+    def write_profile(self, *lines):
+        write_text(self.home / 'profile.md', '\n'.join(['---', *lines, '---', '']))
+
     def write_user_stops(self, **stops):
-        write_text(self.home / 'profile.md',
-                   '\n'.join(['---', 'user_stops:', *(f'  {name}: {value}' for name, value in stops.items()), '---', '']))
+        self.write_profile('user_stops:', *(f'  {name}: {value}' for name, value in stops.items()))
+
+    def apart(self, number, **kwargs):
+        """A ticket that touches its own file, so it shares nothing with another."""
+        return touching(number, f'`src/part{number}.py`', **kwargs)
+
+    def only_these(self, tickets):
+        """Replace the unit's tickets with `tickets`."""
+        shutil.rmtree(self.folder / 'tickets', ignore_errors=True)
+        self.unit(tickets)
+
+    def started(self, *extra):
+        """The ticket names of a `start`, in the order printed."""
+        found = self.decision(*extra)
+        self.assertEqual(found[ACTION], START, found)
+        return [entry[TICKET] for entry in found[TICKETS]]
 
     def commit_on(self, branch, name):
         """A new commit on `branch` (made the current branch, born by this call when new); returns its id."""
@@ -216,29 +235,133 @@ class ConductNextTest(test_progress.ProgressCase):
         super().setUp()
         self.write_files()
 
-    def test_it_prints_one_json_object_with_schema_1_an_action_and_a_reason(self):
+    def test_it_prints_one_json_object_with_schema_2_an_action_and_a_reason(self):
         """AC-18."""
         self.unit(self.independent_wave())
         found = self.decision()
-        self.assertEqual(found[SCHEMA], 1)
-        self.assertEqual(found[ACTION], WAVE)
+        self.assertEqual(found[SCHEMA], 2)
+        self.assertEqual(found[ACTION], START)
         self.assertTrue(found[REASON], found)
 
-    def test_the_report_field_holds_the_five_wave_lines_and_schema_stays_1(self):
-        """AC-9: the lines are the five lines `conduct.wave_lines` builds for the same unit and home."""
+    def test_the_report_field_holds_the_six_wave_lines(self):
+        """With nothing running, the lines are the ones `conduct.wave_lines` builds for the same unit and home."""
         self.unit(self.wave_tickets())
         found = self.decision()
-        self.assertEqual(found[SCHEMA], 1)
+        self.assertEqual(found[SCHEMA], 2)
         expected = conduct.wave_lines(self.folder, self.home)
-        self.assertEqual(len(expected), 5, expected)
+        self.assertEqual(len(expected), 6, expected)
         self.assertEqual(found[REPORT], expected)
 
+    def test_in_the_report_a_running_ticket_is_open_and_a_stopped_one_failed_and_neither_is_next(self):
+        """Alpha is done. A ticket `--running` names counts under open, under failed when `--stopped` names it too,
+        whatever its status; an in-progress ticket that is not named keeps counting as failed."""
+        both = '03-charlie, 04-delta'
+        for label, bravo, extra, failed, opened, following in (
+                ('nothing running', '', (), '1 (02-bravo)', f'2 ({both})', both),
+                ('a running one', '', ('--running', '02'), '0', f'3 (02-bravo, {both})', both),
+                ('running before it is in progress', '', ('--running', '02,03'), '0', f'3 (02-bravo, {both})',
+                 '04-delta'),
+                ('another one running', '', ('--running', '03'), '1 (02-bravo)', f'2 ({both})', '04-delta'),
+                ('a stopped one', '', ('--running', '02', '--stopped', '02'), '1 (02-bravo)', f'2 ({both})', both),
+                ('a stopped one with a Result line', 'Result: branch · sha\n', ('--running', '02', '--stopped', '02'),
+                 '1 (02-bravo)', f'2 ({both})', both),
+                ('stopped before it is in progress', '', ('--running', '02,03', '--stopped', '03'), '1 (03-charlie)',
+                 '2 (02-bravo, 04-delta)', '04-delta')):
+            with self.subTest(label):
+                self.only_these({'01-alpha': self.apart('01', status='done'),
+                                 '02-bravo': slice_ticket('02', status='in-progress',
+                                                          body=f'Touches: `src/part02.py`\n{bravo}'),
+                                 '03-charlie': self.apart('03'), '04-delta': self.apart('04')})
+                self.assertEqual(self.decision(*extra)[REPORT][:4],
+                                 ['done: 1', f'failed: {failed}', f'open: {opened}', f'next: {following}'])
+
+    def test_the_last_report_line_counts_the_done_tickets_with_a_conduct_conflict_line_once_each(self):
+        """A line of a ticket that is not done, a `build` line and a conduct line with more text do not count."""
+        self.unit({'01-alpha': self.apart('01', status='done'), '02-bravo': self.apart('02', status='done'),
+                   '03-charlie': self.apart('03', status='done'), '04-delta': self.apart('04')})
+        counted = ('2026-10-01 09:00 conduct: conflict 01-alpha\n'
+                   '2026-10-01 10:00 conduct: conflict 01-alpha\n'
+                   '2026-10-01 11:00 conduct: conflict 04-delta\n'
+                   '2026-10-01 12:00 build: conflict 02-bravo\n'
+                   '2026-10-01 13:00 conduct: conflict 03-charlie again\n')
+        for label, text, number in (('no log.md', None, 0), ('one ticket', counted, 1),
+                                    ('two tickets', counted + '2026-10-01 14:00 conduct: conflict 02-bravo\n', 2)):
+            with self.subTest(label):
+                if text is not None:
+                    write_text(self.folder / 'log.md', text)
+                self.assertEqual(self.decision()[REPORT][5], f'conflict fixes: {number} of 3 merged tickets')
+
+    def test_merged_adds_the_merged_line_with_the_done_count_the_running_and_the_started_tickets(self):
+        """`running` is in ticket order, holds a stopped ticket and no done one; `started` is in the order of the
+        action's tickets (the longest chain first); an empty part is left out."""
+        done, run = {'status': 'done'}, {'status': 'in-progress'}
+        two_running = {'01-alpha': done, '02-bravo': run, '03-charlie': run, '04-delta': {'blocked': '02'}}
+        for label, tickets, merged, extra, action, line in (
+                ('running and started', {'01-alpha': done, '02-bravo': run, '03-charlie': {}, '04-delta': {},
+                                         '05-echo': {'blocked': '04'}},
+                 '01', ('--running', '02'), START, 'merged 01-alpha · 1/5 done · running 02 · started 04, 03'),
+                ('only running', two_running, '01', ('--running', '03,02'), WAIT,
+                 'merged 01-alpha · 1/4 done · running 02, 03'),
+                ('a stopped one', two_running, '01', ('--running', '02,03', '--stopped', '03'), WAIT,
+                 'merged 01-alpha · 1/4 done · running 02, 03'),
+                ('every running one stopped', two_running, '01', ('--running', '02,03', '--stopped', '02,03'), ASK_USER,
+                 'merged 01-alpha · 1/4 done · running 02, 03'),
+                ('only started', {'01-alpha': done, '02-bravo': done, '03-charlie': {}}, '02', (), START,
+                 'merged 02-bravo · 2/3 done · started 03'),
+                ('a finished unit', {'01-alpha': done, '02-bravo': done}, '02', (), FINISH,
+                 'merged 02-bravo · 2/2 done'),
+                ('a question', {'01-alpha': done, '02-bravo': {'status': 'ready-for-human'}}, '01', (), ASK_USER,
+                 'merged 01-alpha · 1/2 done'),
+                ('done tickets named as running', {'01-alpha': done, '02-bravo': done, '03-charlie': run,
+                                                   '04-delta': {'blocked': '03'}},
+                 '01', ('--running', '01,02,03'), WAIT, 'merged 01-alpha · 2/4 done · running 03')):
+            with self.subTest(label):
+                self.only_these({stem: self.apart(stem[:2], **kwargs) for stem, kwargs in tickets.items()})
+                found = self.decision('--merged', merged, *extra)
+                self.assertEqual((found[ACTION], found.get(MERGED_LINE)), (action, line), found)
+
+    def test_the_merged_line_says_conflict_fixed_only_for_a_conduct_conflict_line_of_that_ticket(self):
+        self.unit({'01-alpha': self.apart('01', status='done'), '02-bravo': self.apart('02', status='done'),
+                   '03-charlie': self.apart('03')})
+        for label, text, mark in (
+                ('its line', 'conduct: conflict 02-bravo', ' (conflict fixed)'),
+                ('the line of another ticket', 'conduct: conflict 01-alpha', ''),
+                ('a build line', 'build: conflict 02-bravo', ''),
+                ('a conduct line with more text', 'conduct: conflict 02-bravo again', '')):
+            with self.subTest(label):
+                write_text(self.folder / 'log.md', f'2026-10-01 09:00 {text}\n')
+                self.assertEqual(self.decision('--merged', '02').get(MERGED_LINE),
+                                 f'merged 02-bravo{mark} · 2/3 done · started 03')
+
+    def test_a_merged_value_that_is_not_the_number_of_a_done_ticket_exits_2_naming_it(self):
+        """The check comes before any step, a red tip included."""
+        self.unit({'01-alpha': self.apart('01', status='done'), '02-bravo': self.apart('02', status='done'),
+                   '03-charlie': self.apart('03', status='in-progress')})
+        self.assertIn(MERGED_LINE, self.decision('--merged', '01'))   # the option itself is read
+        for label, extra, value in (('not done', (), '03'), ('no ticket file', (), '97'), ('one digit', (), '7'),
+                                    ('not a number', (), 'x'), ('two numbers', (), '01,02'), ('empty', (), ''),
+                                    ('not done, with a red tip', ('--red',), '03')):
+            with self.subTest(label):
+                result = self.run_next('--merged', value, *extra)
+                assert_cli_error(self, result, '--merged', value)
+                self.assertNotIn('unrecognized', result[2])
+                self.assertEqual(result[1], '')
+
+    def test_two_blockers_with_no_reasons_hold_a_ticket_until_both_are_done(self):
+        for status, startable in (('ready-for-agent', ['03-charlie']), ('done', ['02-bravo'])):
+            with self.subTest(third=status):
+                self.unit({'01-alpha': slice_ticket('01', status='done'),
+                           '02-bravo': slice_ticket('02', blocked='01, 03'),
+                           '03-charlie': slice_ticket('03', status=status)})
+                found = self.decision()
+                self.assertEqual([entry[TICKET] for entry in found[TICKETS]], startable)
+
     def test_a_unit_with_no_worklog_line_still_prints_its_step_with_report_null_and_the_error(self):
-        """AC-10: the step is the wave of the unit; the worklog is empty, so no report can be read."""
+        """AC-10: the step is the start of the unit; the worklog is empty, so no report can be read."""
         self.write_files([])
         self.unit(self.independent_wave())
         found = self.decision()
-        self.assertEqual((found[SCHEMA], found[ACTION]), (1, WAVE))
+        self.assertEqual((found[SCHEMA], found[ACTION]), (2, START))
         self.assertIsNone(found[REPORT])
         self.assertEqual(found[REPORT_ERROR], 'no lines for work unit')
 
@@ -250,99 +373,223 @@ class ConductNextTest(test_progress.ProgressCase):
                 self.unit(self.independent_wave())
                 (self.home / name).write_bytes(b'\xff\xfe\n')
                 found = self.decision()
-                self.assertEqual((found[SCHEMA], found[ACTION]), (1, WAVE))
+                self.assertEqual((found[SCHEMA], found[ACTION]), (2, START))
                 self.assertIsNone(found[REPORT])
                 self.assertIn(name, found[REPORT_ERROR])
+
+    def test_a_log_md_that_is_not_utf8_gives_report_null_and_with_merged_exits_2_naming_it(self):
+        """With `--context` the step does not read log.md, so only the report and the merged line can."""
+        self.unit({'01-alpha': self.apart('01', status='done'), '02-bravo': self.apart('02')})
+        (self.folder / 'log.md').write_bytes(b'\xff\xfe\n')
+        found = self.decision('--context', '1')
+        self.assertEqual(found[ACTION], START)
+        self.assertIsNone(found[REPORT])
+        self.assertIn('log.md', found[REPORT_ERROR])
+        result = self.run_next('--context', '1', '--merged', '01')
+        assert_cli_error(self, result, 'log.md')
+        self.assertEqual(result[1], '')
 
     def test_a_unit_whose_tickets_are_all_done_gives_finish_with_a_reason(self):
         """AC-18: the frontier says the unit is finished."""
         self.unit({'01-alpha': slice_ticket('01', status='done'), '02-bravo': slice_ticket('02', status='done')})
         found = self.decision()
-        self.assertEqual((found[SCHEMA], found[ACTION]), (1, FINISH))
+        self.assertEqual((found[SCHEMA], found[ACTION]), (2, FINISH))
         self.assertTrue(found[REASON], found)
 
-    def test_tickets_that_share_no_path_or_seam_owner_are_a_parallel_wave_of_the_startable_tickets_in_order(self):
-        """AC-19: only the startable tickets are listed (bravo, delta), in frontier order; each has the pick `par`
-        and a reason. The ledger holds an owner that neither ticket touches."""
+    def test_start_holds_the_startable_tickets_each_with_a_reason_and_no_mode_or_pick(self):
+        """ADR-0109: only the startable tickets are listed (bravo, delta). The ledger holds an owner that neither
+        ticket touches."""
         write_text(self.folder / 'seams.md', '- other seam · src/other.py (`other`) · replaces nothing (ticket 01)\n')
         self.unit(self.independent_wave())
         found = self.decision()
-        self.assertEqual((found[ACTION], found[MODE]), (WAVE, PARALLEL))
-        self.assertEqual([(entry[TICKET], entry[PICK]) for entry in found[TICKETS]],
-                         [('02-bravo', PAR), ('04-delta', PAR)])
-        self.assertTrue(all(entry[REASON] for entry in found[TICKETS]), found)
+        self.assertEqual((found[SCHEMA], found[ACTION]), (2, START))
+        self.assert_keys(found, SCHEMA, ACTION, REASON, TICKETS)
+        self.assertEqual(sorted(entry[TICKET] for entry in found[TICKETS]), ['02-bravo', '04-delta'])
+        for entry in found[TICKETS]:
+            self.assertEqual(list(entry), [TICKET, REASON])
+            self.assertTrue(entry[REASON], found)
 
-    def test_two_tickets_that_touch_the_same_path_are_a_sequential_wave_with_a_seq_reason_naming_the_path(self):
-        """AC-19: shared path `src/shared.py`."""
+    def test_start_holds_at_most_the_ticket_limit_minus_the_running_tickets(self):
+        """The limit is 4 unless the profile key `parallel_tickets` sets it; which of the ready tickets start is not
+        pinned here."""
+        ready = [f'0{number}-part' for number in range(2, 9)]
+        self.unit({'01-alpha': self.apart('01', status='in-progress'),
+                   **{stem: self.apart(stem[:2]) for stem in ready},
+                   '09-blocked': self.apart('09', blocked='01')})
+        for limit, count in ((None, 3), ('2', 1), ('7', 6)):
+            with self.subTest(limit=limit):
+                self.write_profile(*([f'parallel_tickets: {limit}'] if limit else []))
+                names = self.started('--running', '01')
+                self.assertEqual(len(set(names)), count, names)
+                self.assertEqual(len(names), count, names)
+                self.assertLessEqual(set(names), set(ready))
+        with self.subTest('nothing running'):
+            (self.folder / 'tickets' / '01-alpha.md').write_text(self.apart('01', status='done'), encoding='utf-8')
+            self.write_profile()
+            self.assertEqual(len(self.started()), 4)
+
+    def test_with_fewer_places_than_ready_tickets_the_longest_unfinished_chain_behind_starts_first(self):
+        """The length of the chain of unfinished tickets behind a ticket decides, not their number; a tie takes the
+        lower number. In the last case the blocked tickets hold a blocker cycle and the command still ends."""
+        for label, limit, tickets, chosen in (
+                ('a higher number with the longer chain', 1,
+                 {'01': {}, '02': {}, '03': {'blocked': '02'}}, ['02']),
+                ('a tie', 1, {'01': {}, '02': {}, '03': {'blocked': '02'}, '04': {'blocked': '01'}}, ['01']),
+                ('a chain of two against three directly behind', 1,
+                 {'01': {}, '02': {}, '03': {'blocked': '02'}, '04': {'blocked': '03'},
+                  '05': {'blocked': '01'}, '06': {'blocked': '01'}, '07': {'blocked': '01'}}, ['02']),
+                ('a done ticket behind', 1,
+                 {'01': {}, '02': {}, '03': {'blocked': '01', 'status': 'done'}, '04': {'blocked': '02'}}, ['02']),
+                ('two places', 2,
+                 {'01': {}, '02': {}, '03': {}, '04': {'blocked': '02'}, '05': {'blocked': '03'},
+                  '06': {'blocked': '05'}}, ['02', '03']),
+                ('a blocker cycle behind', 1,
+                 {'01': {}, '02': {'blocked': '01, 03'}, '03': {'blocked': '02'}}, ['01'])):
+            with self.subTest(label):
+                self.write_profile(f'parallel_tickets: {limit}')
+                self.only_these({f'{number}-part': self.apart(number, **kwargs) for number, kwargs in tickets.items()})
+                self.assertEqual(sorted(self.started()), [f'{number}-part' for number in chosen])
+
+    def test_inline_or_a_host_with_no_nested_agents_makes_the_ticket_limit_1(self):
+        """`parallel_tickets` is 4 in the profile."""
+        self.write_profile('parallel_tickets: 4')
+        ready = {'01-alpha': self.apart('01'), '02-bravo': self.apart('02'), '03-charlie': self.apart('03')}
+        for extra, count in ((('--host', 'claude'), 3), (('--inline',), 1), (('--host', 'codex'), 1),
+                             (('--host', 'antigravity'), 1), (('--host', 'generic'), 1)):
+            with self.subTest(extra=extra):
+                self.only_these(ready)
+                self.assertEqual(len(self.started(*extra)), count)
+                if count == 1:
+                    found = self.decision('--running', '01', *extra)
+                    self.assertEqual(found[ACTION], WAIT, found)
+                    self.assertIn('no free place', found[REASON])
+
+    def test_a_named_ticket_counts_as_running_until_it_is_done(self):
+        """A named ticket takes a place and is not started again, before its status is `in-progress` too; a named
+        done ticket takes none, and a number given twice counts once."""
+        self.write_profile('parallel_tickets: 2')
+        others = {'03-charlie': self.apart('03'), '04-delta': self.apart('04'), '05-echo': self.apart('05')}
+        for label, status, running, count in (('not yet in progress', 'ready-for-agent', '02', 1),
+                                              ('in progress', 'in-progress', '02', 1),
+                                              ('named twice', 'ready-for-agent', '02,02', 1),
+                                              ('a done ticket', 'ready-for-agent', '01', 2),
+                                              ('done and running', 'in-progress', '01,02', 1)):
+            with self.subTest(label):
+                self.unit({'01-alpha': self.apart('01', status='done'),
+                           '02-bravo': self.apart('02', status=status), **others})
+                names = self.started('--running', running)
+                self.assertEqual(len(names), count, names)
+                if '02' in running:
+                    self.assertNotIn('02-bravo', names)
+                self.assertNotIn('01-alpha', names)
+
+    def test_a_running_number_with_no_ticket_file_exits_2_naming_it(self):
+        self.unit({'01-alpha': self.apart('01'), '02-bravo': self.apart('02')})
+        self.assertEqual(self.started('--running', '01'), ['02-bravo'])   # the option itself is read
+        result = self.run_next('--running', '01,97')
+        assert_cli_error(self, result, '97')
+        self.assertEqual(result[1], '')
+        for value in ('1', '01,,02'):
+            with self.subTest(value):
+                result = self.run_next('--running', value)
+                assert_cli_error(self, result, '(NN)')
+                self.assertEqual(result[1], '')
+
+    def test_a_named_ticket_that_waits_for_a_person_is_still_running_beside_a_ready_line_on_the_tip(self):
+        """A named ticket runs until it is `done`, so the unit is not finished."""
+        branch = f'feat/{self.UNIT}'
+        tip = self.commit_on(branch, 'tip')
+        self.unit({'01-alpha': self.apart('01', status='needs-info')})
+        self.write_ready(tip, branch)
+        self.assertEqual(self.decision('--running', '01')[ACTION], WAIT)
+
+    def test_two_tickets_that_list_the_same_file_are_both_in_one_start(self):
+        """ADR-0109: a shared file that is no owner file of a seam line does not hold a ticket back."""
+        write_text(self.folder / 'seams.md', self.SEAM_LINE)
         self.unit({'01-alpha': touching('01', 'src/alpha.py and src/shared.py (`load`, new `fetch` helper)'),
                    '02-bravo': touching('02', '`src/bravo.py` (`parse`), `src/shared.py`')})
-        found = self.decision()
-        self.assertEqual((found[ACTION], found[MODE]), (WAVE, SEQUENTIAL))
-        self.assertEqual([(entry[TICKET], entry[PICK]) for entry in found[TICKETS]],
-                         [('01-alpha', SEQ), ('02-bravo', SEQ)])
-        self.assertTrue(all(entry[REASON] for entry in found[TICKETS]), found)
-        self.assertTrue(any('src/shared.py' in entry[REASON] for entry in found[TICKETS]), found)
+        self.assertEqual(sorted(self.started()), ['01-alpha', '02-bravo'])
 
     SEAM_LINE = ('- the seam · `src/core/seam.py` (`parse`), `src/core/other.py` (`load`) · '
                  'replaces a copy (ticket 01)\n')   # one ledger line with two owner files
 
-    def test_two_tickets_that_touch_two_owner_files_of_one_seam_line_are_a_sequential_wave_naming_the_seam(self):
-        """AC-19 (Amended): the rule is per seam line, not per file: alpha touches `seam.py` and bravo `other.py`,
-        both owners of `the seam`, so both are `seq`; bravo's reason names the seam, its file and the other
-        ticket's file and name."""
+    def test_a_ticket_that_shares_a_seam_line_with_a_chosen_or_running_ticket_is_left_out(self):
+        """The rule is per seam line: the same owner file, or two owner files of one line. Which of the two ready
+        tickets is chosen is not pinned here."""
         write_text(self.folder / 'seams.md', self.SEAM_LINE)
-        self.unit({'01-alpha': touching('01', '`src/core/seam.py`'),
-                   '02-bravo': touching('02', '`src/core/other.py` (`load`, reused)')})
-        found = self.decision()
-        self.assertEqual((found[ACTION], found[MODE]), (WAVE, SEQUENTIAL))
-        self.assertEqual([(entry[TICKET], entry[PICK]) for entry in found[TICKETS]],
-                         [('01-alpha', SEQ), ('02-bravo', SEQ)])
-        reason = found[TICKETS][1][REASON]
-        for part in ('the seam', 'src/core/other.py', 'src/core/seam.py', '01-alpha'):
-            self.assertIn(part, reason)
+        for label, second in (('the same owner file', '`src/core/seam.py`'),
+                              ('two owner files of one line', '`src/core/other.py` (`load`, reused)')):
+            for status in ('ready-for-agent', 'in-progress'):
+                with self.subTest(label, first=status):
+                    self.unit({'01-alpha': touching('01', '`src/core/seam.py`', status=status),
+                               '02-bravo': touching('02', second), '03-charlie': self.apart('03')})
+                    if status == 'in-progress':
+                        self.assertEqual(self.started('--running', '01'), ['03-charlie'])
+                        continue
+                    names = self.started()
+                    self.assertEqual(len(names), 2, names)
+                    self.assertIn('03-charlie', names)
 
-    def test_two_tickets_that_touch_the_same_owner_file_say_so_in_the_reason(self):
-        """AC-19 (Amended): the same owner file, edited by both."""
-        write_text(self.folder / 'seams.md', self.SEAM_LINE)
-        self.unit({'01-alpha': touching('01', '`src/core/seam.py`'), '02-bravo': touching('02', '`src/core/seam.py`')})
-        found = self.decision()
-        self.assertEqual([entry[PICK] for entry in found[TICKETS]], [SEQ, SEQ])
-        self.assertTrue(all('the seam' in entry[REASON] for entry in found[TICKETS][1:]), found)
+    def test_a_ticket_with_no_touched_path_starts_only_alone(self):
+        """Nothing is known of its files. With a no-path ticket beside another ready one, either may start, not both."""
+        done = {'01-alpha': self.apart('01', status='done')}
+        with self.subTest('the only ready one'):
+            self.only_these({**done, '02-bravo': slice_ticket('02')})
+            self.assertEqual(self.started(), ['02-bravo'])
+        for label, other in (('beside a chosen ticket', self.apart('03')), ('two of them', slice_ticket('03'))):
+            with self.subTest(label):
+                self.only_these({**done, '02-bravo': slice_ticket('02'), '03-charlie': other})
+                names = self.started()
+                self.assertIn(names, (['02-bravo'], ['03-charlie']))
+        with self.subTest('beside a running ticket'):
+            self.only_these({'01-alpha': self.apart('01', status='in-progress'), '02-bravo': slice_ticket('02'),
+                             '03-charlie': self.apart('03')})
+            self.assertEqual(self.started('--running', '01'), ['03-charlie'])
 
-    def test_a_ticket_is_par_when_it_clashes_with_no_ticket_already_par_in_frontier_order(self):
-        """AC-19 (PARALLEL.md step 1): alpha (x, y) is par; bravo (y, z) clashes with alpha on y, so it is seq and
-        names y and alpha; charlie (w) clashes with no par ticket, so it is par; two par tickets make it parallel."""
-        self.unit({'01-alpha': touching('01', 'src/x.py and src/y.py'),
-                   '02-bravo': touching('02', 'src/y.py, src/z.py'), '03-charlie': touching('03', 'src/w.py')})
-        found = self.decision()
-        self.assertEqual((found[ACTION], found[MODE]), (WAVE, PARALLEL))
-        self.assertEqual([(entry[TICKET], entry[PICK]) for entry in found[TICKETS]],
-                         [('01-alpha', PAR), ('02-bravo', SEQ), ('03-charlie', PAR)])
-        self.assertIn('src/y.py', found[TICKETS][1][REASON])
-        self.assertIn('01-alpha', found[TICKETS][1][REASON])
+    def test_with_a_running_ticket_and_nothing_to_start_it_gives_wait_naming_every_cause(self):
+        """ADR-0109: ticket 01 runs in each case. `words` are what the reason must name."""
+        running = self.apart('01', status='in-progress')
+        seam_running = touching('01', '`src/core/seam.py`', status='in-progress')
+        for label, tickets, limit, words in (
+                ('no free place', {'02-bravo': self.apart('02')}, '1', ('no free place',)),
+                ('open blockers', {'02-bravo': self.apart('02', blocked='01')}, None, ('02-bravo', 'blocked by')),
+                ('a shared helper', {'01-alpha': seam_running, '02-bravo': touching('02', '`src/core/other.py`')},
+                 None, ('the seam',)),
+                ('a ready ticket with no path', {'02-bravo': slice_ticket('02')}, None, ('Touches:', '02-bravo')),
+                ('a running ticket with no path',
+                 {'01-alpha': slice_ticket('01', status='in-progress'), '02-bravo': self.apart('02')},
+                 None, ('Touches:', '01-alpha')),
+                ('a person', {'02-bravo': self.apart('02', status='ready-for-human')}, None,
+                 ('02-bravo', 'waits for a person')),
+                ('nothing left', {'02-bravo': self.apart('02', status='done')}, None, ('no ticket left to start',)),
+                ('named before it is in progress', {'01-alpha': self.apart('01')}, None, ('no ticket left to start',)),
+                ('two causes', {'02-bravo': self.apart('02', blocked='01'),
+                                '03-charlie': self.apart('03', status='ready-for-human')},
+                 None, ('02-bravo', 'blocked by', '03-charlie', 'waits for a person'))):
+            with self.subTest(label):
+                write_text(self.folder / 'seams.md', self.SEAM_LINE)
+                self.write_profile(*([f'parallel_tickets: {limit}'] if limit else []))
+                self.only_these({'01-alpha': running, **tickets})
+                found = self.decision('--running', '01')
+                self.assertEqual((found[SCHEMA], found[ACTION]), (2, WAIT), found)
+                self.assert_keys(found, SCHEMA, ACTION, REASON)
+                for word in words:
+                    self.assertIn(word, found[REASON])
+        with self.subTest('a stopped ticket beside open blockers'):
+            self.write_profile()
+            self.only_these({'01-alpha': running, '02-bravo': self.apart('02', status='in-progress'),
+                             '03-charlie': self.apart('03', blocked='01')})
+            found = self.decision('--running', '01,02', '--stopped', '02')
+            self.assertEqual((found[SCHEMA], found[ACTION]), (2, WAIT), found)
+            self.assert_keys(found, SCHEMA, ACTION, REASON)
+            for word in ('02-bravo', 'stopped', '03-charlie', 'blocked by'):
+                self.assertIn(word, found[REASON])
 
-    def test_a_ticket_with_no_touched_path_is_seq(self):
-        """AC-19: nothing is known of the files, so it cannot be shown independent; the other two stay par."""
-        self.unit({'01-alpha': touching('01', 'src/a.py'), '02-bravo': slice_ticket('02'),
-                   '03-charlie': touching('03', 'src/c.py')})
-        found = self.decision()
-        self.assertEqual((found[ACTION], found[MODE]), (WAVE, PARALLEL))
-        self.assertEqual([(entry[TICKET], entry[PICK]) for entry in found[TICKETS]],
-                         [('01-alpha', PAR), ('02-bravo', SEQ), ('03-charlie', PAR)])
-
-    def test_a_lone_par_ticket_is_demoted_to_seq_with_a_reason_that_names_no_clash(self):
-        """AC-19: alpha clashes with nobody before it, but bravo clashes with alpha, so fewer than two are par and the
-        wave is sequential; alpha's reason does not name the shared path, which is bravo's."""
-        self.unit({'01-alpha': touching('01', 'src/shared.py'), '02-bravo': touching('02', 'src/shared.py')})
-        found = self.decision()
-        self.assertEqual((found[MODE], [entry[PICK] for entry in found[TICKETS]]), (SEQUENTIAL, [SEQ, SEQ]))
-        self.assertNotIn('src/shared.py', found[TICKETS][0][REASON])
-        self.assertIn('src/shared.py', found[TICKETS][1][REASON])
-
-    def test_a_short_path_and_its_long_form_or_a_folder_and_a_file_in_it_are_one_shared_path_and_one_seam_owner(self):
+    def test_a_short_path_and_its_long_form_or_a_folder_and_a_file_in_it_are_one_seam_owner(self):
         """A short path matches its long form (a `/`-bounded suffix) and a folder matches a file under it, in either
-        order and against a seam owner too, so each pair is a sequential wave."""
-        write_text(self.folder / 'seams.md', '- the seam · `plugins/x/loop/ports.py` (`load`), `src/other.py` (`run`) · '
+        order, against a seam owner, so only one ticket of each pair starts."""
+        write_text(self.folder / 'seams.md', '- the seam · `plugins/x/loop/ports.py` (`load`), `src/other.py` (`run`), '
+                                             '`plugins/x/skills/build/SKILL.md` (`build`) · '
                                              'replaces a copy (ticket 01)\n')
         for label, first, second in (
                 ('short and long', '`loop/ports.py`', '`plugins/x/loop/ports.py`'),
@@ -351,44 +598,28 @@ class ConductNextTest(test_progress.ProgressCase):
                 ('short touch of a long owner', '`loop/ports.py`', '`src/other.py`'),
                 ('folder touch of a file owner', '`plugins/x/loop/`', '`src/other.py`')):
             with self.subTest(label):
-                self.unit({'01-alpha': touching('01', first), '02-bravo': touching('02', second)})
-                found = self.decision()
-                self.assertEqual((found[MODE], [entry[PICK] for entry in found[TICKETS]]), (SEQUENTIAL, [SEQ, SEQ]))
+                self.unit({'01-alpha': touching('01', first), '02-bravo': touching('02', second),
+                           '03-charlie': self.apart('03')})
+                names = self.started()
+                self.assertEqual(len(names), 2, names)
+                self.assertIn('03-charlie', names)
 
     def test_a_context_of_300000_gives_fresh_session_and_below_it_the_action_of_the_state(self):
-        """AC-20: the same unit gives `wave` at 0 and 299999 and `fresh_session` at 300000 and above; with no
+        """AC-20: the same unit gives `start` at 0 and 299999 and `fresh_session` at 300000 and above; with no
         `--context` it gives the state's action."""
         self.unit(self.independent_wave())
-        self.assertEqual(self.decision()[ACTION], WAVE)
-        for value, action in (('0', WAVE), (str(CONTEXT_LIMIT - 1), WAVE), (str(CONTEXT_LIMIT), FRESH_SESSION),
+        self.assertEqual(self.decision()[ACTION], START)
+        for value, action in (('0', START), (str(CONTEXT_LIMIT - 1), START), (str(CONTEXT_LIMIT), FRESH_SESSION),
                               (str(CONTEXT_LIMIT + 1), FRESH_SESSION)):
             with self.subTest(context=value):
                 found = self.decision('--context', value)
-                self.assertEqual((found[SCHEMA], found[ACTION]), (1, action))
+                self.assertEqual((found[SCHEMA], found[ACTION]), (2, action))
                 self.assertTrue(found[REASON], found)
 
-    def test_parallel_pick_set_to_ask_turns_a_parallel_wave_into_ask_user_naming_that_stop(self):
-        """AC-21: the question keeps the wave's `mode` and `tickets`, so conduct can show the checklist."""
-        self.write_user_stops(parallel_pick='ask')
-        self.unit(self.independent_wave())
-        found = self.decision()
-        self.assertEqual((found[SCHEMA], found[ACTION], found[STOP]), (1, ASK_USER, 'parallel_pick'))
-        self.assertTrue(found[REASON], found)
-        self.assertEqual(found[MODE], PARALLEL)
-        self.assertEqual([(entry[TICKET], entry[PICK]) for entry in found[TICKETS]],
-                         [('02-bravo', PAR), ('04-delta', PAR)])
-        self.assert_keys(found, SCHEMA, ACTION, STOP, REASON, MODE, TICKETS)
-
-    def test_parallel_pick_set_to_ask_leaves_a_sequential_wave_a_wave(self):
-        """AC-21: a sequential wave has nothing to pick."""
-        self.write_user_stops(parallel_pick='ask')
-        self.unit({'01-alpha': touching('01', 'src/shared.py'), '02-bravo': touching('02', 'src/shared.py')})
-        found = self.decision()
-        self.assertEqual((found[ACTION], found[MODE]), (WAVE, SEQUENTIAL))
-
     def test_a_ticket_in_progress_gives_ask_user_naming_it_whether_or_not_another_can_start(self):
-        """AC-18 (Amended): `stop` is `in_progress`; the reason names the ticket; it comes before the wave and, with
-        nothing else startable, before the frontier stop; only the context stop at 300000 comes first."""
+        """`stop` is `in_progress`; the reason names the ticket; it comes before the start and, with nothing else
+        startable, before the frontier stop. A red tip and the context limit at 300000 come before it, and it comes
+        before the stopped tickets."""
         self.unit({'01-alpha': slice_ticket('01', status='done'),
                    '02-bravo': slice_ticket('02', blocked='01', status='in-progress'),
                    '03-charlie': touching('03', 'src/c.py', blocked='01')})
@@ -397,7 +628,7 @@ class ConductNextTest(test_progress.ProgressCase):
                 if not startable:
                     write_text(self.folder / 'tickets' / '03-charlie.md', slice_ticket('03', blocked='02'))
                 found = self.decision()
-                self.assertEqual((found[SCHEMA], found[ACTION], found[STOP]), (1, ASK_USER, IN_PROGRESS))
+                self.assertEqual((found[SCHEMA], found[ACTION], found[STOP]), (2, ASK_USER, IN_PROGRESS))
                 self.assertIn('02-bravo', found[REASON])
                 self.assertNotIn('03-charlie', found[REASON])
                 self.assert_keys(found, SCHEMA, ACTION, STOP, REASON)
@@ -409,6 +640,11 @@ class ConductNextTest(test_progress.ProgressCase):
         found = self.decision()
         self.assertEqual(found[STOP], IN_PROGRESS)
         self.assertTrue('01-alpha' in found[REASON] and '02-bravo' in found[REASON], found)
+        with self.subTest('one of them is this conduct\'s own'):
+            found = self.decision('--running', '01')
+            self.assertEqual((found[ACTION], found[STOP]), (ASK_USER, IN_PROGRESS), found)
+            self.assertIn('02-bravo', found[REASON])
+            self.assertNotIn('01-alpha', found[REASON])
 
     def test_a_blocked_or_waiting_unit_with_nothing_running_gives_ask_user_with_the_frontier_stop(self):
         """AC-18 (D-48): alpha is done, bravo waits for a person; nothing starts, nothing runs, the unit is not
@@ -416,7 +652,7 @@ class ConductNextTest(test_progress.ProgressCase):
         self.unit({'01-alpha': slice_ticket('01', status='done'),
                    '02-bravo': slice_ticket('02', blocked='01', status='ready-for-human')})
         found = self.decision()
-        self.assertEqual((found[SCHEMA], found[ACTION], found[STOP]), (1, ASK_USER, 'frontier'))
+        self.assertEqual((found[SCHEMA], found[ACTION], found[STOP]), (2, ASK_USER, 'frontier'))
         self.assertIn('02-bravo', found[REASON])
         self.assert_keys(found, SCHEMA, ACTION, STOP, REASON)
 
@@ -447,9 +683,15 @@ class ConductNextTest(test_progress.ProgressCase):
                 self.assertEqual((found[ACTION], found[STOP], found.get(READY)), (ASK_USER, 'frontier', ready))
 
     def test_the_keys_of_each_action_are_pinned(self):
-        """D-33, as ADR-0025 does for `progress`: a change adds fields at the end, so a test fails on one."""
+        """As ADR-0025 does for `progress`: a change adds fields at the end, so a test fails on one. `--merged` adds
+        `merged_line` after the report fields, `report_error` included."""
         self.unit(self.independent_wave())
-        self.assert_keys(self.decision(), SCHEMA, ACTION, REASON, MODE, TICKETS)
+        self.assert_keys(self.decision(), SCHEMA, ACTION, REASON, TICKETS)
+        self.assert_keys(self.decision('--merged', '01'), SCHEMA, ACTION, REASON, TICKETS, after_report=(MERGED_LINE,))
+        self.write_files([])
+        self.assert_keys(self.decision('--merged', '01'), SCHEMA, ACTION, REASON, TICKETS,
+                         after_report=(REPORT_ERROR, MERGED_LINE))
+        self.write_files()
         self.assert_keys(self.decision('--context', str(CONTEXT_LIMIT)), SCHEMA, ACTION, REASON)
         self.write_user_stops(context_stop='ask')
         self.assert_keys(self.decision('--context', str(CONTEXT_LIMIT)), SCHEMA, ACTION, STOP, REASON)
@@ -477,9 +719,9 @@ class ConductNextTest(test_progress.ProgressCase):
                 self.write_allow('Bash(ls)', entry, 'Read')
                 found = self.decision()
                 if matches:
-                    self.assertEqual(list(found), [SCHEMA, ACTION, REASON, MODE, TICKETS, REPORT])
+                    self.assertEqual(list(found), [SCHEMA, ACTION, REASON, TICKETS, REPORT])
                 else:
-                    self.assert_keys(found, SCHEMA, ACTION, REASON, MODE, TICKETS)
+                    self.assert_keys(found, SCHEMA, ACTION, REASON, TICKETS)
 
     def test_a_missing_unreadable_or_non_json_settings_file_or_one_with_no_allow_list_gives_clear_rule_missing(self):
         """AC-9: each counts as no matching entry; the object is printed and the exit code is 0 (`decision` checks
@@ -497,7 +739,7 @@ class ConductNextTest(test_progress.ProgressCase):
                     settings.mkdir(parents=True)
                 elif text is not None:
                     write_text(settings, text)
-                self.assert_keys(self.decision(), SCHEMA, ACTION, REASON, MODE, TICKETS)
+                self.assert_keys(self.decision(), SCHEMA, ACTION, REASON, TICKETS)
 
     def test_with_every_ticket_done_it_gives_done_when_the_ready_line_names_the_tip_of_its_branch(self):
         """AC-56 (D-56, Amended): the branch is the one the `Ready:` line names, read as its local tip while HEAD is on
@@ -514,7 +756,7 @@ class ConductNextTest(test_progress.ProgressCase):
             with self.subTest(label):
                 self.write_ready(sha, branch)
                 found = self.decision()
-                self.assertEqual((found[SCHEMA], found[ACTION], found.get(READY)), (1, action, ready))
+                self.assertEqual((found[SCHEMA], found[ACTION], found.get(READY)), (2, action, ready))
                 self.assertTrue(found[REASON], found)
         with self.subTest('no mr.md'):
             (self.folder / 'mr.md').unlink()
@@ -568,7 +810,7 @@ class ConductNextTest(test_progress.ProgressCase):
         self.unit(self.independent_wave())
         write_text(self.folder / 'log.md', '2026-10-24 11:00 build: started\n' + FRESH_LINE)
         found = self.decision()
-        self.assertEqual((found[SCHEMA], found[ACTION], found[AT]), (1, FRESH_SESSION, FRESH_AT))
+        self.assertEqual((found[SCHEMA], found[ACTION], found[AT]), (2, FRESH_SESSION, FRESH_AT))
         self.assert_keys(found, SCHEMA, ACTION, REASON, AT)
         self.assertTrue(found[REASON], found)
 
@@ -579,7 +821,7 @@ class ConductNextTest(test_progress.ProgressCase):
         for value in ('0', str(CONTEXT_LIMIT - 1)):
             with self.subTest(context=value):
                 found = self.decision('--context', value)
-                self.assertEqual(found[ACTION], WAVE)
+                self.assertEqual(found[ACTION], START)
                 self.assertNotIn(AT, found)
 
     def test_a_fresh_session_line_that_is_not_the_newest_log_line_gives_no_fresh_session(self):
@@ -592,7 +834,7 @@ class ConductNextTest(test_progress.ProgressCase):
             with self.subTest(label):
                 write_text(self.folder / 'log.md', text)
                 found = self.decision()
-                self.assertEqual(found[ACTION], WAVE)
+                self.assertEqual(found[ACTION], START)
                 self.assertNotIn(AT, found)
 
     def test_with_no_context_the_fresh_session_line_wins_over_context_stop_set_to_ask(self):
@@ -603,13 +845,119 @@ class ConductNextTest(test_progress.ProgressCase):
         found = self.decision()
         self.assertEqual((found[ACTION], found[AT]), (FRESH_SESSION, FRESH_AT))
 
+    def test_at_the_context_limit_a_running_ticket_that_is_not_stopped_gives_wait_naming_the_limit(self):
+        """A named ticket that is neither done nor stopped is waited for; else the context stop applies as with
+        nothing running. Below the limit the ready ticket starts."""
+        over = str(CONTEXT_LIMIT + 1)
+        for stops in ('auto', 'ask'):
+            self.write_user_stops(context_stop=stops)
+            limit_action = (FRESH_SESSION, None) if stops == 'auto' else (ASK_USER, 'context_stop')
+            for label, status, extra, waits in (
+                    ('one running', 'in-progress', ('--running', '02'), True),
+                    ('named before it is in progress', 'ready-for-agent', ('--running', '02'), True),
+                    ('one of two stopped', 'in-progress', ('--running', '02,03', '--stopped', '02'), True),
+                    ('one running beside one not named', 'in-progress', ('--running', '02'), True),
+                    ('every running one stopped', 'in-progress', ('--running', '02,03', '--stopped', '02,03'), False),
+                    ('the named one done', 'done', ('--running', '02'), False)):
+                with self.subTest(label, context_stop=stops):
+                    other = 'in-progress' if '02,03' in extra or 'not named' in label else 'ready-for-agent'
+                    self.only_these({'02-bravo': self.apart('02', status=status),
+                                     '03-charlie': self.apart('03', status=other),
+                                     '04-delta': self.apart('04')})
+                    found = self.decision('--context', over, *extra)
+                    if waits:
+                        self.assertEqual(found[ACTION], WAIT, found)
+                        self.assertIn(str(CONTEXT_LIMIT), found[REASON])
+                        self.assert_keys(found, SCHEMA, ACTION, REASON)
+                        self.assertEqual(self.decision('--context', str(CONTEXT_LIMIT), *extra)[ACTION], WAIT)
+                    else:
+                        self.assertEqual((found[ACTION], found.get(STOP)), limit_action, found)
+        with self.subTest('below the limit'):
+            self.only_these({'02-bravo': self.apart('02', status='in-progress'), '04-delta': self.apart('04')})
+            self.assertEqual(self.started('--running', '02', '--context', str(CONTEXT_LIMIT - 1)), ['04-delta'])
+
+    def test_a_red_tip_asks_the_user_before_every_other_check(self):
+        """With a running ticket too: it cannot merge on a red tip, so a wait would never end."""
+        running = {'01-alpha': self.apart('01', status='in-progress'), '02-bravo': self.apart('02')}
+        done = {'01-alpha': self.apart('01', status='done'), '02-bravo': self.apart('02', status='done')}
+        unnamed = {'01-alpha': self.apart('01', status='in-progress'),
+                   '02-bravo': self.apart('02', status='in-progress')}
+        for label, tickets, extra, log_text in (
+                ('nothing running', {'01-alpha': self.apart('01')}, (), ''),
+                ('a running ticket', running, ('--running', '01'), ''),
+                ('over a stopped ticket', running, ('--running', '01', '--stopped', '01'), ''),
+                ('every ticket done', done, (), ''),
+                ('over the context limit', running, ('--context', str(CONTEXT_LIMIT)), ''),
+                ('over the limit with a running ticket', running,
+                 ('--running', '01', '--context', str(CONTEXT_LIMIT)), ''),
+                ('over a ticket in progress that is not named', unnamed, ('--running', '01'), ''),
+                ('over the fresh session line', running, ('--running', '01'), FRESH_LINE)):
+            with self.subTest(label):
+                self.only_these(tickets)
+                write_text(self.folder / 'log.md', log_text)
+                found = self.decision('--red', *extra)
+                self.assertEqual((found[SCHEMA], found[ACTION], found.get(STOP)), (2, ASK_USER, 'red_tip'), found)
+                self.assertTrue(found[REASON], found)
+                self.assert_keys(found, SCHEMA, ACTION, STOP, REASON)
+
+    def test_a_ticket_in_progress_that_is_not_named_comes_before_the_stopped_tickets(self):
+        self.only_these({'01-alpha': self.apart('01', status='in-progress'),
+                         '02-bravo': self.apart('02', status='in-progress')})
+        found = self.decision('--running', '01', '--stopped', '01')
+        self.assertEqual((found[ACTION], found.get(STOP)), (ASK_USER, IN_PROGRESS), found)
+        self.assertIn('02-bravo', found[REASON])
+
+    def test_a_stopped_ticket_starts_nothing_and_asks_once_no_other_running_ticket_goes_on(self):
+        """A ticket is ready and places are free. `wait` while another running ticket goes on, else the question;
+        only a stopped ticket is called stopped."""
+        ready = {'03-charlie': self.apart('03')}
+        both = {'01-alpha': self.apart('01', status='in-progress'), '02-bravo': self.apart('02', status='in-progress')}
+        with self.subTest('another one goes on'):
+            self.only_these({**both, **ready})
+            self.assertEqual(self.started('--running', '01,02'), ['03-charlie'])   # without the stop it starts
+            found = self.decision('--running', '01,02', '--stopped', '02')
+            self.assertEqual(found[ACTION], WAIT, found)
+            self.assert_keys(found, SCHEMA, ACTION, REASON)
+            said = [part for part in found[REASON].split(';') if 'stopped' in part]
+            self.assertTrue(any('02-bravo' in part for part in said), found)
+            self.assertFalse(any('01-alpha' in part for part in said), found)
+        done_other = {'01-alpha': self.apart('01', status='done'), '02-bravo': self.apart('02', status='in-progress')}
+        for label, tickets, running, stopped, named, not_named in (
+                ('every running one stopped', both, '01,02', '01,02', ('01-alpha', '02-bravo'), ()),
+                ('the only running one', {'02-bravo': both['02-bravo']}, '02', '02', ('02-bravo',), ()),
+                ('the other one is done', done_other, '01,02', '02', ('02-bravo',), ('01-alpha',))):
+            with self.subTest(label):
+                self.only_these({**tickets, **ready})
+                found = self.decision('--running', running, '--stopped', stopped)
+                self.assertEqual((found[ACTION], found.get(STOP)), (ASK_USER, 'stopped'), found)
+                self.assert_keys(found, SCHEMA, ACTION, STOP, REASON)
+                for stem in named:
+                    self.assertIn(stem, found[REASON])
+                for stem in not_named:
+                    self.assertNotIn(stem, found[REASON])
+
+    def test_a_stopped_number_that_is_not_running_or_is_no_ticket_number_exits_2(self):
+        self.only_these({'01-alpha': self.apart('01', status='in-progress'), '02-bravo': self.apart('02')})
+        self.assertEqual(self.decision('--running', '01', '--stopped', '01')[ACTION], ASK_USER)   # the option is read
+        for label, extra, fragment in (
+                ('not in --running', ('--running', '01', '--stopped', '02'), '02'),
+                ('no --running', ('--stopped', '01'), '01'),
+                ('with a red tip', ('--red', '--running', '01', '--stopped', '02'), '02'),
+                ('one digit', ('--running', '01', '--stopped', '1'), '(NN)'),
+                ('an empty number', ('--running', '01', '--stopped', '01,,02'), '(NN)')):
+            with self.subTest(label):
+                result = self.run_next(*extra)
+                assert_cli_error(self, result, fragment)
+                self.assertNotIn('unrecognized', result[2])
+                self.assertEqual(result[1], '')
+
     def test_an_unfilled_home_placeholder_prints_its_notice_on_stderr_and_leaves_stdout_one_json_line(self):
         """The notice `cli.main` prints on stdout for other commands would break the JSON line."""
         self.unit(self.independent_wave())
         code, out, err = run_cli('conduct', 'next', str(self.folder), '--json', '--home', '${user_config.home}',
                                  environ={'CLAUDE_PLUGIN_OPTION_HOME': str(self.home)})
         self.assertEqual(code, 0, err)
-        self.assertEqual(json.loads(out)[ACTION], WAVE)
+        self.assertEqual(json.loads(out)[ACTION], START)
         self.assertEqual(len(out.splitlines()), 1, out)
         self.assertTrue(err.startswith('home: '), err)
 
@@ -618,9 +966,9 @@ class ConductNextTest(test_progress.ProgressCase):
         self.write_user_stops(context_stop='ask')
         self.unit(self.independent_wave())
         found = self.decision('--context', str(CONTEXT_LIMIT))
-        self.assertEqual((found[SCHEMA], found[ACTION], found[STOP]), (1, ASK_USER, 'context_stop'))
+        self.assertEqual((found[SCHEMA], found[ACTION], found[STOP]), (2, ASK_USER, 'context_stop'))
         self.assertTrue(found[REASON], found)
-        self.assertEqual(self.decision('--context', str(CONTEXT_LIMIT - 1))[ACTION], WAVE)
+        self.assertEqual(self.decision('--context', str(CONTEXT_LIMIT - 1))[ACTION], START)
 
     def test_an_unknown_unit_exits_2_naming_it(self):
         """AC-22."""
@@ -642,10 +990,10 @@ class ConductNextTest(test_progress.ProgressCase):
 
     def test_a_bad_user_stops_value_in_the_profile_exits_2_instead_of_running_auto(self):
         """D-20 (Amended): `ports.resolve` only lists the problem; `conduct next` refuses it as `ports` does."""
-        self.write_user_stops(parallel_pick='maybe')
+        self.write_user_stops(context_stop='maybe')
         self.unit(self.independent_wave())
         result = self.run_next()
-        assert_cli_error(self, result, 'parallel_pick')
+        assert_cli_error(self, result, 'context_stop')
         self.assertEqual(result[1], '')
 
     def test_on_non_claude_hosts_clear_rule_is_omitted_and_ports_uses_active_host(self):
@@ -654,7 +1002,7 @@ class ConductNextTest(test_progress.ProgressCase):
         for host in ('antigravity', 'generic'):
             with self.subTest(host=host):
                 found = self.decision('--host', host)
-                self.assertEqual(found[ACTION], WAVE)
+                self.assertEqual(found[ACTION], START)
                 self.assertNotIn(CLEAR_RULE, found)
 
         # Profile has an invalid Claude model but valid Antigravity model: conduct next --host antigravity must succeed.
@@ -663,7 +1011,7 @@ class ConductNextTest(test_progress.ProgressCase):
             '---\nmodels.claude:\n  implement: sonnet turbo\nmodels.antigravity:\n  implement: pro\n---\n',
         )
         found = self.decision('--host', 'antigravity')
-        self.assertEqual(found[ACTION], WAVE)
+        self.assertEqual(found[ACTION], START)
         self.assertNotIn(CLEAR_RULE, found)
 
 

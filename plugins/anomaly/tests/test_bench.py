@@ -17,7 +17,7 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import bench, cli, conduct, constants, flags, metrics, paths, ticket
+from anomaly_loop import bench, bench_run, cli, conduct, constants, flags, metrics, paths, ticket
 from tests.fixtures import (BENCH, PLUGIN, TICKET_KEY, GitFixture, SharedRepoMixin, assert_cli_error, assistant, run_cli, ts, write_jsonl,
                             write_text)
 
@@ -370,6 +370,102 @@ class CategoryTest(ScoreCase):
         self.assertEqual(result['category right'], '1 of 1')
 
 
+def caused(severity, path, line, cause, **rest):
+    return f'{finding(severity, path, line, **rest)} · cause: {cause}'
+
+
+class CausesTest(ScoreCase):
+    """The `causes:` line, over a replaced plugin root with its own set folders and answer list."""
+
+    def setUp(self):
+        super().setUp()
+        self.sets = self.root / 'plugin' / 'tests' / 'bench'
+        patch = mock.patch.object(paths, 'DEFAULT_PLUGIN_ROOT', self.root / 'plugin')
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def plugin_set(self, defects, answers, folder='code'):
+        """The defect list of one set of the replaced plugin, with `answers` as the whole answer list."""
+        write_text(self.sets / 'causes.json', json.dumps(answers))
+        path = self.sets / folder / 'defects.json'
+        write_text(path, json.dumps({'fixture': 'demo', 'defects': defects, 'decoys': []}))
+        return path
+
+    def cause_lines(self, defects, *runs):
+        paths_of_runs = [self.write_run(*lines, name=f'run{number}.txt') for number, lines in enumerate(runs, 1)]
+        code, out, err = self.score(defects, *paths_of_runs)
+        self.assertEqual(code, 0, err)
+        return [line for line in out.splitlines() if line.startswith('causes:')]
+
+    def test_the_first_finding_line_that_counts_as_the_hit_gives_the_cause(self):
+        right = caused('High', 'a.py', 11, 'weak-test')
+        wrong = caused('High', 'a.py', 11, 'duplicate')
+        bare = finding('High', 'a.py', 11)
+        low = caused('Low', 'a.py', 11, 'duplicate')
+        seen = caused('High', 'a.py', 11, 'duplicate', state='observed')
+        unseen = caused('High', 'a.py', 11, 'weak-test', state='unverified (not run)')
+        cases = (('the_first_hit_is_right', {}, (right, wrong), '1 of 1 match (100%)'),
+                 ('a_later_right_cause_does_not_help', {}, (wrong, right), '0 of 1 match (0%)'),
+                 ('a_first_hit_without_a_cause_is_no_match', {}, (bare, right), '0 of 1 match (0%)'),
+                 ('a_low_is_no_hit', {}, (low, right), '1 of 1 match (100%)'),
+                 ('an_observed_line_is_no_hit_on_an_unverified_defect', {'unverified': True}, (seen, unseen),
+                  '1 of 1 match (100%)'))
+        for case, extra, lines, expected in cases:
+            with self.subTest(case=case):
+                path = self.plugin_set([defect('D1', **extra)], {'code': {'D1': ['weak-test']}})
+                self.assertEqual(self.cause_lines(path, lines), [f'causes: {expected}'])
+
+    def test_each_found_defect_counts_once_in_each_run_and_either_accepted_cause_matches(self):
+        defects = [defect('D1'), defect('D2', file='b.py'), defect('D3', file='c.py')]
+        answers = {'feature-rules': {'D1': ['weak-test'], 'D2': ['duplicate', 'other'], 'D3': ['other']}}
+        path = self.plugin_set(defects, answers, folder='feature/rules')
+        first = (caused('High', 'a.py', 11, 'weak-test'), caused('High', 'a.py', 12, 'weak-test'),
+                 caused('High', 'b.py', 11, 'other'))
+        second = (finding('High', 'a.py', 11),)
+        self.assertEqual(self.cause_lines(path, first, second), ['causes: 2 of 3 match (67%)'])
+
+    def test_with_no_planted_defect_found_in_any_run_the_line_says_there_is_nothing_to_match(self):
+        path = self.plugin_set([defect('D1')], {'code': {'D1': ['weak-test']}})
+        elsewhere = (caused('High', 'z.py', 1, 'weak-test'),)
+        self.assertEqual(self.cause_lines(path, elsewhere, ('fine: nothing to report',)),
+                         ['causes: n/a (0 found defects)'])
+
+    def test_only_the_defect_list_of_a_plugin_set_with_an_answer_list_entry_prints_the_line(self):
+        run = (caused('High', 'a.py', 11, 'weak-test'),)
+        answers = {'code': {'D1': ['weak-test']}}
+        path = self.plugin_set([defect('D1')], answers)
+        printed = ['causes: 1 of 1 match (100%)']
+        self.assertEqual(self.cause_lines(path, run), printed)
+        with contextlib.chdir(path.parent):
+            self.assertEqual(self.cause_lines(path.name, run), printed)
+        copy = self.root / 'code' / 'defects.json'
+        write_text(copy, path.read_text(encoding='utf-8'))
+        self.assertEqual(self.cause_lines(copy, run), [])
+        docs = self.plugin_set([defect('D1')], answers, folder='docs')
+        self.assertEqual(self.cause_lines(docs, run), [])
+
+    def test_an_answer_list_that_does_not_fit_the_set_is_refused_naming_the_file_and_the_id(self):
+        one = [defect('QX-7')]
+        cases = (('unknown_cause', one, {'QX-7': ['weak-test', 'no-such-cause']}, 'QX-7'),
+                 ('unknown_defect', one, {'QX-7': ['weak-test'], 'ZZ-9': ['other']}, 'ZZ-9'),
+                 ('planted_defect_without_an_answer', [*one, defect('ZZ-9', file='b.py')], {'QX-7': ['weak-test']},
+                  'ZZ-9'))
+        for case, planted, entry, ident in cases:
+            with self.subTest(case=case):
+                path = self.plugin_set(planted, {'code': entry})
+                self.assert_error(self.score(path, self.write_run(finding('High', 'a.py', 11))), 'causes.json', ident)
+        shapes = (('not_json', '{"code":', 'not JSON'),
+                  ('top_level_not_an_object', '[]', 'the answer list'),
+                  ('set_entry_not_an_object', '{"code": []}', 'code'),
+                  ('causes_not_a_list', '{"code": {"QX-7": "weak-test"}}', 'QX-7: the causes are a list'),
+                  ('a_cause_not_a_string', '{"code": {"QX-7": [["weak-test"]]}}', 'QX-7: the causes are a list'))
+        for case, text, named in shapes:
+            with self.subTest(case=case):
+                path = self.plugin_set(one, {})
+                write_text(self.sets / 'causes.json', text)
+                self.assert_error(self.score(path, self.write_run(finding('High', 'a.py', 11))), 'causes.json', named)
+
+
 class MedianTest(ScoreCase):
     def runs(self, *counts):
         """One run for each count: that many of five defects found, and one false High per run after the first."""
@@ -661,6 +757,20 @@ class FixtureShapeTest(unittest.TestCase):
     def places(self, path):
         spec = self.spec(path)
         return [(item, place) for kind in ('defects', 'decoys') for item in spec[kind] for place in item.get('places', [])]
+
+    def test_the_answer_list_holds_one_or_two_causes_for_each_planted_defect_of_every_set_but_docs(self):
+        path = BENCH / 'causes.json'
+        self.assertTrue(path.is_file(), 'tests/bench/causes.json is missing')
+        answers = self.spec(path)
+        self.assertEqual(set(answers), set(bench_run.SETS) - {'docs'})
+        for name, entry in answers.items():
+            with self.subTest(name):
+                planted = self.spec(BENCH / bench_run.SETS[name][0] / 'defects.json')['defects']
+                self.assertEqual(sorted(entry), sorted(item['id'] for item in planted))
+                for ident, accepted in entry.items():
+                    self.assertIn(len(set(accepted)), (1, 2), ident)
+                    self.assertEqual(len(set(accepted)), len(accepted), ident)
+                    self.assertLessEqual(set(accepted), set(constants.RAISED_CAUSES), ident)
 
     def test_each_fixture_plants_the_briefed_number_of_defects_and_decoys(self):
         for name, path, planted, decoys in FIXTURES:
@@ -1188,9 +1298,10 @@ REPLAY_TICKET = '\n'.join(['# {n}: a ticket', 'Status: {status}', 'Metrics: star
                            'Blocked by: none', 'Reviewed: 2026-10-25 · clean', 'Verified: 2026-10-25 · ok',
                            'Green: 2026-10-25 · touched',
                            'Red: abc123 · test_x', 'Red-changed: a flaky check', 'Proof: look report.md',
-                           'Result: done · merged', 'Key: no-ticket', '', '- [x] AC-1 [behaviour]: a done criterion',
+                           'Result: done · merged', 'Built: 2026-10-25 11:30',
+                           'Key: no-ticket', '', '- [x] AC-1 [behaviour]: a done criterion',
                            '- [ ] AC-2 [behaviour]: an open criterion', ''])
-DROPPED_LINES = ('Metrics:', 'Reviewed:', 'Verified:', 'Green:', 'Red:', 'Red-changed:', 'Proof:', 'Result:')
+DROPPED_LINES = ('Metrics:', 'Reviewed:', 'Verified:', 'Green:', 'Red:', 'Red-changed:', 'Proof:', 'Result:', 'Built:')
 
 
 class ReplayCase(SharedRepoMixin, unittest.TestCase):
@@ -1664,7 +1775,7 @@ class ReplayRefusalTest(ReplayCase):
                 self.assert_nothing_made()
 
     def test_replay_refuses_when_replay_home_profile_sets_non_replay_default_host(self):
-        """bench.py:1106 refuses with exit 2 when replay.home/profile.md sets default_host: antigravity."""
+        """bench.py:1119 refuses with exit 2 when replay.home/profile.md sets default_host: antigravity."""
         stops = '\n'.join(f'  {name}: auto' for name, _ in constants.USER_STOPS)
         write_text(self.home / 'profile.md', f'---\ndefault_host: antigravity\nuser_stops:\n{stops}\n---\n')
         stdout = json.dumps({'type': 'result', 'subtype': 'success', 'is_error': False, 'session_id': RUN_SESSION})

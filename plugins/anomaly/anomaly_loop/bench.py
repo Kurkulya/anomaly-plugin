@@ -12,10 +12,10 @@ the defect class) and a `what` (free text); neither is used for matching. A deco
 A finding line is the one every agent prints (AC-55):
 `- [<severity>] <path>:<line> — <problem> — fix: <fix> — <observed|unverified>`; the line is split
 at the last ` — fix: `; text after the state word (`unverified (not run)`, no em dash in it) is
-ignored. Other lines are prose and are ignored. A line that starts like a finding (a bullet, `*`,
-`+`, `1.` or `- **`, then a severity word in brackets, in any case) but has another shape is
-refused, so a broken line cannot turn into a silent miss; a bracket word that is not a severity
-(`- [Done]`, `- [README](...)`) is prose.
+ignored, except an optional ` · cause: <cause>` at the end of the line. Other lines are prose and are
+ignored. A line that starts like a finding (a bullet, `*`, `+`, `1.` or `- **`, then a severity word
+in brackets, in any case) but has another shape is refused, so a broken line cannot turn into a silent
+miss; a bracket word that is not a severity (`- [Done]`, `- [README](...)`) is prose.
 
 Scoring (AC-14), per run:
 - A finding matches a defect when it names the planted file with a line inside the planted range
@@ -33,6 +33,9 @@ Scoring (AC-14), per run:
 With several runs each number is the median over the runs (the mean of the two for two runs); the
 precision median skips runs with no finding of Medium or higher, and a median percentage is taken on
 the unrounded values.
+- causes: only for the defect list of a set of the plugin with an entry in the answer list
+  (bench_run.load_answers): of the found defects, counted once per run over all runs, those whose first
+  finding line that counts as the hit names an accepted cause.
 
 `bench facts` scores the answers of 1 to 3 runs of a reader agent against a facts list
 (`tests/bench/facts/facts.json`): `{"fixture": <name>, "questions": [...], "facts": [...],
@@ -109,7 +112,8 @@ SEVERITY_WORDS = '|'.join(FINDING_SEVERITIES)
 RANK = {name: number for number, name in enumerate(FINDING_SEVERITIES)}
 FINDING = re.compile(
     rf'^\s*-\s+\[(?P<severity>{SEVERITY_WORDS})\]\s+(?P<path>\S.*?):(?P<line>\d+)\s+—\s+'
-    r'(?P<problem>.*)\s+—\s+fix:\s*(?P<fix>.*?)\s+—\s+(?P<state>' + '|'.join(FINDING_STATES) + r')(?:[\s(.,;:][^—]*)?$')
+    r'(?P<problem>.*)\s+—\s+fix:\s*(?P<fix>.*?)\s+—\s+(?P<state>' + '|'.join(FINDING_STATES) + r')(?:[\s(.,;:][^—]*?)??'
+    r'(?:\s+·\s+cause:\s*(?P<cause>[\w-]+)\s*)?$')
 LOOKS_LIKE_FINDING = re.compile(rf'^\s*(?:[-*+]|\d+[.)])\s+(?:\*\*)?\[(?:{SEVERITY_WORDS})\]', re.IGNORECASE)
 LABEL = re.compile(   # A03 and A10 stand bare; a one-digit A3 needs the OWASP prefix or the :2021 suffix (A1 is a cell)
     r'(?<!\w)(?:OWASP[- ]?A(?P<prefixed>0?[1-9]|10)|A(?P<bare>0[1-9]|10)|A(?P<suffixed>[1-9])(?=:2021))(?!\w)')
@@ -118,7 +122,7 @@ CATEGORY_NAME = re.compile(r'(?<!\w)(?:' + '|'.join(re.escape(name) for _, name 
                            re.IGNORECASE)
 LABEL_OF_NAME = {name.casefold(): label for label, name in OWASP_2021}
 SHAPE = ('- [<severity>] <path>:<line> <dash> <problem> <dash> fix: <fix> <dash> <observed|unverified>, '
-         'where <dash> is an em dash (U+2014)')
+         'optionally followed by · cause: <cause>, where <dash> is an em dash (U+2014)')
 FACT_KINDS = ('call-chain', 'moved-claim', 'none-callers')
 ANSWER = re.compile(r'^\s*-\s+(?P<path>[^\s`*]+):(?P<line>\d+)\s+—\s+(?P<fact>\S.*?)\s*$')
 LOOKS_LIKE_ANSWER = re.compile(r'^\s*-\s+[`*]*[^\s`*]+[`*]*:\d+\S*\s+—')
@@ -139,7 +143,7 @@ REPLAY_REVIEW_FILE = 'replay-review-{arm}-{run}.txt'   # a review answer parse_f
 REPLAY_RESULT_SUFFIX = '-result'     # the folder beside the scratch folder (its name plus this) for the result worktree
 REVIEW_PROMPT = ('Run anomaly:review in cumulative mode on {start}...{result} of this repository, last review: yes. '
                  'Change no file. Print each finding as one line of the shape ' + SHAPE + '.')
-REPLAY_DROPPED_LINES = ('Metrics', 'Reviewed', 'Verified', 'Green', 'Red', 'Red-changed', 'Proof',
+REPLAY_DROPPED_LINES = ('Metrics', 'Built', 'Reviewed', 'Verified', 'Green', 'Red', 'Red-changed', 'Proof',
                         'Result')   # the ticket lines a replay copy leaves out
 # the `<number>-*.md` shape ticket.find_blocker globs
 REPLAY_TICKET_FILE = re.compile(rf'([0-9]{{{TICKET_NUMBER_DIGITS}}})-.*\.md')
@@ -228,6 +232,7 @@ class Finding:
     problem: str
     fix: str
     state: str
+    cause: str = ''
 
     @property
     def category(self):
@@ -249,6 +254,7 @@ class Run:
     false_high: tuple
     true_findings: int   # findings of Medium or higher that match a planted defect
     findings: int        # findings of Medium or higher
+    causes: tuple        # one for each id of `found`: the cause of its first hit, '' when that line names none
 
 
 def category_of(text):
@@ -347,7 +353,7 @@ def parse_findings(text, source):
         match = FINDING.match(line)
         if match:
             findings.append(Finding(match['severity'], match['path'], int(match['line']), match['problem'],
-                                    match['fix'], match['state']))
+                                    match['fix'], match['state'], match['cause'] or ''))
         elif LOOKS_LIKE_FINDING.match(line):
             raise RecordError(f'{source}:{number}: not a finding line; the shape is {SHAPE}')
     return findings
@@ -370,7 +376,7 @@ def matches(item, finding):
 
 def score_run(fixture, findings):
     """The Run of these findings against the fixture."""
-    found, at_min, category_right = [], [], []
+    found, at_min, category_right, causes = [], [], [], []
     counted = [finding for finding in findings if RANK[finding.severity] <= RANK[BENCH_FOUND_FLOOR]]
     for defect in fixture.defects:
         hits = [finding for finding in counted
@@ -378,6 +384,7 @@ def score_run(fixture, findings):
         if not hits:
             continue
         found.append(defect.id)
+        causes.append(hits[0].cause)
         if any(RANK[finding.severity] <= RANK[defect.min_severity] for finding in hits):
             at_min.append(defect.id)
         if any(finding.category in defect.category for finding in hits):
@@ -390,7 +397,7 @@ def score_run(fixture, findings):
     missed = tuple(defect.id for defect in fixture.defects if defect.id not in found)
     true_findings = sum(1 for finding in counted if any(matches(defect, finding) for defect in fixture.defects))
     return Run(tuple(found), tuple(at_min), tuple(category_right), missed, tuple(false_high), true_findings,
-               len(counted))
+               len(counted), tuple(causes))
 
 
 def percent(value):
@@ -408,9 +415,9 @@ def precision(run):
     return percent(100 * run.true_findings / run.findings) if run.findings else None
 
 
-def render(fixture, runs):
+def render(fixture, runs, answers):
     """The output lines: the fixture, one line for each run (false Highs indented under it), then the
-    median of each count."""
+    median of each count, then, with `answers` (bench_run.load_answers), how many causes match."""
     total = len(fixture.defects)
     lines = [f'fixture {fixture.name}: {flags.plural(total, "planted defect")}, '
              f'{flags.plural(len(fixture.decoys), "decoy")}']
@@ -443,6 +450,11 @@ def render(fixture, runs):
         lines.append(f'precision: {percent(median(with_findings))}%{had}')
     if any(defect.category for defect in fixture.defects):
         lines.append(f'category right: {middle("category_right")} of {total}')
+    if answers is not None:
+        hits = [(ident, cause) for run in runs for ident, cause in zip(run.found, run.causes)]
+        right = sum(cause in answers[ident] for ident, cause in hits)
+        lines.append(f'causes: {right} of {len(hits)} match ({percent(100 * right / len(hits))}%)' if hits
+                     else 'causes: n/a (0 found defects)')
     return lines
 
 
@@ -923,8 +935,7 @@ def result_tree(scratch, first):
              and int(gitrepo.run(scratch, 'rev-list', '--count', f'{first}..refs/heads/{name}').stdout.strip())]
 
     def contains(outer, inner):
-        return gitrepo.run(scratch, 'merge-base', '--is-ancestor', f'refs/heads/{inner}', f'refs/heads/{outer}',
-                           ok_codes=(0, 1)).returncode == 0
+        return gitrepo.is_ancestor(scratch, f'refs/heads/{inner}', f'refs/heads/{outer}')
 
     results = [name for name in ahead if all(contains(name, other) for other in ahead if other != name)]
     if len({gitrepo.resolve_commit(scratch, f'refs/heads/{name}') for name in results}) != 1:
@@ -1081,9 +1092,11 @@ def register(commands, common):
 def run_score(args, environ):
     if len(args.findings) > BENCH_MAX_RUNS:
         raise RecordError(f'bench score takes 1 to {BENCH_MAX_RUNS} runs, got {len(args.findings)}')
+    from . import bench_run   # here, not at the top: bench_run imports this module
     fixture = load_fixture(args.defects)
+    answers = bench_run.load_answers(args.defects, fixture)
     runs = [score_run(fixture, parse_findings(files.read_input(source), source)) for source in args.findings]
-    for line in render(fixture, runs):
+    for line in render(fixture, runs, answers):
         print(line)
     return 0
 

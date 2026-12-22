@@ -35,6 +35,7 @@ COMMAND_MODULES = {
     'assess': 'assess',
     'nudge': 'nudge',
     'session-name': 'nudge',
+    'subagent-note': 'nudge',
     'calibrate': 'calibrate',
     'ticket': 'ticket',
     'ports': 'ports',

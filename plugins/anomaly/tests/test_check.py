@@ -420,6 +420,183 @@ class PreMergeTest(CheckTestCase):
         self.assertEqual((self.ticket.read_bytes(), self.repo.status(), self.repo.git('rev-parse', 'HEAD')), before)
 
 
+class KeptReviewTest(CheckTestCase):
+    """A review older than the head is kept when only clean merges of the integration branch came after it."""
+    SHARED = 'src/shared.py'
+    LINES = ('one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine')
+
+    def setUp(self):
+        super().setUp()
+        self.base = self.commit_file(self.SHARED, '\n'.join(self.LINES) + '\n')
+        self.repo.git('branch', 'integration')
+        self.repo.git('switch', '-q', '-c', 'ticket')
+        self.reviewed = self.commit_file('src/ticket.py', 'ticket work\n')
+
+    def head(self):
+        return self.repo.git('rev-parse', 'HEAD').strip()
+
+    def commit_file(self, path, text):
+        self.repo.write(path, text)
+        return self.repo.commit([path], f'change {path}', date(2026, 10, 3))
+
+    def commit_on(self, branch, path, text):
+        """Commit a file on `branch`, then go back to the ticket branch; returns the commit."""
+        self.repo.git('switch', '-q', branch)
+        sha = self.commit_file(path, text)
+        self.repo.git('switch', '-q', 'ticket')
+        return sha
+
+    def merge(self, branch='integration'):
+        self.repo.git('merge', '--no-ff', '-q', '-m', f'merge {branch}', branch, when=date(2026, 10, 4))
+        return self.head()
+
+    def merge_tip(self, path, text='tip work\n'):
+        """A new commit on the integration branch, merged cleanly into the ticket branch; returns the merge."""
+        self.commit_on('integration', path, text)
+        return self.merge()
+
+    def review(self, sha=None):
+        """Record the red commit and a review of `sha` (default: the ticket's own work), before any later commit."""
+        self.record(reviewed=sha or self.reviewed, verified=None)
+
+    def green(self):
+        self.ticket_cmd('green', self.head())
+
+    def kept(self, *extra):
+        return self.check('--onto', 'integration', *extra)
+
+    def assert_passes(self, result):
+        code, out, err = result
+        self.assertEqual((code, err), (0, ''), out)
+
+    def assert_review_refused(self, result, *named):
+        lines = self.problems(result)
+        self.assertEqual(len(lines), 1, lines)
+        self.assertTrue(lines[0].startswith('Reviewed:'), lines)
+        for text in named:
+            self.assertIn(text, lines[0])
+
+    def test_one_and_then_two_clean_merges_of_the_integration_branch_keep_the_review(self):
+        self.review()
+        for path in ('src/other.py', 'src/third.py'):
+            with self.subTest(path=path):
+                self.merge_tip(path)
+                self.green()
+                self.assert_passes(self.kept())
+
+    def test_a_green_or_verified_older_than_the_head_fails_though_the_review_is_kept(self):
+        self.review()
+        self.merge_tip('src/other.py')
+        for name in ('green', 'verified'):
+            self.ticket_cmd(name, self.reviewed)
+        lines = self.problems(self.kept())
+        self.assertEqual([line.split(':')[0] for line in lines], ['Green', 'Verified'], lines)
+
+    def test_without_onto_the_branch_checked_out_in_the_repo_is_the_integration_branch(self):
+        self.review()
+        self.merge_tip('src/other.py')
+        self.green()
+        self.repo.git('switch', '-q', 'integration')
+        self.assert_passes(self.check('--head', 'ticket'))
+
+    def test_an_integration_branch_that_already_holds_the_head_refuses_the_older_review(self):
+        self.review()
+        self.merge_tip('src/other.py')
+        self.green()
+        self.assert_passes(self.kept())
+        self.repo.git('branch', '-f', 'integration', 'ticket')
+        refused = self.kept()
+        self.assert_review_refused(refused)
+        self.assertNotIn('--onto', refused[1])
+
+    def test_without_onto_on_the_ticket_branch_the_refused_review_says_to_name_the_integration_branch(self):
+        self.review()
+        self.merge_tip('src/other.py')
+        self.green()
+        self.assert_review_refused(self.check(), '--onto')
+
+    def test_an_onto_branch_that_does_not_exist_is_an_error(self):
+        self.review()
+        self.merge_tip('src/other.py')
+        self.green()
+        self.assert_passes(self.kept())
+        assert_cli_error(self, self.check('--onto', 'no-such-branch'), 'no-such-branch')
+
+    def test_a_plain_commit_after_the_review_is_refused_and_named(self):
+        self.review()
+        plain = self.commit_file('src/late.py', 'unreviewed\n')
+        self.merge_tip('src/other.py')
+        self.green()
+        self.assert_review_refused(self.kept(), plain[:7])
+
+    def test_a_merge_of_another_branch_is_refused_and_named(self):
+        self.review()
+        self.repo.git('branch', 'other', 'integration')
+        self.commit_on('other', 'src/foreign.py', 'unreviewed\n')
+        foreign = self.merge('other')
+        self.merge_tip('src/other.py')
+        self.green()
+        self.assert_review_refused(self.kept(), foreign[:7])
+
+    def test_a_merge_that_had_a_conflict_is_refused_and_named(self):
+        self.commit_file(self.SHARED, 'ticket version\n')
+        reviewed = self.head()
+        self.review(reviewed)
+        self.commit_on('integration', self.SHARED, 'tip version\n')
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.merge()
+        conflicted = self.commit_file_in_merge(self.SHARED, 'resolved by hand\n')
+        self.merge_tip('src/other.py')
+        self.green()
+        self.assert_review_refused(self.kept(), conflicted[:7])
+
+    def commit_file_in_merge(self, path, text):
+        """End a stopped merge with this file as its resolution; returns the merge commit."""
+        self.repo.write(path, text)
+        self.repo.git('add', '--', path)
+        self.repo.git('commit', '-q', '--no-edit', when=date(2026, 10, 4))
+        return self.head()
+
+    def test_a_hand_edited_merge_between_two_clean_ones_is_refused_and_named(self):
+        self.review()
+        self.merge_tip('src/first.py')
+        self.merge_tip('src/second.py')
+        self.repo.write('src/ticket.py', 'ticket work, edited in the merge\n')
+        self.repo.git('add', '--', 'src/ticket.py')
+        self.repo.git('commit', '-q', '--amend', '--no-edit', when=date(2026, 10, 4))
+        edited = self.head()
+        self.merge_tip('src/third.py')
+        self.green()
+        self.assert_review_refused(self.kept(), edited[:7])
+
+    def test_a_merge_that_git_cannot_repeat_fails_with_the_reason_of_git(self):
+        """The merge base's copy of a file both sides changed is gone from the object store."""
+        blob = self.repo.git('rev-parse', f'{self.base}:{self.SHARED}').strip()
+        self.commit_file(self.SHARED, '\n'.join(('ticket', *self.LINES[1:])) + '\n')
+        self.review(self.head())
+        self.merge_tip(self.SHARED, '\n'.join((*self.LINES[:-1], 'tip')) + '\n')
+        self.green()
+        self.assert_passes(self.kept())
+        stored = self.repo.root / '.git' / 'objects' / blob[:2] / blob[2:]
+        stored.chmod(0o644)   # git writes objects read-only, which stops the delete on Windows
+        stored.unlink()
+        self.assert_review_refused(self.kept(), blob)
+
+    def test_a_test_file_the_merge_changed_is_not_a_failure(self):
+        self.review()
+        self.merge_tip(TEST_PATH, 'test v1\nanother ticket\n')
+        self.green()
+        self.assert_passes(self.kept())
+
+    def test_a_test_file_changed_before_the_review_still_fails_after_a_clean_merge(self):
+        self.review(self.commit_file(TEST_PATH, 'test v2\n'))
+        self.merge_tip('src/other.py')
+        self.green()
+        lines = self.problems(self.kept())
+        self.assertEqual(len(lines), 1, lines)
+        self.assertTrue(lines[0].startswith('Test:') and TEST_PATH in lines[0], lines)
+
+
 class StatOnlyDirtyTest(CheckTestCase):
     """AC-102: `git update-index --refresh` runs before the checks, so a file that is dirty by its stat
     only (same bytes, new modification time; the line-ending case reads the same) cannot make the later
@@ -1199,7 +1376,7 @@ class CheckSliceTest(unittest.TestCase):
         self.folder = Path(tmp.name).resolve() / 'unit'
         write_text(self.folder / 'stories.md', GOOD_STORIES)
         self.put('01-first', slice_ticket('01', covers='AC-1, AC-2'))
-        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01', status='done'))
+        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01 (uses its code)', status='done'))
         self.put('03-third', slice_ticket('03', covers='none', status='ready-for-human (needs a key)'))
 
     def put(self, slug, text):
@@ -1221,11 +1398,11 @@ class CheckSliceTest(unittest.TestCase):
         self.assertEqual(self.slice(), ([], []))
 
     def test_a_story_ac_in_no_covers_line_is_an_error_naming_the_story_line(self):
-        self.put('02-second', slice_ticket('02', covers='none', blocked='01'))
+        self.put('02-second', slice_ticket('02', covers='none', blocked='01 (uses its code)'))
         self.assert_error('stories.md:12:', 'AC-3', 'Covers:')
 
     def test_each_missing_ticket_line_is_an_error_naming_the_file_and_the_allowed_values(self):
-        for key, fragment in (('Status', 'ready-for-agent'), ('Blocked by', '01, 03'), ('Covers', 'none'),
+        for key, fragment in (('Status', 'ready-for-agent'), ('Blocked by', '01 (<reason>), 03 (<reason>)'), ('Covers', 'none'),
                               ('Tests', 'Tests:'), ('Key', 'no-ticket')):
             with self.subTest(key=key):
                 text = slice_ticket('01', covers='AC-1, AC-2')
@@ -1238,11 +1415,11 @@ class CheckSliceTest(unittest.TestCase):
         self.assert_error('01-first.md:5:', 'ready-for-agent', 'ready-for-human', 'in-progress', 'done')
 
     def test_a_blocker_with_no_ticket_file_is_an_error_on_the_blocked_by_line(self):
-        self.put('03-third', slice_ticket('03', covers='none', blocked='09'))
+        self.put('03-third', slice_ticket('03', covers='none', blocked='09 (uses its code)'))
         self.assert_error('03-third.md:4:', '09')
 
     def test_a_blocker_cycle_is_an_error_naming_the_tickets(self):
-        self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', blocked='02'))
+        self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', blocked='02 (uses its code)'))
         errors, _ = self.slice()
         hits = [e for e in errors if 'cycle' in e]
         self.assertTrue(hits, errors)
@@ -1370,58 +1547,95 @@ class CheckSliceTest(unittest.TestCase):
         self.assertEqual((code, err), (0, ''), out)
         self.assertIn('warning: ', out)
         lines = out.splitlines()
-        first_wave = next((i for i, l in enumerate(lines) if l.startswith('wave 1:')), None)
-        self.assertIsNotNone(first_wave, out)
-        self.assertLess(max(i for i, l in enumerate(lines) if l.startswith('warning: ')), first_wave, out)
+        plan = ('at the start: ', 'after ', 'critical path:')
+        first_plan = next((i for i, l in enumerate(lines) if l.startswith('at the start: ')), None)
+        self.assertIsNotNone(first_plan, out)
+        self.assertLess(max(i for i, l in enumerate(lines) if l.startswith('warning: ')), first_plan, out)
         self.assertTrue(lines[-1].startswith('slice check passed'), out)
-        self.assertLess(max(i for i, l in enumerate(lines) if l.startswith(('wave ', 'critical path:'))),
-                        len(lines) - 1, out)
-        self.put('03-third', slice_ticket('03', covers='none', blocked='09'))
+        self.assertLess(max(i for i, l in enumerate(lines) if l.startswith(plan)), len(lines) - 1, out)
+        self.put('03-third', slice_ticket('03', covers='none', blocked='09 (uses its code)'))
         code, out, err = run()
         self.assertEqual((code, err), (1, ''), out)
         self.assertIn('03-third.md:4:', out)
-        self.assertFalse([l for l in out.splitlines() if l.startswith(('wave ', 'critical path:'))], out)
+        self.assertFalse([l for l in out.splitlines() if l.startswith(plan)], out)
 
-    def waves_output(self):
+    def plan_output(self):
+        """Every stdout line that is not a warning or the passed line."""
         code, out, err = run_cli('check', 'slice', str(self.folder))
         self.assertEqual((code, err), (0, ''), out)
-        return [l for l in out.splitlines() if l.startswith(('wave ', 'critical path:'))]
+        return [l for l in out.splitlines() if not l.startswith(('warning: ', 'slice check passed'))]
 
-    def test_the_waves_view_lists_each_wave_with_its_parallel_tickets_first_then_the_clashing_ones_and_the_critical_path(self):
-        """AC-6, AC-7, AC-8: a wave holds the tickets whose blockers are in earlier waves, whatever their status;
-        D-18's shapes. 04 clashes with the parallel 02, 06 lists no path, 01 and 05 are alone in their wave."""
-        touching = lambda path: f'Touches: {path}\n'
-        self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', body=touching('skills/a.md')))
-        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01', status='done',
-                                           body=touching('skills/x.md')))
-        self.put('03-third', slice_ticket('03', covers='none', blocked='01', body=touching('skills/y.md')))
-        self.put('04-fourth', slice_ticket('04', covers='none', blocked='01', body=touching('skills/x.md')))
-        self.put('05-fifth', slice_ticket('05', covers='none', blocked='04', body=touching('skills/z.md')))
-        self.put('06-sixth', slice_ticket('06', covers='none', blocked='01'))
-        self.assertEqual(self.waves_output(), [
-            'wave 1: 01',
-            'wave 2: 02 03 in parallel; then 04 (shares skills/x.md with 02), 06 (lists no touched path)',
-            'wave 3: 05',
-            'critical path: 01 → 04 → 05 (3 of 6 tickets)'])
+    def assert_plan(self, start, after, waits, critical):
+        """The four parts in this order; the `after` lines in the order given, the order of the `waits for` lines
+        is free."""
+        lines = self.plan_output()
+        split = 1 + len(after)
+        self.assertEqual([lines[:1], lines[1:split], sorted(lines[split:-1]), lines[-1:]],
+                         [[start], after, sorted(waits), [critical]], lines)
 
-    def test_a_wave_with_fewer_than_two_parallel_tickets_lists_the_first_then_the_clashing_one(self):
-        """AC-7: no `in parallel`, only `, then`."""
-        touching = lambda path: f'Touches: {path}\n'
-        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01', body=touching('skills/x.md')))
-        self.put('03-third', slice_ticket('03', covers='none', blocked='01', body=touching('skills/x.md')))
-        waves = self.waves_output()
-        self.assertIn('wave 2: 02, then 03 (shares skills/x.md with 02)', waves)
-        self.assertFalse([l for l in waves if 'in parallel' in l], waves)
+    def test_the_plan_lists_one_line_per_set_of_one_two_or_three_blockers_and_a_shared_file_alone_makes_no_wait(self):
+        """02 and 03 list the same file and share no seam helper."""
+        same_file = 'Touches: skills/x.md\n'
+        write_text(self.folder / 'seams.md', '- parser · `src/parser.py` (`parse`) · replaces nothing (ticket 01)\n')
+        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01 (uses its code)', status='done',
+                                           body=same_file))
+        self.put('03-third', slice_ticket('03', covers='none', blocked='01 (uses its code)', body=same_file))
+        self.put('04-fourth', slice_ticket('04', covers='none', blocked='01 (uses its code)'))
+        self.put('05-fifth', slice_ticket(
+            '05', covers='none', blocked='01 (uses its code), 02 (uses its code), 03 (uses its code)'))
+        self.put('06-sixth', slice_ticket('06', covers='none', blocked='02 (uses its code), 03 (uses its code)'))
+        self.assert_plan('at the start: 01',
+                         ['after 01: 02, 03, 04', 'after 02 and 03: 06', 'after 01, 02 and 03: 05'],
+                         [], 'critical path: 01 → 02 → 05 (3 of 6 tickets)')
+
+    def test_a_pair_with_shared_helpers_and_no_blocker_chain_gets_one_waits_line_naming_them_in_ledger_order(self):
+        """01, 02 and 03 share `cache` and are ordered by blockers, 01 and 03 only through 02. 04 and 05 share two
+        helpers, `parser` through two owner files, and have chains of one length."""
+        write_text(self.folder / 'seams.md',
+                   '- writer · `src/writer.py` (`write`) · replaces nothing (ticket 01)\n'
+                   '- parser · `src/parser.py` (`parse`), `src/lexer.py` (`lex`) · replaces nothing (ticket 01)\n'
+                   '- cache · `src/cache.py` (`get`) · replaces nothing (ticket 01)\n')
+        cache = 'Touches: src/cache.py\n'
+        self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', body=cache))
+        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01 (uses its code)', body=cache))
+        self.put('03-third', slice_ticket('03', covers='none', blocked='02 (uses its code)', body=cache))
+        self.put('04-fourth', slice_ticket('04', covers='none', blocked='01 (uses its code)',
+                                           body='Touches: src/parser.py, src/writer.py\n'))
+        self.put('05-fifth', slice_ticket('05', covers='none', blocked='01 (uses its code)',
+                                          body='Touches: src/lexer.py, src/writer.py\n'))
+        self.assert_plan('at the start: 01', ['after 01: 02, 04, 05', 'after 02: 03'],
+                         ['05 waits for 04 (same helper: writer, parser)'],
+                         'critical path: 01 → 02 → 03 (3 of 5 tickets)')
+
+    def test_the_ticket_with_the_longer_blocker_chain_waits_even_when_its_number_is_lower(self):
+        write_text(self.folder / 'seams.md', '- parser · `src/parser.py` (`parse`) · replaces nothing (ticket 01)\n')
+        parser = 'Touches: src/parser.py\n'
+        (self.folder / 'tickets' / '03-third.md').unlink()
+        self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', blocked='05 (uses its code)', body=parser))
+        self.put('02-second', slice_ticket('02', covers='AC-3', body=parser))
+        self.put('05-fifth', slice_ticket('05', covers='none'))
+        self.assert_plan('at the start: 02, 05', ['after 05: 01'], ['01 waits for 02 (same helper: parser)'],
+                         'critical path: 05 → 01 (2 of 3 tickets)')
+
+    def test_on_equal_blocker_chains_the_ticket_with_the_shorter_chain_behind_it_waits(self):
+        write_text(self.folder / 'seams.md', '- parser · `src/parser.py` (`parse`) · replaces nothing (ticket 01)\n')
+        parser = 'Touches: src/parser.py\n'
+        (self.folder / 'tickets' / '01-first.md').unlink()
+        self.put('02-second', slice_ticket('02', covers='AC-1, AC-2', body=parser))
+        self.put('03-third', slice_ticket('03', covers='AC-3', body=parser))
+        self.put('04-fourth', slice_ticket('04', covers='none', blocked='03 (uses its code)'))
+        self.assert_plan('at the start: 02, 03', ['after 03: 04'], ['02 waits for 03 (same helper: parser)'],
+                         'critical path: 03 → 04 (2 of 3 tickets)')
 
     def test_a_critical_path_tie_goes_to_the_lower_numbers_and_a_one_ticket_unit_is_one_of_one(self):
         """AC-8."""
-        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01'))
-        self.put('03-third', slice_ticket('03', covers='none', blocked='01'))
-        self.assertIn('critical path: 01 → 02 (2 of 3 tickets)', self.waves_output())
+        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01 (uses its code)'))
+        self.put('03-third', slice_ticket('03', covers='none', blocked='01 (uses its code)'))
+        self.assertIn('critical path: 01 → 02 (2 of 3 tickets)', self.plan_output())
         (self.folder / 'tickets' / '02-second.md').unlink()
         (self.folder / 'tickets' / '03-third.md').unlink()
         self.put('01-first', slice_ticket('01', covers='AC-1, AC-2, AC-3'))
-        self.assertEqual(self.waves_output()[-1], 'critical path: 01 (1 of 1 tickets)')
+        self.assertEqual(self.plan_output()[-1], 'critical path: 01 (1 of 1 tickets)')
 
     def test_a_unit_with_no_ticket_files_and_no_story_acs_prints_only_the_passed_line(self):
         for path in (self.folder / 'tickets').glob('*.md'):
@@ -1430,7 +1644,7 @@ class CheckSliceTest(unittest.TestCase):
         code, out, err = run_cli('check', 'slice', str(self.folder))
         self.assertEqual((code, err), (0, ''), out)
         self.assertTrue(out.startswith('slice check passed'), out)
-        self.assertFalse([l for l in out.splitlines() if l.startswith(('wave ', 'critical path:'))], out)
+        self.assertEqual(len(out.splitlines()), 1, out)
 
     def test_a_line_anchor_in_a_fenced_block_or_a_copied_decision_line_is_not_an_error(self):
         body = '\n- D-3: x. Why: y. Source: a.py:3\n```\na.py:10\n```\nSee ticket.py:199 here.\n'
@@ -1460,7 +1674,33 @@ class CheckSliceTest(unittest.TestCase):
 
     def test_an_unreadable_blocked_by_value_is_an_error_on_its_line(self):
         self.put('03-third', slice_ticket('03', covers='none', blocked='soon'))
-        self.assert_error('03-third.md:4:', 'soon', 'Blocked by: none | 01, 03')
+        self.assert_error('03-third.md:4:', 'soon', 'Blocked by: none | 01 (<reason>), 03 (<reason>)')
+
+    def test_a_blocker_with_no_reason_right_after_it_is_an_error_naming_the_line_and_the_shape(self):
+        shape = 'Blocked by: none | 01 (<reason>), 03 (<reason>)'
+        self.put('03-third', slice_ticket('03', covers='none', blocked='01 (calls parse_x), 02 (documents its command)'))
+        self.assertEqual(self.slice(), ([], []))
+        for blocked in ('01', '01 (calls parse_x), 02', '01, 02 (documents its command)', '(calls parse_x) 01'):
+            with self.subTest(blocked=blocked):
+                self.put('03-third', slice_ticket('03', covers='none', blocked=blocked))
+                self.assert_error('03-third.md:4:', shape)
+                code, out, err = run_cli('check', 'slice', str(self.folder))
+                self.assertEqual((code, err), (1, ''), out)
+                self.assertTrue(any('03-third.md:4:' in line and shape in line for line in out.splitlines()), out)
+
+    def test_an_empty_reason_or_one_that_holds_a_parenthesis_is_an_error_naming_the_blocker(self):
+        for blocked in ('02 ()', '02 ( )', '02 (calls parse_x())', '02 (uses (the) parser)', '02 (step a) of parse_x)',
+                        '02 (calls f(x), none of the rest)', '02 (calls f(x) 100 times)'):
+            with self.subTest(blocked=blocked):
+                value = f'01 (calls parse_x), {blocked}'
+                self.put('03-third', slice_ticket('03', covers='none', blocked=value))
+                errors, _ = self.slice()
+                hits = [e for e in errors if re.match(r'(tickets/)?03-third\.md:4:', e)]
+                # The echoed value and the shape hold numbers too, so they do not count as naming the blocker.
+                told = [e.replace(value, '').replace('01 (<reason>), 03 (<reason>)', '') for e in hits]
+                self.assertTrue(any(re.search(r'\b02\b', e) for e in told), errors)
+                code, out, err = run_cli('check', 'slice', str(self.folder))
+                self.assertEqual((code, err), (1, ''), out)
 
     def test_a_missing_stories_file_is_an_error(self):
         (self.folder / 'stories.md').unlink()
@@ -1510,7 +1750,7 @@ class CheckSliceTest(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertEqual([line.split(':', 1)[0] for line in out.splitlines()],
                          ['tickets/02-second.md', 'tickets/03-third.md'], out)
-        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01', status='done', key_line='Story',
+        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01 (uses its code)', status='done', key_line='Story',
                                            key='ABC-2'))
         self.put('03-third', slice_ticket('03', covers='none', status='ready-for-human (needs a key)',
                                           key_line='Story'))
@@ -1539,7 +1779,7 @@ class CheckSliceTest(unittest.TestCase):
             with self.subTest(case=case):
                 if profile:
                     write_text(home / 'profile.md', profile)
-                self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01', status='done',
+                self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01 (uses its code)', status='done',
                                                    body=f'Touches: plugins/x.py, {touched}\n'))
                 hits = [w for w in self.hub_warnings(home) if '02-second.md' in w and named in w]
                 self.assertTrue(hits, (case, hits))
@@ -1549,7 +1789,7 @@ class CheckSliceTest(unittest.TestCase):
         home = self.folder.parent / 'home'
         home.mkdir()
         write_text(home / 'profile.md', '---\nglossary_file: GLOSSARY.md\n---\n')
-        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01', status='done',
+        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01 (uses its code)', status='done',
                                            body='Touches: CONTEXT.md, plugins/x.py\n'))
         self.assertEqual([w for w in self.hub_warnings(home) if '02-second.md' in w], [])
 
@@ -1558,7 +1798,7 @@ class CheckSliceTest(unittest.TestCase):
         home = self.folder.parent / 'home'
         home.mkdir()
         write_text(self.folder / 'stories.md', GOOD_STORIES.replace('- AC-3:', '- AC-3 [docs]:'))
-        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01', status='done',
+        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01 (uses its code)', status='done',
                                            body='Touches: README.md, CONTEXT.md\n'))
         self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', body='Touches: README.md\n'))
         warnings = self.hub_warnings(home)

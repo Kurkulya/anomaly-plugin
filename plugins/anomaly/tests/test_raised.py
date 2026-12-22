@@ -1830,6 +1830,16 @@ class RaisedCollectTest(Base):
                 self.assertFalse((self.home / name).exists())
                 self.assertEqual(self.rows(), [self.neutral(row)])
 
+    def test_forget_text_write_removes_a_findings_line_that_is_no_json_object_and_keeps_the_rows(self):
+        self.write_profile('finding_text: off')
+        row = self.raised_row('a')
+        self.write_old(self.neutral(row))
+        with (self.home / 'raised-findings.jsonl').open('a', encoding='utf-8', newline='\n') as handle:
+            handle.write(files.dump(row)[:-1])
+        self.assertEqual(self.forget('--write'), (0, 'forget-text: removed 0 texts\n', ''))
+        self.assertEqual(self.rows(), [self.neutral(row)])
+        self.assert_no_text_in_home('problem of', 'fix of', 'src/a.py')
+
     def test_forget_text_write_removes_all_text_keeps_rows_and_labels_and_a_second_run_finds_none(self):
         self.write_profile('')
         a, b, c = self.store_text_to_forget()

@@ -953,13 +953,15 @@ def text_paths(home):
 
 
 def stored_text(home):
-    """`(rows, unsplit, ids, stored)`: the rows of the findings file, the ids of those not split yet (holds_text), the
-    ids of the findings with a text in them or in the text file, and whether home holds any text: such a row or one of
-    text_paths."""
-    rows = [row for _, row in read_label_rows(home / RAISED_FINDINGS_FILE) if row]
+    """`(rows, rewrite, ids, stored)`: the rows of the findings file; whether that file can hold text itself, so it has
+    a row not split yet (holds_text) or a non-blank line that is no JSON object; the ids of the findings with a text in
+    such a row or in the text file; and whether home holds any text: `rewrite` or one of text_paths."""
+    lines = read_label_rows(home / RAISED_FINDINGS_FILE)
+    rows = [row for _, row in lines if row]
     unsplit = {row.get('id') for row in rows if holds_text(row)}
+    rewrite = bool(unsplit) or any(row is None and raw.strip() for raw, row in lines)
     ids = unsplit | {row.get('id') for _, row in read_label_rows(home / RAISED_TEXT_FILE) if row}
-    return rows, unsplit, ids, bool(unsplit) or any(os.path.lexists(path) for path in text_paths(home))
+    return rows, rewrite, ids, rewrite or any(os.path.lexists(path) for path in text_paths(home))
 
 
 def refuse_while_text_on(home):
@@ -972,7 +974,8 @@ def refuse_while_text_on(home):
 def run_forget_text(args, environ):
     """Print how many findings have their text in home (in the text file, or still in a row not split yet) and how
     many of those have no cause from the reviewer or a label. With `--write`, under `raised.lock`, turn each such row
-    into its neutral row and remove the text file and the temporary files a stopped write leaves."""
+    into its neutral row, drop each line of the findings file that is no JSON object and remove the text file and the
+    temporary files a stopped write leaves."""
     home = paths.resolve_home(args.home, environ)
     refuse_while_text_on(home)
     out_path, text_files = home / RAISED_FINDINGS_FILE, text_paths(home)
@@ -982,11 +985,11 @@ def run_forget_text(args, environ):
             denied.require_writable([out_path, *text_files, lock_path])
             hold(stack, lock_path, 'raised forget-text')
             refuse_while_text_on(home)   # again after the lock wait, so a key turned on meanwhile removes nothing
-        rows, unsplit, ids, stored = stored_text(home)
+        rows, rewrite, ids, stored = stored_text(home)
         if not stored:
             print('forget-text: no text stored')
         elif args.write:
-            if unsplit:   # never through the text file, which would hold the text once more
+            if rewrite:   # never through the text file, which would hold the text once more
                 write_neutral(out_path, rows)
             for path in text_files:
                 path.unlink(missing_ok=True)

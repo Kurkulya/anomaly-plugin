@@ -15,7 +15,7 @@ from tests.fixtures import assert_cli_error, run_cli, write_text
 from tests.test_check import slice_ticket
 from tests.test_frontier import stories_text, without_line
 
-LABELS = ('done', 'failed', 'open', 'next', 'cost')
+LABELS = ('done', 'failed', 'open', 'next', 'cost', 'conflict fixes')
 
 # The JSON of `conduct next <unit folder> --json [--context <k>]` (ticket 03): the field names and values the
 # tests read. A start is `{schema, action: start, reason, tickets: [{ticket, reason}]}`; a question is
@@ -28,6 +28,7 @@ START, WAIT, FRESH_SESSION, ASK_USER, FINISH = 'start', 'wait', 'fresh_session',
 DONE, AT = 'done', 'at'   # the action of a unit whose MR is ready on the current tip (D-56); the time field of `fresh_session` (D-67)
 READY, STALE = 'ready', 'stale'   # the field of a `finish` whose `Ready:` line is not its branch's tip, and its value (D-56, Amended)
 REPORT, REPORT_ERROR = 'report', 'report_error'   # the wave report of `conduct next` and its error text (AC-9, AC-10)
+MERGED_LINE = 'merged_line'   # the field `--merged <NN>` adds, after the report fields and before `clear_rule`
 CLEAR_RULE, MISSING = 'clear_rule', 'missing'   # the last key of every object when no allow entry matches the clear tool (D-6, D-13)
 CLEAR_TOOL = 'mcp__ccd_session_mgmt__clear_session'
 CLEAR_SERVER = 'mcp__ccd_session_mgmt'
@@ -65,14 +66,16 @@ class WaveReportTest(test_worklog.ReportCase):
     def cost_of_report(self):
         return worklog.cost_line(worklog.read_report(self.home, self.UNIT))
 
-    def test_wave_lines_builds_five_lines_labelled_done_failed_open_next_cost_with_the_counts_and_tickets(self):
-        """Alpha is done; bravo is in progress with no Result line, so failed; charlie can start; delta waits."""
+    def test_wave_lines_builds_six_lines_labelled_done_failed_open_next_cost_conflict_fixes_with_the_counts(self):
+        """Alpha is done; bravo is in progress with no Result line, so failed; charlie can start; delta waits. With no
+        log.md no merged ticket needed a conflict fix."""
         self.write_files()
         lines = self.wave_lines_of(self.unit(self.wave_tickets()))
-        self.assertEqual(len(lines), 5, lines)
+        self.assertEqual(len(lines), 6, lines)
         for line, label in zip(lines, LABELS):
             self.assertTrue(line.startswith(label), (label, line))
-        done, failed, opened, following, _ = lines
+        done, failed, opened, following, _, conflicts = lines
+        self.assertEqual(conflicts, 'conflict fixes: 0 of 1 merged tickets')
         self.assertTrue(has_count(done, 1), done)
         self.assertTrue(has_count(failed, 1) and 'bravo' in failed, failed)
         self.assertTrue(has_count(opened, 2) and 'charlie' in opened and 'delta' in opened, opened)
@@ -96,7 +99,7 @@ class WaveReportTest(test_worklog.ReportCase):
         tickets = self.wave_tickets()
         tickets['02-bravo'] = slice_ticket('02', blocked='01', status='in-progress', body='Result: branch · sha\n')
         lines = self.wave_lines_of(self.unit(tickets))
-        done, failed, opened, following, _ = lines
+        done, failed, opened = lines[:3]
         self.assertTrue(has_count(failed, 0) and 'bravo' not in failed, failed)
         self.assertTrue(has_count(opened, 3) and 'bravo' in opened, opened)
         self.assertTrue(has_count(done, 1), done)
@@ -108,7 +111,7 @@ class WaveReportTest(test_worklog.ReportCase):
         del tickets['04-delta']
         tickets['03-charlie'] = slice_ticket('03', blocked='02')
         lines = self.wave_lines_of(self.unit(tickets))
-        self.assertEqual(len(lines), 5, lines)
+        self.assertEqual(len(lines), 6, lines)
         self.assertTrue('none' in lines[3] and not any(name in lines[3] for name in ('alpha', 'bravo', 'charlie')),
                         lines[3])
 
@@ -117,11 +120,11 @@ class WaveReportTest(test_worklog.ReportCase):
         lines = self.wave_lines_of(self.unit(self.wave_tickets()))
         self.assertEqual(lines[4], self.cost_of_report())
 
-    def test_a_unit_with_no_measured_session_still_builds_five_lines_and_its_cost_line(self):
+    def test_a_unit_with_no_measured_session_still_builds_six_lines_and_its_cost_line(self):
         self.write_files([self.line('build', 'sess-delta', '16:12', started='16:02', ticket='01')], weighted={})
         folder = self.unit({'01-alpha': slice_ticket('01', status='done'), '02-bravo': slice_ticket('02', blocked='01')})
         lines = self.wave_lines_of(folder)
-        self.assertEqual(len(lines), 5, lines)
+        self.assertEqual(len(lines), 6, lines)
         for line, label in zip(lines, LABELS):
             self.assertTrue(line.startswith(label), (label, line))
         self.assertTrue(has_count(lines[1], 0), lines[1])
@@ -181,10 +184,10 @@ class ConductNextTest(test_progress.ProgressCase):
         self.assertEqual(len(out.splitlines()), 1, out)
         return json.loads(out)
 
-    def assert_keys(self, found, *keys):
-        """The object's keys are `keys`, then `report`, then `clear_rule` last, with the value `missing` (the test repo
-        has no allow entry for the clear tool unless the test writes one). AC-9: every object holds `report`."""
-        self.assertEqual(list(found), [*keys, REPORT, CLEAR_RULE], found)
+    def assert_keys(self, found, *keys, after_report=()):
+        """The object's keys are `keys`, then `report`, then `after_report`, then `clear_rule` last, with the value
+        `missing` (the test repo has no allow entry for the clear tool unless the test writes one)."""
+        self.assertEqual(list(found), [*keys, REPORT, *after_report, CLEAR_RULE], found)
         self.assertEqual(found[CLEAR_RULE], MISSING)
 
     def write_allow(self, *entries):
@@ -240,14 +243,109 @@ class ConductNextTest(test_progress.ProgressCase):
         self.assertEqual(found[ACTION], START)
         self.assertTrue(found[REASON], found)
 
-    def test_the_report_field_holds_the_five_wave_lines(self):
-        """AC-9: the lines are the five lines `conduct.wave_lines` builds for the same unit and home."""
+    def test_the_report_field_holds_the_six_wave_lines(self):
+        """With nothing running, the lines are the ones `conduct.wave_lines` builds for the same unit and home."""
         self.unit(self.wave_tickets())
         found = self.decision()
         self.assertEqual(found[SCHEMA], 2)
         expected = conduct.wave_lines(self.folder, self.home)
-        self.assertEqual(len(expected), 5, expected)
+        self.assertEqual(len(expected), 6, expected)
         self.assertEqual(found[REPORT], expected)
+
+    def test_in_the_report_a_running_ticket_is_open_and_a_stopped_one_failed_and_neither_is_next(self):
+        """Alpha is done. A ticket `--running` names counts under open, under failed when `--stopped` names it too,
+        whatever its status; an in-progress ticket that is not named keeps counting as failed."""
+        both = '03-charlie, 04-delta'
+        for label, bravo, extra, failed, opened, following in (
+                ('nothing running', '', (), '1 (02-bravo)', f'2 ({both})', both),
+                ('a running one', '', ('--running', '02'), '0', f'3 (02-bravo, {both})', both),
+                ('running before it is in progress', '', ('--running', '02,03'), '0', f'3 (02-bravo, {both})',
+                 '04-delta'),
+                ('another one running', '', ('--running', '03'), '1 (02-bravo)', f'2 ({both})', '04-delta'),
+                ('a stopped one', '', ('--running', '02', '--stopped', '02'), '1 (02-bravo)', f'2 ({both})', both),
+                ('a stopped one with a Result line', 'Result: branch · sha\n', ('--running', '02', '--stopped', '02'),
+                 '1 (02-bravo)', f'2 ({both})', both),
+                ('stopped before it is in progress', '', ('--running', '02,03', '--stopped', '03'), '1 (03-charlie)',
+                 '2 (02-bravo, 04-delta)', '04-delta')):
+            with self.subTest(label):
+                self.only_these({'01-alpha': self.apart('01', status='done'),
+                                 '02-bravo': slice_ticket('02', status='in-progress',
+                                                          body=f'Touches: `src/part02.py`\n{bravo}'),
+                                 '03-charlie': self.apart('03'), '04-delta': self.apart('04')})
+                self.assertEqual(self.decision(*extra)[REPORT][:4],
+                                 ['done: 1', f'failed: {failed}', f'open: {opened}', f'next: {following}'])
+
+    def test_the_last_report_line_counts_the_done_tickets_with_a_conduct_conflict_line_once_each(self):
+        """A line of a ticket that is not done, a `build` line and a conduct line with more text do not count."""
+        self.unit({'01-alpha': self.apart('01', status='done'), '02-bravo': self.apart('02', status='done'),
+                   '03-charlie': self.apart('03', status='done'), '04-delta': self.apart('04')})
+        counted = ('2026-10-01 09:00 conduct: conflict 01-alpha\n'
+                   '2026-10-01 10:00 conduct: conflict 01-alpha\n'
+                   '2026-10-01 11:00 conduct: conflict 04-delta\n'
+                   '2026-10-01 12:00 build: conflict 02-bravo\n'
+                   '2026-10-01 13:00 conduct: conflict 03-charlie again\n')
+        for label, text, number in (('no log.md', None, 0), ('one ticket', counted, 1),
+                                    ('two tickets', counted + '2026-10-01 14:00 conduct: conflict 02-bravo\n', 2)):
+            with self.subTest(label):
+                if text is not None:
+                    write_text(self.folder / 'log.md', text)
+                self.assertEqual(self.decision()[REPORT][5], f'conflict fixes: {number} of 3 merged tickets')
+
+    def test_merged_adds_the_merged_line_with_the_done_count_the_running_and_the_started_tickets(self):
+        """`running` is in ticket order, holds a stopped ticket and no done one; `started` is in the order of the
+        action's tickets (the longest chain first); an empty part is left out."""
+        done, run = {'status': 'done'}, {'status': 'in-progress'}
+        two_running = {'01-alpha': done, '02-bravo': run, '03-charlie': run, '04-delta': {'blocked': '02'}}
+        for label, tickets, merged, extra, action, line in (
+                ('running and started', {'01-alpha': done, '02-bravo': run, '03-charlie': {}, '04-delta': {},
+                                         '05-echo': {'blocked': '04'}},
+                 '01', ('--running', '02'), START, 'merged 01-alpha · 1/5 done · running 02 · started 04, 03'),
+                ('only running', two_running, '01', ('--running', '03,02'), WAIT,
+                 'merged 01-alpha · 1/4 done · running 02, 03'),
+                ('a stopped one', two_running, '01', ('--running', '02,03', '--stopped', '03'), WAIT,
+                 'merged 01-alpha · 1/4 done · running 02, 03'),
+                ('every running one stopped', two_running, '01', ('--running', '02,03', '--stopped', '02,03'), ASK_USER,
+                 'merged 01-alpha · 1/4 done · running 02, 03'),
+                ('only started', {'01-alpha': done, '02-bravo': done, '03-charlie': {}}, '02', (), START,
+                 'merged 02-bravo · 2/3 done · started 03'),
+                ('a finished unit', {'01-alpha': done, '02-bravo': done}, '02', (), FINISH,
+                 'merged 02-bravo · 2/2 done'),
+                ('a question', {'01-alpha': done, '02-bravo': {'status': 'ready-for-human'}}, '01', (), ASK_USER,
+                 'merged 01-alpha · 1/2 done'),
+                ('done tickets named as running', {'01-alpha': done, '02-bravo': done, '03-charlie': run,
+                                                   '04-delta': {'blocked': '03'}},
+                 '01', ('--running', '01,02,03'), WAIT, 'merged 01-alpha · 2/4 done · running 03')):
+            with self.subTest(label):
+                self.only_these({stem: self.apart(stem[:2], **kwargs) for stem, kwargs in tickets.items()})
+                found = self.decision('--merged', merged, *extra)
+                self.assertEqual((found[ACTION], found.get(MERGED_LINE)), (action, line), found)
+
+    def test_the_merged_line_says_conflict_fixed_only_for_a_conduct_conflict_line_of_that_ticket(self):
+        self.unit({'01-alpha': self.apart('01', status='done'), '02-bravo': self.apart('02', status='done'),
+                   '03-charlie': self.apart('03')})
+        for label, text, mark in (
+                ('its line', 'conduct: conflict 02-bravo', ' (conflict fixed)'),
+                ('the line of another ticket', 'conduct: conflict 01-alpha', ''),
+                ('a build line', 'build: conflict 02-bravo', ''),
+                ('a conduct line with more text', 'conduct: conflict 02-bravo again', '')):
+            with self.subTest(label):
+                write_text(self.folder / 'log.md', f'2026-10-01 09:00 {text}\n')
+                self.assertEqual(self.decision('--merged', '02').get(MERGED_LINE),
+                                 f'merged 02-bravo{mark} · 2/3 done · started 03')
+
+    def test_a_merged_value_that_is_not_the_number_of_a_done_ticket_exits_2_naming_it(self):
+        """The check comes before any step, a red tip included."""
+        self.unit({'01-alpha': self.apart('01', status='done'), '02-bravo': self.apart('02', status='done'),
+                   '03-charlie': self.apart('03', status='in-progress')})
+        self.assertIn(MERGED_LINE, self.decision('--merged', '01'))   # the option itself is read
+        for label, extra, value in (('not done', (), '03'), ('no ticket file', (), '97'), ('one digit', (), '7'),
+                                    ('not a number', (), 'x'), ('two numbers', (), '01,02'), ('empty', (), ''),
+                                    ('not done, with a red tip', ('--red',), '03')):
+            with self.subTest(label):
+                result = self.run_next('--merged', value, *extra)
+                assert_cli_error(self, result, '--merged', value)
+                self.assertNotIn('unrecognized', result[2])
+                self.assertEqual(result[1], '')
 
     def test_two_blockers_with_no_reasons_hold_a_ticket_until_both_are_done(self):
         for status, startable in (('ready-for-agent', ['03-charlie']), ('done', ['02-bravo'])):
@@ -573,9 +671,15 @@ class ConductNextTest(test_progress.ProgressCase):
                 self.assertEqual((found[ACTION], found[STOP], found.get(READY)), (ASK_USER, 'frontier', ready))
 
     def test_the_keys_of_each_action_are_pinned(self):
-        """D-33, as ADR-0025 does for `progress`: a change adds fields at the end, so a test fails on one."""
+        """As ADR-0025 does for `progress`: a change adds fields at the end, so a test fails on one. `--merged` adds
+        `merged_line` after the report fields, `report_error` included."""
         self.unit(self.independent_wave())
         self.assert_keys(self.decision(), SCHEMA, ACTION, REASON, TICKETS)
+        self.assert_keys(self.decision('--merged', '01'), SCHEMA, ACTION, REASON, TICKETS, after_report=(MERGED_LINE,))
+        self.write_files([])
+        self.assert_keys(self.decision('--merged', '01'), SCHEMA, ACTION, REASON, TICKETS,
+                         after_report=(REPORT_ERROR, MERGED_LINE))
+        self.write_files()
         self.assert_keys(self.decision('--context', str(CONTEXT_LIMIT)), SCHEMA, ACTION, REASON)
         self.write_user_stops(context_stop='ask')
         self.assert_keys(self.decision('--context', str(CONTEXT_LIMIT)), SCHEMA, ACTION, STOP, REASON)

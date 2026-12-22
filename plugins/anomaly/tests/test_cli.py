@@ -3428,8 +3428,19 @@ class RuleSentencePinsTest(unittest.TestCase):
 
     def test_conduct_says_the_conduct_next_options_are_passed_only_when_they_apply(self):
         self.one(self.sentences('skills/conduct/SKILL.md'),
-                 [r'conduct next', r'--running\b', r'--stopped\b', r'--red\b', r'--inline\b', r'only when'],
+                 [r'conduct next', r'--running\b', r'--stopped\b', r'--red\b', r'--inline\b', r'--merged\b',
+                  r'only when'],
                  'SKILL.md: the call list does not say that the conduct next options are conditional')
+
+    def test_conduct_report_section_prints_merged_line_after_each_merge_and_the_report_at_each_stop(self):
+        text = (PLUGIN / 'skills' / 'conduct' / 'SKILL.md').read_text(encoding='utf-8')
+        section = rule_sentences(text.split('\n## Report', 1)[1].split('\n## ', 1)[0].replace('`', ''))
+        self.one(section, [r'\bprint', r'\bmerged_line\b', r'\bafter (?:each|every) merge\b'],
+                 'no Report sentence prints merged_line after each merge')
+        self.one(section, [r'\bprint', r'\breport\b', r'\b(?:each|every) stop\b'],
+                 'no Report sentence prints the report lines at each stop')
+        self.one(section, [r'\bafter (?:a|each|every) merge\b', r'--merged\b'],
+                 'no Report sentence passes --merged to the calls after a merge')
 
     def test_the_old_input_name_is_gone_and_the_new_one_stands_at_each_place_that_held_it(self):
         """lows-at-ticket, review-known-items: each file that held the build input now holds `asks: at finish` as often as the finished text needs

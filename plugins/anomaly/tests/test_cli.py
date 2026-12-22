@@ -2463,6 +2463,11 @@ class MergeTurnSkillTest(RuleDocsCase):
         self.assert_rule([r'\ba behaviour UI check runs at the turn too, also with the tip already in the branch\b'],
                          'no RUNS.md rule gives the behaviour UI check its merge turn', self.blocks((ConductSkillTest.RUNS,)))
 
+    def test_a_ticket_that_the_gate_holds_back_is_not_started_and_conduct_asks_the_user_at_once(self):
+        self.assert_rule([r'\bticket gate\b', r'\bexit 1 does not start it\b', r'\bname the printed reason and ask the user at once\b',
+                          r'\ba stopped ticket \(RUNS\.md item 4\)'],
+                         'no SKILL.md rule names the reason and asks the user when ticket gate exits 1', self.blocks((self.CONDUCT,)))
+
     def test_a_look_ticket_gets_its_ui_check_at_its_merge_turn_on_its_branch_after_the_tip_merge_and_before_its_merge(self):
         self.assert_rule(LOOK_AT_THE_MERGE_TURN, 'no conduct rule puts the UI check of a look ticket at its merge turn, on its '
                                                  'branch, after the tip merge and before its own merge')

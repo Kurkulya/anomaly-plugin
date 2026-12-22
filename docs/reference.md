@@ -3488,7 +3488,7 @@ python plugins/anomaly/scripts/anomaly.py preflight [--home <dir>] [--repo <fold
 
 Prints the fence card, one line per result, and saves no file: what the sandbox lets a command
 write (home, the project, the temp folder, git's worktrees folder), the version of each tool the
-pipeline calls, and each of the repo's `verify`, `e2e`, `install` and `codegen` commands that a
+pipeline calls, and each of the repo's `verify`, `e2e`, `install`, `codegen` and `wide_tests` commands that a
 readable deny rule matches as text. It runs no command of the repo. In no git repository it still
 runs: the project probe uses the folder, and the worktrees probe and the repo-command check print
 `not checked:`. The lines, the probes, the

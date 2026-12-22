@@ -2,15 +2,18 @@
 
 The file is parsed again on every run (no cache). A table is read when its header has an `ID` column; the columns
 are found by header name and any other column, any text outside tables and any table with no `ID` column is
-ignored. Run in a linked worktree, the command reads the file of the main checkout, where `.anomaly/` lives.
+ignored, except that the `Unit` cells of every table name units. Run in a linked worktree, the command reads the
+file and the work units of the main checkout, where `.anomaly/` lives.
 `roadmap check` reports the problems of the tables, of the row IDs and of the `Depends on` links, one line each.
-With no problem it lists the rows that can start; with `--graph` it prints a Mermaid diagram of the linked open
-rows instead. It exits 0 with no problem (or no file) and 1 with at least one (errors exit 2 through the CLI's own
+It then warns, one line each, on a finished unit that no `Unit` cell names, on an `in-unit` row whose units are all
+finished and on an `mr.md` that cannot be read. With no problem it lists the rows that can start. With `--graph`
+it prints no warning line, and with no problem only a Mermaid diagram of the linked open rows. It exits 0 with no
+problem (or no file) and 1 with at least one, whatever the warnings (errors exit 2 through the CLI's own
 handling)."""
 import re
 from typing import NamedTuple
 
-from . import files, gitrepo
+from . import files, gitrepo, mr, progress
 from .check import blocker_cycle
 
 ROADMAP_FILE = '.anomaly/roadmap.md'
@@ -211,10 +214,60 @@ def graph_lines(rows):
     return lines
 
 
-def roadmap_text(args):
-    """The text of the main checkout's roadmap file, or None when it has none."""
+def unit_cells(text):
+    """The names in the `Unit` cells of every table, one with no `ID` column or no alignment row included."""
+    names = set()
+    for _, block in table_blocks(text.splitlines()):
+        header = split_cells(block[0])
+        if 'Unit' not in header:
+            continue
+        index = header.index('Unit')
+        for line in block[1:]:
+            cells = split_cells(line)
+            if index < len(cells):
+                names.update(map(unit_name, comma_list(cells[index])))
+    return names
+
+
+def finished_units(root):
+    """{unit name: finished} of the work-unit folders of `root`, in name order. A unit is finished when its mr.md
+    has a `Ready:` or a `Merged:` line; the value is None when mr.md cannot be read."""
+    units = {}
+    for folder in progress.unit_folders(root):
+        try:
+            state = mr.read_state(folder / mr.STATE_FILE)
+        except progress.READ_ERRORS:
+            units[folder.name] = None
+            continue
+        units[folder.name] = mr.READY_LABEL in state or mr.MERGED_LABEL in state
+    return units
+
+
+def unit_warnings(rows, named, units):
+    """The warning texts: each `in-unit` row whose units are all finished, then each unit (finished_units) that
+    cannot be read or that is finished and not in `named`."""
+    warnings = []
+    for row in rows:
+        if row.status == 'in-unit' and row.units and all(units.get(name) for name in row.units):
+            subject = 'its unit is' if len(row.units) == 1 else 'its units are'
+            warnings.append(f'{row.id} is in-unit, but {subject} finished')
+    for name, finished in units.items():
+        if finished is None:
+            warnings.append(f'unit {name}: {mr.STATE_FILE} cannot be read')
+        elif finished and name not in named:
+            warnings.append(f'unit {name} is finished, but no roadmap row names it')
+    return warnings
+
+
+def main_root(args):
+    """The main checkout, where `.anomaly/` lives."""
     repo = gitrepo.repo_for(args.repo)
-    path = gitrepo.shared_root(repo, repo) / ROADMAP_FILE
+    return gitrepo.shared_root(repo, repo)
+
+
+def roadmap_text(root):
+    """The text of the roadmap file under `root`, or None when it has none."""
+    path = root / ROADMAP_FILE
     return files.read_input(path) if path.is_file() else None
 
 
@@ -222,8 +275,8 @@ def register(commands, common):
     command = commands.add_parser('roadmap', help='read the roadmap table of .anomaly/roadmap.md')
     actions = command.add_subparsers(dest='action', required=True, metavar='action')
     check = actions.add_parser('check', parents=[common],
-                               help='report the problems of the roadmap table (exit 1 when there is one), '
-                                    'or list the rows that can start')
+                               help='report the problems of the roadmap table (exit 1 when there is one) and warn '
+                                    'on finished work it misses, or list the rows that can start')
     check.add_argument('--repo', help=gitrepo.REPO_HELP)
     check.add_argument('--graph', action='store_true',
                        help='with no problem, print only a Mermaid diagram of the linked open rows')
@@ -231,7 +284,8 @@ def register(commands, common):
 
 
 def run_check(args, environ):
-    text = roadmap_text(args)
+    root = main_root(args)
+    text = roadmap_text(root)
     if text is None:
         print(NO_ROADMAP)
         return 0
@@ -240,9 +294,13 @@ def run_check(args, environ):
     if args.graph and not problems:
         print('\n'.join(graph_lines(table.rows)))
         return 0
+    warnings = unit_warnings(table.rows, unit_cells(text), finished_units(root))
     for problem in problems:
         print(f'{ROADMAP_FILE}:{problem.line}: {problem.text}')
+    if not args.graph:
+        for warning in warnings:
+            print(f'warning: {warning}')
     if not problems:
         print(f"can start: {', '.join(row.id for row in startable_rows(table.rows)) or 'none'}")
-    print(f'roadmap check: {len(table.rows)} rows, {len(problems)} problems, 0 warnings')
+    print(f'roadmap check: {len(table.rows)} rows, {len(problems)} problems, {len(warnings)} warnings')
     return 1 if problems else 0

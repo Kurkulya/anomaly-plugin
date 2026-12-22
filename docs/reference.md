@@ -1099,7 +1099,7 @@ At every start, whatever the week (except a `clear` or `compact` start, which le
 records it could not rebuild — run backfill --status` (`<m>` counts only the failed records not yet marked as seen by `backfill --status`), or both in one line, `anomaly: backfill saved <n> records from sandboxed sessions; <m> failed records it could not rebuild — run backfill --status`
 ([`nudge_text`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L783));
 nothing when no record is unshown or failed. A start that prints a saved line then marks it shown with
-[`mark_shown`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L801), which the nudge calls in its own `try` ([`nudge.py:200`](../plugins/anomaly/anomaly_loop/nudge.py#L200)):
+[`mark_shown`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L801), which the nudge calls in its own `try` ([`nudge.py:212`](../plugins/anomaly/anomaly_loop/nudge.py#L212)):
 it takes the backfill lock with no wait, lowers `unshown` by the shown count, and writes and commits the status in home. While another run holds the lock it writes nothing, and the same line shows again at the next start; where the write is denied the line is still printed. After a failed run `mark_shown` does nothing. `backfill --status` prints `backfilled: <n> rows from sandboxed sessions` and
 `backfill: <m> failed records not rebuilt` (only the failure line, `backfill: last run failed: <reason>`, after a
 failed run); where its write of the seen mark is denied it then prints the `run in your own terminal:` line and exits 0.
@@ -1125,8 +1125,8 @@ JSON on stdin holds a valid `session_id`, then on a second line the plugin read 
 [`hooks.py`](../plugins/anomaly/anomaly_loop/hosts/claude/hooks.py)); hosts without `hooks` emit `{"systemMessage": line}` when
 a line exists. The hook gets `home` and `data` from `ANOMALY_HOME` / `CLAUDE_PLUGIN_OPTION_HOME` and
 `ANOMALY_DATA` (or OS defaults). On `claude`, when `CLAUDE_PLUGIN_OPTION_HOME` is set and not an unfilled `${...}` placeholder, `ANOMALY_HOME` is not and `CLAUDE_ENV_FILE` is set, it appends `export ANOMALY_HOME=<shell-quoted option home>` to that file (the hook appends it again on `clear` and `compact`; a probe showed that a `clear` starts a new env file), so later Bash calls resolve the same `home` ([ADR-0071](adr/0071-session-start-hook-exports-anomaly-home.md)); a failed write changes neither the output nor the exit code 0. It starts `python` from the `PATH` without a
-shell. On a system where the command is only `python3`, change all six `command` values (the nudge,
-the `measure`, `backfill` and `raised collect` runs, the subagent Bash check and the session-name hook) in `plugins/anomaly/hooks/hooks.json`.
+shell. On a system where the command is only `python3`, change all seven `command` values (the nudge,
+the `measure`, `backfill` and `raised collect` runs, the subagent Bash check, the session-name hook and the subagent-note hook) in `plugins/anomaly/hooks/hooks.json`.
 
 ### The subagent Bash check
 
@@ -1142,6 +1142,19 @@ enforced and not only asked, but only for the shell forms listed in The pre-merg
 seam ledger; other file writes, such as `cp` or `mv`, are not checked (the Accepted risks of
 ADR-0022). The deny reason names Write and Edit. The main window is never checked, and the check
 uses no model ([ADR-0022](adr/0022-subagent-bash-write-check.md)).
+
+### The subagent-note hook
+
+```
+anomaly subagent-note
+```
+
+The `SubagentStart` hook in `plugins/anomaly/hooks/hooks.json` runs this, with the same `python`
+command and no shell as the others, only for agents whose type its `matcher` accepts: the plugin's
+own agents. On `claude` it prints one JSON object whose `hookSpecificOutput` holds the plugin read
+rule as `additionalContext` (`READ_RULE` in
+[`hooks.py`](../plugins/anomaly/anomaly_loop/hosts/claude/hooks.py)); on a host without `hooks` it
+prints nothing. It exits 0 in both cases.
 
 ### The session-name hook
 
@@ -3313,7 +3326,7 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   exit 2), then the **asking rule** as one `asking:` line (`ASKING_LINE` in
   `anomaly_loop/worklog.py`; ADR-0052), then `session: <uuid>` when no session env var is set, then
   any `host.hooks.start_notes(stage)` lines (on `claude`, `START_NOTES_BY_STAGE` in
-  `hosts/claude/hooks.py:26-30` emits `host note (claude):` guidance for `build`, `review`, and
+  `hosts/claude/hooks.py:27-31` emits `host note (claude):` guidance for `build`, `review`, and
   `conduct`: `build` and `review` route subagent answers through `SubagentHandback` and follow-ups/resumes
   via `SendMessage`, while `conduct` routes subagent/runner answers through `SubagentHandback` and
   relays `waiting: <agent ids> <why>` via `SendMessage` to that runner; the `conduct` note also names
@@ -3522,6 +3535,7 @@ its name.
 - `assess check|record`: check an input against earlier ideas, or record an idea
 - `nudge`: print the backfill line, the upgrade notice, the once-a-week reminder and the `bench stale` lines as a user-only message (for the hook)
 - `session-name`: the UserPromptSubmit hook: print the session title the transcript wants (reads the hook JSON on stdin)
+- `subagent-note`: the SubagentStart hook: print the plugin read rule as context for the subagent
 - `calibrate plan|effort|declare|fix|verify|decide|close|merge|drop|usage`: plan, declare, fix and verify experiments for the weekly review
 - `ticket show|gate|set-status|result|open|reviewed|verified|green|red|proof|amend|adhoc`: read and edit .anomaly tickets: the one writer of ticket lines
 - `ports`: print the adapter of every port, the repo-layer commands, the model roles, the user stops and the MR size budget

@@ -1,4 +1,4 @@
-"""Claude Code hook handlers and pure-data formatters (`SessionStart`, `PreToolUse`, `UserPromptSubmit`, start notes, and the session title on resume)."""
+"""Claude Code hook handlers and pure-data formatters (`SessionStart`, `SubagentStart`, `PreToolUse`, `UserPromptSubmit`, start notes, and the session title on resume)."""
 from dataclasses import dataclass
 import json
 from pathlib import Path
@@ -11,6 +11,7 @@ ENV_FILE_ENV = 'CLAUDE_ENV_FILE'
 SESSION_START_EVENT = 'SessionStart'
 PRE_TOOL_USE_EVENT = 'PreToolUse'
 USER_PROMPT_SUBMIT_EVENT = 'UserPromptSubmit'
+SUBAGENT_START_EVENT = 'SubagentStart'
 READ_RULE = ('Open files in the plugin folder with Read, cat or head, never sed: '
              'some policy hooks block other commands there.')
 BUILD_START_NOTES = (
@@ -110,6 +111,11 @@ def session_start(nudge_line: str | None, stdin_text: str = '') -> dict[str, Any
     return payload
 
 
+def subagent_note() -> dict[str, Any]:
+    """Build Claude SubagentStart hook JSON holding the plugin read rule; hooks.json picks the agents."""
+    return {'hookSpecificOutput': {'hookEventName': SUBAGENT_START_EVENT, 'additionalContext': READ_RULE}}
+
+
 def export_home(environ: Any) -> bool:
     """Append `export ANOMALY_HOME=<option home>` to the file `CLAUDE_ENV_FILE` names (ADR-0071).
 
@@ -197,10 +203,14 @@ def start_notes(stage: str) -> tuple[str, ...]:
 class ClaudeHooks(HooksSpec):
     """Plug 2 implementation for Claude Code."""
 
-    entries: tuple[str, ...] = (SESSION_START_EVENT, PRE_TOOL_USE_EVENT, USER_PROMPT_SUBMIT_EVENT)
+    entries: tuple[str, ...] = (SESSION_START_EVENT, SUBAGENT_START_EVENT, PRE_TOOL_USE_EVENT,
+                                USER_PROMPT_SUBMIT_EVENT)
 
     def session_start(self, nudge_line: str | None, stdin_text: str = '') -> dict[str, Any]:
         return session_start(nudge_line, stdin_text)
+
+    def subagent_note(self) -> dict[str, Any] | None:
+        return subagent_note()
 
     def subagent_bash(self, data: Any) -> dict[str, Any] | None:
         return subagent_bash(data)

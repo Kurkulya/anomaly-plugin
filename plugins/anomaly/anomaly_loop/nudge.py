@@ -125,6 +125,9 @@ def register(commands, common):
                                 help='the UserPromptSubmit hook: print the session title the transcript wants '
                                      '(reads the hook JSON on stdin)')
     title.set_defaults(handler=run_session_name)
+    note = commands.add_parser('subagent-note', parents=[common],
+                               help='the SubagentStart hook: print the plugin read rule as context for the subagent')
+    note.set_defaults(handler=run_subagent_note)
 
 
 def _read_stdin(stream):
@@ -175,6 +178,15 @@ def run_session_name(args, environ):
         output = session_name.hook_output(sys.stdin.read())
     except Exception:   # a hook never blocks a prompt (D-32)
         return 0
+    if output:
+        print(json.dumps(output))
+    return 0
+
+
+def run_subagent_note(args, environ):
+    """The `subagent-note` hook command: print the host's SubagentStart hook JSON, else nothing."""
+    host = hosts.get_host(paths.resolve_host(args.host, environ))
+    output = host.hooks.subagent_note() if host.hooks is not None else None
     if output:
         print(json.dumps(output))
     return 0

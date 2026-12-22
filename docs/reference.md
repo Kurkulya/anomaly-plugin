@@ -33,7 +33,7 @@ Read this file from top to bottom: install, configure, then the data, then each 
 
 ## Install
 
-Requirements: Python 3.13, standard library only; git 2.31 or later (`ports` names a repository with `git rev-parse --path-format=absolute`, added in 2.31). Keeping an older review in `check pre-merge` needs git 2.38.
+Requirements: Python 3.13, standard library only; git 2.31 or later (`ports` names a repository with `git rev-parse --path-format=absolute`, added in 2.31). Conduct with runners, and keeping an older review in `check pre-merge`, need git 2.38.
 
 ### Standalone `anomaly` CLI and multi-host skill install
 

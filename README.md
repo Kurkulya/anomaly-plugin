@@ -14,7 +14,7 @@ current one. It keeps no prompt text unless you set `prompt_excerpts: on` in the
 
 ## Install
 
-You need `python` 3.13 or later and git 2.31 or later on the PATH.
+You need `python` 3.13 or later and git 2.31 or later on the PATH; conduct with runners, and keeping an older review in `check pre-merge`, need git 2.38.
 
 Claude Code:
 

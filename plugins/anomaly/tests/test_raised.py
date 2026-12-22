@@ -873,9 +873,10 @@ class RaisedCollectTest(Base):
         """Store `rows` of `raised_row` as they are: the old shape, with the text in the row."""
         files.write_lines(self.home / 'raised-findings.jsonl', [files.dump(row) for row in rows])
 
-    def store_rows(self, *rows):
-        """Store `rows` of `raised_row` split: the neutral row in one file, its text by id in the other."""
-        self.write_old(*[self.neutral(row) for row in rows])
+    def store_rows(self, *rows, causes=None):
+        """Store `rows` of `raised_row` split: the neutral row in one file, its text by id in the other. `causes` maps
+        an id to the cause its reviewer gave."""
+        self.write_old(*[self.neutral(row, (causes or {}).get(row['id'], '')) for row in rows])
         files.write_lines(self.home / 'raised-text.jsonl',
                           [files.dump({key: row[key] for key in ('id', *TEXT_KEYS)}) for row in rows])
 
@@ -913,11 +914,13 @@ class RaisedCollectTest(Base):
         self.in_project()
         self.know_session()
 
-    def test_a_cause_batch_holds_the_rows_without_a_cause_label_below_a_header_of_the_causes(self):
+    def test_a_cause_batch_leaves_out_a_model_label_and_an_unlabelled_reviewer_cause_below_a_header_of_the_causes(self):
         self.batch_ready()
         self.store_rows(self.raised_row('a', lens='docs', severity='Low', round=2), self.raised_row('b'),
-                        self.raised_row('c'))
-        self.home_labels(self.label_row('b', 'cause'), self.label_row('c', 'origin'))
+                        self.raised_row('c'), self.raised_row('d'), self.raised_row('e'),
+                        causes={'d': 'layout', 'e': 'layout'})
+        self.home_labels(self.label_row('b', 'cause'), self.label_row('c', 'origin'),
+                         self.label_row('e', 'cause', by='hand'))
         code, out, err = self.batch('cause')
         self.assertEqual((code, err), (0, ''))
         path = self.root / 'batch.txt'
@@ -927,7 +930,7 @@ class RaisedCollectTest(Base):
             self.assertIn(cause, header)
             self.assertIn(meaning, header)
         rows = sorted(self.cause_rows(path), key=lambda row: row['id'])
-        self.assertEqual([row['id'] for row in rows], ['a', 'c'])
+        self.assertEqual([row['id'] for row in rows], ['a', 'c', 'e'])
         self.assertTrue({'id', 'lens', 'severity', 'round', 'at', 'problem', 'fix'} <= set(rows[0]), rows[0])
         self.assertEqual({key: rows[0][key] for key in ('lens', 'severity', 'round', 'at', 'problem', 'fix')},
                          {'lens': 'docs', 'severity': 'Low', 'round': 2, 'at': 'src/a.py:3',
@@ -985,11 +988,11 @@ class RaisedCollectTest(Base):
         self.assertEqual(self.batch('origin', '--limit', '2', target=self.root / 'two')[0], 0)
         self.assertEqual(len(self.packets(self.root / 'two')), 2)
 
-    def test_an_origin_packet_holds_the_ticket_text_and_a_line_for_each_row_without_an_origin_label(self):
+    def test_an_origin_packet_holds_the_ticket_text_and_each_row_without_an_origin_label_with_a_reviewer_cause_or_not(self):
         self.batch_ready()
         self.store_rows(self.raised_row('a', lens='docs', severity='Low', round=2), self.raised_row('b'),
                         self.raised_row('c', path='src/c.py', line=9), self.raised_row('d', ticket='05'),
-                        self.raised_row('e', ticket='06'))
+                        self.raised_row('e', ticket='06'), causes={'a': 'layout', 'd': 'layout'})
         self.home_labels(self.label_row('b', 'origin'), self.label_row('c', 'cause'), self.label_row('e', 'origin'))
         text = 'Ticket four\nline two\n'
         self.ticket_file('04', text)
@@ -1224,6 +1227,24 @@ class RaisedCollectTest(Base):
         for part in ('early', 'late'):
             self.assertGreaterEqual(len(set(re.findall(rf'{part}\d\d', text))), 8, text)
 
+    def test_hand_sample_takes_the_findings_with_a_reviewer_cause_first_each_group_in_hash_order_and_writes_no_cause(self):
+        def by_hash(names):
+            return sorted(names, key=lambda name: hashlib.sha256(name.encode('utf-8')).hexdigest())
+
+        ids = [f'id{number:03d}' for number in range(40)]
+        named = by_hash(ids)[-5:]   # the last of the hash order: a plain sample of 30 holds none of them
+        self.batch_ready()
+        self.store_rows(*[self.raised_row(one) for one in ids], causes=dict.fromkeys(named, 'race-order'))
+        self.ticket_file('04', 'Ticket four\n')
+        code, out, err = self.hand_run('hand-sample')
+        self.assertEqual((code, out.strip(), err), (0, '30', ''))
+        blocks = re.split(r'(?m)^## ', self.hand_file().read_text(encoding='utf-8'))[1:]
+        self.assertEqual([block.split('\n')[0] for block in blocks],
+                         named + by_hash(set(ids) - set(named))[:25])
+        for block in blocks:
+            self.assertRegex(block, r'(?m)^cause:[ \t]*$')
+            self.assertNotIn('race-order', block)
+
     def test_hand_sample_refuses_when_the_file_exists_and_with_no_row_prints_0_and_writes_no_file(self):
         self.hand_sample('idaaa')
         before = self.hand_file().read_bytes()
@@ -1364,9 +1385,6 @@ class RaisedCollectTest(Base):
         found = re.search(rf'^{re.escape(label)}[^\d\n]*(\d+)', out, re.M)
         return int(found[1]) if found else 0
 
-    def unchecked(self, out, kind):
-        return re.search(rf'^[^\n]*\b{kind}\b[^\n]*labels unchecked', out, re.M) is not None
-
     def label_of(self, one, kind, value, by):
         return files.dump({'id': one, 'kind': kind, 'value': value, 'by': by, **({'model': 'sonnet'} if by == 'model' else {})})
 
@@ -1419,11 +1437,16 @@ class RaisedCollectTest(Base):
         self.assertEqual((self.figure(out, 'origin spec'), self.figure(out, 'origin test')), (2, 0))
         self.assertEqual((self.figure(out, 'can get origin'), self.figure(out, 'cannot get origin')), (4, 3))
 
-    def test_a_hand_label_beats_a_model_label_of_one_kind_in_every_count_whatever_the_order_or_the_file(self):
+    def test_a_hand_label_beats_a_reviewer_cause_which_beats_a_model_label_whatever_order_or_file_and_no_key_is_none(self):
         self.batch_ready()
         self.ticket_file('04', '# 04: work\nStatus: done\n')
-        self.store_rows(self.raised_row('a'), self.raised_row('b'), self.raised_row('c'))
-        self.home_labels(self.label_of('a', 'cause', 'layout', 'model'), self.label_of('a', 'cause', 'weak-test', 'hand'),
+        self.store_rows(*[self.raised_row(one) for one in 'abcdefg'],
+                        causes={'a': 'race-order', 'c': 'race-order', 'd': 'race-order', 'e': 'race-order'})
+        stored = self.rows()
+        # `f` and `g` are rows not split yet: they have no `cause` key
+        self.write_old(*stored[:5], self.raised_row('f'), self.raised_row('g'))
+        self.home_labels(self.label_of('d', 'cause', 'layout', 'model'), self.label_of('f', 'cause', 'other', 'model'),
+                         self.label_of('a', 'cause', 'layout', 'model'), self.label_of('a', 'cause', 'weak-test', 'hand'),
                          self.label_of('b', 'cause', 'weak-test', 'hand'), self.label_of('b', 'cause', 'layout', 'model'),
                          self.label_of('c', 'cause', 'layout', 'model'),
                          self.label_of('a', 'origin', 'spec', 'model'), self.label_of('a', 'origin', 'test', 'hand'),
@@ -1431,7 +1454,9 @@ class RaisedCollectTest(Base):
                          self.label_of('c', 'origin', 'spec', 'model'))
         self.pending_labels(self.label_of('c', 'cause', 'duplicate', 'hand'), self.label_of('c', 'origin', 'slice', 'hand'))
         out = self.report()
-        self.assertEqual([self.figure(out, f'cause {name}') for name in ('weak-test', 'duplicate', 'layout')], [2, 1, 0])
+        self.assertEqual([self.figure(out, f'cause {name}')
+                          for name in ('weak-test', 'duplicate', 'race-order', 'other', 'layout')], [2, 1, 2, 1, 0])
+        self.assertEqual(self.figure(out, 'no cause label'), 1)
         self.assertEqual([self.figure(out, f'origin {name}') for name in ('test', 'slice', 'spec')], [2, 1, 0])
 
     def test_a_pending_label_row_counts_only_when_home_holds_none_of_its_id_kind_and_giver(self):
@@ -1444,26 +1469,84 @@ class RaisedCollectTest(Base):
         self.assertEqual([self.figure(out, f'cause {name}') for name in ('weak-test', 'layout', 'duplicate')], [1, 1, 1])
         self.assertEqual(self.figure(out, 'no cause label'), 0)
 
-    def test_the_report_prints_the_agreement_of_hand_and_model_labels_and_labels_unchecked_for_each_kind_apart(self):
+    def test_the_report_prints_the_agreement_with_the_hand_and_labels_unchecked_for_each_giver_and_kind_apart(self):
         self.batch_ready()
-        self.store_rows(*[self.raised_row(f'r{number:02d}') for number in range(30)])
+        ids = [f'r{number:02d}' for number in range(30)]
+        reviewer_line, agent_line = 'cause, reviewer: labels unchecked', 'cause, label agent: labels unchecked'
+        origin_line = 'origin: labels unchecked'
 
-        def labels(kind, both, agree, hand, model, other):
-            return [self.label_of(f'r{number:02d}', kind, value, by)
-                    for number in range(both) for value, by in ((hand, 'hand'), (model if number < agree else other, 'model'))]
-
-        scenarios = (('30 both, 23 agree and 30 both, 24 agree', (30, 23), (30, 24), True, False),
-                     ('29 both, all agree and 30 both, all agree', (29, 29), (30, 30), True, False),
-                     ('30 both, 24 agree and 30 both, 23 agree', (30, 24), (30, 23), False, True))
-        for name, cause, origin, cause_unchecked, origin_unchecked in scenarios:
-            with self.subTest(name):
-                self.home_labels(*labels('cause', *cause, 'weak-test', 'weak-test', 'layout'),
-                                 *labels('origin', *origin, 'spec', 'spec', 'test'))
+        # (both, agree) of the reviewer, the label agent and the origins; None for a giver that named no cause
+        scenarios = (((30, 23), (30, 24), (30, 24), [reviewer_line]),
+                     ((30, 24), (30, 23), (30, 23), [agent_line, origin_line]),
+                     ((29, 29), (30, 30), (30, 30), [reviewer_line]),
+                     ((30, 30), (29, 29), (29, 29), [agent_line, origin_line]),
+                     (None, None, (30, 30), []))
+        for reviewer, agent, origin, unchecked in scenarios:
+            with self.subTest(reviewer=reviewer, agent=agent, origin=origin):
+                causes = {}
+                if reviewer:
+                    causes = {one: 'weak-test' if number < reviewer[1] else 'layout'
+                              for number, one in enumerate(ids[:reviewer[0]])}
+                self.store_rows(*[self.raised_row(one) for one in ids], causes=causes)
+                rows = [self.label_of(one, 'cause', 'weak-test', 'hand') for one in ids]
+                if agent:
+                    rows += [self.label_of(one, 'cause', 'weak-test' if number < agent[1] else 'layout', 'model')
+                             for number, one in enumerate(ids[:agent[0]])]
+                for number, one in enumerate(ids[:origin[0]]):
+                    rows += [self.label_of(one, 'origin', 'spec', 'hand'),
+                             self.label_of(one, 'origin', 'spec' if number < origin[1] else 'test', 'model')]
+                self.home_labels(*rows)
                 out = self.report()
-                for kind, (both, agree), unchecked in (('cause', cause, cause_unchecked), ('origin', origin, origin_unchecked)):
-                    found = re.search(rf'^agreement {kind}[^\d\n]*(\d+)[^\d\n]*(\d+)', out, re.M)
-                    self.assertEqual((int(found[1]), int(found[2])), (both, agree))
-                    self.assertEqual(self.unchecked(out, kind), unchecked, (kind, out))
+                expected = [f'agreement cause, {name} and hand: both {both}, agree {agree}'
+                            for name, (both, agree) in (('reviewer', reviewer or (0, 0)), ('label agent', agent or (0, 0)))]
+                expected.append(f'agreement origin: both {origin[0]}, agree {origin[1]}')
+                self.assertEqual(re.findall(r'(?m)^agreement .*$', out), expected)
+                self.assertEqual(sorted(re.findall(r'(?m)^.*labels unchecked$', out)), sorted(unchecked), out)
+
+    def test_the_report_counts_the_causes_each_giver_named_above_the_agreement_lines(self):
+        self.batch_ready()
+        self.store_rows(*[self.raised_row(one) for one in 'abcde'],
+                        causes={'a': 'layout', 'b': 'layout', 'c': 'layout'})
+        self.home_labels(*[self.label_of(one, 'cause', 'weak-test', 'model') for one in 'abde'],
+                         *[self.label_of(one, 'cause', 'duplicate', 'hand') for one in 'ae'],
+                         self.label_of('d', 'origin', 'spec', 'hand'))
+        out = self.report()
+        line = 'causes given by: reviewer 3, label agent 4, hand 2'
+        self.assertIn(line, out.splitlines())
+        self.assertLess(out.index(line), out.index('agreement cause'))
+
+    def test_the_report_names_forget_text_and_the_count_only_when_text_is_stored_and_finding_text_is_not_on(self):
+        self.batch_ready()
+        a, b, c = (self.raised_row(one) for one in 'abc')
+        self.store_rows(a, b)
+        self.write_old(self.neutral(a), b, c)   # `b` has its text in the row and in the text file, `c` in the row only
+        line = 'text stored: 3 findings; remove it with: anomaly raised forget-text --write'
+        for key in ('finding_text: off', ''):
+            with self.subTest(key=key):
+                self.write_profile(key)
+                self.assertIn(line, self.report().splitlines())
+        self.write_profile('finding_text: on')
+        self.assertNotIn('text stored', self.report())
+        self.write_profile('finding_text: off')
+        (self.home / 'raised-text.jsonl').unlink()
+        self.write_old(self.neutral(a))
+        self.assertNotIn('text stored', self.report())
+
+    def test_the_report_names_stored_texts_after_the_no_rows_line_and_0_of_them_for_a_leftover_tmp_file_alone(self):
+        self.batch_ready()
+        self.write_profile('finding_text: off')
+        line = 'text stored: {} findings; remove it with: anomaly raised forget-text --write'
+        row = self.raised_row('a')
+        self.store_rows(row, self.raised_row('b'))
+        (self.home / 'raised-findings.jsonl').unlink()
+        self.assertEqual(self.report().splitlines(), ['raised report: no rows', line.format(2)])
+        (self.home / 'raised-text.jsonl').unlink()
+        self.write_old(self.neutral(row))
+        for name in ('raised-text.jsonl.tmp', 'raised-findings.jsonl.tmp'):
+            with self.subTest(name):
+                write_text(self.home / name, files.dump(row) + '\n')
+                self.assertIn(line.format(0), self.report().splitlines())
+                (self.home / name).unlink()
 
     def test_the_report_prints_per_cause_and_origin_the_tickets_with_median_rounds_highs_minutes_tokens_and_dollars(self):
         self.in_project()
@@ -1546,7 +1629,9 @@ class RaisedCollectTest(Base):
         self.store_rows(self.raised_row('a'))
         self.home_labels(self.label_of('ghost', 'cause', 'layout', 'hand'), self.label_of('ghost', 'cause', 'layout', 'model'))
         out = self.report()
-        self.assertEqual(re.search(r'(?m)^agreement cause.*$', out)[0], 'agreement cause: both 0, agree 0')
+        self.assertEqual(re.findall(r'(?m)^agreement cause.*$', out),
+                         ['agreement cause, reviewer and hand: both 0, agree 0',
+                          'agreement cause, label agent and hand: both 0, agree 0'])
         self.assertNotIn(self.LINK_LINE, out)
 
     def test_a_pending_model_row_is_left_out_when_home_holds_a_model_row_of_its_id_and_kind_that_is_not_valid(self):

@@ -4,8 +4,9 @@ privacy check refuses the line. A stored row that holds its text is split over t
 The host's transcript importer reads the reports and the collector never guesses the fields of a line that breaks the
 shape. `raised label` stores the label rows of a labeller in home, or in the project's pending file when home is
 read-only, and `raised collect` moves the pending rows home.
-`raised batch` writes the rows that have no model label of a kind as a file (cause) or ticket packets (origin); it and
-`raised hand-sample` need the text, so they run only with the key on.
+`raised batch` writes the rows that have no model label of a kind as a file (cause) or ticket packets (origin); a cause
+batch leaves out a row whose reviewer gave a cause unless it has a hand label of the cause. It and `raised hand-sample`,
+which takes the rows with a reviewer cause first, need the text, so they run only with the key on.
 `raised report` prints counts only. `raised forget-text` counts the stored text and with `--write` removes it from home,
 only with the key not on."""
 import contextlib
@@ -52,7 +53,7 @@ ALT_PREFIX = 'alt: '
 ALT_NONE = 'none'
 HAND_FILE = 'hand-labels.md'   # in the project's `.anomaly/raised/`
 HAND_SAMPLE_LIMIT = 30
-CHECKED_ROWS = 30   # rows with both a hand and a model label of a kind before the report trusts the model labels
+CHECKED_ROWS = 30   # rows with a hand label and a giver's label of a kind before the report trusts that giver
 CHECKED_PERCENT = 80   # share of those rows on which the two labels agree
 LINK_LINE = 'a link, not a proof: tokens and dollars are unit averages'
 HAND_HEADING = re.compile(r'## (\S.*?)[ \t]*')
@@ -79,7 +80,8 @@ def register(commands, common):
     label.set_defaults(handler=run_label)
     batch = actions.add_parser('batch', parents=[common],
                                help='write the stored findings that have no model label of a kind as a file of rows '
-                                    '(cause) or a folder of ticket packets (origin) for a labeller; prints the count')
+                                    '(cause) or a folder of ticket packets (origin) for a labeller; cause leaves out a '
+                                    'finding with a reviewer cause and no hand label of it; prints the count')
     batch.add_argument('kind', choices=sorted(LABEL_VALUES), help='the kind of label the batch is for')
     batch.add_argument('--out', required=True, help='the file (cause) or the new or empty folder (origin) to write')
     batch.add_argument('--limit', help='rows or packets at most (a whole number of 1 or more; default: '
@@ -88,7 +90,8 @@ def register(commands, common):
     batch.set_defaults(handler=run_batch)
     sample = actions.add_parser('hand-sample', parents=[common],
                                 help=f'write {HAND_FILE} with at most {HAND_SAMPLE_LIMIT} stored findings that have a ticket '
-                                     'file and no hand label, for the owner to fill in; prints the count')
+                                     'file and no hand label, those with a reviewer cause first, for the owner to fill in; '
+                                     'prints the count')
     sample.set_defaults(handler=run_hand_sample)
     apply = actions.add_parser('hand-apply', parents=[common],
                                help=f'store the filled {HAND_FILE} as hand rows in finding-labels.jsonl (the pending '
@@ -96,7 +99,9 @@ def register(commands, common):
     apply.set_defaults(handler=run_hand_apply)
     report = actions.add_parser('report', parents=[common],
                                 help='print counts of the stored findings, their labels, their tickets and the '
-                                     'subagent seconds; a hand label beats a model label')
+                                     'subagent seconds; a hand label beats the reviewer\'s cause, which beats a label '
+                                     'agent label; while finding_text is not on, also how many findings still have '
+                                     'stored text')
     report.set_defaults(handler=run_report)
     forget = actions.add_parser('forget-text', parents=[common],
                                 help='count the stored finding texts (path, line, problem and fix), and with --write '
@@ -731,11 +736,13 @@ def sample_order(name):
 def waiting_rows(home, kind):
     """`(rows, by_hand)`: the stored rows that have their text (with_text) and no model label of `kind` in home or in
     the project's pending file, in `sample_order`, except that a row with a hand label of `kind` comes first; and the
-    ids of the hand labels."""
+    ids of the hand labels. For `cause`, a row with a reviewer cause and no hand label of it is left out too."""
     labels = valid_rows(read_label_rows(home / RAISED_LABELS_FILE) + read_label_rows(pending_file(Path.cwd())))
     labelled = model_keys(labels)
     by_hand = {id_ for id_, label_kind in model_keys(labels, 'hand') if label_kind == kind}
     rows = [row for row in files.load_lines(home / RAISED_FINDINGS_FILE) if (row.get('id'), kind) not in labelled]
+    if kind == 'cause':
+        rows = [row for row in rows if not row.get('cause') or row.get('id') in by_hand]
     order = sorted(rows, key=lambda row: (row.get('id') not in by_hand, sample_order(row.get('id'))))
     return with_text(home, order), by_hand
 
@@ -833,7 +840,8 @@ def run_hand_sample(args, environ):
     labels = valid_rows(read_label_rows(home / RAISED_LABELS_FILE) + read_label_rows(pending_file(Path.cwd())))
     labelled = {id_ for id_, _ in model_keys(labels, 'hand')}
     folders, blocks = session_folders(home), []
-    stored = sorted(files.load_lines(home / RAISED_FINDINGS_FILE), key=lambda row: sample_order(row.get('id')))
+    stored = sorted(files.load_lines(home / RAISED_FINDINGS_FILE),
+                    key=lambda row: (not row.get('cause'), sample_order(row.get('id'))))   # a reviewer cause first
     for row in with_text(home, stored):
         if len(blocks) == HAND_SAMPLE_LIMIT:
             break
@@ -913,9 +921,10 @@ def run_hand_apply(args, environ):
     return 0
 
 
-def report_labels(home):
+def report_labels(home, rows):
     """`{kind: {id: {giver: value}}}` of the valid label rows (pending_row) of home and then of the project's pending
-    file, the first row of an id, kind and giver counting. A pending row that home already holds (home_has) is left
+    file, the first row of an id, kind and giver counting, and of the cause a reviewer gave in the stored `rows` (giver
+    `reviewer`; a row with an empty or no `cause` has none). A pending row that home already holds (home_has) is left
     out, the rule `raised collect` moves pending rows by."""
     home_rows = read_label_rows(home / RAISED_LABELS_FILE)
     waiting = read_label_rows(pending_file(Path.cwd()))
@@ -925,12 +934,33 @@ def report_labels(home):
         row = pending_row(raw)
         if row and not (is_waiting and home_has(row, raw, known, same)):
             found[row['kind']].setdefault(row['id'], {}).setdefault(row['by'], row['value'])
+    for row in rows:
+        if row.get('cause'):
+            found['cause'].setdefault(row.get('id'), {})['reviewer'] = row['cause']
     return found
 
 
 def label_of(givers):
-    """The value of a label of one id and kind by its givers: the hand label, else the model label, else None."""
-    return givers.get('hand') or givers.get('model') if givers else None
+    """The value of a label of one id and kind by its givers: the hand label, else the reviewer's cause, else the label
+    of the label agent (giver `model`), else None."""
+    return givers.get('hand') or givers.get('reviewer') or givers.get('model') if givers else None
+
+
+def text_paths(home):
+    """The files of home that hold finding texts only: the text file, and the temporary files a stopped write of it or
+    of the findings file leaves."""
+    text_path = home / RAISED_TEXT_FILE
+    return [text_path, *(path.with_name(path.name + '.tmp') for path in (text_path, home / RAISED_FINDINGS_FILE))]
+
+
+def stored_text(home):
+    """`(rows, unsplit, ids, stored)`: the rows of the findings file, the ids of those not split yet (holds_text), the
+    ids of the findings with a text in them or in the text file, and whether home holds any text: such a row or one of
+    text_paths."""
+    rows = [row for _, row in read_label_rows(home / RAISED_FINDINGS_FILE) if row]
+    unsplit = {row.get('id') for row in rows if holds_text(row)}
+    ids = unsplit | {row.get('id') for _, row in read_label_rows(home / RAISED_TEXT_FILE) if row}
+    return rows, unsplit, ids, bool(unsplit) or any(os.path.lexists(path) for path in text_paths(home))
 
 
 def run_forget_text(args, environ):
@@ -941,17 +971,14 @@ def run_forget_text(args, environ):
     if profile.finding_text(profile.load_profile(home)):
         raise files.RecordError('raised forget-text: finding_text is on, so new text would be saved again; set it to '
                                 'off first; nothing was written')
-    out_path, text_path = home / RAISED_FINDINGS_FILE, home / RAISED_TEXT_FILE
-    text_files = [text_path, *(path.with_name(path.name + '.tmp') for path in (text_path, out_path))]
+    out_path, text_files = home / RAISED_FINDINGS_FILE, text_paths(home)
     with contextlib.ExitStack() as stack:
         if args.write:
             lock_path = home / RAISED_LOCK_FILE
             denied.require_writable([out_path, *text_files, lock_path])
             hold(stack, lock_path, 'raised forget-text')
-        rows = [row for _, row in read_label_rows(out_path) if row]
-        unsplit = {row.get('id') for row in rows if holds_text(row)}
-        ids = unsplit | {row.get('id') for _, row in read_label_rows(text_path) if row}
-        if not unsplit and not any(os.path.lexists(path) for path in text_files):
+        rows, unsplit, ids, stored = stored_text(home)
+        if not stored:
             print('forget-text: no text stored')
         elif args.write:
             if unsplit:   # never through the text file, which would hold the text once more
@@ -960,19 +987,36 @@ def run_forget_text(args, environ):
                 path.unlink(missing_ok=True)
             print(f'forget-text: removed {len(ids)} texts')
         else:
-            labels = report_labels(home)['cause']
-            named = {row.get('id') for row in rows if row.get('cause')}
-            bare = sum(one not in named and not label_of(labels.get(one)) for one in ids)
+            labels = report_labels(home, rows)['cause']
+            bare = sum(not label_of(labels.get(one)) for one in ids)
             print(f'forget-text: {len(ids)} texts stored; {bare} of these findings have no cause from any giver; '
                   'run again with --write to remove them')
     return 0
 
 
-def agreement(labels, ids):
-    """`(both, agree)`: of the ids `ids`, how many have a hand and a model label in `labels` (one kind) and how many
-    of those two labels are equal."""
-    both = [givers for one, givers in labels.items() if one in ids and 'hand' in givers and 'model' in givers]
-    return len(both), sum(givers['hand'] == givers['model'] for givers in both)
+def agreement(labels, ids, giver):
+    """`(both, agree)`: of the ids `ids`, how many have a hand label and one of `giver` in `labels` (one kind) and how
+    many of those two labels are equal."""
+    both = [givers for one, givers in labels.items() if one in ids and 'hand' in givers and giver in givers]
+    return len(both), sum(givers['hand'] == givers[giver] for givers in both)
+
+
+def unchecked(both, agree):
+    """True when an agreement is too thin to trust: under CHECKED_ROWS rows, or under CHECKED_PERCENT of them equal."""
+    return both < CHECKED_ROWS or agree * 100 < CHECKED_PERCENT * both
+
+
+def cause_lines(causes, ids):
+    """The lines that say who gave the causes of the ids `ids`: how many each giver named in `causes` (the `cause` part
+    of report_labels), then for the reviewer and the label agent how far each agrees with the hand labels."""
+    named = Counter(giver for one, givers in causes.items() if one in ids for giver in givers)
+    lines = [f'causes given by: reviewer {named["reviewer"]}, label agent {named["model"]}, hand {named["hand"]}']
+    for name, giver in (('reviewer', 'reviewer'), ('label agent', 'model')):
+        both, agree = agreement(causes, ids, giver)
+        lines.append(f'agreement cause, {name} and hand: both {both}, agree {agree}')
+        if named[giver] and unchecked(both, agree):
+            lines.append(f'cause, {name}: labels unchecked')
+    return lines
 
 
 def middle(values, template):
@@ -1023,13 +1067,22 @@ def count_lines(name, counts):
     return [f'{name} {value}: {count}' for value, count in sorted(counts.items(), key=lambda item: (-item[1], str(item[0])))]
 
 
+def reminder_lines(home):
+    """The line that names `raised forget-text`, with the count it would give (stored_text), while home holds text and
+    finding_text is not on; else no line."""
+    if profile.finding_text(profile.load_profile(home)):
+        return []
+    _, _, ids, stored = stored_text(home)
+    return [f'text stored: {len(ids)} findings; remove it with: anomaly raised forget-text --write'] if stored else []
+
+
 def run_report(args, environ):
     home = paths.resolve_home(args.home, environ)
     rows = files.load_lines(home / RAISED_FINDINGS_FILE)
     if not rows:
-        print('raised report: no rows')
+        print('\n'.join(['raised report: no rows', *reminder_lines(home)]))
         return 0
-    labels = report_labels(home)
+    labels = report_labels(home, rows)
     ids = {row.get('id') for row in rows}
     lines = [f'rows: {len(rows)}', *count_lines('lens', Counter(row.get('lens') for row in rows)),
              *count_lines('severity', Counter(row.get('severity') for row in rows)),
@@ -1047,12 +1100,13 @@ def run_report(args, environ):
         if key and cached_ticket_file(found_files, key) is not None:
             can += 1
     lines += [f'can get origin: {can}', f'cannot get origin: {len(rows) - can}']
-    for kind in LABEL_VALUES:
-        both, agree = agreement(labels[kind], ids)
-        lines.append(f'agreement {kind}: both {both}, agree {agree}')
-        if both < CHECKED_ROWS or agree * 100 < CHECKED_PERCENT * both:
-            lines.append(f'{kind}: labels unchecked')
+    lines += cause_lines(labels['cause'], ids)
+    both, agree = agreement(labels['origin'], ids, 'model')   # no reviewer names an origin
+    lines.append(f'agreement origin: both {both}, agree {agree}')
+    if unchecked(both, agree):
+        lines.append('origin: labels unchecked')
     lines += ticket_lines(home, rows, folders, by_kind, measured_rows, found_files)
+    lines += reminder_lines(home)
     print('\n'.join(lines))
     return 0
 

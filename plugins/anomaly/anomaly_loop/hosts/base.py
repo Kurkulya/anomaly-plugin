@@ -36,6 +36,10 @@ class HooksSpec:
         """Return pure hook JSON for SessionStart."""
         return {'systemMessage': nudge_line} if nudge_line else {}
 
+    def subagent_note(self) -> dict[str, Any] | None:
+        """Return pure hook JSON for a starting subagent, or None."""
+        return None
+
     def subagent_bash(self, data: Any) -> dict[str, Any] | None:
         """Return pure hook JSON denying a subagent shell write, or None."""
         return None

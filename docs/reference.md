@@ -33,7 +33,7 @@ Read this file from top to bottom: install, configure, then the data, then each 
 
 ## Install
 
-Requirements: Python 3.13, standard library only; git 2.31 or later (`ports` names a repository with `git rev-parse --path-format=absolute`, added in 2.31).
+Requirements: Python 3.13, standard library only; git 2.31 or later (`ports` names a repository with `git rev-parse --path-format=absolute`, added in 2.31). Keeping an older review in `check pre-merge` needs git 2.38.
 
 ### Standalone `anomaly` CLI and multi-host skill install
 
@@ -2929,7 +2929,8 @@ anomaly seams add       <ledger> --name <name> --owner <owner file> --replaces <
   refused when that branch already holds the head. `Green:` or `Verified:` must still name the head, and the
   test file is compared at the `Reviewed:` commit. A refused review is the `Reviewed:` line: it names the first
   commit that is not such a merge, had a conflict or holds a hand edit, or gives git's reason when git cannot
-  repeat the merge (a missing object). A `Reviewed:` commit that is not on that first-parent line fails as
+  repeat the merge (a missing object). Keeping an older review needs git 2.38; an older git refuses it with git's
+  reason. A `Reviewed:` commit that is not on that first-parent line fails as
   "not the head".
   Every failed rule is one line on stdout, named by its ticket
   line: `Reviewed:`, `Green:` or `Verified:` (no line, not a commit id, not a commit of this repository, or

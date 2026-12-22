@@ -304,7 +304,8 @@ def first_parent_line(repo, after, head):
 def merged_tree(repo, first, second):
     """The id of the tree git gets when it merges the commit `second` into the commit `first`, or None when that
     merge has a conflict. The index and the working folder are not touched; git may add the objects of the result
-    to its object store. A merge git cannot do at all (for example a missing object) is a GitError."""
+    to its object store. A merge git cannot do at all (for example a missing object) is a GitError, and so is every
+    call on a git older than 2.38, which has no `merge-tree --write-tree`."""
     done = run(repo, 'merge-tree', '--write-tree', first, second, ok_codes=(0, 1))
     return done.stdout.split('\n', 1)[0] if done.returncode == 0 else None
 

@@ -1,6 +1,6 @@
 # ADR-0029: Proof kinds pick a ticket's route
 
-Status: Proposed · Date: 2026-10-22 · Owner: VK · Revisit-by: 2027-01-22
+Status: Proposed; partly superseded by [ADR-0111](0111-a-ticket-branch-takes-in-the-tip-and-is-tested-before-it-merges.md) (the wave proof of `look` tickets) · Date: 2026-10-22 · Owner: VK · Revisit-by: 2027-01-22
 
 Decision: every acceptance criterion names what proves it — `behaviour` (an automated test), `look` (a screenshot check), `measure` (a measured number) or `docs` (a review of a doc that is the deliverable) — and a ticket's route through `build` follows from the kinds of the criteria it covers. Red first applies only to `behaviour`; a ticket with no `behaviour` criterion has no red step and records a `Proof:` line instead, and a ticket with only `look` or `docs` criteria gets a combined-mode review. An untagged criterion counts as `behaviour`.
 Why: one route for every kind of work made a 10-ticket UI unit take 8 hours: 305 build minutes, 15 fix rounds, 39 reviewer passes, and 441 test lines deleted later because tests pinned looks that changed. A test that pins a look breaks on each design change and proves nothing a screenshot does not; a look is judged by a person looking.

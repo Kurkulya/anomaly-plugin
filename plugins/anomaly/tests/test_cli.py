@@ -3425,6 +3425,8 @@ class RuleSentencePinsTest(unittest.TestCase):
                  'RUNNER.md: item 1 does not pass --inline to conduct next after the spawn-depth warning')
         self.one(rules, [r'stop: no Agent tool', r'conduct next', r'--inline\b'],
                  'RUNNER.md: item 2 does not pass --inline to conduct next')
+
+    def test_conduct_says_the_conduct_next_options_are_passed_only_when_they_apply(self):
         self.one(self.sentences('skills/conduct/SKILL.md'),
                  [r'conduct next', r'--running\b', r'--stopped\b', r'--red\b', r'--inline\b', r'only when'],
                  'SKILL.md: the call list does not say that the conduct next options are conditional')

@@ -280,7 +280,6 @@ OVERRIDING_ENV = (                   # (variable, the warning's consequence): th
 SPAWN_DEPTH_ENV = 'CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH'   # `ports` warns when it is an integer below MIN_SPAWN_DEPTH
 MIN_SPAWN_DEPTH = 2                  # the build runner is a subagent that dispatches subagents of its own
 USER_STOPS = (                       # (name, core default), in the order `ports` prints them (ADR-0035)
-    ('parallel_pick', 'auto'),
     ('context_stop', 'auto'),
     ('last_ticket', 'auto'),
     ('observe_offer', 'auto'),

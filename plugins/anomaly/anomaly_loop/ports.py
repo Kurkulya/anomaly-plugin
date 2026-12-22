@@ -32,12 +32,13 @@ and records a problem naming the key and its file, and `ports` refuses to print 
 written with spaces or hyphens (`deep analysis` is `deep_analysis`). A role value is `<model>` or
 `<model> <effort>`; any other shape is a problem too. A `review_*` role left out, or set to `none`, takes the value
 and source of its MODEL_FALLBACKS role (`review`, or `review_code` for `review_combined`). The `user_stops` key (profile, then override per name) holds one
-`name: auto|ask` line per user stop (constants.USER_STOPS, ADR-0035); any other name or value is a problem.
+`name: auto|ask` line per user stop (constants.USER_STOPS, ADR-0035); any other name or value is a problem, but for
+REPLACED_STOP, whose line only warns (ADR-0109).
 The `mr_lines` key (profile only: not an override key, so the override file lists it as unknown) holds the MR size
 budget in changed lines (constants.MR_LINES_DEFAULT when not set); a value that is not a positive whole number is a
 problem. The `parallel_tickets` key, profile only too, holds the ticket limit, the most tickets of one work unit that
 run at once (constants.PARALLEL_TICKETS_DEFAULT when not set), and takes the same values.
-`ports` also warns (stderr) for each of the env vars in constants.OVERRIDING_ENV that is set, and when
+`ports` also warns (stderr) for a REPLACED_STOP line, for each of the env vars in constants.OVERRIDING_ENV that is set, and when
 constants.SPAWN_DEPTH_ENV is an integer below constants.MIN_SPAWN_DEPTH (any other value: no warning).
 
 Output: one line per entry, `<section> <name> = <value> [<source>]` (value empty when unresolved).
@@ -64,6 +65,7 @@ PROFILE = 'profile'
 CORE_AND_PROFILE = f'{CORE} + {PROFILE}'
 OVERRIDE = repolayer.OVERRIDE
 CORE_AND_OVERRIDE = f'{CORE} + {OVERRIDE}'
+REPLACED_STOP = 'parallel_pick'   # a user stop that parallel_tickets replaces; an old line of it warns (ADR-0109)
 MAP_KEYS = (*(key for name, _, key, _ in PORTS if name in PER_STACK_PORTS), MODELS_KEY, USER_STOPS_KEY)   # per entry
 STAGE_PORTS = {   # stage (a skill folder) -> the ports and roles its SKILL.md names in backticks or its CLI calls reach
     'architecture': ('explore',),
@@ -121,6 +123,7 @@ class Resolution:
     problems: tuple = ()          # profile and override mistakes `ports` refuses; the ports above keep a usable value
     host: object = None           # active hosts.base.Host
     host_name: str = paths.DEFAULT_HOST
+    warnings: tuple = ()          # profile and override lines `ports` prints a warning for and goes on
 
 
 def model_keys_for(host_name):
@@ -167,7 +170,7 @@ def resolve(home, folder=None, host=None, environ=None):
     return Resolution(ports=lines, models=models, user_stops=stops, mr_lines=budget, parallel_tickets=limit,
                       home=Path(home), folder=folder, layer=layer,
                       problems=problems + model_problems + stop_problems + budget_problems + limit_problems,
-                      host=active_host, host_name=host_name)
+                      host=active_host, host_name=host_name, warnings=replaced_stop_warnings(loaded_profile.values, layer))
 
 
 def checked(resolution):
@@ -454,7 +457,7 @@ def resolve_user_stops(values, origins=None):
     `user_stops`, or a (`user_stops`, name), the override file set to that file (merged), so the name prints the
     source `override` (its core default when the override removed it with `none`). A name not in USER_STOPS, or a
     value not in USER_STOP_VALUES, is a problem naming its file, the valid names and the values; the name then
-    keeps its default. A set line without a name (`high_cap:ask`, or a value on the key line) is a problem too,
+    keeps its default. REPLACED_STOP is no problem, whatever its value (replaced_stop_warnings). A set line without a name (`high_cap:ask`, or a value on the key line) is a problem too,
     except the override's `none` for the whole key."""
     origins = origins or {}
     named, other = frontmatter.nested(values.get(USER_STOPS_KEY, ''))
@@ -468,6 +471,8 @@ def resolve_user_stops(values, origins=None):
             problems.append(f'{where} key {USER_STOPS_KEY}: line {line!r} names no user stop {valid}')
     for name, value in given.items():
         where = origins.get((USER_STOPS_KEY, name)) or origins.get(USER_STOPS_KEY) or PROFILE
+        if name == REPLACED_STOP:
+            continue
         if name not in defaults:
             problems.append(f'{where} key {USER_STOPS_KEY}: unknown name {name!r} {valid}')
         elif value not in USER_STOP_VALUES:
@@ -481,6 +486,19 @@ def resolve_user_stops(values, origins=None):
         else:
             stops[name] = Setting(default, OVERRIDE if origin else CORE)
     return stops, tuple(problems)
+
+
+def replaced_stop_warnings(values, layer):
+    """The one warning for a REPLACED_STOP line under `user_stops` in the profile `values` or the override file of
+    `layer`, whatever its value: both are read before the merge, where an override `none` removes the line. It names
+    the override file when the line is there, else the profile; none without the line. It stays beside
+    resolve_user_stops, whose pair bench and `profile set` read."""
+    for text, where in ((layer.adapters.get(USER_STOPS_KEY, ''), layer.override_path),
+                        (values.get(USER_STOPS_KEY, ''), PROFILE)):
+        if REPLACED_STOP in frontmatter.nested(text)[0]:
+            return (f'{where} key {USER_STOPS_KEY}: {REPLACED_STOP} is no user stop any more; '
+                    f'{PARALLEL_TICKETS_KEY} replaces it',)
+    return ()
 
 
 def resolve_mr_lines(values):
@@ -578,7 +596,7 @@ def run_ports(args, environ):
     resolution = checked(resolve(home, gitrepo.repo_for(args.repo, outside_git=True),
                                  host=args.host, environ=environ))
     shown = render(resolution) if args.stage is None else render_for(resolution, args.stage)
-    for warning in resolution.host.env_warnings(environ):
+    for warning in (*resolution.warnings, *resolution.host.env_warnings(environ)):
         print(f'warning: {warning}', file=sys.stderr)
     for line in shown:
         print(line)

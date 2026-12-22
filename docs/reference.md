@@ -162,7 +162,7 @@ absent, blank or still a `<placeholder>` counts as missing.
 | `adr_folder` | optional port: the repo-relative folder ADR drafts are moved to, and where `check stories` looks up `ADR-NNNN` owners (core default `docs/adr/`) |
 | `reference_source` | optional port: where the interview fetches the files of an outside reference, such as `claude-design` (core default: the user names or saves the files); the value may end with the command that renders a local page to a PNG, which the CLI stores as text and does not check. The steps of one source are in its file under `plugins/anomaly/skills/interview/reference/sources/` |
 | `mr_lines` | optional: the MR size budget in changed lines, a positive whole number (core default: see MR size budget). Slice proposes a split above it, and conduct's `MR size` line adds "over budget" past it. Read from `profile.md` only; any other value stops `ports` with one `anomaly:` line (see Ports and the repo layer) |
-| `parallel_tickets` | optional: the ticket limit, the most tickets of one work unit that run at the same time, a positive whole number (core default: see Ticket limit). No step reads it yet; `ports` prints it. Read from `profile.md` only; any other value stops `ports` with one `anomaly:` line |
+| `parallel_tickets` | optional: the ticket limit, the most tickets of one work unit that run at the same time, a positive whole number (core default: see Ticket limit). `conduct next` uses it; `ports` prints it. Read from `profile.md` only; any other value stops `ports` with one `anomaly:` line |
 | `prompt_excerpts` | optional: `on` lets `measure` keep a short redacted excerpt of each typed prompt in the prompt cache, which the digest's repeated-prompts section reads. Unset or `off` (the core default): no excerpt is kept; any other value counts as `off` |
 | `session_names` | optional: `off` stops the stage starts and `worklog name` from printing the `session name:` line (see `worklog`). Unset or `on` (the core default): the line is printed. `profile set` accepts only `on` or `off`; the rule is `session_names` in `plugins/anomaly/anomaly_loop/profile.py` |
 | `finding_text` | optional: whether the text of review findings is saved. For every user, `raised collect` saves a row without text in `raised-findings.jsonl` for each new finding, and no key turns that off (its fields: `collect_rows` and `neutral_row` in `plugins/anomaly/anomaly_loop/raised.py`). `on` also saves the path, line, problem and fix in `raised-text.jsonl`, unless the privacy check refuses the line. Text is saved only for findings collected after the key is turned on: a transcript read while the key is not `on` is marked as read, and its findings are stored without text and get none later. Unset or `off` (the core default): no new text is saved; any other value counts as `off`. Only `raised batch` and `raised hand-sample` need `on` (else they print the `raised: off` line); `raised forget-text` removes stored text and is refused while the key is `on`. `profile set` accepts only `on` or `off`; the rule is `finding_text` in `plugins/anomaly/anomaly_loop/profile.py` ([ADR-0106](adr/0106-a-raised-finding-is-stored-by-default-without-its-text.md)) |
@@ -283,8 +283,8 @@ that is not a positive whole number (`0`, `-5`, `abc`, `1.5`) stops `ports` with
 
 **Ticket limit.** `parallel_tickets` sets the most tickets of one work unit that run at the same
 time; without it the limit is `PARALLEL_TICKETS_DEFAULT` in
-`plugins/anomaly/anomaly_loop/constants.py`. No step reads it yet. It is read from `profile.md` only
-and takes the values `mr_lines` takes; any other value stops `ports` with one
+`plugins/anomaly/anomaly_loop/constants.py`. `conduct next` uses it (see Next step). It is read from
+`profile.md` only and takes the values `mr_lines` takes; any other value stops `ports` with one
 `anomaly: profile key parallel_tickets: ...` line that names the value. `ports` prints it as
 `budget parallel_tickets = <n> [core default]`, or `[profile]`, before the `budget mr_lines` line.
 
@@ -390,7 +390,7 @@ changes it; a fetch does not), else `main`. A blank or placeholder value counts 
 forward slashes); a trailing `/` matches everything under that folder. The `risk` command adds
 them to its core patterns. The core patterns have no data-access area (SQL and migration files
 already match the `input parsing and execution` area,
-`plugins/anomaly/anomaly_loop/constants.py:369`); a repo with scoped data
+`plugins/anomaly/anomaly_loop/constants.py:368`); a repo with scoped data
 adds its own data-access globs through `risk_patterns`. `cumulative` mode runs the security
 lens whether or not `risk` matches (`plugins/anomaly/skills/review/SKILL.md:31`).
 
@@ -450,7 +450,6 @@ model browse = sonnet [core default]
 model orchestrate = opus [core default]
 model stress = opus [core default]
 model label = sonnet [core default]
-user_stop parallel_pick = auto [core default]
 user_stop context_stop = auto [core default]
 user_stop last_ticket = auto [core default]
 user_stop observe_offer = auto [core default]
@@ -481,14 +480,13 @@ with a space after the colon:
 
 ```
 user_stops:
-  parallel_pick: ask
+  context_stop: ask
   high_cap: auto
   finish_cap: auto
 ```
 
 | Name | Core default | The stop |
 |---|---|---|
-| `parallel_pick` | `auto` | conduct's pick between parallel and sequential, from the PARALLEL.md checklist |
 | `context_stop` | `auto` | conduct's stop at the context limit of `conduct next` (see Next step): at `auto` it only asks whether to start the fresh session (a session starts only on your yes); at `ask` it asks whether to go on here or start a fresh session |
 | `last_ticket` | `auto` | build's close question "last ticket of the session?"; at `auto` build answers it from `frontier` (see The build skill) |
 | `observe_offer` | `auto` | ship's observe offer: at `auto`, `conduct`'s finish (or `build`, called directly by you, after a last-ticket close) runs observe's auto mode, and ship called by `conduct` offers nothing; at `ask` ship offers `/anomaly:observe` |
@@ -507,11 +505,16 @@ the two values. `ports` prints each name as
 with the user; interview, specify, slice and explore keep every stop.
 
 **Breaking change.** Before this key, conduct asked at each of these stops. Now, with no
-`user_stops:` key, conduct no longer asks the parallel pick, the go-on-or-fresh-session question or
+`user_stops:` key, conduct no longer asks the go-on-or-fresh-session question or
 "last ticket of the session?", writes Amended lines that only fix facts without a yes, and observe
 records without its table. Amended lines labelled `decision` no longer stop at each review's end:
 conduct asks for them at its next real stop. To get a question back, set its name to `ask`, for example
 `context_stop: ask` under `user_stops:` in `profile.md`.
+
+`parallel_pick` is no user stop any more: the ticket limit, `parallel_tickets` (see Ticket limit),
+replaces it ([ADR-0109](adr/0109-conduct-starts-a-ticket-when-its-blockers-are-merged.md)). For an old
+`parallel_pick` line, in the profile or the override file, `ports` prints one `warning:` line that names the
+file and goes on.
 
 ## Data layout
 
@@ -1843,15 +1846,20 @@ cost: weighted tokens 3,000, weighted tokens per merged ticket 1,000, minutes pe
 
 `conduct next` prints the next step of a work unit as one JSON object on one line: the automatic
 choices of conduct, decided in code instead of prose
-([ADR-0035](adr/0035-user-stops-decided-by-conduct-next.md)). It reads the tickets like `frontier`, the
-unit's `seams.md`, `log.md` and `mr.md`, the user stops of `ports` and the tip of the branch on the
-`Ready:` line, and writes nothing. The JSON is `json.dumps` with its default arguments: one line, with
+([ADR-0035](adr/0035-user-stops-decided-by-conduct-next.md)). A ticket starts when its own blockers are
+done and a place is free, with no waves
+([ADR-0109](adr/0109-conduct-starts-a-ticket-when-its-blockers-are-merged.md)). It reads the tickets like
+`frontier`, the unit's `seams.md`, `log.md` and `mr.md`, the user stops and the ticket limit of `ports` and the
+tip of the branch on the `Ready:` line, and writes nothing. The JSON is `json.dumps` with its default arguments: one line, with
 ASCII escapes. `--json` is required; it is the only form.
 
 ```
-anomaly conduct next <work unit folder> --json [--context <k>] [--home <dir>] [--host <host>]
+anomaly conduct next <work unit folder> --json [--context <k>] [--running <NN,NN>] [--home <dir>] [--host <host>]
 ```
 
+- `--running <NN,NN>` names the tickets this conduct runs, by the numbers of the ticket files, with
+  commas between them. Each named ticket that is not `done` is running, whatever its status: it takes a
+  place and is not started again. A `done` one is ignored, and a number given twice counts once.
 - `--context <k>` is the tokens of context in use, as the model estimates them. It is a whole number
   of 0 or more; with none, the context stop does not apply. At the limit `CONTEXT_LIMIT` of
   `plugins/anomaly/anomaly_loop/conduct.py` or more the action is `fresh_session`, whatever the
@@ -1859,18 +1867,19 @@ anomaly conduct next <work unit folder> --json [--context <k>] [--home <dir>] [-
   `fresh_session` with `at` when the unit's newest `log.md` line is the `conduct` line
   `fresh session`, which conduct writes before it asks to start the session; with `--context` that line
   counts for nothing.
-- Every object has `schema` (`1`, as `progress`) and `action`; the other keys depend on the action,
+- Every object has `schema` (`2`; `progress` has its own) and `action`; the other keys depend on the action,
   and `reason` is there for every one:
 
   | action | keys after `schema` and `action` | when |
   |---|---|---|
-  | `wave` | `reason`, `mode`, `tickets` | tickets can start |
+  | `start` | `reason`, `tickets` | tickets can start |
+  | `wait` | `reason` | a ticket of `--running` runs and none can start beside it |
   | `fresh_session` | `reason`; `at` (the time of the line) for the `log.md` line | `--context` is at the limit or more, or with no `--context` the newest `log.md` line is the `conduct` line `fresh session` |
-  | `ask_user` | `stop`, `reason` (`mode` and `tickets` too for the stop `parallel_pick`; `ready` (`stale`) for the stop `frontier` when only tickets that wait for a person are left, `mr.md` has no `Merged:` line equal to its `Ready:` line and the `Ready:` line's sha is not the tip of its branch) | a stop is set to `ask`, a ticket is in progress, or no ticket can start |
+  | `ask_user` | `stop`, `reason` (`ready` (`stale`) for the stop `frontier` when only tickets that wait for a person are left, `mr.md` has no `Merged:` line equal to its `Ready:` line and the `Ready:` line's sha is not the tip of its branch) | a stop is set to `ask`, a ticket that `--running` does not name is in progress, or no ticket can start |
   | `finish` | `reason`; `ready` (`stale`) when the `Ready:` line's sha is not the tip of its branch | every ticket is done, and `mr.md` has no `Merged:` line equal to its `Ready:` line and holds no `Ready:` line whose sha is the tip of its branch |
   | `done` | `reason` | every ticket is done or waits for a person, and `mr.md` has a `Merged:` line (`mr cleanup`) equal to its `Ready:` line (a reopened unit's new `Ready:` value is read through the tip), or its `Ready: <sha> <branch>` line (`mr ready`, also with no MR to mark ready) names the tip of that branch |
 
-- `schema` is `1` and a reader checks it first. A change only adds fields after the existing ones, with
+- `schema` is `2` and a reader checks it first. A change only adds fields after the existing ones, with
   `clear_rule` always last. A rename or a removal of a field raises `schema`. A test pins the keys of
   each action, as it does for `progress`.
 - `report` is a key of every action's object, before `clear_rule`: the five lines of the wave report
@@ -1888,41 +1897,44 @@ anomaly conduct next <work unit folder> --json [--context <k>] [--home <dir>] [-
   no other settings file and no deny rule; a missing, unreadable or non-JSON file has no allow rule.
 - The action comes from the first rule that holds, in this order: the context at the limit or more,
   or with no `--context` the `fresh session` line; a
-  ticket in progress (`ask_user`, `stop` is `in_progress`, and `reason` names every such ticket:
-  confirm that no other session runs it, then resume it); no ticket left to do (`done` when `mr.md`
+  ticket in progress that `--running` does not name (`ask_user`, `stop` is `in_progress`, and `reason`
+  names every such ticket: confirm that no other session runs it, then resume it); with no named ticket
+  running, no ticket left to do (`done` when `mr.md`
   has a `Merged:` line, which `mr cleanup` writes for a merged MR and which comes before the `Ready:`
   check, so a deleted branch is not stale; else `done` when the
   local tip `refs/heads/<branch>` of the branch on the `Ready:` line equals its sha, else `finish`:
   the tip moved, the branch is missing or there is no line; a moved tip or a missing branch adds
-  `ready: stale`, and a line with a sha but no branch is no line, as `mr.ready_of` reads it); every
-  ticket left waiting for a person (`ready-for-human`, `needs-info`, `wontfix`) with that line on
+  `ready: stale`, and a line with a sha but no branch is no line, as `mr.ready_of` reads it); again with
+  none running, every ticket left waiting for a person (`ready-for-human`, `needs-info`, `wontfix`) with that line on
   its tip (`done`; with the line off its tip, the frontier question below adds `ready: stale`). With no MR to mark ready (the `mr` port on its core default, or no `origin`),
   ship's ready step still runs `mr ready`, which writes the `Ready:` line alone, so `done` comes
-  only after ship there too. No ticket that can start, which is a blocked or waiting frontier
-  (`ask_user`, `stop` is `frontier`, and `reason` holds the `frontier` lines); else `wave`.
-- `wave` lists the startable tickets (the `start` entries of `frontier.classify`) in ticket order, as
-  `tickets`: one `{ticket, pick, reason}` each, `ticket` being the `NN-slug` stem. `mode` is
-  `parallel` or `sequential`. The tickets are taken in order: a ticket is `par` when it names a
-  touched path and clashes with no ticket already `par` (the rule of `PARALLEL.md`: no path shared
-  with another `par` ticket, no seam owner edited by two of them). Any other ticket is `seq`, and its
-  `reason` names the clash or says it lists no touched path. The wave is `parallel` only with two or
-  more `par` tickets; with fewer, every ticket is `seq` and `mode` is `sequential`. This is the
-  checklist's pick rule, and conduct runs the `par` and `seq` picks as given:
-  there is no size rule ([ADR-0038](adr/0038-conduct-follows-the-parallel-picks-of-conduct-next.md)).
+  only after ship there too. Then tickets that can start give `start`. With none that can, a ticket of
+  `--running` gives `wait`; with none running it is a blocked or waiting frontier
+  (`ask_user`, `stop` is `frontier`, and `reason` holds the `frontier` lines).
+- `start` lists the tickets to start now, as `tickets`: one `{ticket, reason}` each, `ticket` being the
+  `NN-slug` stem. The places are the ticket limit (see Ticket limit) minus the running tickets. The
+  startable tickets (the `start` entries of `frontier.classify`) that `--running` does not name are taken
+  in ticket order while a place is free. One that shares a helper with a running or already chosen
+  ticket is left out. One with no touched path is chosen only when nothing runs and nothing is chosen
+  yet, and then nothing else is; while a running ticket has no touched path, nothing starts.
+- The `reason` of `wait` holds every cause that applies, joined with `; `: `no free place` (the running
+  tickets fill the limit); each blocked ticket with its `frontier` line; each startable ticket that
+  shares a helper, with the seam and the other ticket; each startable or running ticket with no path in
+  `Touches:`; each waiting ticket with its `frontier` line; `no ticket left to start` when every ticket
+  is done or running.
 - A ticket's touched paths are the file paths of its `Touches:` line (`ticket.touched_paths`): a word
   outside brackets that looks like a file (`seams.looks_like_file`: a `/`, or a lowercase extension, as in `a.py`,
-  `main.c` or `.gitignore`; not `e.g` or `v1.2`), or a backticked word that starts with a capital (`Makefile`). A bracketed note is never read for paths. The seam rule is per `seams.md`
-  line: two tickets clash when each touches an owner file of one line, the same file or two. Two
-  touched paths are shared, and a touched path is an owner, by `conduct.same_path`, in either order: equal, one the `/`-bounded end of the other (`loop/ports.py`, `plugins/x/loop/ports.py`), or a folder and a path under it. The reason names the seam, the file the ticket touches and
-  the other ticket. The ledger lines are read with the `seams` readers.
+  `main.c` or `.gitignore`; not `e.g` or `v1.2`), or a backticked word that starts with a capital (`Makefile`). A bracketed note is never read for paths. The helper rule is per `seams.md`
+  line (`conduct.shared_helpers`): two tickets share a helper when each touches an owner file of one line,
+  the same file or two; a shared file that is no owner file does not count. A touched path is an owner by
+  `conduct.same_path`, in either order: equal, one the `/`-bounded end of the other (`loop/ports.py`, `plugins/x/loop/ports.py`), or a folder and a path under it. The ledger lines are read with the `seams` readers.
 - A stop set to `ask` turns its automatic choice into `ask_user` with `stop` naming it: `context_stop`
   turns the `fresh_session` of `--context` into the question (not that of the `log.md` line, written
-  after the choice), and `parallel_pick` turns a `parallel` wave into it (a
-  `sequential` wave has nothing to pick); that question keeps the wave's `mode` and `tickets`, so
-  conduct can show the checklist. The names, the defaults and the check of the values belong to
+  after the choice). The names, the defaults and the check of the values belong to
   `ports` (`Resolution.user_stops`, `ports.checked`); the profile mistake that `ports` refuses is
   refused here too: one `anomaly:` line, exit 2, nothing printed.
-- An unknown unit folder, a `--context` that is not a whole number of 0 or more, and a ticket that
+- An unknown unit folder, a `--context` that is not a whole number of 0 or more, a `--running` value
+  that is not `<NN,NN>` or names a number with no ticket file, and a ticket that
   `frontier` reports as an error (see Frontier) end the command with one `anomaly:` line and exit 2.
 - When `--home` is an unfilled placeholder, the `home:` notice goes to standard error, so standard
   output stays one JSON line.
@@ -1943,7 +1955,7 @@ first=yes
 last_at=
 while :; do
   next=$(anomaly conduct next "$unit" --json) || exit 1
-  [ "$(field schema)" = 1 ] || { echo "unknown schema of conduct next" >&2; exit 1; }
+  [ "$(field schema)" = 2 ] || { echo "unknown schema of conduct next" >&2; exit 1; }
   action=$(field action)
   at=$(field at)
   if [ "$(field ready)" = stale ]; then
@@ -1956,7 +1968,7 @@ while :; do
       if [ -n "$at" ] && [ "$at" = "$last_at" ]; then
         echo "no new fresh session line since the last pass" >&2; exit 1
       fi ;;
-    wave|finish)
+    start|finish)
       if [ "$first" = no ]; then
         echo "conduct stopped at $action: $(field reason)" >&2; exit 1
       fi ;;
@@ -1977,8 +1989,8 @@ done
 ```
 
 The first read differs from the later ones: before
-any run, `wave`, `finish` with no `ready` field and `fresh_session` start one, since no conduct
-session is running yet. After a run, a `wave` or a `finish` with no `ready` field means that conduct
+any run, `start`, `finish` with no `ready` field and `fresh_session` start one, since no conduct
+session is running yet. After a run, a `start` or a `finish` with no `ready` field means that conduct
 ended where `conduct next` sees no stop (a red tip, a scope change, the ready gate): it runs its
 Finish step in its own session, so starting it again would run Finish twice or build on a red tip.
 
@@ -1991,10 +2003,10 @@ Finish step in its own session, so starting it again would run Finish twice or b
   broken call is never read as a finished run. Check by hand once that the id leaves
   `claude agents --json` when conduct ends its turn (for example at a stop or a question); if it
   stays listed, the loop waits for ever, so look at the run with `claude attach <id>`.
-- **Name.** `claude --bg -n "$name"` names the session. A `wave` run gets the name a hooked
+- **Name.** `claude --bg -n "$name"` names the session. A `start` run gets the name a hooked
   session gets from `worklog name` (see The session-name hook): the unit folder name, ` · conduct`,
   and ` · from <NN>`, with `<NN>` the first two digits of the first stem (`NN-slug`) of the
-  `tickets` list of the `wave` action (`conduct.py`, `wave_step`). A `fresh_session` or `finish`
+  `tickets` list of the `start` action (`conduct.py`, `start_picks`). A `fresh_session` or `finish`
   run has no `tickets` list and gets the `worklog start` form `<unit> · conduct`, with no
   ` · from <NN>` part. A `--bg` run gets one prompt, so the session-name
   hook never fires there; `-n` is the only way the name reaches it. A person ran the call once
@@ -2005,7 +2017,7 @@ Finish step in its own session, so starting it again would run Finish twice or b
 - **Go on.** `fresh_session` starts conduct again, in a new session, since conduct wrote the
   `fresh session` line before it ended. The loop keeps its `at`: a pass with the same `at` means
   the last run wrote no new line, so the loop stops instead of looping for ever (`at` is there
-  only when the action comes from that line). On the first read `wave` and `finish` start a run too.
+  only when the action comes from that line). On the first read `start` and `finish` start a run too.
   After a run they stop the loop and print the `reason`.
 - **Stop.** `ask_user` stops the loop and prints the `reason`. Nobody answers inside a `--bg`
   session, so you answer by opening the unit in a session of your own. A `ready: stale` field, on

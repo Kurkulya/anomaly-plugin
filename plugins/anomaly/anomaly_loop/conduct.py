@@ -1,7 +1,11 @@
 """conduct: the helpers of the `conduct` skill.
 
-  conduct next <work unit folder> --json [--context <k>]
+  conduct next <work unit folder> --json [--context <k>] [--running <NN,NN>]
                                         print the next step as one JSON object, read-only (see next_step)
+
+A ticket starts when its own blockers are done and a place is free under the ticket limit (ADR-0109): the action
+`start` lists the tickets to start now, and `wait` says why nothing can start beside the running ones (see
+start_picks). `--running` names the tickets this conduct runs.
 
 The wave report (`wave_lines`, included in `conduct next`'s `report` field) is, in this order (the label opens each line):
 
@@ -18,24 +22,24 @@ start. The ticket rules are the ones `frontier` uses (frontier.read); a ticket t
 unit key of the cost line is the name of the folder, as in `worklog add`; a unit with no work-unit line has no cost
 line (`worklog.NoUnitLines`).
 """
+import argparse
 import json
 import sys
 from pathlib import Path
 
-from . import files, frontier, gitrepo, log, mr, paths, ports, profile, records, scans, seams, ticket, worklog
+from . import check, files, frontier, gitrepo, log, mr, paths, ports, profile, records, scans, seams, ticket, worklog
 from .constants import TICKET_STATUS_DONE, USER_STOP_VALUES, USER_STOPS
 
 LABELS = ('done', 'failed', 'open', 'next', 'cost')   # the order of the lines
-SCHEMA = 1
+SCHEMA = 2
 CONTEXT_LIMIT = 300000   # tokens: at this many or more the context stop applies (D-7)
-WAVE, FRESH_SESSION, ASK_USER, FINISH, DONE = 'wave', 'fresh_session', 'ask_user', 'finish', 'done'   # the actions of `conduct next`
+START, WAIT, FRESH_SESSION = 'start', 'wait', 'fresh_session'   # the actions of `conduct next`,
+ASK_USER, FINISH, DONE = 'ask_user', 'finish', 'done'           # these three too
 LOG_STAGE = 'conduct'   # the stage of conduct's log.md lines (`log add --stage conduct`); progress reads it too
 FRESH_TEXT = 'fresh session'   # the text of the log.md line conduct's step 15 writes
-PARALLEL, SEQUENTIAL, PAR, SEQ = 'parallel', 'sequential', 'par', 'seq'   # the mode of a wave, the pick of a ticket
-PARALLEL_PICK, CONTEXT_STOP = 'parallel_pick', 'context_stop'   # the user stops conduct next decides (ports owns them)
-if {PARALLEL_PICK, CONTEXT_STOP} - dict(USER_STOPS).keys():   # a rename in constants.USER_STOPS fails here, not at a lookup
-    raise RuntimeError(f'conduct next decides the user stops {PARALLEL_PICK} and {CONTEXT_STOP}; '
-                       'constants.USER_STOPS no longer names one of them')
+CONTEXT_STOP = 'context_stop'   # the user stop conduct next decides (ports owns it)
+if CONTEXT_STOP not in dict(USER_STOPS):   # a rename in constants.USER_STOPS fails here, not at a lookup
+    raise RuntimeError(f'conduct next decides the user stop {CONTEXT_STOP}; constants.USER_STOPS no longer names it')
 IN_PROGRESS_STOP, FRONTIER_STOP = 'in_progress', 'frontier'   # the other two stops it names: no user stop covers them
 _, ASK = USER_STOP_VALUES   # unpacked, so the words keep one owner (constants.py); a changed length fails here
 SEAMS_FILE = 'seams.md'   # the seam ledger of a unit (seams.py)
@@ -46,13 +50,24 @@ def register(commands, common):
     command = commands.add_parser('conduct', help='the helpers of the conduct skill')
     actions = command.add_subparsers(dest='action', required=True, metavar='action')
     following = actions.add_parser('next', parents=[common],
-                                   help='print the next step of a work unit as one JSON object: wave, fresh_session, '
-                                        'ask_user, finish or done (writes nothing)')
+                                   help='print the next step of a work unit as one JSON object: start, wait, '
+                                        'fresh_session, ask_user, finish or done (writes nothing)')
     following.add_argument('folder', help='the work-unit folder (holds tickets/)')
     following.add_argument('--json', action='store_true', required=True, help='print JSON (the only form)')
     following.add_argument('--context', type=records.count_option, metavar='<k>',
                            help=f'the tokens of context in use; {CONTEXT_LIMIT} or more stops for a fresh session')
+    following.add_argument('--running', type=running_option, default=(), metavar='<NN,NN>',
+                           help='the numbers of the tickets this conduct runs; each counts as running until it is done')
     following.set_defaults(handler=run_next, home_notice_in_report=True)   # cli.main does not print the notice
+
+
+def running_option(text):
+    """The argparse type of `--running`: ticket numbers (records.is_ticket_number) with `,` between them, each
+    once."""
+    numbers = text.split(',')
+    if not all(map(records.is_ticket_number, numbers)):
+        raise argparse.ArgumentTypeError(f'ticket numbers (NN) with commas between them, got: {text}')
+    return tuple(dict.fromkeys(numbers))
 
 
 def counted(names):
@@ -121,51 +136,26 @@ def shared_helpers(touched, other_touched, ledger):
             if touched_owners(owners, touched) and touched_owners(owners, other_touched)]
 
 
-def clash(ticket_touches, other, ledger):
-    """Why a ticket cannot run beside `other`, one text each; none when it can. Both are (stem, touched paths). They
-    clash on a shared path, and on a seam line when each touches an owner file of it (the same file or two)."""
-    (_, touched), (other_stem, other_touched) = ticket_touches, other
-    reasons = []
-    shared = [path for path in touched if any(same_path(path, theirs) for theirs in other_touched)]
-    if shared:
-        reasons.append(f'shares {", ".join(shared)} with {other_stem}')
-    for name, owners in ledger:
-        mine, theirs = touched_owners(owners, touched), touched_owners(owners, other_touched)
-        if not (mine and theirs):
+def start_picks(startable, running, places, ledger):
+    """(chosen, held): the startable tickets to start now beside the running ones, and why each held one cannot.
+    Both lists are [(stem, touched paths)] in ticket order; `places` is what the ticket limit leaves free. A ticket
+    is chosen, in that order, while a place is free and it shares no helper (shared_helpers) with a running or
+    chosen ticket. One with no touched path is chosen only when nothing runs or is chosen, and then nothing else is;
+    while a running one has no touched path nothing is chosen. `held` names those causes, not the lack of a place."""
+    held = [f'{stem} is running and lists no path in Touches:, so nothing starts beside it'
+            for stem, touched in running if not touched]
+    chosen = []
+    for stem, touched in startable:
+        beside = running + chosen
+        if not touched and beside:
+            held.append(f'{stem} lists no path in Touches:, so it starts only alone')
             continue
-        same = [owner for owner in mine if owner in theirs]
-        if same:
-            reasons.append(f'touches {", ".join(same)} of seam "{name}", which {other_stem} touches too')
-        else:
-            reasons.append(f'touches {", ".join(mine)} of seam "{name}", whose owner {", ".join(theirs)} '
-                           f'{other_stem} touches')
-    return reasons
-
-
-def wave_step(startable, ledger):
-    """The `wave` object for the startable tickets, [(stem, touched paths)] in frontier order. A ticket is `par`
-    when it lists a touched path and clashes with no ticket already marked `par` (PARALLEL.md step 1); the others
-    are `seq` and name the clash. The wave is `parallel` only with two or more `par` tickets; with fewer, every
-    ticket is `seq`. The size rule is not here: tickets carry no size."""
-    picks, chosen = [], []
-    for found in startable:
-        why = [text for other in chosen for text in clash(found, other, ledger)]
-        if why:
-            picks.append((found[0], SEQ, '; '.join(why)))
-        elif not found[1]:
-            picks.append((found[0], SEQ, 'lists no touched path'))
-        else:
-            picks.append((found[0], PAR, 'shares no path or seam owner with an earlier parallel ticket'))
-            chosen.append(found)
-    parallel = len(chosen) >= 2
-    if not parallel:
-        picks = [(stem, SEQ, 'no other startable ticket can run beside it' if pick == PAR else why)
-                 for stem, pick, why in picks]
-    reason = (f'{len(chosen)} of {len(picks)} startable tickets can run in parallel' if parallel
-              else f'fewer than two of {len(picks)} startable tickets can run in parallel')
-    return {'schema': SCHEMA, 'action': WAVE, 'reason': reason,
-            'mode': PARALLEL if parallel else SEQUENTIAL,
-            'tickets': [{'ticket': stem, 'pick': pick, 'reason': why} for stem, pick, why in picks]}
+        shared = [f'{stem} shares the helper of seam "{name}" with {other}'
+                  for other, theirs in beside for name in shared_helpers(touched, theirs, ledger)]
+        held += shared
+        if not shared and len(chosen) < places and all(theirs for _, theirs in beside):
+            chosen.append((stem, touched))
+    return chosen, held
 
 
 def question(stop, reason, **more):
@@ -196,9 +186,13 @@ def clear_rule(repo, host=None, environ=None):
     return scans.clear_rule(repo, host=host, environ=environ)
 
 
-def step_object(folder, repo, home, context, host=None, environ=None):
+def step_object(folder, repo, home, context, running=(), host=None, environ=None):
     """The step for the unit folder, without clear_rule: the context stop first (D-7), or with no `context` a
-    newest log.md line `fresh session` (D-67), then a ticket in progress (`ask_user`), then what the frontier gives;
+    newest log.md line `fresh session` (D-67), then a ticket in progress that `running` does not name (`ask_user`),
+    then what the frontier gives. `running` holds ticket numbers: each named ticket that is not done counts as
+    running, whatever its status, and takes a place under the ticket limit; a number with no ticket file raises
+    RecordError before any step. The tickets that can start beside the running ones give `start` (start_picks);
+    with a running ticket and none to start the step is `wait`, its reason naming every cause. With none running,
     every ticket done is `done` when mr.md has a `Merged:` line equal to its `Ready:` line (`mr cleanup`, D-26) or
     its `Ready:` line names the tip of its branch (D-56), else `finish`, with `ready: stale` when the line names
     another commit or a missing branch; with the tickets left all waiting for a person, that line gives `done` too,
@@ -206,6 +200,10 @@ def step_object(folder, repo, home, context, host=None, environ=None):
     still writes the line (D-56). A stop whose user_stops value is `ask` becomes `ask_user` naming it. An error of
     the unit (see frontier.read) or a problem ports.checked refuses (user_stops, mr_lines, ...) raises RecordError."""
     tickets, entries = frontier.read(folder)
+    numbers = {path: check.TICKET_NUMBER.match(path.name).group(1) for path, _ in tickets}
+    unknown = [number for number in running if number not in numbers.values()]
+    if unknown:
+        raise files.RecordError(f'--running {", ".join(unknown)}: no ticket file in {folder / check.TICKETS_DIR}')
     resolution = ports.checked(ports.resolve(home, repo, host=host, environ=environ))
     stops = {name: setting.value for name, setting in resolution.user_stops.items()}
     if context is not None and context >= CONTEXT_LIMIT:
@@ -216,16 +214,18 @@ def step_object(folder, repo, home, context, host=None, environ=None):
     if context is None and (at := fresh_session_line(folder)) is not None:
         return {'schema': SCHEMA, 'action': FRESH_SESSION,
                 'reason': f'the newest {log.FILE_NAME} line is the {LOG_STAGE} line "{FRESH_TEXT}"', 'at': at}
-    running = [entry.path.stem for entry in entries if entry.kind == frontier.RUNNING]
-    if running:
-        many = len(running) > 1
-        return question(IN_PROGRESS_STOP, f'{", ".join(running)} {"are" if many else "is"} in progress: confirm no '
+    named = [entry for entry in entries if numbers[entry.path] in running]   # entries hold no done ticket
+    others = [entry for entry in entries if entry not in named]
+    unnamed = [entry.path.stem for entry in others if entry.kind == frontier.RUNNING]
+    if unnamed:
+        many = len(unnamed) > 1
+        return question(IN_PROGRESS_STOP, f'{", ".join(unnamed)} {"are" if many else "is"} in progress: confirm no '
                                           f'other session runs {"them" if many else "it"}, then resume '
                                           f'{"them" if many else "it"}')
     parsed = dict(tickets)
     stale = {}   # `ready: stale` on the finish or the frontier question of a unit whose Ready line is not on its tip
-    if all(entry.kind == frontier.WAITING and parsed[entry.path].status in ticket.WAITS_FOR_PERSON
-           for entry in entries):   # every ticket is done, or the ones left wait for a person
+    if not named and all(entry.kind == frontier.WAITING and parsed[entry.path].status in ticket.WAITS_FOR_PERSON
+                         for entry in entries):   # every ticket is done, or the ones left wait for a person
         settled = f'{folder.resolve().name}: every ticket is done{" or waits for a person" if entries else ""}'
         state = mr.read_state(folder / mr.STATE_FILE)
         line = mr.ready_of(state)   # a Merged line counts only for the Ready value it was written for
@@ -238,28 +238,45 @@ def step_object(folder, repo, home, context, host=None, environ=None):
         stale = {} if ready is None else {READY_FIELD: STALE}
         if not entries:
             return {'schema': SCHEMA, 'action': FINISH, 'reason': settled, **stale}
-    startable = [(entry.path.stem, parsed[entry.path].touches) for entry in entries if entry.kind == frontier.START]
-    if not startable:
+    startable = [(entry.path.stem, parsed[entry.path].touches) for entry in others if entry.kind == frontier.START]
+    places = int(resolution.parallel_tickets.value) - len(named)
+    chosen, held = start_picks(startable, [(entry.path.stem, parsed[entry.path].touches) for entry in named],
+                               places, ledger_owners(folder))
+    if chosen:
+        return {'schema': SCHEMA, 'action': START,
+                'reason': f'{len(chosen)} of {len(startable)} startable tickets start now',
+                'tickets': [{'ticket': stem, 'reason': start_reason(touched)} for stem, touched in chosen]}
+    if not named:   # with nothing running, the first startable ticket is always chosen
         return question(FRONTIER_STOP, 'no ticket can start: ' + '; '.join(entry.line for entry in entries), **stale)
-    wave = wave_step(startable, ledger_owners(folder))
-    if wave['mode'] == PARALLEL and stops[PARALLEL_PICK] == ASK:
-        return question(PARALLEL_PICK, wave['reason'], mode=wave['mode'], tickets=wave['tickets'])   # the checklist to show
-    return wave
+    causes = ['no free place'] if places <= 0 else []
+    causes += [entry.line for entry in others if entry.kind == frontier.BLOCKED]
+    causes += held
+    causes += [entry.line for entry in others if entry.kind == frontier.WAITING]
+    if not others:
+        causes.append('no ticket left to start')
+    return {'schema': SCHEMA, 'action': WAIT, 'reason': '; '.join(causes)}
+
+
+def start_reason(touched):
+    """Why start_picks chose a ticket with these touched paths."""
+    if not touched:
+        return 'its blockers are done; it lists no path in Touches:, so it starts alone'
+    return 'its blockers are done and it shares no helper with a running or chosen ticket'
 
 
 NO_LINES_ERROR = 'no lines for work unit'   # `report_error` of `conduct next` when the worklog has no line for the unit
 
 
-def next_step(folder, home, context, host=None, environ=None):
+def next_step(folder, home, context, running=(), host=None, environ=None):
     """The object `conduct next` prints for the unit folder: its step_object, read with the repo progress.start_folder
     finds, then `report` (the wave_lines of the unit; with no worklog line for it `report` is None and `report_error`
-    follows it, D-29; with a home file that is not UTF-8 `report_error` holds the error text), and then clear_rule's field as the last key (D-13); `schema` stays 1."""
+    follows it, D-29; with a home file that is not UTF-8 `report_error` holds the error text), and then clear_rule's field as the last key (D-13)."""
     from . import progress   # a lazy import: progress.py imports this module at its top
     folder = Path(folder)
     repo = progress.start_folder(folder)
     env = {} if environ is None else environ
     host_name = paths.resolve_host(host, env, profile.default_host(profile.load_profile(home)))
-    step = step_object(folder, repo, home, context, host=host_name, environ=env)
+    step = step_object(folder, repo, home, context, running, host=host_name, environ=env)
     try:
         report = {'report': wave_lines(folder, home, host=host_name, environ=env)}
     except worklog.NoUnitLines:
@@ -273,5 +290,5 @@ def run_next(args, environ):
     if args.home_notice:   # set by cli.main; stdout holds only the JSON
         print(args.home_notice, file=sys.stderr)
     print(json.dumps(next_step(args.folder, paths.resolve_home(args.home, environ), args.context,
-                               host=args.host, environ=environ)))
+                               args.running, host=args.host, environ=environ)))
     return 0

@@ -30,3 +30,4 @@ Revisit: when a user objects to the neutral rows; when a report needs a field th
 - [ ] A unit name can hint at the work. The work-unit log already holds it. Owner: VK · revisit 2027-03-21.
 - [ ] Version 0.12.0 with `finding_text: on` can mark a neutral `unknown` row as `rejected`, so do not go back to it with that key on. Owner: VK · revisit 2027-03-21.
 - [ ] Text already in home stays until the user runs `forget-text --write`; the report reminds them. Owner: VK · revisit 2027-03-21.
+- [ ] `raised-scan.json` holds the full transcript paths as keys, so the OS user name and project folder names, for every user. `metrics.jsonl` already holds working folder paths. Owner: VK · revisit 2027-03-21.

@@ -15,6 +15,7 @@ A ticket is a markdown file `.anomaly/<work-unit>/tickets/NN-<slug>.md` (or one 
   verified    add or replace `Verified: <sha>`        (additive line)
   red         write `Red: <sha> · <test path>` (the first one, or a different sha, removes the earlier
               `Red-changed:` lines), or add `Red-changed: <reason>`  (additive lines)
+  built       write `Built: <t>`, when the build of an in-progress ticket ended; the first time is kept
   proof       write `Proof: look <report path>`, `Proof: look wave <n>` or `Proof: measure <command> = <value>`,
               replacing the line of that kind; on a ticket with no behaviour AC it stands in for `Red:`,
               and a look or measure AC needs its `Proof:` line on any ticket
@@ -43,9 +44,9 @@ from .constants import (KEY_LINE_CORE, NO_START_WARNING, PROOF_KINDS, TICKET_ADH
 from .files import RecordError
 from .records import require_one_line
 
-LINE_ORDER = ('Status', 'Metrics', 'Reviewed', 'Verified', 'Green', 'Red', 'Red-changed', 'Proof', 'Result')
+LINE_ORDER = ('Status', 'Metrics', 'Built', 'Reviewed', 'Verified', 'Green', 'Red', 'Red-changed', 'Proof', 'Result')
 HEADER_KEYS = (KEY_LINE_CORE, 'Covers', 'Blocked by', 'Tests', 'Model')   # where a line goes when none before it exists
-SHOWN_KEYS = ('Status', 'Blocked by', 'Covers', KEY_LINE_CORE, 'Tests', 'Model', 'Repro', 'Base', 'Reviewed', 'Verified',
+SHOWN_KEYS = ('Status', 'Blocked by', 'Covers', KEY_LINE_CORE, 'Tests', 'Model', 'Repro', 'Base', 'Built', 'Reviewed', 'Verified',
               'Green', 'Red', 'Red-changed', 'Proof')   # Base: the work unit's integration branch, which build reads here;
                                       # KEY_LINE_CORE marks the slot of the key line, shown under the `key_line` name
 IMPLEMENTER_ROLES = ('implement', 'implement_wide')   # the values of a ticket's `Model:` line: the implementer's model role
@@ -465,6 +466,20 @@ def set_status(text, status, now):
     return join_lines(lines)
 
 
+def record_built(text, now):
+    """The text with `Built: <now>`, when the build of an in-progress ticket ended, or None when the ticket
+    already holds the line: the first time stays. Another status is refused."""
+    lines = split_lines(text)
+    require_status(lines)
+    status = parse(text).status
+    if status != TICKET_STATUS_IN_PROGRESS:
+        raise RecordError(f'ticket built takes a ticket that is {TICKET_STATUS_IN_PROGRESS}, this one is {status}')
+    if find_lines(lines, 'Built'):
+        return None
+    put_line(lines, 'Built', now.strftime(TICKET_TIME_FORMAT))
+    return join_lines(lines)
+
+
 def record_sha(text, key, sha):
     """The text with one `Reviewed: <sha>`, `Verified: <sha>` or `Green: <sha>` line, added or replaced."""
     lines = split_lines(text)
@@ -721,6 +736,7 @@ def register(commands, common):
     action('gate', run_gate, 'exit 0 only when every blocker is done and the ticket is ready-for-agent or in-progress; else say why (exit 1); a startable ticket\'s copies are checked (exit 2 on a changed main line)')
     status = action('set-status', run_set_status, 'rewrite Status:; in-progress also writes Metrics: started')
     status.add_argument('status', help='one word, for example in-progress or done')
+    action('built', run_built, "write Built: <time>, when an in-progress ticket's build ended; the first time is kept")
     result = action('result', run_result, 'tick the ACs, write Status: done, Result: and Metrics:')
     result.add_argument('--branch', required=True, help='the ticket branch that was merged')
     result.add_argument('--merge', help='merge commit: a commit id or any ref such as a branch '
@@ -777,15 +793,19 @@ def register(commands, common):
 
 
 def edit(path, change):
-    """Read the ticket, apply `change(text)` and save; a refusal names the file."""
+    """Read the ticket, apply `change(text)` and save, then return the saved text; a `change` that returns None
+    writes nothing. A refusal names the file."""
     path = resolve_reference(path)
     text = read_text(path)
     try:
-        files.write_text(path, change(text))
+        changed = change(text)
+        if changed is not None:
+            files.write_text(path, changed)
     except RecordError as error:
         raise RecordError(f'{path}: {error}') from None
     except gitrepo.GitError as error:
         raise gitrepo.GitError(f'{path}: {error}') from None
+    return changed
 
 
 def print_blocker_warnings(path, parsed):
@@ -938,6 +958,13 @@ def run_red(args, environ):
         edit(args.ticket, lambda text: record_red(text, commit_in_repo(args.repo, args.sha), *args.paths))
     else:
         raise RecordError('give <sha> <path>…, or --changed <reason>')
+    return 0
+
+
+def run_built(args, environ):
+    if edit(args.ticket, lambda text: record_built(text, args.now)) is None:
+        first = value_of(split_lines(read_text(resolve_reference(args.ticket))), 'Built')
+        print(f'Built: {first} is kept; nothing is written')
     return 0
 
 

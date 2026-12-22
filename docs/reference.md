@@ -1634,6 +1634,7 @@ file; both exit 2.
 anomaly ticket show       <ticket>
 anomaly ticket gate       <ticket>
 anomaly ticket set-status <ticket> <status>
+anomaly ticket built      <ticket>
 anomaly ticket open       <ticket> <items>
 anomaly ticket result     <ticket> --branch <branch> [--merge <ref>] [--open <items>] [--ac AC-n ...] [--suites <n>] [--type-checks <n>] [--reviewer-passes <n>] [--high <n>] [--fix-rounds <n>] [--changed-lines <n>] [--repo <dir>]
 anomaly ticket reviewed   <ticket> <sha> [--repo <dir>]
@@ -1650,13 +1651,13 @@ anomaly ticket amend      <file> [--after AC-n|D-n|T-n] '<text>'...
   by:` and `Model:` included. An edit changes only the lines it names, in the shape each line already has;
   every other byte stays, line endings and a missing final newline included. A line that is not
   there yet is added as a plain line after the nearest line that comes before it in the order
-  `Status`, `Metrics`, `Reviewed`, `Verified`, `Green`, `Red`, `Red-changed`, `Proof`, `Result`. Lines inside a
+  `Status`, `Metrics`, `Built`, `Reviewed`, `Verified`, `Green`, `Red`, `Red-changed`, `Proof`, `Result`. Lines inside a
   fenced code block (three backticks or tildes) are examples and are never read or changed. A
   byte order mark at the start of a file does not hide the first line, and stays on write. Every
   action that writes a state line refuses a file with no `Status:` line: it is not a ticket (a wrong path).
 - `ticket show` prints the state lines that exist (`Status`, `Blocked by`, `Covers`, the key line
   (under the name it has in the ticket), `Tests`, `Model` (always printed, as `Model: implement` when
-  the ticket has no line), `Repro`, `Base` (the integration branch, which `build` reads here), `Reviewed`, `Verified`, `Green`, `Red`, `Red-changed`, `Proof`) and a `warning:` line when
+  the ticket has no line), `Repro`, `Base` (the integration branch, which `build` reads here), `Built`, `Reviewed`, `Verified`, `Green`, `Red`, `Red-changed`, `Proof`) and a `warning:` line when
   the ticket has no `Blocked by:` line or its value is not only two-digit ticket numbers (see
   `ticket gate`).
 - `ticket gate` exits 1 for a ticket that waits (`ticket.waits`, the rule `frontier` uses): only a
@@ -1683,6 +1684,10 @@ anomaly ticket amend      <file> [--after AC-n|D-n|T-n] '<text>'...
 - `ticket set-status` rewrites `Status:`. For `in-progress` it also writes
   `Metrics: started <date time>` from the clock; a ticket that already has a start time keeps it
   (a resumed ticket).
+- `ticket built` writes `Built: <date time>` from the clock: when the ticket's build ended, apart from
+  the merge time of `Metrics:`, which holds the wait for its turn to merge. A second call keeps the first
+  time, writes nothing, prints a line that says so and exits 0. A ticket that is not `in-progress` is
+  refused. `conduct` runs it at the branch hand-back.
 - `ticket open` rewrites only the `Open:` items of a done ticket's `Result:` line (the branch and the
   merge stay); a ticket that is not done is refused. `conduct`'s finish fix branch runs it for each
   ticket whose items it fixed, so `mr body` lists only what is still open. An item the finish itself

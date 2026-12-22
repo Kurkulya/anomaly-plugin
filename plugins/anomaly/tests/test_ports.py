@@ -301,7 +301,7 @@ class ProfileKeysTest(unittest.TestCase):
         self.assertLessEqual(new, set(profile.OPTIONAL_KEYS))
         template = profile.parse_profile(TEMPLATE.read_text(encoding='utf-8'))
         self.assertLessEqual(new, set(template))
-        commented = {constants.USER_STOPS_KEY, constants.MR_LINES_KEY}   # not port keys; commented there
+        commented = {constants.USER_STOPS_KEY, constants.MR_LINES_KEY, constants.PARALLEL_TICKETS_KEY}   # not port keys; commented there
         self.assertLessEqual(commented, set(profile.OPTIONAL_KEYS))
         for key in commented:
             self.assertIn(key, TEMPLATE.read_text(encoding='utf-8'))   # commented or not
@@ -579,10 +579,12 @@ class BudgetTest(PortsCase):
         self.assertEqual(self.printed(), [BUDGET_LINE.format(value='900', source='profile')])
 
     def test_only_the_profile_sets_it_an_override_file_value_changes_nothing(self):
-        self.write_override('demo', 'mr_lines: 2000')
+        self.write_override('demo', 'mr_lines: 2000', 'parallel_tickets: 9')
         self.assertEqual(self.printed(), [BUDGET_LINE.format(value='1500', source='core default')])
-        self.write_profile('mr_lines: 900')
+        self.assertEqual(self.printed('parallel_tickets'), [PARALLEL_LINE.format(value='4', source='core default')])
+        self.write_profile('mr_lines: 900', 'parallel_tickets: 6')
         self.assertEqual(self.printed(), [BUDGET_LINE.format(value='900', source='profile')])
+        self.assertEqual(self.printed('parallel_tickets'), [PARALLEL_LINE.format(value='6', source='profile')])
 
     def test_a_value_that_is_not_a_positive_whole_number_is_one_error_line_naming_the_profile_key(self):
         for value in ('0', '-5', 'abc', '1.5'):

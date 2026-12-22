@@ -1475,7 +1475,8 @@ class CheckSliceTest(unittest.TestCase):
                 self.assertTrue(any('03-third.md:4:' in line and shape in line for line in out.splitlines()), out)
 
     def test_an_empty_reason_or_one_that_holds_a_parenthesis_is_an_error_naming_the_blocker(self):
-        for blocked in ('02 ()', '02 ( )', '02 (calls parse_x())', '02 (uses (the) parser)'):
+        for blocked in ('02 ()', '02 ( )', '02 (calls parse_x())', '02 (uses (the) parser)', '02 (step a) of parse_x)',
+                        '02 (calls f(x), none of the rest)', '02 (calls f(x) 100 times)'):
             with self.subTest(blocked=blocked):
                 value = f'01 (calls parse_x), {blocked}'
                 self.put('03-third', slice_ticket('03', covers='none', blocked=value))

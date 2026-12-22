@@ -592,8 +592,9 @@ def status_errors(lines, parsed):
 
 def reason_problems(value):
     """The problem of each blocker number in a `Blocked by:` value that has no good reason: a `(...)` group
-    right after the number, not blank and with no parenthesis inside. A number inside a group is not a blocker."""
-    groups, opened = {}, []   # groups: where each outermost closed group starts -> where it ends
+    right after the number, not blank and with no parenthesis inside. A number inside a group is not a blocker.
+    A `)` that closes nothing, between a blocker and the next one, counts as a parenthesis of its reason."""
+    groups, opened, strays = {}, [], []   # groups: where each outermost closed group starts -> where it ends
     for index, char in enumerate(value):
         if char == '(':
             opened.append(index)
@@ -601,35 +602,38 @@ def reason_problems(value):
             start = opened.pop()
             if not opened:
                 groups[start] = index
+        elif char == ')':
+            strays.append(index)
+    blockers = [match for match in ticket.BLOCKER_NUMBER.finditer(value)
+                if not any(start < match.start() < end for start, end in groups.items())]
+    limits = [match.start() for match in blockers[1:]] + [len(value)]
     problems = []
-    for match in ticket.BLOCKER_NUMBER.finditer(value):
-        if any(start < match.start() < end for start, end in groups.items()):
-            continue
+    for match, limit in zip(blockers, limits):
         number, start = match.group(1), len(value) - len(value[match.end():].lstrip())
         end = groups.get(start)
         if end is None:
             problems.append(f'blocker {number} has no reason in parentheses right after it')
         elif not value[start + 1:end].strip():
             problems.append(f'the reason of blocker {number} is empty')
-        elif any(char in '()' for char in value[start + 1:end]):
+        elif any(char in '()' for char in value[start + 1:end]) or any(end < stray < limit for stray in strays):
             problems.append(f'the reason of blocker {number} holds a parenthesis')
     return problems
 
 
 def blocked_errors(lines, parsed, empty_is_error=False, need_reasons=False):
     """(line number, message) pairs for a missing or unreadable `Blocked by:` line. With `empty_is_error`
-    an empty value is reported as empty, not as unreadable. With `need_reasons` each blocker of a readable
-    line also needs its reason (reason_problems)."""
+    an empty value is reported as empty, not as unreadable. With `need_reasons` each blocker also needs its
+    reason (reason_problems), and those problems are reported in place of the unreadable one."""
     if not parsed.has_blocked_line:
         return [(1, f'no Blocked by: line ({BLOCKED_SHAPE})')]
     if empty_is_error and not parsed.blocked_by.strip():
         return [(where(lines, 'Blocked by'), f'Blocked by: is empty ({BLOCKED_SHAPE})')]
+    problems = reason_problems(parsed.blocked_by) if need_reasons else []
+    if problems:
+        return [(where(lines, 'Blocked by'), f'Blocked by: {problem} ({BLOCKED_SHAPE})') for problem in problems]
     if parsed.blockers_unreadable:
         return [(where(lines, 'Blocked by'), f'Blocked by: "{parsed.blocked_by}" {ticket.BLOCKED_UNREADABLE} '
                                              f'({BLOCKED_SHAPE})')]
-    if need_reasons and parsed.blockers:
-        return [(where(lines, 'Blocked by'), f'Blocked by: {problem} ({BLOCKED_SHAPE})')
-                for problem in reason_problems(parsed.blocked_by)]
     return []
 
 

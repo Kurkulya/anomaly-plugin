@@ -52,7 +52,7 @@ ALT_PREFIX = 'alt: '
 ALT_NONE = 'none'
 HAND_FILE = 'hand-labels.md'   # in the project's `.anomaly/raised/`
 HAND_SAMPLE_LIMIT = 30
-CHECKED_ROWS = 30   # rows with both a hand and a model label of a kind before the report trusts the model labels
+CHECKED_ROWS = 30   # rows with a hand label and a giver's label of a kind before the report trusts that giver
 CHECKED_PERCENT = 80   # share of those rows on which the two labels agree
 LINK_LINE = 'a link, not a proof: tokens and dollars are unit averages'
 HAND_HEADING = re.compile(r'## (\S.*?)[ \t]*')
@@ -96,7 +96,8 @@ def register(commands, common):
     apply.set_defaults(handler=run_hand_apply)
     report = actions.add_parser('report', parents=[common],
                                 help='print counts of the stored findings, their labels, their tickets and the '
-                                     'subagent seconds; a hand label beats a model label')
+                                     'subagent seconds; a hand label beats the reviewer\'s cause, which beats a label '
+                                     'agent label')
     report.set_defaults(handler=run_report)
     forget = actions.add_parser('forget-text', parents=[common],
                                 help='count the stored finding texts (path, line, problem and fix), and with --write '
@@ -913,9 +914,10 @@ def run_hand_apply(args, environ):
     return 0
 
 
-def report_labels(home):
+def report_labels(home, rows):
     """`{kind: {id: {giver: value}}}` of the valid label rows (pending_row) of home and then of the project's pending
-    file, the first row of an id, kind and giver counting. A pending row that home already holds (home_has) is left
+    file, the first row of an id, kind and giver counting, and of the cause a reviewer gave in the stored `rows` (giver
+    `reviewer`; a row with an empty or no `cause` has none). A pending row that home already holds (home_has) is left
     out, the rule `raised collect` moves pending rows by."""
     home_rows = read_label_rows(home / RAISED_LABELS_FILE)
     waiting = read_label_rows(pending_file(Path.cwd()))
@@ -925,12 +927,16 @@ def report_labels(home):
         row = pending_row(raw)
         if row and not (is_waiting and home_has(row, raw, known, same)):
             found[row['kind']].setdefault(row['id'], {}).setdefault(row['by'], row['value'])
+    for row in rows:
+        if row.get('cause'):
+            found['cause'].setdefault(row.get('id'), {})['reviewer'] = row['cause']
     return found
 
 
 def label_of(givers):
-    """The value of a label of one id and kind by its givers: the hand label, else the model label, else None."""
-    return givers.get('hand') or givers.get('model') if givers else None
+    """The value of a label of one id and kind by its givers: the hand label, else the reviewer's cause, else the label
+    of the label agent (giver `model`), else None."""
+    return givers.get('hand') or givers.get('reviewer') or givers.get('model') if givers else None
 
 
 def text_paths(home):
@@ -974,19 +980,36 @@ def run_forget_text(args, environ):
                 path.unlink(missing_ok=True)
             print(f'forget-text: removed {len(ids)} texts')
         else:
-            labels = report_labels(home)['cause']
-            named = {row.get('id') for row in rows if row.get('cause')}
-            bare = sum(one not in named and not label_of(labels.get(one)) for one in ids)
+            labels = report_labels(home, rows)['cause']
+            bare = sum(not label_of(labels.get(one)) for one in ids)
             print(f'forget-text: {len(ids)} texts stored; {bare} of these findings have no cause from any giver; '
                   'run again with --write to remove them')
     return 0
 
 
-def agreement(labels, ids):
-    """`(both, agree)`: of the ids `ids`, how many have a hand and a model label in `labels` (one kind) and how many
-    of those two labels are equal."""
-    both = [givers for one, givers in labels.items() if one in ids and 'hand' in givers and 'model' in givers]
-    return len(both), sum(givers['hand'] == givers['model'] for givers in both)
+def agreement(labels, ids, giver):
+    """`(both, agree)`: of the ids `ids`, how many have a hand label and one of `giver` in `labels` (one kind) and how
+    many of those two labels are equal."""
+    both = [givers for one, givers in labels.items() if one in ids and 'hand' in givers and giver in givers]
+    return len(both), sum(givers['hand'] == givers[giver] for givers in both)
+
+
+def unchecked(both, agree):
+    """True when an agreement is too thin to trust: under CHECKED_ROWS rows, or under CHECKED_PERCENT of them equal."""
+    return both < CHECKED_ROWS or agree * 100 < CHECKED_PERCENT * both
+
+
+def cause_lines(causes, ids):
+    """The lines that say who gave the causes of the ids `ids`: how many each giver named in `causes` (the `cause` part
+    of report_labels), then for the reviewer and the label agent how far each agrees with the hand labels."""
+    named = Counter(giver for one, givers in causes.items() if one in ids for giver in givers)
+    lines = [f'causes given by: reviewer {named["reviewer"]}, label agent {named["model"]}, hand {named["hand"]}']
+    for name, giver in (('reviewer', 'reviewer'), ('label agent', 'model')):
+        both, agree = agreement(causes, ids, giver)
+        lines.append(f'agreement cause, {name} and hand: both {both}, agree {agree}')
+        if named[giver] and unchecked(both, agree):
+            lines.append(f'cause, {name}: labels unchecked')
+    return lines
 
 
 def middle(values, template):
@@ -1043,7 +1066,7 @@ def run_report(args, environ):
     if not rows:
         print('raised report: no rows')
         return 0
-    labels = report_labels(home)
+    labels = report_labels(home, rows)
     ids = {row.get('id') for row in rows}
     lines = [f'rows: {len(rows)}', *count_lines('lens', Counter(row.get('lens') for row in rows)),
              *count_lines('severity', Counter(row.get('severity') for row in rows)),
@@ -1061,11 +1084,11 @@ def run_report(args, environ):
         if key and cached_ticket_file(found_files, key) is not None:
             can += 1
     lines += [f'can get origin: {can}', f'cannot get origin: {len(rows) - can}']
-    for kind in LABEL_VALUES:
-        both, agree = agreement(labels[kind], ids)
-        lines.append(f'agreement {kind}: both {both}, agree {agree}')
-        if both < CHECKED_ROWS or agree * 100 < CHECKED_PERCENT * both:
-            lines.append(f'{kind}: labels unchecked')
+    lines += cause_lines(labels['cause'], ids)
+    both, agree = agreement(labels['origin'], ids, 'model')   # no reviewer names an origin
+    lines.append(f'agreement origin: both {both}, agree {agree}')
+    if unchecked(both, agree):
+        lines.append('origin: labels unchecked')
     lines += ticket_lines(home, rows, folders, by_kind, measured_rows, found_files)
     print('\n'.join(lines))
     return 0

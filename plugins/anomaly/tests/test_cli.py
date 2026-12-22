@@ -2480,6 +2480,11 @@ class MergeTurnSkillTest(RuleDocsCase):
                          'no delta-rounds.md rule names what a round reviews when a clean tip merge left a red test',
                          self.blocks((PLUGIN / 'skills' / 'review' / 'delta-rounds.md',)))
 
+    def test_each_file_name_of_the_other_tickets_git_log_is_single_quoted_and_a_quote_in_a_name_asks(self):
+        self.assert_rule([r'\blog --first-parent\b', r'\beach name in <files> goes as git printed it, in single quotes\b',
+                          r'\ba name that holds \' stops and asks the user\b'],
+                         'no RUNS.md rule quotes the file names of the git log call', self.blocks((ConductSkillTest.RUNS,)))
+
     def test_a_look_ticket_gets_its_ui_check_at_its_merge_turn_on_its_branch_after_the_tip_merge_and_before_its_merge(self):
         self.assert_rule(LOOK_AT_THE_MERGE_TURN, 'no conduct rule puts the UI check of a look ticket at its merge turn, on its '
                                                  'branch, after the tip merge and before its own merge')

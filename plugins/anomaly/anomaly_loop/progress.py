@@ -14,8 +14,7 @@ object is schema 1; its keys, in this order:
   unit        the unit name; `picked_by` is `unit-option` (--unit), `branch` or `newest-log`
   stage       {name, ended} of the unit's work-unit line with the newest `ended` (a tie: the later line in the
               file); null when no line has one, or `work-units.jsonl` or `metrics.jsonl` is not UTF-8
-  wave        the number of `log.md` lines of stage `conduct` whose text starts with `wave `; 0 with no `log.md`
-              or one that cannot be read
+  wave        always 0, since conduct starts tickets without waves (ADR-0109); the key stays for an older reader
   counts      {done, failed, open}: numbers from conduct.wave_counts (shared with `conduct next` and `progress`)
   next        the startable tickets (`NN-slug`), from conduct.wave_counts
   tickets     one object per ticket, in ticket order: slug, title, status, blocked_by (`NN` list), kind (`done`, or
@@ -55,7 +54,6 @@ PICKED_BY_OPTION, PICKED_BY_BRANCH, PICKED_BY_NEWEST_LOG = 'unit-option', 'branc
 BRANCH_PORT, SLUG = 'branch', '<slug>'
 PLACEHOLDER = re.compile(r'<[^<>]*>')
 DONE_KIND = 'done'                    # the kind of a done ticket, which has no frontier entry
-WAVE_STAGE, WAVE_TEXT = conduct.LOG_STAGE, 'wave '   # a wave line of log.md: `<time> conduct: wave ...`
 READ_ERRORS = (RecordError, OSError)   # a file that cannot be read, or is not UTF-8 (files.read_input)
 
 
@@ -94,7 +92,7 @@ def ticket_entry(path, parsed, entry, report):
         'reviewed': bool(parsed.reviewed),
         'verified': bool(parsed.verified),
         'green': bool(parsed.green),
-        'build_minutes': ticket_minutes(report, check.TICKET_NUMBER.match(path.name).group(1)),
+        'build_minutes': ticket_minutes(report, conduct.ticket_number(path.name)),
         'high': counts.get('high'),
         'fix_rounds': counts.get('fix_rounds'),
     }
@@ -111,14 +109,12 @@ def last_stage(rows):
     return None if newest is None else {'name': newest.get('stage'), 'ended': newest['ended']}
 
 
-def wave_number(folder, warnings):
-    """The number of `conduct` lines of the unit's log.md whose text starts with `wave `; 0 with no log.md. A
-    log.md that cannot be read gives 0 and a text in `warnings` that names it."""
+def warn_unreadable_log(folder, warnings):
+    """A log.md of the unit that cannot be read gives a text in `warnings` that names it."""
     try:
-        return sum(1 for _, stage, text in log.entries(folder) if stage == WAVE_STAGE and text.startswith(WAVE_TEXT))
+        log.entries(folder)
     except READ_ERRORS as error:
-        warnings.append(f'{log.FILE_NAME} cannot be read, wave shows 0: {error}')
-        return 0
+        warnings.append(f'{log.FILE_NAME} cannot be read: {error}')
 
 
 def unit_report(home, unit, warnings, host=None):
@@ -153,7 +149,7 @@ def build(folder, home, picked_by, host=None):
     counts = conduct.wave_counts(tickets, entries)
     report = unit_report(home, unit, warnings, host=host)
     by_path = {entry.path: entry for entry in entries}
-    wave = wave_number(folder, warnings)
+    warn_unreadable_log(folder, warnings)
     gate = mr_gate(folder, warnings)
     cost = None if report is None else {
         'weighted_tokens': float(report.weighted),
@@ -165,7 +161,7 @@ def build(folder, home, picked_by, host=None):
         'unit': unit,
         'picked_by': picked_by,
         'stage': None if report is None else last_stage(report.rows),
-        'wave': wave,
+        'wave': 0,
         'counts': {'done': counts['done'], 'failed': len(counts['failed']), 'open': len(counts['open'])},
         'next': counts['next'],
         'tickets': [ticket_entry(path, parsed, by_path.get(path), report) for path, parsed in tickets],

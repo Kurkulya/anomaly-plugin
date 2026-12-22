@@ -475,7 +475,7 @@ user_stops:
 | Name | Core default | The stop |
 |---|---|---|
 | `parallel_pick` | `auto` | conduct's pick between parallel and sequential, from the PARALLEL.md checklist |
-| `context_stop` | `auto` | conduct's stop at the context limit of `conduct next` (see Next step): at `auto` it shows the fresh-session card with no question; at `ask` it asks whether to go on here or start a fresh session |
+| `context_stop` | `auto` | conduct's stop at the context limit of `conduct next` (see Next step): at `auto` it only asks whether to start the fresh session (a session starts only on your yes); at `ask` it asks whether to go on here or start a fresh session |
 | `last_ticket` | `auto` | build's close question "last ticket of the session?"; at `auto` build answers it from `frontier` (see The build skill) |
 | `observe_offer` | `auto` | ship's observe offer: at `auto`, `conduct`'s finish (or `build`, called directly by you, after a last-ticket close) runs observe's auto mode, and ship called by `conduct` offers nothing; at `ask` ship offers `/anomaly:observe` |
 | `amend_facts` | `auto` | the yes for an Amended line that only fixes facts |
@@ -1165,11 +1165,11 @@ named by `transcript_path` (`plugins/anomaly/anomaly_loop/hosts/claude/session_n
 - **Resume.** On `SessionStart` with source `resume`, the same rule runs and the title is added to the
   `hookSpecificOutput` of the `nudge` hook as `sessionTitle`; a failure there leaves the rest of that
   output as it is.
-- **A started session keeps its title.** A session started with a title (`start_session`, the
-  conduct chip) keeps it: the desktop app takes a title change from the CLI only for a session whose
+- **A started session keeps its title.** A session started with a title (`start_session`)
+  keeps it: the desktop app takes a title change from the CLI only for a session whose
   title it set itself, so the hook cannot rename a started one (ADR-0071). The starters run
-  `worklog name` and pass the name as the title of the new session. The starting session then detaches
-  the started session; the detach bullet of
+  `worklog name` and pass the name as the title of the new session. The starting session detaches
+  the started session in the same turn and never offers it as a card (ADR-0108); the detach bullet of
   [boundaries.md](../plugins/anomaly/docs/boundaries.md) owns that rule (ADR-0083), and the same file
   owns the context line past which specify offers a session for slice.
 - **Failure.** A transcript that cannot be read or parsed prints nothing and never blocks the prompt.
@@ -1843,7 +1843,7 @@ anomaly conduct next <work unit folder> --json [--context <k>] [--home <dir>] [-
   `plugins/anomaly/anomaly_loop/conduct.py` or more the action is `fresh_session`, whatever the
   tickets say; below it, it is the action of the unit's state. With no `--context`, the action is
   `fresh_session` with `at` when the unit's newest `log.md` line is the `conduct` line
-  `fresh session`, which conduct writes before its fresh-session card; with `--context` that line
+  `fresh session`, which conduct writes before it asks to start the session; with `--context` that line
   counts for nothing.
 - Every object has `schema` (`1`, as `progress`) and `action`; the other keys depend on the action,
   and `reason` is there for every one:
@@ -1918,7 +1918,7 @@ anomaly conduct next <work unit folder> --json [--context <k>] [--home <dir>] [-
 To run a unit with no app and nobody watching, a shell loop can
 start `claude --bg` on `/anomaly:conduct <unit>` again and again, and read `conduct next --json`
 (see Next step) between runs to decide whether to go on. The recipe is text only: no code of the
-plugin runs it. A headless run shows no chip, so conduct prints its kickoff text. Save the recipe
+plugin runs it. A headless run has no one to ask, so conduct prints its kickoff text. Save the recipe
 as a file and run it with `sh <file>`: every `exit` in it would close an interactive shell.
 
 ```
@@ -3342,9 +3342,9 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   its ticket), it is `session name: <key> · <stage>`. `--ticket` is
   optional and two digits when given; key and stage are checked like `add`'s. It writes no file and
   follows the same `session_names` rule. Conduct calls it after the ticket pick, so a conduct
-  session gets the name of its first ticket, and the starters (slice step 5, conduct's chip) pass
+  session gets the name of its first ticket, and the starters (slice step 5, conduct step 16) pass
   the name as the new session's title and detach the started session (see The session-name hook).
-  Specify passes `<key> slice` the same way for its session card (see The specify skill).
+  Specify passes `<key> slice` the same way for its session offer (see The specify skill).
 - A start and an `add` belong together when their key, stage and ticket are equal: `start --ticket
   <NN>` is read only by an `add` with the same `--ticket`, and a start without one only by an `add`
   without one. So parallel tickets of one feature each read their own start.

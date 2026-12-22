@@ -50,9 +50,9 @@ class SkillFileTest(unittest.TestCase):
     # Growth past a budget stops the build and asks the user; an approved raise is one edit of the number with a note here.
     # Reset at ticket 06 (ADR-0050, D-2): each budget is its actor's file total plus 10%, floored.
     # Raised for skills/build/BRIEFS.md rules (D-54 of the plugin-hardening unit, ADR-0050): fix 6086 -> 6886, implementer 11707 -> 12307.
-    # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571. Raised for the conduct sandbox-route sentence (unit-folder-readonly-in-worktree, ADR-0062): main 166400 -> 167100 (166700 at the fix, 300 B more at its review round 1, 100 B more at its review round 2 for the Merge step 3 conflict clause). Raised for the finish fix round (D-24 Amended, ADR-0062): main 167100 -> 167440, the isolated dispatch of FINISH.md steps 17 and 18, RUNNER.md item 1 and the PARALLEL.md step 2 stop; second round: 167440 -> 167395 (sum 167379), RUNNER.md item 1 says there is no inline fallback; third round: 167395 -> 167470 (sum 167454), the same clause on RUNNER.md item 2. Raised for the interview round layout (adhoc interview-question-layout, ADR-0063): main 167470 -> 168300. Raised for skills/build/BRIEFS.md rules (D-7, D-8, D-9 of the audit-2026-12 unit; D-10, D-11, D-12, ADR-0050): runner 45000 -> 46000, implementer 12307 -> 12707, fix 6886 -> 7186. Raised for the review skill's severity and round rules (finding-records ticket 05, ADR-0050): main 168300 -> 168900, runner 46000 -> 46600; and for the same skill's `--lower` clause in the cumulative-review fix (finding-records): main 168900 -> 168950, runner 46600 -> 46650. Raised for the lens adapter dispatch rules (lens-adapters ticket 03, D-17 Amended, ADR-0050): runner 46650 -> 47950. Raised for the lens adapter brief's security checks and read-only rule (lens-adapters fix round, D-5 Amended, ADR-0050): runner 47950 -> 48250. Raised for build's touched tests under `full verify: at finish` (lighter-build ticket 06, D-29 Amended, ADR-0050): runner 48250 -> 48800. Raised for conduct's `full verify: at finish` input (lighter-build ticket 10, D-29 Amended, ADR-0050): runner 48800 -> 48900. Raised for the second `build verify` CLI line, the one with `--green` (lighter-build fix round, ADR-0088, ADR-0050): runner 48900 -> 48950 (sum 48947). Raised for the held rule under `lows: at finish` (review-economy ticket 04, D-42 Amended, ADR-0091): runner 48950 -> 49950, main 168950 -> 170450. Raised for the finish clause of the delta-round `Open:` sentence (review-economy ticket 05 fix round, D-42 Amended, ADR-0091): runner 49950 -> 50000 (sum 49998). Raised for the size band of slice and the plan reviewer (review-economy ticket 06, D-42 Amended, ADR-0092): main 170450 -> 170800 (sum 170753). Raised for the held close CLI lines and the step-18 actor clause (review-economy fix round 1, A1, D-42 Amended, ADR-0091): main 170800 -> 171000 (sum 170983); second round, the held-line wording of formats.md (held line 1): 171000 -> 171050 (sum 171017). Raised for the `held add` and `held close` CLI lines (open-items-by-kind ticket 01, D-21 Amended, ADR-0094): runner 50000 -> 50035, main 171050 -> 171105 (both equal to the sum). Raised for build's held rule by kind (open-items-by-kind ticket 03, D-21 Amended, ADR-0094): runner 50035 -> 50395 (the sum was 50394), main 171105 -> 171465 (equal to the sum; ui-check stays at 4829, its sum is 4762). Raised for the finish batch question and the `open_items` stop (open-items-by-kind ticket 04, D-21 Amended, ADR-0094): runner 50395 -> 50546, main 171465 -> 173644 (both equal to the sum); fix round 1 (Blocker or High after `finish_cap`, the second question at the end of step 19): main 173644 -> 173849 (equal to the sum); fix round 2 (a fix answer in the second question, step 19): main 173849 -> 174071 (equal to the sum). Raised for conduct's held look differences, the detach log line and the kickoff line (open-items-by-kind ticket 05, D-21 Amended, ADR-0094): main 174071 -> 174517 (equal to the sum); fix round 1 (the finish look difference line, WAVES.md step 6): main 174517 -> 174700 (equal to the sum); fix round 2 (the `held close` of that line): main 174700 -> 174865 (equal to the sum). Raised for the docs of kinds, endings and both MR body sections (open-items-by-kind ticket 06, D-21 Amended, ADR-0094): main 174865 -> 175279 (equal to the sum). Raised for the open-items-by-kind finish fixes, D-21 Amended, ADR-0094: main 175279 -> 175504, runner 50546 -> 50563 (both equal to the sum). Raised for check 10, the `Edge:` prefix and the reader rules (spec-edge-table ticket 01, D-16 Amended, ADR-0096): main 175504 -> 176653, runner 50563 -> 50676, implementer 12707 -> 12765 (each equal to the sum); fix round 1 (the TEST-WRITER.md edge bullet, the `specify` ending in boundaries.md): main 176653 -> 176722, runner 50676 -> 50712, implementer 12765 -> 12801 (each equal to the sum). Raised for the evidence lines, the tracker-id lines and the go-ahead line of skills/build/BRIEFS.md, skills/build/TEST-WRITER.md and the implement, test-writer and fix agents (brief-evidence-lines, ADR-0050, ADR-0095): main 176722 -> 177584, runner 50712 -> 51574, implementer 12801 -> 13745, fix 7186 -> 7857 (each equal to the sum); cumulative review round (the scoped go-ahead and limit lines, the test-writer break line, ADR-0050): main 177584 -> 177682, runner 51574 -> 51672, implementer 13745 -> 14111, fix 7857 -> 8022 (each equal to the sum). Raised for the known items and stale-doc lines of every reviewer (review-known-items, ADR-0050, ADR-0095): main 177682 -> 177861, runner 51672 -> 51800 (each equal to the sum). Raised for the held.md path on the review caller line (review-known-items, ADR-0050, ADR-0095): main 177861 -> 177921, runner 51800 -> 51860 (each equal to the sum). Raised for the `Reuse:` line of slice, formats.md and the tickets-mode plan reviewer (ticket-reuse-line, ADR-0050, ADR-0095): main 177921 -> 178413 (equal to the sum); reviewer stays 47902 (sum 47479). Cumulative review round (the comma-separated entries clause of the formats.md `Reuse:` note, ADR-0050): main 178413 -> 178442 (equal to the sum). Raised for the findings.md record and the brief line of earlier fixed findings (unit-lessons, ADR-0050, ADR-0098): main 178442 -> 179887, runner 51860 -> 52706, implementer 14111 -> 14547, fix 8022 -> 8232 (each equal to the sum); at the merge with ticket-reuse-line, the formats.md `findings.md` section on top of its `Reuse:` note: reviewer 47902 -> 48107 (equal to the sum). Raised for the `finding_text` setup sentence (finding-causes ticket 01, ADR-0050): main 179887 -> 180010 (equal to the sum). Raised for the new agents/label.md (finding-causes ticket 08, ADR-0050): helpers 8385 -> 9606 (old budget plus label.md's 1221 B; the sum is 8874). Raised for the raised label files section of formats.md (finding-causes ticket 12, ADR-0050): main 180010 -> 181261, reviewer 48107 -> 49358 (each equal to the sum). Raised for the pending move and hand-apply rules of the raised label files section (finding-causes fix round 2, ADR-0050): main 181261 -> 181262, reviewer 49358 -> 49359 (each equal to the sum). Raised for the references.md shape and its readers (reference-sources ticket 01, ADR-0050, ADR-0101): main 181262 -> 182857, runner 52706 -> 53073, reviewer 49359 -> 50199, implementer 14547 -> 14837, fix 8232 -> 8522 (each equal to the sum). Raised for the reference_source step of the interview skill (reference-sources ticket 03, ADR-0050, ADR-0101): main 182857 -> 183602 (sum 183597 after its review fixes). Raised for the source profile read rule of the interview skill (reference-sources ticket 04, ADR-0050, ADR-0102): main 183602 -> 183711 (equal to the sum). Raised for the step order wording of the interview skill (reference-sources finish fix round, ADR-0050): main 183711 -> 183736 (equal to the sum). Raised for the cause names with their meanings and the new line ending of the four reviewer agents (neutral-findings ticket 05, ADR-0050, ADR-0107): reviewer 50199 -> 54463 (sum 54451). Raised for the setup sentence on what is saved by default (neutral-findings ticket 06, ADR-0050, ADR-0106): main 183736 -> 183848 (equal to the sum).
+    # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571. Raised for the conduct sandbox-route sentence (unit-folder-readonly-in-worktree, ADR-0062): main 166400 -> 167100 (166700 at the fix, 300 B more at its review round 1, 100 B more at its review round 2 for the Merge step 3 conflict clause). Raised for the finish fix round (D-24 Amended, ADR-0062): main 167100 -> 167440, the isolated dispatch of FINISH.md steps 17 and 18, RUNNER.md item 1 and the PARALLEL.md step 2 stop; second round: 167440 -> 167395 (sum 167379), RUNNER.md item 1 says there is no inline fallback; third round: 167395 -> 167470 (sum 167454), the same clause on RUNNER.md item 2. Raised for the interview round layout (adhoc interview-question-layout, ADR-0063): main 167470 -> 168300. Raised for skills/build/BRIEFS.md rules (D-7, D-8, D-9 of the audit-2026-12 unit; D-10, D-11, D-12, ADR-0050): runner 45000 -> 46000, implementer 12307 -> 12707, fix 6886 -> 7186. Raised for the review skill's severity and round rules (finding-records ticket 05, ADR-0050): main 168300 -> 168900, runner 46000 -> 46600; and for the same skill's `--lower` clause in the cumulative-review fix (finding-records): main 168900 -> 168950, runner 46600 -> 46650. Raised for the lens adapter dispatch rules (lens-adapters ticket 03, D-17 Amended, ADR-0050): runner 46650 -> 47950. Raised for the lens adapter brief's security checks and read-only rule (lens-adapters fix round, D-5 Amended, ADR-0050): runner 47950 -> 48250. Raised for build's touched tests under `full verify: at finish` (lighter-build ticket 06, D-29 Amended, ADR-0050): runner 48250 -> 48800. Raised for conduct's `full verify: at finish` input (lighter-build ticket 10, D-29 Amended, ADR-0050): runner 48800 -> 48900. Raised for the second `build verify` CLI line, the one with `--green` (lighter-build fix round, ADR-0088, ADR-0050): runner 48900 -> 48950 (sum 48947). Raised for the held rule under `lows: at finish` (review-economy ticket 04, D-42 Amended, ADR-0091): runner 48950 -> 49950, main 168950 -> 170450. Raised for the finish clause of the delta-round `Open:` sentence (review-economy ticket 05 fix round, D-42 Amended, ADR-0091): runner 49950 -> 50000 (sum 49998). Raised for the size band of slice and the plan reviewer (review-economy ticket 06, D-42 Amended, ADR-0092): main 170450 -> 170800 (sum 170753). Raised for the held close CLI lines and the step-18 actor clause (review-economy fix round 1, A1, D-42 Amended, ADR-0091): main 170800 -> 171000 (sum 170983); second round, the held-line wording of formats.md (held line 1): 171000 -> 171050 (sum 171017). Raised for the `held add` and `held close` CLI lines (open-items-by-kind ticket 01, D-21 Amended, ADR-0094): runner 50000 -> 50035, main 171050 -> 171105 (both equal to the sum). Raised for build's held rule by kind (open-items-by-kind ticket 03, D-21 Amended, ADR-0094): runner 50035 -> 50395 (the sum was 50394), main 171105 -> 171465 (equal to the sum; ui-check stays at 4829, its sum is 4762). Raised for the finish batch question and the `open_items` stop (open-items-by-kind ticket 04, D-21 Amended, ADR-0094): runner 50395 -> 50546, main 171465 -> 173644 (both equal to the sum); fix round 1 (Blocker or High after `finish_cap`, the second question at the end of step 19): main 173644 -> 173849 (equal to the sum); fix round 2 (a fix answer in the second question, step 19): main 173849 -> 174071 (equal to the sum). Raised for conduct's held look differences, the detach log line and the kickoff line (open-items-by-kind ticket 05, D-21 Amended, ADR-0094): main 174071 -> 174517 (equal to the sum); fix round 1 (the finish look difference line, WAVES.md step 6): main 174517 -> 174700 (equal to the sum); fix round 2 (the `held close` of that line): main 174700 -> 174865 (equal to the sum). Raised for the docs of kinds, endings and both MR body sections (open-items-by-kind ticket 06, D-21 Amended, ADR-0094): main 174865 -> 175279 (equal to the sum). Raised for the open-items-by-kind finish fixes, D-21 Amended, ADR-0094: main 175279 -> 175504, runner 50546 -> 50563 (both equal to the sum). Raised for check 10, the `Edge:` prefix and the reader rules (spec-edge-table ticket 01, D-16 Amended, ADR-0096): main 175504 -> 176653, runner 50563 -> 50676, implementer 12707 -> 12765 (each equal to the sum); fix round 1 (the TEST-WRITER.md edge bullet, the `specify` ending in boundaries.md): main 176653 -> 176722, runner 50676 -> 50712, implementer 12765 -> 12801 (each equal to the sum). Raised for the evidence lines, the tracker-id lines and the go-ahead line of skills/build/BRIEFS.md, skills/build/TEST-WRITER.md and the implement, test-writer and fix agents (brief-evidence-lines, ADR-0050, ADR-0095): main 176722 -> 177584, runner 50712 -> 51574, implementer 12801 -> 13745, fix 7186 -> 7857 (each equal to the sum); cumulative review round (the scoped go-ahead and limit lines, the test-writer break line, ADR-0050): main 177584 -> 177682, runner 51574 -> 51672, implementer 13745 -> 14111, fix 7857 -> 8022 (each equal to the sum). Raised for the known items and stale-doc lines of every reviewer (review-known-items, ADR-0050, ADR-0095): main 177682 -> 177861, runner 51672 -> 51800 (each equal to the sum). Raised for the held.md path on the review caller line (review-known-items, ADR-0050, ADR-0095): main 177861 -> 177921, runner 51800 -> 51860 (each equal to the sum). Raised for the `Reuse:` line of slice, formats.md and the tickets-mode plan reviewer (ticket-reuse-line, ADR-0050, ADR-0095): main 177921 -> 178413 (equal to the sum); reviewer stays 47902 (sum 47479). Cumulative review round (the comma-separated entries clause of the formats.md `Reuse:` note, ADR-0050): main 178413 -> 178442 (equal to the sum). Raised for the findings.md record and the brief line of earlier fixed findings (unit-lessons, ADR-0050, ADR-0098): main 178442 -> 179887, runner 51860 -> 52706, implementer 14111 -> 14547, fix 8022 -> 8232 (each equal to the sum); at the merge with ticket-reuse-line, the formats.md `findings.md` section on top of its `Reuse:` note: reviewer 47902 -> 48107 (equal to the sum). Raised for the `finding_text` setup sentence (finding-causes ticket 01, ADR-0050): main 179887 -> 180010 (equal to the sum). Raised for the new agents/label.md (finding-causes ticket 08, ADR-0050): helpers 8385 -> 9606 (old budget plus label.md's 1221 B; the sum is 8874). Raised for the raised label files section of formats.md (finding-causes ticket 12, ADR-0050): main 180010 -> 181261, reviewer 48107 -> 49358 (each equal to the sum). Raised for the pending move and hand-apply rules of the raised label files section (finding-causes fix round 2, ADR-0050): main 181261 -> 181262, reviewer 49358 -> 49359 (each equal to the sum). Raised for the references.md shape and its readers (reference-sources ticket 01, ADR-0050, ADR-0101): main 181262 -> 182857, runner 52706 -> 53073, reviewer 49359 -> 50199, implementer 14547 -> 14837, fix 8232 -> 8522 (each equal to the sum). Raised for the reference_source step of the interview skill (reference-sources ticket 03, ADR-0050, ADR-0101): main 182857 -> 183602 (sum 183597 after its review fixes). Raised for the source profile read rule of the interview skill (reference-sources ticket 04, ADR-0050, ADR-0102): main 183602 -> 183711 (equal to the sum). Raised for the step order wording of the interview skill (reference-sources finish fix round, ADR-0050): main 183711 -> 183736 (equal to the sum). Raised for the rule on what counts as a yes to start a session and its no path (ADR-0050, ADR-0108): main 183736 -> 184020 (equal to the sum). Raised for the cause names with their meanings and the new line ending of the four reviewer agents (neutral-findings ticket 05, ADR-0050, ADR-0107): reviewer 50199 -> 54463 (sum 54451). Raised for the setup sentence on what is saved by default (neutral-findings ticket 06, ADR-0050, ADR-0106): main 184020 -> 184132 (equal to the sum).
     ACTOR_BUDGETS = {
-        'main': {'budget': 183848, 'files': [PLUGIN / name for name in (
+        'main': {'budget': 184132, 'files': [PLUGIN / name for name in (
             'skills/architecture/SKILL.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/LIGHT-PATH.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
             'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/conduct/SKILL.md', 'skills/conduct/DOCS-PASS.md', 'skills/conduct/FINISH.md', 'skills/conduct/KICKOFF.md',
             'skills/conduct/PARALLEL.md', 'skills/conduct/RUNNER.md', 'skills/conduct/WAVES.md', 'skills/decide/SKILL.md', 'skills/diagnose/SKILL.md',
@@ -1012,23 +1012,27 @@ class PlanningDocsTest(unittest.TestCase):
     def test_boundaries_offers_a_new_session_after_slice_and_still_never_clears_between_planning_stages(self):
         """AC-6, D-34."""
         sentences = self.context_sentences()
-        assert_one_sentence(self, sentences, [r'(?i)new session', r'(?i)\bafter `slice`'],
+        assert_one_sentence(self, sentences, [r'(?i)new session', r'(?i)\bafter `slice`', r'(?i)\bon a no\b[^.;]*`/clear` once'],
                             'no Context sentence offers a new session after slice')
         assert_one_sentence(self, sentences, [r'Never offer `/clear` between', r'`interview`', r'`specify`', r'`slice`'],
                             'no Context sentence never offers `/clear` between the planning stages')
 
-    def test_boundaries_detaches_a_started_session_at_the_first_turn_and_a_refusal_stops_nothing(self):
-        """detach-started-sessions ticket 01, AC-1, AC-2, AC-4, D-1 to D-3."""
+    def test_boundaries_starts_a_session_with_no_card_detaches_it_in_the_same_turn_and_a_refusal_stops_nothing(self):
+        """detach-started-sessions ticket 01, AC-1, AC-2, AC-4, D-1 to D-3; no card and the same turn: ADR-0108."""
         block = [s for s in self.context_sentences() if re.search(r'(?i)\bstarting session detaches\b', s)]
         self.assertEqual(len(block), 1, 'the Context section has no single block that owns the detach rule')
         detach = block[0]
-        for pattern in (r'(?i)\bstarted\b', r'(?i)\bstarting session detaches\b', r'(?i)first turn',
-                        r'(?i)if the host can detach a started session'):
+        for pattern in (r'(?i)\bstarted\b', r'(?i)\bstarting session detaches\b', r'(?i)\bin the same turn\b',
+                        r'(?i)\bnever\b[^.]*\bcard\b', r'(?i)if the host can detach a started session'):
             with self.subTest(ac='AC-1', pattern=pattern):
                 self.assertRegex(detach, pattern)
         for pattern in (r'(?i)\bonly the session its own start created\b', r'(?i)\bopens? by hand is never detached\b',
                         r'(?i)\bno lookup by title\b'):
             with self.subTest(ac='T-1', pattern=pattern):
+                self.assertRegex(detach, pattern)
+        for pattern in (r'(?i)\ba yes to another question\b[^.]*\bis a no\b', r'(?i)\bdismissed question\b[^.]*\bis a no\b',
+                        r'(?i)\bno answer\b[^.]*\bis a no\b'):
+            with self.subTest(adr='0108', pattern=pattern):
                 self.assertRegex(detach, pattern)
         for pattern in (r'(?i)\brefused\b', r'(?i)\bone line\b', r'(?i)\bstops? nothing\b|\b(?:not|never)\b[^.]{0,20}\bstop'):
             with self.subTest(ac='AC-2', pattern=pattern):
@@ -1041,13 +1045,13 @@ class PlanningDocsTest(unittest.TestCase):
                             'no Context sentence says to plan in one window up to about 200k tokens')
         self.assertNotIn('150k', self.doc_text(self.BOUNDARIES), 'boundaries.md still says 150k')
 
-    def test_boundaries_offers_a_slice_session_card_past_the_planning_line_after_specify_on_a_capable_host(self):
-        """detach-started-sessions ticket 03, AC-10, D-11, D-13: one block holds the whole card rule."""
+    def test_boundaries_offers_a_slice_session_past_the_planning_line_after_specify_on_a_capable_host(self):
+        """detach-started-sessions ticket 03, AC-10, D-11, D-13: one block holds the whole offer rule."""
         assert_one_sentence(self, self.context_sentences(),
                             [r'(?i)\bpast\b', r'(?i)\bafter `specify`', r'(?i)can start a session', r'`worklog name <unit> slice`',
                              r'(?i)\bnew session\b', r'`/anomaly:slice <unit>`', r'(?i)\bonly on the user.s yes\b',
                              r'(?i)\btitle\b', r'(?i)\bdetach'],
-                            'no Context block offers a slice session card past the line after specify with the worklog name title, detached')
+                            'no Context block offers a slice session past the line after specify with the worklog name title, detached')
 
     def test_boundaries_tells_the_user_a_fresh_window_is_safer_before_specify_and_on_a_host_that_cannot_start_a_session(self):
         """detach-started-sessions ticket 03, AC-11, D-11, D-13."""
@@ -1055,12 +1059,12 @@ class PlanningDocsTest(unittest.TestCase):
                             [r'(?i)\bbefore `specify`', r'(?i)cannot start a session', r'(?i)\bfresh window is the safer place\b'],
                             'no Context sentence says a fresh window is the safer place before specify and on a host that cannot start a session')
 
-    def test_boundaries_falls_back_to_the_fresh_window_hint_when_the_user_declines_the_slice_card(self):
-        """detach-started-sessions ticket 03, Amended 2026-12-09 (user): a no to the card gives the fresh-window hint."""
+    def test_boundaries_falls_back_to_the_fresh_window_hint_when_the_user_declines_the_slice_offer(self):
+        """detach-started-sessions ticket 03, Amended 2026-12-09 (user): a no to the offer gives the fresh-window hint."""
         assert_one_sentence(self, self.context_sentences(),
                             [r'`worklog name <unit> slice`', r'`/anomaly:slice <unit>`', r'(?i)\bon a no\b|declin',
                              r'(?i)\bfresh window is the safer place\b'],
-                            'no Context block of the slice card says a fresh window is the safer place when the user declines it')
+                            'no Context block of the slice offer says a fresh window is the safer place when the user declines it')
 
     def test_boundaries_puts_commands_in_the_final_message_and_hands_git_commands_with_no_pager(self):
         """AC-42, D-36."""
@@ -1828,15 +1832,15 @@ class SliceSkillTest(unittest.TestCase):
         assert_one_sentence(self, sentences, [r'exactly 1', re.escape('`ticket gate`'), r'(?i)\bno command\b.*\bgate holds\b'],
                             'no After the gate sentence gives build for exactly 1 only when the gate passes, else no command')
 
-    def test_the_end_proposes_a_new_session_on_a_capable_host_else_offers_clear_and_names_no_host_tool(self):
+    def test_the_end_asks_to_start_a_new_session_on_a_capable_host_else_offers_clear_and_names_no_host_tool(self):
         """AC-5, D-33: a new session is started only on the user's yes; otherwise `/clear`, then the command. The
         skill names no host tool (no `mcp__` prefix, `*_session`, `wake_when_done` or `get_window_layout` name)."""
         sentences = self.after_gate_sentences()
-        assert_one_sentence(self, sentences, [r'(?i)host can start a session', r'(?i)propose a new session', r'(?i)runs that command',
+        assert_one_sentence(self, sentences, [r'(?i)host can start a session', r'(?i)\bask\b[^.;]*\bstart a new session', r'(?i)runs that command',
                                               r'(?i)only on the user.s yes', r'(?i)when step 4 names a command'],
-                            'no After the gate sentence proposes a new session that runs the command, started only on the user\'s yes')
-        assert_one_sentence(self, sentences, [r'(?i)\botherwise\b', re.escape('`/clear`'), r'(?i)\bthen the command\b'],
-                            'no After the gate sentence offers `/clear`, then the command, otherwise')
+                            'no After the gate sentence asks to start a new session that runs the command, started only on the user\'s yes')
+        assert_one_sentence(self, sentences, [r'(?i)\bon a no, or if the host cannot start a session\b', re.escape('`/clear`'), r'(?i)\bthen the command\b'],
+                            'no After the gate sentence offers `/clear`, then the command, on a no or a host that starts no session')
         self.assertFalse(re.search(r'mcp__|\b\w+_session\b|wake_when_done|get_window_layout', self.text()), 'the skill names a host tool')
 
 
@@ -2038,10 +2042,10 @@ class ConductSkillTest(unittest.TestCase):
         self.assertTrue(self.KICKOFF.is_file(), 'skills/conduct/KICKOFF.md is missing')
         self.assertTrue(self.PARALLEL.is_file(), 'skills/conduct/PARALLEL.md is missing')
 
-    def test_the_kickoff_doc_is_named_once_and_only_in_the_chip_mode_step(self):
+    def test_the_kickoff_doc_is_named_once_and_only_in_the_fresh_session_step(self):
         """AC-60, KICKOFF half: one line of SKILL.md names it, outside the frontmatter, and that line or the
-        heading above it says "chip". The check is on the text of the line, so the skill's step layout stays free."""
-        self.assertRegex(named_once_about(self, self.text(), self.KICKOFF), r'(?i)\bchip\b')
+        heading above it says "fresh session". The check is on the text of the line, so the skill's step layout stays free."""
+        self.assertRegex(named_once_about(self, self.text(), self.KICKOFF), r'(?i)\bfresh session\b')
 
     def test_the_parallel_doc_is_named_once_and_only_in_the_parallel_pick_step(self):
         """AC-60, PARALLEL half: one line of SKILL.md names it, outside the frontmatter, and that line or the
@@ -2328,7 +2332,7 @@ class LookWavesTest(unittest.TestCase):
                           'the met report path is not limited to the tickets that hold the wave proof')
 
     def test_the_kickoff_text_names_the_open_wave_proofs_and_waves_md(self):
-        """Ticket 06 review round 1, AC-34 Amended line: a fresh or chip session never reads WAVES.md unless KICKOFF.md
+        """Ticket 06 review round 1, AC-34 Amended line: a fresh session never reads WAVES.md unless KICKOFF.md
         names the open wave proofs and the doc."""
         lines = ConductSkillTest.KICKOFF.read_text(encoding='utf-8').splitlines()
         self.assertTrue(any(re.search(r'(?i)\bopen wave proofs?\b', line) and self.WAVES.name in line for line in lines),
@@ -2568,7 +2572,7 @@ class ParallelRunnersTest(unittest.TestCase):
 class AmendedFactLinesTest(unittest.TestCase):
     """Autopilot-runner ticket 07 (AC-24, AC-25, AC-26, D-17, D-36 and their Amended lines): the feature reviewer labels each
     proposed Amended line `fact` or `decision`; review's main window writes `fact` lines with no question when `amend_facts`
-    is `auto`; conduct asks the held `decision` lines in one yes at its next real stop, before the fresh-session card at
+    is `auto`; conduct asks the held `decision` lines in one yes at its next real stop, before step 16's question at
     `fresh_session`. The runner's hand-back of those lines is BuildRunnerTest's. The class sits at the end of the file.
     Short phrases, lower case, backticks and line breaks folded away, so the wording around them stays free."""
     BRIEFS = PLUGIN / 'skills' / 'review' / 'BRIEFS.md'
@@ -3274,7 +3278,7 @@ class RuleSentencePinsTest(unittest.TestCase):
         prefix = f'{constants.CLI_COMMAND} {command}'
         return [line for line in (PLUGIN / part).read_text(encoding='utf-8').splitlines() if line.startswith(prefix)]
 
-    def test_conduct_step_15_writes_the_fresh_session_log_line_after_the_decision_yes_and_before_step_16s_card(self):
+    def test_conduct_step_15_writes_the_fresh_session_log_line_after_the_decision_yes_and_before_step_16s_question(self):
         """`conduct next` reads the `fresh session` line (conduct.FRESH_TEXT)."""
         self.one(self.sentences('skills/conduct/SKILL.md'), [r'log add', r'fresh session', r'\byes\b', r"step 16"],
                  'no conduct sentence writes the fresh session log line after the yes and before step 16')
@@ -4210,12 +4214,16 @@ class StartedSessionTitleTest(unittest.TestCase):
         self.assertEqual(len([line for line in text.splitlines() if line.startswith(f'{constants.CLI_COMMAND} worklog name ')]), 1,
                          'the slice command list has no single `worklog name` line')
 
-    def test_conduct_step_16_gives_the_chip_the_worklog_name_as_its_title(self):
+    def test_conduct_step_16_starts_the_session_on_the_users_yes_with_the_worklog_name_as_its_title_and_no_chip(self):
+        """ADR-0108: a chip or card is started by the user's click, and the host may refuse to detach that session."""
         text = (PLUGIN / 'skills' / 'conduct' / 'SKILL.md').read_text(encoding='utf-8')
         step = text.split('\n16. ', 1)[1]
         assert_one_sentence(self, rule_sentences(step.replace('`', '')),
-                            [r'\bchip\b', r'worklog name', r'\btitle\b', r'conduct next'],
-                            'no conduct step 16 gives the chip the worklog name as its title', re.IGNORECASE)
+                            [r'\bask\b[^.;]*\bstart a new session', r"only on the user's yes", r'worklog name', r'\btitle\b',
+                             r'\bshow the text\b[^.;]*\bask\b', r'the user just picked[^.;]*context_stop[^.;]*\bnever an auto: choice\b', r'boundaries\.md',
+                             r'conduct next', r'\ba no starts nothing\b', r'\bon plain CLI\b[^.;]*\bonly show the text\b'],
+                            'no conduct step 16 asks, then starts the session with the worklog name as its title', re.IGNORECASE)
+        self.assertNotRegex(text, r'(?i)\bchip\b|spawn_task|fresh-session card', 'conduct still starts a session from a chip or card')
 
     def test_slice_step_5_says_the_started_session_is_detached_as_boundaries_says(self):
         """detach-started-sessions ticket 01, AC-3, AC-4, D-2, D-4."""
@@ -4226,19 +4234,19 @@ class StartedSessionTitleTest(unittest.TestCase):
                             'no slice step 5 says the started session is detached as boundaries.md says', re.IGNORECASE)
 
     def test_conduct_step_16_points_to_boundaries_for_the_detach_in_its_own_sentence(self):
-        """detach-started-sessions ticket 01, AC-3, AC-4, D-2, D-4: apart from the chip sentence."""
+        """detach-started-sessions ticket 01, AC-3, AC-4, D-2, D-4: apart from the start sentence."""
         text = (PLUGIN / 'skills' / 'conduct' / 'SKILL.md').read_text(encoding='utf-8')
         step = rule_sentences(text.split('\n16. ', 1)[1].replace('`', ''))[0]
         sentences = re.split(r'(?<=\.)\s+', step)
-        pointers = [s for s in sentences if re.search(r'boundaries\.md', s)]
-        self.assertEqual(len(pointers), 1, 'conduct step 16 has no single sentence that points to boundaries.md')
+        pointers = [s for s in sentences if re.search(r'(?i)\bdetach.*boundaries\.md', s)]
+        self.assertEqual(len(pointers), 1, 'conduct step 16 has no single sentence that points to boundaries.md for the detach')
         self.assertLessEqual(len([s for s in sentences if re.search(r'(?i)\bdetach', s)]), 2,
                              'conduct step 16 has more than the pointer sentence and the log sentence that mention the detach')
         pointer = pointers[0]
         self.assertRegex(pointer, r'(?i)\bdetach')
         self.assertRegex(pointer, r'(?i)started session')
         self.assertRegex(pointer, r'boundaries\.md')
-        self.assertNotRegex(pointer, r'(?i)\bchip\b|spawn_task', 'the detach pointer shares its sentence with the chip')
+        self.assertNotRegex(pointer, r'worklog name', 'the detach pointer shares its sentence with the start')
         self.assertNotRegex(pointer, r'mcp__|\b\w+_session\b', 'the detach pointer names a host tool')
 
     def test_conduct_step_16_logs_the_detach_with_log_add(self):

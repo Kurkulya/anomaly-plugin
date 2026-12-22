@@ -27,7 +27,7 @@ EFFORT_LEVELS = ('low', 'medium', 'high', 'xhigh', 'max')
 OVERRIDING_ENV = ('CLAUDE_CODE_SUBAGENT_MODEL_FORCE', 'CLAUDE_CODE_EFFORT_LEVEL')
 ORCHESTRATE = 'orchestrate'   # the build runner's model role; where `ports` prints it is the implementation's choice
 SPAWN_DEPTH_ENV = 'CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH'
-USER_STOPS = (('parallel_pick', 'auto'), ('context_stop', 'auto'), ('last_ticket', 'auto'),
+USER_STOPS = (('context_stop', 'auto'), ('last_ticket', 'auto'),
               ('observe_offer', 'auto'), ('amend_facts', 'auto'), ('high_cap', 'ask'),
               ('outward_confirm', 'ask'), ('finish_cap', 'ask'), ('open_items', 'ask'))   # (name, core default)
 USER_STOP_LINE = 'user_stop {name} = {value} [{source}]'   # the printed line of one user stop
@@ -456,19 +456,19 @@ class UserStopsTest(PortsCase):
         return [line for line in out.splitlines() if line.startswith('user_stop ')]
 
     def expected(self, **chosen):
-        """The nine printed lines in USER_STOPS order; `chosen` maps a name to (value, source), the rest are core defaults."""
+        """The eight printed lines in USER_STOPS order; `chosen` maps a name to (value, source), the rest are core defaults."""
         return [USER_STOP_LINE.format(name=name, value=chosen.get(name, (default, 'core default'))[0],
                                       source=chosen.get(name, (default, 'core default'))[1])
                 for name, default in USER_STOPS]
 
-    def test_no_key_gives_high_cap_outward_confirm_and_finish_cap_and_open_items_ask_and_the_other_five_auto_all_from_the_core_default(self):
+    def test_no_key_gives_high_cap_outward_confirm_and_finish_cap_and_open_items_ask_and_the_other_four_auto_all_from_the_core_default(self):
         self.assertEqual(self.printed(), self.expected())   # AC-15, AC-14, AC-17
         self.assertIn('user_stop finish_cap = ask [core default]', self.printed())   # AC-17
 
     def test_the_profile_key_sets_each_name_it_names_and_leaves_the_others_on_the_core_default(self):
-        self.write_profile('user_stops:', '  parallel_pick: ask', '  high_cap: auto', '  amend_facts: ask',
+        self.write_profile('user_stops:', '  context_stop: ask', '  high_cap: auto', '  amend_facts: ask',
                            '  finish_cap: auto')
-        self.assertEqual(self.printed(), self.expected(parallel_pick=('ask', 'profile'), high_cap=('auto', 'profile'),
+        self.assertEqual(self.printed(), self.expected(context_stop=('ask', 'profile'), high_cap=('auto', 'profile'),
                                                        amend_facts=('ask', 'profile'),
                                                        finish_cap=('auto', 'profile')))   # AC-14, AC-17
 
@@ -515,7 +515,7 @@ class UserStopsTest(PortsCase):
 
     def test_an_unknown_name_or_a_bad_value_is_one_error_line_listing_the_valid_names_and_values(self):
         for where in ('profile', 'override'):
-            for line in ('  bogus_stop: auto', '  parallel_pick: maybe'):
+            for line in ('  bogus_stop: auto', '  context_stop: maybe'):
                 with self.subTest(where=where, line=line):
                     (self.home / 'profile.md').unlink(missing_ok=True)   # only one file holds the bad line
                     (self.home / 'repos' / 'demo.md').unlink(missing_ok=True)
@@ -533,6 +533,24 @@ class UserStopsTest(PortsCase):
                     self.assertIn('auto', err)
                     self.assertIn('ask', err)
                     self.assertIn(line.split(':')[0].strip(), err)   # the refused name is named
+
+    def test_a_parallel_pick_line_is_one_warning_naming_parallel_tickets_and_prints_no_user_stop(self):
+        """ADR-0109: the ticket limit replaces the stop, so an old line warns and `ports` goes on."""
+        for label, profile_value, override_value in (('profile', 'ask', None), ('override', None, 'auto'),
+                                                     ('both', 'auto', 'ask')):
+            with self.subTest(label):
+                (self.home / 'profile.md').unlink(missing_ok=True)
+                (self.home / 'repos' / 'demo.md').unlink(missing_ok=True)
+                if profile_value:
+                    self.write_profile('user_stops:', f'  parallel_pick: {profile_value}')
+                if override_value:
+                    self.write_override('demo', 'user_stops:', f'  parallel_pick: {override_value}')
+                code, out, err = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))
+                self.assertEqual(code, 0, err)
+                self.assertNotIn('user_stop parallel_pick', out)
+                self.assertEqual(len(err.splitlines()), 1, err)
+                self.assertIn('parallel_pick', err)
+                self.assertIn('parallel_tickets', err)
 
 
 class BudgetTest(PortsCase):

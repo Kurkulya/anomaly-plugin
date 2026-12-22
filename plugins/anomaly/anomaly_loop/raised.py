@@ -962,20 +962,26 @@ def stored_text(home):
     return rows, unsplit, ids, bool(unsplit) or any(os.path.lexists(path) for path in text_paths(home))
 
 
+def refuse_while_text_on(home):
+    """Refuse `raised forget-text` while the profile of home has `finding_text: on`."""
+    if profile.finding_text(profile.load_profile(home)):
+        raise files.RecordError('raised forget-text: finding_text is on, so new text would be saved again; set it to '
+                                'off first; nothing was written')
+
+
 def run_forget_text(args, environ):
     """Print how many findings have their text in home (in the text file, or still in a row not split yet) and how
     many of those have no cause from the reviewer or a label. With `--write`, under `raised.lock`, turn each such row
     into its neutral row and remove the text file and the temporary files a stopped write leaves."""
     home = paths.resolve_home(args.home, environ)
-    if profile.finding_text(profile.load_profile(home)):
-        raise files.RecordError('raised forget-text: finding_text is on, so new text would be saved again; set it to '
-                                'off first; nothing was written')
+    refuse_while_text_on(home)
     out_path, text_files = home / RAISED_FINDINGS_FILE, text_paths(home)
     with contextlib.ExitStack() as stack:
         if args.write:
             lock_path = home / RAISED_LOCK_FILE
             denied.require_writable([out_path, *text_files, lock_path])
             hold(stack, lock_path, 'raised forget-text')
+            refuse_while_text_on(home)   # again after the lock wait, so a key turned on meanwhile removes nothing
         rows, unsplit, ids, stored = stored_text(home)
         if not stored:
             print('forget-text: no text stored')

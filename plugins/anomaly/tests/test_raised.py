@@ -1867,6 +1867,21 @@ class RaisedCollectTest(Base):
                 self.assertRegex(result[2], r'\boff\b')
                 self.assertEqual(self.home_files(), before)
 
+    def test_a_key_turned_on_while_forget_text_waits_for_the_lock_removes_nothing(self):
+        self.write_profile('finding_text: off')
+        self.store_text_to_forget()
+        before = self.stored_files()
+        take_lock = files.file_lock
+
+        def turned_on_during_the_wait(path, wait, stale):
+            self.write_profile('finding_text: on')
+            return take_lock(path, wait, stale)
+
+        with mock.patch.object(files, 'file_lock', turned_on_during_the_wait):
+            result = self.forget('--write')
+        assert_cli_error(self, result, 'finding_text')
+        self.assertEqual(self.stored_files(), before)
+
     def test_forget_text_runs_with_a_profile_that_cannot_be_read(self):
         self.unreadable_profile()
         self.store_rows(self.raised_row('a'))

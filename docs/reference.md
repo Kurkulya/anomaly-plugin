@@ -1875,7 +1875,7 @@ anomaly conduct next <work unit folder> --json [--context <k>] [--running <NN,NN
   | `start` | `reason`, `tickets` | tickets can start |
   | `wait` | `reason` | a ticket of `--running` runs and none can start beside it |
   | `fresh_session` | `reason`; `at` (the time of the line) for the `log.md` line | `--context` is at the limit or more, or with no `--context` the newest `log.md` line is the `conduct` line `fresh session` |
-  | `ask_user` | `stop`, `reason` (`ready` (`stale`) for the stop `frontier` when only tickets that wait for a person are left, `mr.md` has no `Merged:` line equal to its `Ready:` line and the `Ready:` line's sha is not the tip of its branch) | a stop is set to `ask`, a ticket is in progress, or no ticket can start |
+  | `ask_user` | `stop`, `reason` (`ready` (`stale`) for the stop `frontier` when only tickets that wait for a person are left, `mr.md` has no `Merged:` line equal to its `Ready:` line and the `Ready:` line's sha is not the tip of its branch) | a stop is set to `ask`, a ticket that `--running` does not name is in progress, or no ticket can start |
   | `finish` | `reason`; `ready` (`stale`) when the `Ready:` line's sha is not the tip of its branch | every ticket is done, and `mr.md` has no `Merged:` line equal to its `Ready:` line and holds no `Ready:` line whose sha is the tip of its branch |
   | `done` | `reason` | every ticket is done or waits for a person, and `mr.md` has a `Merged:` line (`mr cleanup`) equal to its `Ready:` line (a reopened unit's new `Ready:` value is read through the tip), or its `Ready: <sha> <branch>` line (`mr ready`, also with no MR to mark ready) names the tip of that branch |
 

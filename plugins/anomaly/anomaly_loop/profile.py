@@ -353,7 +353,8 @@ KEY_CARDS = {
     'parallel_tickets': KeyCard(
         'the ticket limit of one work unit',
         'The most tickets of one work unit that run at the same time.',
-        'The conduct next command, which starts no more, and the ports command, which prints it.', str(PARALLEL_TICKETS_DEFAULT), values='a positive whole number'),
+        'The conduct next command, which starts no ticket above it, and the ports command, which prints it.',
+        str(PARALLEL_TICKETS_DEFAULT), values='a positive whole number'),
     'prompt_excerpts': KeyCard(
         'keep a short excerpt of each prompt',
         'With `on`, the measure command keeps a short, redacted excerpt of each typed prompt.',

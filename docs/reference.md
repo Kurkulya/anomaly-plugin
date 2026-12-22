@@ -487,7 +487,7 @@ user_stops:
 
 | Name | Core default | The stop |
 |---|---|---|
-| `context_stop` | `auto` | conduct's stop at the context limit of `conduct next` (see Next step): at `auto` it only asks whether to start the fresh session (a session starts only on your yes); at `ask` it asks whether to go on here or start a fresh session |
+| `context_stop` | `auto` | conduct's stop at the context limit of `conduct next`, once no running ticket goes on (until then it says `wait`; see Next step): at `auto` it only asks whether to start the fresh session (a session starts only on your yes); at `ask` it asks whether to go on here or start a fresh session |
 | `last_ticket` | `auto` | build's close question "last ticket of the session?"; at `auto` build answers it from `frontier` (see The build skill) |
 | `observe_offer` | `auto` | ship's observe offer: at `auto`, `conduct`'s finish (or `build`, called directly by you, after a last-ticket close) runs observe's auto mode, and ship called by `conduct` offers nothing; at `ask` ship offers `/anomaly:observe` |
 | `amend_facts` | `auto` | the yes for an Amended line that only fixes facts |
@@ -1854,16 +1854,25 @@ tip of the branch on the `Ready:` line, and writes nothing. The JSON is `json.du
 ASCII escapes. `--json` is required; it is the only form.
 
 ```
-anomaly conduct next <work unit folder> --json [--context <k>] [--running <NN,NN>] [--home <dir>] [--host <host>]
+anomaly conduct next <work unit folder> --json [--context <k>] [--running <NN,NN>] [--stopped <NN,NN>]
+                     [--red] [--inline] [--home <dir>] [--host <host>]
 ```
 
 - `--running <NN,NN>` names the tickets this conduct runs, by the numbers of the ticket files, with
   commas between them. Each named ticket that is not `done` is running, whatever its status: it takes a
   place and is not started again. A `done` one is ignored, and a number given twice counts once.
+- `--stopped <NN,NN>` names those of the `--running` tickets that wait for an answer of the user. A
+  stopped ticket (named and not `done`) keeps its place, and no ticket starts: the action is `wait`
+  while another running ticket goes on, else `ask_user` with the stop `stopped`.
+- `--red` says the integration tip is red: the action is `ask_user` with the stop `red_tip`, before
+  every other rule, since no ticket starts or merges on a red tip.
+- `--inline` says the tickets build in the main window: the ticket limit is 1, whatever
+  `parallel_tickets` says. It is 1 on a host with no nested agents too.
 - `--context <k>` is the tokens of context in use, as the model estimates them. It is a whole number
   of 0 or more; with none, the context stop does not apply. At the limit `CONTEXT_LIMIT` of
-  `plugins/anomaly/anomaly_loop/conduct.py` or more the action is `fresh_session`, whatever the
-  tickets say; below it, it is the action of the unit's state. With no `--context`, the action is
+  `plugins/anomaly/anomaly_loop/conduct.py` or more the action is `wait` while a `--running` ticket is
+  neither `done` nor stopped, else `fresh_session` (or the `context_stop` question), also with a ticket
+  in progress that is not named; below it, it is the action of the unit's state. With no `--context`, the action is
   `fresh_session` with `at` when the unit's newest `log.md` line is the `conduct` line
   `fresh session`, which conduct writes before it asks to start the session; with `--context` that line
   counts for nothing.
@@ -1873,9 +1882,9 @@ anomaly conduct next <work unit folder> --json [--context <k>] [--running <NN,NN
   | action | keys after `schema` and `action` | when |
   |---|---|---|
   | `start` | `reason`, `tickets` | tickets can start |
-  | `wait` | `reason` | a ticket of `--running` runs and none can start beside it |
-  | `fresh_session` | `reason`; `at` (the time of the line) for the `log.md` line | `--context` is at the limit or more, or with no `--context` the newest `log.md` line is the `conduct` line `fresh session` |
-  | `ask_user` | `stop`, `reason` (`ready` (`stale`) for the stop `frontier` when only tickets that wait for a person are left, `mr.md` has no `Merged:` line equal to its `Ready:` line and the `Ready:` line's sha is not the tip of its branch) | a stop is set to `ask`, a ticket that `--running` does not name is in progress, or no ticket can start |
+  | `wait` | `reason` | a ticket of `--running` runs and none can start beside it, one of them is stopped and another goes on, or `--context` is at the limit while one goes on |
+  | `fresh_session` | `reason`; `at` (the time of the line) for the `log.md` line | `--context` is at the limit or more and no running ticket goes on, or with no `--context` the newest `log.md` line is the `conduct` line `fresh session` |
+  | `ask_user` | `stop`, `reason` (`ready` (`stale`) for the stop `frontier` when only tickets that wait for a person are left, `mr.md` has no `Merged:` line equal to its `Ready:` line and the `Ready:` line's sha is not the tip of its branch) | a stop is set to `ask`, `--red` is given, a ticket that `--running` does not name is in progress, every running ticket is stopped, or no ticket can start |
   | `finish` | `reason`; `ready` (`stale`) when the `Ready:` line's sha is not the tip of its branch | every ticket is done, and `mr.md` has no `Merged:` line equal to its `Ready:` line and holds no `Ready:` line whose sha is the tip of its branch |
   | `done` | `reason` | every ticket is done or waits for a person, and `mr.md` has a `Merged:` line (`mr cleanup`) equal to its `Ready:` line (a reopened unit's new `Ready:` value is read through the tip), or its `Ready: <sha> <branch>` line (`mr ready`, also with no MR to mark ready) names the tip of that branch |
 
@@ -1895,10 +1904,13 @@ anomaly conduct next <work unit folder> --json [--context <k>] [--running <NN,NN
   that matches the whole tool name; a glob with no literal server prefix, such as `mcp__*` or `*`,
   matches nothing. Only the `permissions.allow` list of that one file is read (`local_allow_rules`):
   no other settings file and no deny rule; a missing, unreadable or non-JSON file has no allow rule.
-- The action comes from the first rule that holds, in this order: the context at the limit or more,
+- The action comes from the first rule that holds, in this order: `--red` (`ask_user`, `stop` is
+  `red_tip`); the context at the limit or more (`wait` while a running ticket is not stopped),
   or with no `--context` the `fresh session` line; a
   ticket in progress that `--running` does not name (`ask_user`, `stop` is `in_progress`, and `reason`
-  names every such ticket: confirm that no other session runs it, then resume it); with no named ticket
+  names every such ticket: confirm that no other session runs it, then resume it); a stopped ticket
+  (`wait` while another running ticket goes on, else `ask_user`, `stop` is `stopped`, and `reason`
+  names the stopped tickets); with no named ticket
   running, no ticket left to do (`done` when `mr.md`
   has a `Merged:` line, which `mr cleanup` writes for a merged MR and which comes before the `Ready:`
   check, so a deleted branch is not stale; else `done` when the
@@ -1912,12 +1924,16 @@ anomaly conduct next <work unit folder> --json [--context <k>] [--running <NN,NN
   `--running` gives `wait`; with none running it is a blocked or waiting frontier
   (`ask_user`, `stop` is `frontier`, and `reason` holds the `frontier` lines).
 - `start` lists the tickets to start now, as `tickets`: one `{ticket, reason}` each, `ticket` being the
-  `NN-slug` stem. The places are the ticket limit (see Ticket limit) minus the running tickets. The
+  `NN-slug` stem. The places are the ticket limit (see Ticket limit; 1 with `--inline` or on a host with
+  no nested agents) minus the running tickets. The
   startable tickets (the `start` entries of `frontier.classify`) that `--running` does not name are taken
-  in ticket order while a place is free. One that shares a helper with a running or already chosen
+  while a place is free, the one with the longest chain of unfinished tickets behind it first
+  (`conduct.chain_lengths`: the length of the chain, not the number of tickets that wait), and on a tie the
+  lower number. One that shares a helper with a running or already chosen
   ticket is left out. One with no touched path is chosen only when nothing runs and nothing is chosen
   yet, and then nothing else is; while a running ticket has no touched path, nothing starts.
-- The `reason` of `wait` holds every cause that applies, joined with `; `: `no free place` (the running
+- At the context limit the `reason` of `wait` names the limit and the running tickets that go on. Else
+  it holds every cause that applies, joined with `; `: the stopped tickets; `no free place` (the running
   tickets fill the limit); each blocked ticket with its `frontier` line; each startable ticket that
   shares a helper, with the seam and the other ticket; each startable or running ticket with no path in
   `Touches:`; each waiting ticket with its `frontier` line; `no ticket left to start` when every ticket
@@ -1934,7 +1950,8 @@ anomaly conduct next <work unit folder> --json [--context <k>] [--running <NN,NN
   `ports` (`Resolution.user_stops`, `ports.checked`); the profile mistake that `ports` refuses is
   refused here too: one `anomaly:` line, exit 2, nothing printed.
 - An unknown unit folder, a `--context` that is not a whole number of 0 or more, a `--running` value
-  that is not `<NN,NN>` or names a number with no ticket file, and a ticket that
+  that is not `<NN,NN>` or names a number with no ticket file, a `--stopped` value that is not `<NN,NN>`
+  or names a number that `--running` does not, and a ticket that
   `frontier` reports as an error (see Frontier) end the command with one `anomaly:` line and exit 2.
 - When `--home` is an unfilled placeholder, the `home:` notice goes to standard error, so standard
   output stays one JSON line.

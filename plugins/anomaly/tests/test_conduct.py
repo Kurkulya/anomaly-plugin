@@ -377,6 +377,18 @@ class ConductNextTest(test_progress.ProgressCase):
                 self.assertIsNone(found[REPORT])
                 self.assertIn(name, found[REPORT_ERROR])
 
+    def test_a_log_md_that_is_not_utf8_gives_report_null_and_with_merged_exits_2_naming_it(self):
+        """With `--context` the step does not read log.md, so only the report and the merged line can."""
+        self.unit({'01-alpha': self.apart('01', status='done'), '02-bravo': self.apart('02')})
+        (self.folder / 'log.md').write_bytes(b'\xff\xfe\n')
+        found = self.decision('--context', '1')
+        self.assertEqual(found[ACTION], START)
+        self.assertIsNone(found[REPORT])
+        self.assertIn('log.md', found[REPORT_ERROR])
+        result = self.run_next('--context', '1', '--merged', '01')
+        assert_cli_error(self, result, 'log.md')
+        self.assertEqual(result[1], '')
+
     def test_a_unit_whose_tickets_are_all_done_gives_finish_with_a_reason(self):
         """AC-18: the frontier says the unit is finished."""
         self.unit({'01-alpha': slice_ticket('01', status='done'), '02-bravo': slice_ticket('02', status='done')})

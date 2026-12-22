@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, cli, conduct, constants, frontmatter, gitrepo, lens, mr, paths, raised, records, upgrade, worklog
+from anomaly_loop import addenda, cli, conduct, constants, frontmatter, gitrepo, lens, mr, paths, raised, records, repolayer, upgrade, worklog
 from tests.fixtures import NOW, PLUGIN, SID, assert_cli_error, assistant, run_cli, ts, user, write_jsonl
 from tests.test_pipeline_files import ALLOWED_TOOLS_SKILLS, refused
 
@@ -4294,7 +4294,6 @@ class SetupSkillTest(unittest.TestCase):
         assert_one_sentence(self, self.sentences(), [suggested, unsaid],
                             'no setup rule suggests one wide_tests instruction-file line with the command when the repo has '
                             'tests that read files across the repo, and says nothing with none', re.IGNORECASE)
-        from anomaly_loop import repolayer
         end = self.text().split('\n## At the end', 1)[1]
         shown = [match[1].lower() for snippet in re.findall(r'``[ ]?(.+?)[ ]?``', end)
                  if (match := repolayer.LABEL_LINE.match(snippet))]

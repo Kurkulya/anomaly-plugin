@@ -3425,6 +3425,9 @@ class RuleSentencePinsTest(unittest.TestCase):
                  'RUNNER.md: item 1 does not pass --inline to conduct next after the spawn-depth warning')
         self.one(rules, [r'stop: no Agent tool', r'conduct next', r'--inline\b'],
                  'RUNNER.md: item 2 does not pass --inline to conduct next')
+        self.one(self.sentences('skills/conduct/SKILL.md'),
+                 [r'conduct next', r'--running\b', r'--stopped\b', r'--red\b', r'--inline\b', r'only when'],
+                 'SKILL.md: the call list does not say that the conduct next options are conditional')
 
     def test_the_old_input_name_is_gone_and_the_new_one_stands_at_each_place_that_held_it(self):
         """lows-at-ticket, review-known-items: each file that held the build input now holds `asks: at finish` as often as the finished text needs

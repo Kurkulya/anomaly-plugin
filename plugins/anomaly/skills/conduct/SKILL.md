@@ -12,7 +12,7 @@ Explicit request only. One work unit = one branch = one MR. State lives in ticke
 
 ## The CLI calls
 
-One plain command each, in this exact form: no chains, inline code, heredocs, or redirection. Free text goes in single quotes; write `'` as `’`. Omit `--session` when the host env sets it; otherwise pass the token from `SessionStart` or `worklog start`'s `session:` line.
+One plain command each, in this exact form: no chains, inline code, heredocs, or redirection. Free text goes in single quotes; write `'` as `’`. Omit `--session` when the host env sets it; otherwise pass the token from `SessionStart` or `worklog start`'s `session:` line. In `conduct next`, pass `--running`, `--stopped`, `--red` and `--inline` only when they apply.
 
 ```
 anomaly worklog start <key> conduct

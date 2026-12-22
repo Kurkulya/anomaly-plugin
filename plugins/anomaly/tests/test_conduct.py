@@ -769,6 +769,7 @@ class ConductNextTest(test_progress.ProgressCase):
         for label, tickets, extra, log_text in (
                 ('nothing running', {'01-alpha': self.apart('01')}, (), ''),
                 ('a running ticket', running, ('--running', '01'), ''),
+                ('over a stopped ticket', running, ('--running', '01', '--stopped', '01'), ''),
                 ('every ticket done', done, (), ''),
                 ('over the context limit', running, ('--context', str(CONTEXT_LIMIT)), ''),
                 ('over the limit with a running ticket', running,

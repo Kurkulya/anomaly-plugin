@@ -12,7 +12,7 @@ Explicit request only. One work unit = one branch = one MR. State lives in ticke
 
 ## The CLI calls
 
-One plain command each, in this exact form: no chains, inline code, heredocs, or redirection. Free text goes in single quotes; write `'` as `’`. Omit `--session` when the host env sets it; otherwise pass the token from `SessionStart` or `worklog start`'s `session:` line. In `conduct next`, pass `--running`, `--stopped`, `--red` and `--inline` only when they apply.
+One plain command each, in this exact form: no chains, inline code, heredocs, or redirection. Free text goes in single quotes; write `'` as `’`. Omit `--session` when the host env sets it; otherwise pass the token from `SessionStart` or `worklog start`'s `session:` line. In `conduct next`, pass `--running`, `--stopped`, `--red`, `--inline` and `--merged` only when they apply.
 
 ```
 anomaly worklog start <key> conduct
@@ -28,7 +28,7 @@ anomaly log add <unit> --stage conduct '<event>' '<next event>'
 anomaly ci watch <tip> --max-min 30 --repo <wt>
 anomaly worklog add --feature <key> --stage conduct --session <session-id> --docs <unit>
 anomaly measure --quiet
-anomaly conduct next <unit> --json --context <estimate> --running <NN,NN> --stopped <NN,NN> --red --inline
+anomaly conduct next <unit> --json --context <estimate> --running <NN,NN> --stopped <NN,NN> --red --inline --merged <NN>
 anomaly mr reviewed <unit> <tip> --repo <wt>
 anomaly mr verified <unit> <tip> --repo <wt>
 anomaly mr finish <unit> --breaking '<item>'
@@ -64,7 +64,7 @@ anomaly preflight --repo <main>
 ## Report
 
 12. Run one `log add` with several texts for `merge <NN-slug>` and `stop <why>`, one text each, with no cost numbers.
-13. Run `measure --quiet` once and print nothing about it; a nonzero exit neither stops the run nor prints a line. Then run `conduct next` and print the five lines of its `report` field; on `report_error` only, run `worklog add`, then `conduct next` again. With an MR, add one more line: `MR size: <n> changed lines` (plus `, over budget` when n passes the `budget mr_lines` line of `ports`), where n is insertions plus deletions from `git -C <wt> diff --shortstat <base>...HEAD`, never a question; without an MR, print nothing about size.
+13. Run `measure --quiet` once and print nothing about it; a nonzero exit neither stops the run nor prints a line. Then run `conduct next`, after a merge with `--merged <NN>`; print `merged_line` after each merge and the `report` lines at each stop; on `report_error` only, run `worklog add`, then `conduct next` again. With an MR, add one more line: `MR size: <n> changed lines` (plus `, over budget` when n passes the `budget mr_lines` line of `ports`), where n is insertions plus deletions from `git -C <wt> diff --shortstat <base>...HEAD`, never a question; without an MR, print nothing about size.
 
 ## Go on or stop
 

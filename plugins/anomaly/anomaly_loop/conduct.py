@@ -1,21 +1,27 @@
 """conduct: the helpers of the `conduct` skill.
 
   conduct next <work unit folder> --json [--context <k>] [--running <NN,NN>] [--stopped <NN,NN>] [--red] [--inline]
-                                        print the next step as one JSON object, read-only (see next_step)
+               [--merged <NN>]          print the next step as one JSON object, read-only (see next_step)
 
 A ticket starts when its own blockers are done and a place is free under the ticket limit (ADR-0109): the action
 `start` lists the tickets to start now, and `wait` says why nothing can start beside the running ones (see
 start_picks). `--running` names the tickets this conduct runs, `--stopped` those of them that wait for an answer;
-`--red` says the integration tip is red; `--inline` says the tickets build in the main window, one at a time.
+`--red` says the integration tip is red; `--inline` says the tickets build in the main window, one at a time;
+`--merged` names the ticket just merged and adds the field `merged_line` (see merged_line).
 
 The wave report (`wave_lines`, included in `conduct next`'s `report` field) is, in this order (the label opens each line):
 
   done: <N>                            tickets with `Status: done`
-  failed: <N> (<ticket>, ...)          tickets in progress with no `Result:` line: a run that stopped without a merge
-  open: <N> (<ticket>, ...)            every other ticket that is not done and not failed: startable, blocked, and
-                                       in progress with a `Result:` line; the three counts add up to the tickets
-  next: <ticket>, ...                  the startable tickets (the `start` entries of frontier.classify)
+  failed: <N> (<ticket>, ...)          tickets in progress with no `Result:` line (a run that stopped without a
+                                       merge), and the `--stopped` tickets that are not done
+  open: <N> (<ticket>, ...)            every other ticket that is not done and not failed: startable, blocked,
+                                       waiting for a person, in progress with a `Result:` line, and the other
+                                       `--running` ones; the three counts add up to the tickets
+  next: <ticket>, ...                  the startable tickets (the `start` entries of frontier.classify) that
+                                       `--running` does not name
   cost: ...                            the unit cost line (worklog.cost_line)
+  conflict fixes: <n> of <m> merged tickets
+                                       m: the done tickets; n: those of them that log.md names (conflict_fixes)
 
 The names and the count of a group are `0` and no names when it is empty; `next` says `none` when nothing can
 start. The ticket rules are the ones `frontier` uses (frontier.read); a ticket that frontier reports as an error
@@ -31,13 +37,14 @@ from pathlib import Path
 from . import check, files, frontier, gitrepo, log, mr, paths, ports, profile, records, scans, seams, ticket, worklog
 from .constants import TICKET_STATUS_DONE, USER_STOP_VALUES, USER_STOPS
 
-LABELS = ('done', 'failed', 'open', 'next', 'cost')   # the order of the lines
+LABELS = ('done', 'failed', 'open', 'next', 'cost', 'conflict fixes')   # the order of the lines
 SCHEMA = 2
 CONTEXT_LIMIT = 300000   # tokens: at this many or more the context stop applies (D-7)
 START, WAIT, FRESH_SESSION = 'start', 'wait', 'fresh_session'   # the actions of `conduct next`,
 ASK_USER, FINISH, DONE = 'ask_user', 'finish', 'done'           # these three too
 LOG_STAGE = 'conduct'   # the stage of conduct's log.md lines (`log add --stage conduct`)
 FRESH_TEXT = 'fresh session'   # the text of the log.md line conduct's step 15 writes
+CONFLICT_PREFIX = 'conflict '   # opens the text of the log.md line `conflict <NN-slug>`
 CONTEXT_STOP = 'context_stop'   # the user stop conduct next decides (ports owns it)
 if CONTEXT_STOP not in dict(USER_STOPS):   # a rename in constants.USER_STOPS fails here, not at a lookup
     raise RuntimeError(f'conduct next decides the user stop {CONTEXT_STOP}; constants.USER_STOPS no longer names it')
@@ -66,7 +73,16 @@ def register(commands, common):
     following.add_argument('--red', action='store_true', help='the integration tip is red: ask the user')
     following.add_argument('--inline', action='store_true',
                            help='tickets build in the main window: the ticket limit is 1')
+    following.add_argument('--merged', type=merged_option, metavar='<NN>',
+                           help='the number of the done ticket just merged; adds the field merged_line')
     following.set_defaults(handler=run_next, home_notice_in_report=True)   # cli.main does not print the notice
+
+
+def merged_option(text):
+    """The argparse type of `--merged`: one ticket number (records.is_ticket_number)."""
+    if not records.is_ticket_number(text):
+        raise argparse.ArgumentTypeError(f'a ticket number (NN), got: {text}')
+    return text
 
 
 def running_option(text):
@@ -83,25 +99,64 @@ def counted(names):
     return f'{len(names)} ({", ".join(names)})' if names else '0'
 
 
-def wave_counts(tickets, entries):
+def ticket_number(name):
+    """The `NN` that opens a ticket's file name or `NN-slug` stem."""
+    return check.TICKET_NUMBER.match(name).group(1)
+
+
+def wave_counts(tickets, entries, running=(), stopped=()):
     """The wave counts as data, from what `frontier.read` returns: `done` is a number; `failed`, `open` and `next`
-    are lists of `NN-slug` stems in ticket order."""
+    are lists of `NN-slug` stems in ticket order. `running` and `stopped` hold ticket numbers: a ticket that is not
+    done counts as `failed` when `stopped` names it and as `open` when only `running` does, and neither is in
+    `next`."""
     parsed = dict(tickets)
     done = sum(ticket.status == TICKET_STATUS_DONE for ticket in parsed.values())
     failed = [entry for entry in entries
-              if entry.kind == frontier.RUNNING and not parsed[entry.path].has_result_line]
+              if ticket_number(entry.path.name) in stopped
+              or (ticket_number(entry.path.name) not in running and entry.kind == frontier.RUNNING
+                  and not parsed[entry.path].has_result_line)]
     opened = [entry for entry in entries if entry not in failed]
-    following = [entry.path.stem for entry in entries if entry.kind == frontier.START]
+    following = [entry.path.stem for entry in entries
+                 if entry.kind == frontier.START and ticket_number(entry.path.name) not in running]
     return {'done': done,
             'failed': [entry.path.stem for entry in failed],
             'open': [entry.path.stem for entry in opened],
             'next': following}
 
 
-def wave_lines(folder, home, host=None, environ=None):
-    """The five lines of the wave report for the unit folder; an error raises RecordError."""
+def conflict_fixes(folder):
+    """The texts after `conflict ` on conduct's log.md lines: a ticket needed a conflict fix when its `NN-slug` is
+    one of them."""
+    return {text.removeprefix(CONFLICT_PREFIX) for _, stage, text in log.entries(folder)
+            if stage == LOG_STAGE and text.startswith(CONFLICT_PREFIX)}
+
+
+def merged_line(folder, merged, running, step):
+    """`merged <NN-slug> · <done>/<all> done · running <NN, NN> · started <NN, NN>` for the done ticket numbered
+    `merged`, with ` (conflict fixed)` after the slug when it needed one (conflict_fixes). `running` lists the
+    numbers of `running` whose ticket is not done, in ticket order; `started` those of the tickets of the action
+    `start` in `step`, in its order; an empty part is left out."""
+    tickets, _ = frontier.read(folder)
+    done = [path.stem for path, parsed in tickets if parsed.status == TICKET_STATUS_DONE]
+    stem = next(name for name in done if ticket_number(name) == merged)
+    mark = ' (conflict fixed)' if stem in conflict_fixes(folder) else ''
+    going = [ticket_number(path.name) for path, parsed in tickets
+             if parsed.status != TICKET_STATUS_DONE and ticket_number(path.name) in running]
+    started = [ticket_number(chosen['ticket']) for chosen in step.get('tickets', ())]   # only `start` has `tickets`
+    parts = [f'merged {stem}{mark}', f'{len(done)}/{len(tickets)} done']
+    parts += [f'{label} {", ".join(numbers)}' for label, numbers in (('running', going), ('started', started))
+              if numbers]
+    return ' · '.join(parts)
+
+
+def wave_lines(folder, home, host=None, environ=None, running=(), stopped=()):
+    """The six lines of the wave report for the unit folder, `running` and `stopped` as in wave_counts; an error
+    raises RecordError."""
     folder = Path(folder)
-    counts = wave_counts(*frontier.read(folder))
+    tickets, entries = frontier.read(folder)
+    counts = wave_counts(tickets, entries, running, stopped)
+    conflicts = conflict_fixes(folder)
+    fixed = sum(parsed.status == TICKET_STATUS_DONE and path.stem in conflicts for path, parsed in tickets)
     env = {} if environ is None else environ
     host_name = paths.resolve_host(host, env, profile.default_host(profile.load_profile(home)))
     cost = worklog.cost_line(worklog.read_report(home, folder.resolve().name, host=host_name))
@@ -109,7 +164,8 @@ def wave_lines(folder, home, host=None, environ=None):
             f'{LABELS[1]}: {counted(counts["failed"])}',
             f'{LABELS[2]}: {counted(counts["open"])}',
             f'{LABELS[3]}: {", ".join(counts["next"]) or "none"}',
-            cost]
+            cost,
+            f'{LABELS[5]}: {fixed} of {counts["done"]} merged tickets']
 
 
 def ledger_owners(folder):
@@ -207,11 +263,12 @@ def clear_rule(repo, host=None, environ=None):
 
 
 def step_object(folder, repo, home, context, running=(), host=None, environ=None, stopped=(), red=False,
-                inline=False):
+                inline=False, merged=None):
     """The step for the unit folder, without clear_rule. `running` and `stopped` hold ticket numbers: each named
     ticket that is not done counts as running, whatever its status, and takes a place under the ticket limit (1 with
     `inline` or on a host with no nested agents). A `running` number with no ticket file, then a `stopped` number
-    that `running` does not hold, raises RecordError before any step. Then the first that applies: `red` (`ask_user`);
+    that `running` does not hold, then a `merged` number that is not of a done ticket, raises RecordError before any
+    step. Then the first that applies: `red` (`ask_user`);
     the context stop (D-7), which is `wait` while a running ticket is not stopped; with no `context` a newest log.md
     line `fresh session` (D-67); a ticket in progress that `running` does not name (`ask_user`); a stopped ticket,
     which starts nothing: `wait` while another running ticket goes on, else `ask_user`; then what the frontier gives.
@@ -224,13 +281,16 @@ def step_object(folder, repo, home, context, running=(), host=None, environ=None
     still writes the line (D-56). A stop whose user_stops value is `ask` becomes `ask_user` naming it. An error of
     the unit (see frontier.read) or a problem ports.checked refuses (user_stops, mr_lines, ...) raises RecordError."""
     tickets, entries = frontier.read(folder)
-    numbers = {path: check.TICKET_NUMBER.match(path.name).group(1) for path, _ in tickets}
+    numbers = {path: ticket_number(path.name) for path, _ in tickets}
     unknown = [number for number in running if number not in numbers.values()]
     if unknown:
         raise files.RecordError(f'--running {", ".join(unknown)}: no ticket file in {folder / check.TICKETS_DIR}')
     not_running = [number for number in stopped if number not in running]
     if not_running:
         raise files.RecordError(f'--stopped {", ".join(not_running)}: not in --running')
+    if merged is not None and not any(numbers[path] == merged and parsed.status == TICKET_STATUS_DONE
+                                      for path, parsed in tickets):
+        raise files.RecordError(f'--merged {merged}: not the number of a done ticket in {folder / check.TICKETS_DIR}')
     resolution = ports.checked(ports.resolve(home, repo, host=host, environ=environ))
     stops = {name: setting.value for name, setting in resolution.user_stops.items()}
     if red:
@@ -310,24 +370,28 @@ def start_reason(touched):
 NO_LINES_ERROR = 'no lines for work unit'   # `report_error` of `conduct next` when the worklog has no line for the unit
 
 
-def next_step(folder, home, context, running=(), host=None, environ=None, stopped=(), red=False, inline=False):
+def next_step(folder, home, context, running=(), host=None, environ=None, stopped=(), red=False, inline=False,
+              merged=None):
     """The object `conduct next` prints for the unit folder: its step_object, read with the repo progress.start_folder
     finds, then `report` (the wave_lines of the unit; with no worklog line for it `report` is None and `report_error`
-    follows it, D-29; with a home file that is not UTF-8 `report_error` holds the error text), and then clear_rule's field as the last key (D-13)."""
+    follows it, D-29; with a file the report cannot read as UTF-8, `report_error` holds the error text), then
+    `merged_line` (see merged_line) when `merged` is a ticket number, and then clear_rule's field as the last key
+    (D-13)."""
     from . import progress   # a lazy import: progress.py imports this module at its top
     folder = Path(folder)
     repo = progress.start_folder(folder)
     env = {} if environ is None else environ
     host_name = paths.resolve_host(host, env, profile.default_host(profile.load_profile(home)))
     step = step_object(folder, repo, home, context, running, host=host_name, environ=env, stopped=stopped, red=red,
-                       inline=inline)
+                       inline=inline, merged=merged)
     try:
-        report = {'report': wave_lines(folder, home, host=host_name, environ=env)}
+        report = {'report': wave_lines(folder, home, host=host_name, environ=env, running=running, stopped=stopped)}
     except worklog.NoUnitLines:
         report = {'report': None, 'report_error': NO_LINES_ERROR}
-    except files.RecordError as error:   # NoUnitLines is a RecordError, so it stays above; a home file that is not UTF-8
+    except files.RecordError as error:   # NoUnitLines is a RecordError, so it stays above; a file that is not UTF-8
         report = {'report': None, 'report_error': str(error)}
-    return {**step, **report, **clear_rule(repo, host=host_name, environ=env)}
+    line = {} if merged is None else {'merged_line': merged_line(folder, merged, running, step)}
+    return {**step, **report, **line, **clear_rule(repo, host=host_name, environ=env)}
 
 
 def run_next(args, environ):
@@ -335,5 +399,5 @@ def run_next(args, environ):
         print(args.home_notice, file=sys.stderr)
     print(json.dumps(next_step(args.folder, paths.resolve_home(args.home, environ), args.context,
                                args.running, host=args.host, environ=environ, stopped=args.stopped, red=args.red,
-                               inline=args.inline)))
+                               inline=args.inline, merged=args.merged)))
     return 0

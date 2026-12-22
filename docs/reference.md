@@ -701,8 +701,8 @@ digest and `calibrate` read these rows (`calibrate` runs it for you).
 
 On Claude Code, the plugin also runs `measure --quiet` on its own: an async `SessionStart` (`startup|resume`) hook in
 `plugins/anomaly/hooks/hooks.json` runs it at session start and resume, together with `backfill` and `raised collect --quiet` (none waits for the others), and `conduct` runs it
-once in its Report step (step 13), just before step 13 prints the wave report from `conduct next`'s
-`report` field. `--quiet`
+once in its Report step (step 13), just before step 13 runs `conduct next`, whose `merged_line` and
+`report` field it prints. `--quiet`
 prints nothing on success or on a skip, and hides the `home:` notice; an error still prints its
 `anomaly:` line on stderr with exit 2. The Claude Code hooks docs do not say who sees an async
 hook's stderr; a later plain run shows an error that persists. Every run holds the lock
@@ -1792,7 +1792,8 @@ anomaly frontier <work unit folder>
   `<ticket>: <status>, waits for a person` for `ready-for-human`, `needs-info` and `wontfix`, and
   `<ticket>: status <x> is not ready-for-agent` for any other status (a typo, no `Status:` line). It is
   neither startable nor blocked. A unit whose open tickets all wait prints those lines and exits 0
-  with nothing startable. `conduct next`'s wave counts treat such a ticket as open.
+  with nothing startable. `conduct next`'s wave counts treat such a ticket as open, unless `--stopped`
+  names it.
 - With no startable ticket, `frontier` prints each in-progress ticket and each blocked ticket with
   its unfinished blockers (`<ticket>: blocked by <NN> (<status>)`). It exits 1 only when nothing is
   in progress and at least one open ticket is blocked; while a ticket is in progress it exits 0, so
@@ -1811,10 +1812,11 @@ anomaly frontier <work unit folder>
 
 ## Wave report
 
-`conduct.wave_lines` builds the **wave report**: where a work unit stands after a wave of tickets,
-in five lines, reading the unit's tickets like `frontier` and the cost from `worklog.cost_line`
-(`worklog.read_report`), writing nothing. Conduct step 13 prints those five lines from the `report`
-field of `conduct next`, and on `report_error` runs `worklog add`, then `conduct next` again.
+`conduct.wave_lines` builds the **wave report**: where a work unit stands,
+in six lines, reading the unit's tickets like `frontier`, the conflict lines from `log.md` and the
+cost from `worklog.cost_line` (`worklog.read_report`), writing nothing. Conduct step 13 prints those
+lines from the `report` field of `conduct next` at each stop, and on `report_error` runs
+`worklog add`, then `conduct next` again.
 
 ```
 done: 1
@@ -1822,16 +1824,22 @@ failed: 1 (02-bravo)
 open: 2 (03-charlie, 04-delta)
 next: 03-charlie
 cost: weighted tokens 3,000, weighted tokens per merged ticket 1,000, minutes per merged ticket 40.0, list-price dollars per merged ticket 2.50 (1 of 3 sessions without a price), elapsed minutes per merged ticket 35.0
+conflict fixes: 0 of 1 merged tickets
 ```
 
 - The lines come in this order, and the label opens each line. The three counts split the tickets:
   `done` is the tickets with `Status: done`; `failed` is the tickets that are `in-progress` with no
   `Result:` line (a run that stopped without a merge); `open` is every other ticket, which means
-  startable, blocked, and `in-progress` with a `Result:` line. `failed` and `open` give the ticket
-  names after the count. An empty group says `0` and no names.
+  startable, blocked, waiting for a person, and `in-progress` with a `Result:` line. `failed` and
+  `open` give the ticket names after the count. An empty group says `0` and no names.
+- In `conduct next`, a ticket that `--stopped` names and is not `done` counts under `failed`, and one
+  that only `--running` names counts under `open`, whatever their status or `Result:` line.
 - `next` is the startable tickets, as `frontier` finds them (the `start` entries of
-  `frontier.classify`), in ticket order, and `none` when nothing can start. It names tickets only:
-  the `warning:` lines and the finished line of `frontier` are not part of it.
+  `frontier.classify`), that `--running` does not name, in ticket order, and `none` when nothing can
+  start. It names tickets only: the `warning:` lines and the finished line of `frontier` are not part
+  of it.
+- `conflict fixes`: `<m>` is the `done` tickets and `<n>` those of them that `log.md` names in a line
+  of stage `conduct` whose text is exactly `conflict <NN-slug>`; each ticket counts once.
 - `cost` is `worklog.cost_line(worklog.read_report(home, unit))` for the unit. The work-unit key is
   the name of the folder, as in `worklog add`. A unit with no work-unit line returns `"report": null`
   and `"report_error"` set to `conduct.NO_LINES_ERROR` in `conduct next`. Its merged tickets come from the
@@ -1855,7 +1863,7 @@ ASCII escapes. `--json` is required; it is the only form.
 
 ```
 anomaly conduct next <work unit folder> --json [--context <k>] [--running <NN,NN>] [--stopped <NN,NN>]
-                     [--red] [--inline] [--home <dir>] [--host <host>]
+                     [--red] [--inline] [--merged <NN>] [--home <dir>] [--host <host>]
 ```
 
 - `--running <NN,NN>` names the tickets this conduct runs, by the numbers of the ticket files, with
@@ -1868,6 +1876,13 @@ anomaly conduct next <work unit folder> --json [--context <k>] [--running <NN,NN
   every other rule, since no ticket starts or merges on a red tip.
 - `--inline` says the tickets build in the main window: the ticket limit is 1, whatever
   `parallel_tickets` says. It is 1 on a host with no nested agents too.
+- `--merged <NN>` names the ticket just merged, one number of a ticket file whose ticket is `done`. It
+  adds the key `merged_line`, after `report` (and `report_error`) and before `clear_rule`; with no
+  `--merged` there is no such key. The text is
+  `merged <NN-slug> · <done>/<all> done · running <NN, NN> · started <NN, NN>`, with
+  ` (conflict fixed)` after the slug when `log.md` has the `conduct` line `conflict <NN-slug>`.
+  `running` is the `--running` tickets that are not `done`, a stopped one too, in ticket order;
+  `started` is the tickets of the action `start`, in its order. An empty part is left out.
 - `--context <k>` is the tokens of context in use, as the model estimates them. It is a whole number
   of 0 or more; with none, the context stop does not apply. At the limit `CONTEXT_LIMIT` of
   `plugins/anomaly/anomaly_loop/conduct.py` or more the action is `wait` while a `--running` ticket is
@@ -1891,11 +1906,13 @@ anomaly conduct next <work unit folder> --json [--context <k>] [--running <NN,NN
 - `schema` is `2` and a reader checks it first. A change only adds fields after the existing ones, with
   `clear_rule` always last. A rename or a removal of a field raises `schema`. A test pins the keys of
   each action, as it does for `progress`.
-- `report` is a key of every action's object, before `clear_rule`: the five lines of the wave report
-  (done, failed, open, next, cost) as a list of strings, built by `conduct.wave_lines`. When the worklog has no line for the unit,
+- `report` is a key of every action's object, before `clear_rule`: the six lines of the wave report
+  (done, failed, open, next, cost, conflict fixes) as a list of strings, built by `conduct.wave_lines`. When the worklog has no line for the unit,
   the step is still printed, with `"report": null` and `"report_error": "no lines for work unit"`
-  (`conduct.NO_LINES_ERROR`) after it; a report that cannot be read (a home file that is not UTF-8) gives `"report": null` and
-  `"report_error"` with the error text, which names the file.
+  (`conduct.NO_LINES_ERROR`) after it; a report that cannot be read (a home file or `log.md` that is not UTF-8) gives `"report": null` and
+  `"report_error"` with the error text, which names the file. With `--merged`, or with no
+  `--context` and no `--red`, a `log.md` that is not UTF-8 ends the command instead: `merged_line` or
+  the step reads it too.
 - `clear_rule` (`missing`) is the last key of every action's object on `claude` when no allow rule of the
   repo's local settings file `.claude/settings.local.json` matches `mcp__ccd_session_mgmt__clear_session`,
   the tool a Claude session is cleared with (`conduct.clear_rule` delegating via `scans.clear_rule` to `hosts/claude/settings_scan.py`); with a matching rule, or on any non-Claude host (`getattr(active_host, 'settings_scan', None) is None`), `clear_rule` is omitted (`{}`). The repo is the folder that holds the unit's `.anomaly/` folder (`progress.start_folder`).
@@ -1951,7 +1968,8 @@ anomaly conduct next <work unit folder> --json [--context <k>] [--running <NN,NN
   refused here too: one `anomaly:` line, exit 2, nothing printed.
 - An unknown unit folder, a `--context` that is not a whole number of 0 or more, a `--running` value
   that is not `<NN,NN>` or names a number with no ticket file, a `--stopped` value that is not `<NN,NN>`
-  or names a number that `--running` does not, and a ticket that
+  or names a number that `--running` does not, a `--merged` value that is not one `<NN>` or is not
+  the number of a `done` ticket (also with `--red`), and a ticket that
   `frontier` reports as an error (see Frontier) end the command with one `anomaly:` line and exit 2.
 - When `--home` is an unfilled placeholder, the `home:` notice goes to standard error, so standard
   output stays one JSON line.
@@ -2100,8 +2118,9 @@ The keys come in this order. `schema` is first, so a reader checks it before it 
   or `metrics.jsonl` is not UTF-8.
 - `wave`: always 0, since conduct starts tickets without waves. The key stays so that an older reader
   still works.
-- `counts`: `{"done", "failed", "open"}`, three numbers from `conduct.wave_counts` (see Wave report). `failed` keeps that meaning: a ticket that is `in-progress`
-  with no `Result:` line. A ticket that is left out of `tickets` is in no count.
+- `counts`: `{"done", "failed", "open"}`, three numbers from `conduct.wave_counts` (see Wave report). `progress` does not know
+  `--running`, so `failed` is each ticket that is `in-progress` with no `Result:` line, also one that
+  runs now. A ticket that is left out of `tickets` is in no count.
 - `next`: the startable tickets as a list of `NN-slug`, in ticket order, from the same function.
   Empty when nothing can start.
 - `tickets`: one object per ticket, in ticket order (see below). A ticket that cannot be loaded, or

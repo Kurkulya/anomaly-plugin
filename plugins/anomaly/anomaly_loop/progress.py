@@ -92,7 +92,7 @@ def ticket_entry(path, parsed, entry, report):
         'reviewed': bool(parsed.reviewed),
         'verified': bool(parsed.verified),
         'green': bool(parsed.green),
-        'build_minutes': ticket_minutes(report, check.TICKET_NUMBER.match(path.name).group(1)),
+        'build_minutes': ticket_minutes(report, conduct.ticket_number(path.name)),
         'high': counts.get('high'),
         'fix_rounds': counts.get('fix_rounds'),
     }

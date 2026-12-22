@@ -667,6 +667,7 @@ class FenceCardHandoffTest(unittest.TestCase):
         """The rule sentences of a plugin file, lower case, backticks folded away. `rule_sentences` is imported inside the
         method: test_cli imports this module."""
         from tests.test_cli import rule_sentences
+        self.assertTrue((PLUGIN / name).is_file(), f'{name} is missing')
         return rule_sentences((PLUGIN / name).read_text(encoding='utf-8').lower().replace('`', ''))
 
     def assert_sentence(self, name, patterns, message):
@@ -807,16 +808,23 @@ class BlockedStopTest(unittest.TestCase):
             with self.subTest(file=name):
                 self.assert_sentence(name, self.TWO_ROUTES, 'no sentence that relays blocked: as stop: with both routes')
 
-    def test_a_blocked_stop_in_a_parallel_wave_lets_the_other_runners_reach_their_merge_then_asks_the_user(self):
-        self.assert_sentence('skills/conduct/RUNNER.md', (r'parallel wave', r'other runners finish their own ticket', r'up to its merge', r'wave stops and asks the user'),
-                             'no sentence with the parallel wave, the other runners finishing up to their merge and the wave asking the user')
+    def test_a_blocked_stop_lets_the_other_runners_reach_their_merge_then_asks_the_user_with_no_wave(self):
+        blocks = [s for s in self.sentences('skills/conduct/RUNNER.md') if 'relays' in s and 'blocked:' in s]
+        self.assertTrue(any(re.search(r'other running tickets go on to their merge', s) and re.search(r'asks the user', s)
+                            and not re.search(r'\bwave\b', s) for s in blocks),
+                        'no relay block, free of waves, lets the other running tickets go on to their merge and has conduct ask the user')
+
+    def test_a_new_runner_resumes_a_ticket_after_a_run_with_no_result_or_a_cleared_blocked_stop(self):
+        self.assert_sentence('skills/conduct/RUNNER.md', (r'run with no result', r'once the user cleared an item 9 stop',
+                                                          r'a new runner resumes that ticket from its ticket lines'),
+                             'no sentence that resumes a ticket after a run with no result or a cleared item 9 stop')
 
     def test_conduct_sends_a_relayed_blocked_stop_no_answer_and_item_3_leaves_it_out(self):
         self.assert_sentence('skills/conduct/RUNNER.md', (r'blocked:', r'no answer'), 'no sentence that sends a relayed blocked: stop no answer')
         self.assert_sentence('skills/conduct/RUNNER.md', (r'any other stop:', r'but item 9', r'ask the user'), 'no sentence that leaves item 9 out of item 3')
 
-    def test_parallel_sends_a_relayed_blocked_stop_to_the_runner_item(self):
-        self.assert_sentence('skills/conduct/PARALLEL.md', (r'\bstop:', r'blocked:', r"runner\.md's item 9"),
+    def test_the_runs_doc_sends_a_relayed_blocked_stop_to_the_runner_item(self):
+        self.assert_sentence('skills/conduct/RUNS.md', (r'\bstop:', r'blocked:', r"runner\.md's item 9"),
                              'no sentence that sends a relayed blocked: stop to RUNNER.md item 9')
 
     def test_decide_research_tests_and_a_standalone_build_stop_on_a_blocked_reply_and_never_redispatch_or_do_the_work(self):
@@ -836,13 +844,8 @@ class BlockedStopTest(unittest.TestCase):
         for name in ('agents/runner.md', 'skills/conduct/RUNNER.md'):
             with self.subTest(file=name):
                 self.assert_sentence(name, (r'\bexactly stop: blocked: <command> — <reason>',), 'no sentence with the relay form stop: blocked: <command> — <reason>')
-        self.assert_sentence('skills/conduct/PARALLEL.md', (r'stop: blocked: <command> — <reason>', r"runner\.md's item 9"),
+        self.assert_sentence('skills/conduct/RUNS.md', (r'stop: blocked: <command> — <reason>', r"runner\.md's item 9"),
                              'no sentence with the relay form stop: blocked: <command> — <reason> and RUNNER.md item 9')
-
-    def test_a_blocked_stop_in_a_sequential_wave_ends_the_wave_and_conduct_asks_the_user(self):
-        """AC-17, D-6 (sandbox-review-fixes ticket 07)."""
-        self.assert_sentence('skills/conduct/RUNNER.md', (r'sequential wave', r'that stop ends the wave', r'conduct asks the user'),
-                             'no sentence that ends a sequential wave on the blocked stop and has conduct ask the user')
 
 
 class ConductWorktreePlaceTest(unittest.TestCase):
@@ -852,8 +855,14 @@ class ConductWorktreePlaceTest(unittest.TestCase):
     sentences = FenceCardHandoffTest.sentences
     assert_sentence = FenceCardHandoffTest.assert_sentence
 
-    def test_the_integration_and_parallel_worktrees_sit_under_main_worktrees_and_never_beside_main(self):
-        for name, token in (('skills/conduct/SKILL.md', r'<repo name>-<key>'), ('skills/conduct/PARALLEL.md', r'<repo name>-<nn-slug>')):
+    def assert_loop_sentence(self, patterns, message):
+        """assert_sentence over the run loop's docs together (SKILL.md, RUNS.md, RUNNER.md), where the rule's file is free."""
+        from tests.test_cli import ConductSkillTest, assert_one_sentence
+        blocks = [block.lower().replace('`', '') for block in ConductSkillTest.loop_blocks()]
+        assert_one_sentence(self, blocks, patterns, message)
+
+    def test_the_integration_and_ticket_worktrees_sit_under_main_worktrees_and_never_beside_main(self):
+        for name, token in (('skills/conduct/SKILL.md', r'<repo name>-<key>'), ('skills/conduct/RUNS.md', r'<repo name>-<nn-slug>')):
             with self.subTest(file=name):
                 self.assert_sentence(name, (r'<main>/\.worktrees/', re.escape(token), r'never beside <main>'),
                                      'no sentence that puts the worktree under <main>/.worktrees/ and never beside <main>')
@@ -874,7 +883,7 @@ class ConductWorktreePlaceTest(unittest.TestCase):
 
     def test_with_writable_worktrees_no_conduct_dispatches_each_runner_with_isolation_worktree(self):
         """AC-19, D-24."""
-        self.assert_sentence('skills/conduct/SKILL.md', (r'writable: worktrees — no', r'each runner', r'isolation: "worktree"'),
+        self.assert_loop_sentence((r'writable: worktrees — no', r'each runner', r'isolation: "worktree"'),
                              'no sentence that dispatches each runner with isolation: "worktree" on writable: worktrees — no')
 
     def test_conduct_passes_the_preflight_card_text_to_ship_in_both_ship_calls(self):
@@ -886,10 +895,25 @@ class ConductWorktreePlaceTest(unittest.TestCase):
 
     def test_with_writable_worktrees_no_the_runner_first_switches_to_the_ticket_branch_from_the_integration_tip(self):
         """AC-19, D-24."""
-        for name in ('skills/conduct/SKILL.md', 'agents/runner.md'):
-            with self.subTest(file=name):
-                self.assert_sentence(name, (r'first command', r'git switch -c <ticket branch> <integration tip>'),
-                                     'no sentence with the first command git switch -c <ticket branch> <integration tip>')
+        tokens = (r'first command', r'git switch -c <ticket branch> <integration tip>')
+        message = 'no sentence with the first command git switch -c <ticket branch> <integration tip>'
+        with self.subTest(file='run loop docs'):
+            self.assert_loop_sentence(tokens, message)
+        with self.subTest(file='agents/runner.md'):
+            self.assert_sentence('agents/runner.md', tokens, message)
+
+    def test_a_runner_in_a_harness_worktree_switches_to_an_existing_ticket_branch_and_runs_command_install(self):
+        """A ticket branch left by a stopped run is reused."""
+        switch = r'git switch --ignore-other-worktrees <ticket branch>'
+        with self.subTest(file='agents/runner.md'):
+            self.assert_sentence('agents/runner.md', (r'isolation: "worktree"', switch, r'\bexists\b', r'command install'),
+                                 'no sentence that switches to an existing ticket branch and runs command install under isolation: "worktree"')
+        with self.subTest(file='agents/runner.md', block='Branch tip'):
+            self.assert_sentence('agents/runner.md', (r'branch tip', r'merge conflict', switch),
+                                 'the Branch tip block does not switch to the ticket branch past the worktree that still holds it')
+        with self.subTest(file='run loop docs'):
+            self.assert_loop_sentence((r'first command', switch, r'\bexists\b'),
+                                      'no sentence that switches to an existing ticket branch past the worktree that still holds it')
 
     def test_with_writable_worktrees_no_the_integration_worktree_is_entered_with_the_enter_worktree_tool(self):
         """AC-19, D-24."""
@@ -901,17 +925,17 @@ class ConductWorktreePlaceTest(unittest.TestCase):
         self.assert_sentence('skills/conduct/SKILL.md', (r'git switch <branch> in it', r'git switch -c <branch> <start>', r'branch is new'),
                              'no sentence that runs git switch <branch> in the entered worktree, git switch -c when the branch is new')
 
-    def test_with_writable_worktrees_no_conduct_merges_the_branch_tip_with_build_entering_at_merge(self):
-        """AC-19: runners stop before Merge, so conduct runs build at Merge as PARALLEL.md step 6 does."""
-        self.assert_sentence('skills/conduct/SKILL.md', (r'writable: worktrees — no', r'branch tip', r'anomaly:build', r'enter at merge: branch <ticket branch>'),
-                             'no sentence that runs anomaly:build at Merge after the Branch tip on writable: worktrees — no')
+    def test_conduct_merges_the_branch_tip_with_build_entering_at_merge(self):
+        """Runners stop before Merge, so conduct runs build at Merge for the ticket branch."""
+        self.assert_loop_sentence((r'\btip\b', r'anomaly:build', r'enter at merge: branch <ticket branch>'),
+                                  'no sentence that runs anomaly:build at Merge after the Branch tip')
 
-    def test_parallel_md_leaves_the_worktrees_to_the_harness_sweep_with_writable_worktrees_no(self):
-        """AC-19: step 3 (no git worktree add) and step 6 (no remove)."""
-        for tokens in ((r'there is no git worktree add', r'step 6 leaves them to the harness sweep'),
+    def test_the_runs_doc_leaves_the_worktrees_to_the_harness_sweep_with_writable_worktrees_no(self):
+        """No git worktree add and no remove."""
+        for tokens in ((r'there is no git worktree add', r'harness'),
                        (r'name its worktree', r'leave it to the harness sweep')):
             with self.subTest(tokens=tokens):
-                self.assert_sentence('skills/conduct/PARALLEL.md', (r'writable: worktrees — no', *tokens),
+                self.assert_sentence('skills/conduct/RUNS.md', (r'writable: worktrees — no', *tokens),
                                      'no sentence with writable: worktrees — no and the harness sweep')
 
     def test_with_writable_worktrees_no_the_docs_pass_and_the_fix_branch_take_the_isolated_dispatch(self):
@@ -929,11 +953,6 @@ class ConductWorktreePlaceTest(unittest.TestCase):
                                      (first, r'writable: worktrees — no: no inline fallback, conduct stops and asks'),
                                      'no sentence that says there is no inline fallback on writable: worktrees — no and that conduct stops and asks')
 
-    def test_with_writable_worktrees_no_a_prep_branch_stops_and_asks(self):
-        """D-24 (Amended): PARALLEL.md step 2 commits the prep branch in <wt>."""
-        self.assert_sentence('skills/conduct/PARALLEL.md', (r'writable: worktrees — no', r'prep branch', r'stop and ask'),
-                             'no sentence that stops and asks for a prep branch on writable: worktrees — no')
-
     def test_the_runner_detaches_its_head_before_a_branch_tip_hand_back_under_isolation_worktree(self):
         """AC-19: a branch checked out in a worktree cannot be deleted by build's Merge step 5."""
         self.assert_sentence('agents/runner.md', (r'isolation: "worktree"', r'git switch --detach', r'before each branch tip hand-back'),
@@ -946,17 +965,18 @@ class ConductWorktreePlaceTest(unittest.TestCase):
 
     def test_with_writable_worktrees_no_a_fix_round_and_a_merge_conflict_go_to_the_owning_runner(self):
         """AC-19, D-24."""
-        self.assert_sentence('skills/conduct/SKILL.md', (r'fix round', r'owning runner', r'by agent id', r'merge conflict too', r'conflicted files'),
+        self.assert_loop_sentence((r'fix round', r'owning runner', r'by agent id', r'merge conflict too', r'conflicted files'),
                              'no sentence that sends a fix round and a merge conflict to the owning runner by agent ID')
 
     def test_with_writable_worktrees_no_a_leftover_worktree_is_named_and_left_to_the_harness_sweep(self):
         """AC-19, D-24."""
-        self.assert_sentence('skills/conduct/SKILL.md', (r'leftover worktree', r'named', r'left to the harness sweep'),
-                             'no sentence that names a leftover worktree and leaves it to the harness sweep')
+        self.assert_loop_sentence((r'leftover worktree', r'branch it still holds', r'named', r'left to the harness sweep'),
+                             'no sentence that names a leftover worktree and its branch and leaves them to the harness sweep')
 
-    def test_parallel_md_no_longer_says_isolation_is_refused_from_a_worktree_session(self):
-        """D-32 (Amended): probe out6 dispatched with isolation after EnterWorktree."""
-        text = (PLUGIN / 'skills/conduct/PARALLEL.md').read_text(encoding='utf-8').lower()
+    def test_the_runs_doc_does_not_say_isolation_is_refused_from_a_worktree_session(self):
+        """ADR-0062: a dispatch with isolation works after the enter-worktree tool."""
+        self.assertTrue((PLUGIN / 'skills/conduct/RUNS.md').is_file(), 'skills/conduct/RUNS.md is missing')
+        text = (PLUGIN / 'skills/conduct/RUNS.md').read_text(encoding='utf-8').lower()
         self.assertNotIn('is refused from a worktree session', text)
 
 

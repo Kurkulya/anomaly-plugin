@@ -65,8 +65,8 @@ claude plugin install anomaly@anomaly-local
 Inside a running session, run `/reload-plugins` (or start a new session). The five loop skills,
 `anomaly:measure`, `anomaly:observe`, `anomaly:calibrate`, `anomaly:assess` and `anomaly:findings`,
 should now be listed, and the pipeline skills `anomaly:build`, `anomaly:conduct`, `anomaly:review`,
-`anomaly:ship`, `anomaly:diagnose`, `anomaly:architecture`, `anomaly:research`, `anomaly:decide` and
-`anomaly:tests` beside them, and `anomaly:interview`, `anomaly:setup`, `anomaly:specify` and `anomaly:slice` too.
+`anomaly:ship`, `anomaly:diagnose`, `anomaly:architecture`, `anomaly:research`, `anomaly:decide`,
+`anomaly:tests` and `anomaly:roadmap` beside them, and `anomaly:interview`, `anomaly:setup`, `anomaly:specify` and `anomaly:slice` too.
 Only `/anomaly:explore` is slash-only: it is not in that list, and you start it by typing it.
 
 The marketplace points at a folder on disk. Skills are read from that folder when you run
@@ -3914,3 +3914,14 @@ Design decisions and their reasons are recorded as ADRs in `docs/adr/`:
 `anomaly:decide` recommends one option for a choice with open options, stress-tested by the
 `anomaly:stress` lenses ([ADR-0041](adr/0041-decide-is-a-skill-beside-research.md),
 [ADR-0042](adr/0042-stress-lenses-run-in-one-stress-agent.md)). The rules are in [SKILL.md](../plugins/anomaly/skills/decide/SKILL.md).
+
+## The roadmap command and skill
+
+`anomaly roadmap check` reads the roadmap table of the repo. It reports the problems of the table,
+warns on finished work the table misses and, with no problem, lists the rows that can start. With
+`--graph` it prints a Mermaid diagram of the linked open rows instead. The file, the columns, the
+output lines and the exit codes are in [`roadmap.py`](../plugins/anomaly/anomaly_loop/roadmap.py);
+the why is [ADR-0103](adr/0103-the-roadmap-is-flat-rows-in-one-table-file.md).
+
+`anomaly:roadmap` is the skill for daily work with that file. The rules are in
+[SKILL.md](../plugins/anomaly/skills/roadmap/SKILL.md).

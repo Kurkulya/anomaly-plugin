@@ -11,6 +11,21 @@ A release starts with a pull request that sets the new number in both files and 
 release-only key, whose public half is in `.github/allowed_signers`, and publishes a GitHub
 Release with that section as its notes (ADR-0068).
 
+## v0.13.1 — 2026-12-23
+
+Fixed:
+
+- Every command that reads session transcripts now uses the active Claude
+  profile. When `CLAUDE_CONFIG_DIR` is set, the default folder is
+  `$CLAUDE_CONFIG_DIR/projects`; before, it was always
+  `~/.claude/projects`. `--projects` and `ANOMALY_PROJECTS` still win.
+  Rows that are already in `metrics.jsonl` stay as they are.
+- Calls on Opus 5.6, Sonnet 5.6 and Fable 5.2 get their list price.
+  Before, they added no dollars.
+- Each `bench run` row stores the exact model ids of its run in the new
+  key `model_ids`, so a change of the model behind a word like `opus` is
+  visible.
+
 ## v0.13.0 — 2026-12-22
 
 Breaking changes (action needed):

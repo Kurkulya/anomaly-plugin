@@ -12,7 +12,7 @@ def register(commands, common):
                                   help='rebuild work-unit rows and observe batches that a sandboxed call could '
                                        'not write, from the session transcripts')
     command.add_argument('--projects', help='transcript root (default: env ANOMALY_PROJECTS, '
-                                            f'then {paths.DEFAULT_PROJECTS})')
+                                            f'then $CLAUDE_CONFIG_DIR/projects, then {paths.DEFAULT_PROJECTS})')
     command.add_argument('--quiet', action='store_true',
                          help='print nothing on success; errors still go to stderr')
     command.add_argument('--status', action='store_true',

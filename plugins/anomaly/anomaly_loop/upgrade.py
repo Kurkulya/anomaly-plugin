@@ -22,7 +22,7 @@ from . import hosts, paths, profile
 from .files import RecordError, write_lines
 from .flags import plural
 
-VERSION = '0.13.0'
+VERSION = '0.13.1'
 
 VERSION_TABLE = {
     '0.2.0': 'removed `worklog report`, `conduct status`, the `upstream` command and port, and the `/anomaly:pilot` skill',
@@ -54,6 +54,8 @@ VERSION_TABLE = {
     '0.13.0': ('conduct starts each ticket when its blockers are merged, up to `parallel_tickets` (the user stop '
                '`parallel_pick` is gone), `conduct next` prints schema 2, `Blocked by:` numbers need a reason, and '
                'conduct with runners needs git 2.38'),
+    '0.13.1': ('transcripts are read from the active Claude profile (`CLAUDE_CONFIG_DIR`), and calls on Opus 5.6, '
+               'Sonnet 5.6 and Fable 5.2 get a price'),
 }
 
 DASH = '—'

@@ -412,9 +412,11 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
                 remove_tree(holder)
             raw = Path(data) / RAW_FOLDER / f'{re.sub(r"[^\w .-]", "-", label)}-{holder.name}.txt'
             files.write_text(raw, run['result_text'])
+            cost = bench.session_cost(run['session_id'], projects, ticket_key)
             row = {**stamp, 'date': run['start'], 'run': number, 'capped': run['capped'], 'found': None,
                    'missed': None, 'false_high': None, 'found_ids': None, 'recall': None, 'precision': None,
-                   'lost': None, 'usd': bench.session_dollars(run['session_id'], projects, ticket_key),
+                   'lost': None, 'usd': cost['total'] if cost else None,
+                   'model_ids': sorted({*cost['by_model'], *cost['unpriced_calls_by_model']}) if cost else None,
                    'minutes': bench.whole_run_minutes(run)}
             if not run['capped']:
                 try:

@@ -13,21 +13,22 @@ Never create, push or move a tag, and never merge: the tag is CI's job and the m
 ## Steps
 
 1. **Start clean.** Run `git fetch origin`. Stop and tell the user when the working tree has changes, or when the branch to release from is not up to date with `origin/main`. Release from `main` unless the user names another base.
-2. **Collect.** Find the newest tag with `git describe --tags --abbrev=0 --match 'v*' origin/main`. List the commits since it with `git log --first-parent --oneline <tag>..origin/main`. For each merge, read its pull request title and body (`gh pr view <number>`), and note the ADRs that the range added (`git diff --name-only --diff-filter=A <tag>..origin/main -- docs/adr`). When the range is empty, say there is nothing to release and stop.
-3. **Propose the number.** Follow the rule in the `CHANGELOG.md` preamble. While the first number is 0:
+2. **Check the roadmap.** Run `python plugins/anomaly/scripts/anomaly.py roadmap check`. Show the user each problem and warning line, and go on only after they fix the roadmap or accept those lines. After a fix, run the check again. With no roadmap file, go on. If the command fails (exit 2), show the error and stop.
+3. **Collect.** Find the newest tag with `git describe --tags --abbrev=0 --match 'v*' origin/main`. List the commits since it with `git log --first-parent --oneline <tag>..origin/main`. For each merge, read its pull request title and body (`gh pr view <number>`), and note the ADRs that the range added (`git diff --name-only --diff-filter=A <tag>..origin/main -- docs/adr`). When the range is empty, say there is nothing to release and stop.
+4. **Propose the number.** Follow the rule in the `CHANGELOG.md` preamble. While the first number is 0:
    - a change that needs action from users (a removed or renamed command, skill or port, a file format change, a new required setting) is a minor step;
    - a change in what a skill does is also a minor step;
    - fixes and documentation only are a patch step.
    Show the number, the one change that decided it, and the lower step you did not pick. Wait for the user's yes or their number.
-4. **Draft the section.** Write it in the house style of the sections below it:
+5. **Draft the section.** Write it in the house style of the sections below it:
    - the heading `## vX.Y.Z — YYYY-MM-DD`, with today's date;
    - `Breaking changes (action needed):` first, only when there are such changes; each bullet says what changed and what the user must do;
    - then `Added:`, `Changed:` and `Fixed:`, each only when it has items; each bullet links its ADR as `[ADR-NNNN](docs/adr/<file>)` when one exists;
    - plain words, one item per change, no commit hashes, no pull request numbers in the text.
    Show the whole section and wait for the user's yes or edits.
-5. **Branch and write.** Create `chore/no-ticket/release-vX.Y.Z` from `origin/main` with `git switch --no-track -c <branch> origin/main`. Set `"version"` in `plugin.json` and `version` under `[project]` in `pyproject.toml` to the new number, and set `VERSION` in `plugins/anomaly/anomaly_loop/upgrade.py` to it. Add a `VERSION_TABLE` entry in that file, keyed by the `'X.Y.Z'` version string: a lower-case phrase with no closing period, like the `0.2.0` entry, saying what the version changed; the upgrade notice joins the entries. Insert the section above the newest `## v` heading in `CHANGELOG.md`; leave the preamble unchanged.
-6. **Check.** Run `python -m unittest discover` in `plugins/anomaly`. `VersionMatchTest` (`tests/test_pipeline_files.py`) checks that the version files, `VERSION`, `VERSION_TABLE` and the CHANGELOG sections agree; fix the files, never the test.
-7. **Open the pull request.** Commit the four files (`plugin.json`, `pyproject.toml`, `upgrade.py`, `CHANGELOG.md`) as `chore(release): vX.Y.Z`, with a body that names the deciding change. Push the branch and run `gh pr create --base main` with the title `chore(release): vX.Y.Z` and the CHANGELOG section as the body. Give the user the pull request link and say what happens after the merge: CI signs `vX.Y.Z`, pushes it and publishes the GitHub Release.
+6. **Branch and write.** Create `chore/no-ticket/release-vX.Y.Z` from `origin/main` with `git switch --no-track -c <branch> origin/main`. Set `"version"` in `plugin.json` and `version` under `[project]` in `pyproject.toml` to the new number, and set `VERSION` in `plugins/anomaly/anomaly_loop/upgrade.py` to it. Add a `VERSION_TABLE` entry in that file, keyed by the `'X.Y.Z'` version string: a lower-case phrase with no closing period, like the `0.2.0` entry, saying what the version changed; the upgrade notice joins the entries. Insert the section above the newest `## v` heading in `CHANGELOG.md`; leave the preamble unchanged.
+7. **Check.** Run `python -m unittest discover` in `plugins/anomaly`. `VersionMatchTest` (`tests/test_pipeline_files.py`) checks that the version files, `VERSION`, `VERSION_TABLE` and the CHANGELOG sections agree; fix the files, never the test.
+8. **Open the pull request.** Commit the four files (`plugin.json`, `pyproject.toml`, `upgrade.py`, `CHANGELOG.md`) as `chore(release): vX.Y.Z`, with a body that names the deciding change. Push the branch and run `gh pr create --base main` with the title `chore(release): vX.Y.Z` and the CHANGELOG section as the body. Give the user the pull request link and say what happens after the merge: CI signs `vX.Y.Z`, pushes it and publishes the GitHub Release.
 
 ## When CI did not finish a release
 

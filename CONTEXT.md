@@ -132,3 +132,5 @@
 | **origin** | The step that could have stopped a finding before review, stored as one label of the finding, one value of a fixed list (`RAISED_ORIGINS` in `anomaly_loop/constants.py`; ADR-0100). | stage (that is a pipeline step), escape, missed at |
 | **reference** | A file saved in the unit folder that an AC can name, made by explore or copied from outside. | design file, mockup, attachment |
 | **reference source** | Where an outside reference comes from, such as a design canvas or files the user saves; the `reference_source` port says how it is fetched. An explore reference has none. | design source, origin tool |
+| **roadmap** | The one file `.anomaly/roadmap.md` of a repo that lists the work above work units as rows, with their dependencies. | scope, plan, backlog |
+| **roadmap row** | One item of the roadmap: an ID, a title, a status, the rows it depends on and the work units that carry it out. It owns no branch and no merge request. | epic, scope row, plan row, item |

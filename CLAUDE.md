@@ -18,7 +18,7 @@ Standard library only (Python 3.13+). Runtime paths and host/session discovery u
 - `plugins/anomaly/anomaly_loop/` — CLI code (`plugins/anomaly/anomaly_loop/hosts/` — 5-plug host modules); `tests/` — unittest suite and bench fixtures.
 - `pyproject.toml` — standalone `anomaly` CLI package (`anomaly = "anomaly_loop.cli:main"`).
 - `docs/adr/` — the why of each decision. `CONTEXT.md` — glossary.
-- `.anomaly/` — work units (stories, tickets, briefs). Git-excluded (ADR-0011):
+- `.anomaly/` — work units (stories, tickets, briefs) and `.anomaly/roadmap.md` (ADR-0103). Git-excluded (ADR-0011):
   they exist only in the local checkout, never in a clone.
 - `.claude/skills/release/` — the `/release` project skill: prepares the release pull request;
   the `release` job in `.github/workflows/tests.yml` tags after the merge (ADR-0068).

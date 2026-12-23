@@ -60,6 +60,7 @@ interview → (explore) → specify → slice → conduct → ship
 | `anomaly:ship` | Opens the pull request as a draft and takes it to ready. |
 | `anomaly:review` | Sends a diff or a plan to the reviewer agents (code, feature, security). |
 | `anomaly:diagnose` | Finds a bug's root cause and leaves a ticket ready for `build`. |
+| `anomaly:roadmap` | Shows the state of the roadmap, picks the next row, and edits the file only after your yes. |
 
 **Feedback loop**: how your way of working gets better over time.
 

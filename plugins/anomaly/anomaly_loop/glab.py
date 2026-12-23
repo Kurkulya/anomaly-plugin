@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 from urllib.parse import quote
 
-from . import constants, denied
+from . import constants
 
 # What a failed call says when the network, not the request, is at fault (timeouts, resets, DNS,
 # TLS, and the gateway statuses). Unverified against glab's own wording: a failure it does not
@@ -32,13 +32,14 @@ NETWORK_ERROR = re.compile(
     re.IGNORECASE)
 # What a failed call says when the operating system blocks a file, as under a sandbox: `open`, the
 # path, the error. A bare "permission denied" or "operation not permitted" (a dial) does not match,
-# and an answer that names an HTTP 4xx status (HTTP_REFUSAL) is never read as denied. The exact glab
+# and an answer that names an HTTP 4xx status, or a 401 or 403 by its reason phrase (HTTP_REFUSAL),
+# is never read as denied. The exact glab
 # wording on a sandboxed host is unconfirmed: a failure it does not match is not CiDenied, so it
 # also never reads as green.
 FILE_DENIED = re.compile(
     r'\bopen (?:(?!: )[^\n])+: (?:permission denied|operation not permitted|read-only file system)',
     re.IGNORECASE)
-HTTP_REFUSAL = re.compile(r'\bHTTP[ /]?4\d\d\b', re.IGNORECASE)
+HTTP_REFUSAL = re.compile(r'\bHTTP(?:/\d(?:\.\d)?)?[ /]?4\d\d\b|\b401 unauthorized\b|\b403 forbidden\b', re.IGNORECASE)
 REASON_MAX_CHARS = 200
 
 
@@ -80,6 +81,7 @@ def run(*args, environ=None):
     except FileNotFoundError:
         raise CiError('glab is not installed or not on PATH') from None
     except OSError as error:
+        from . import denied      # here: it loads command modules, which every CLI call would then pay for
         kind = CiDenied if denied.is_denied(error) else CiError
         raise kind(f'cannot run glab: {error}') from None
 

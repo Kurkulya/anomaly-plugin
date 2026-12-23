@@ -589,6 +589,12 @@ class DeniedToolTest(CiCase):
                   done(code=1, stderr='glab: 403 Forbidden: permission denied (HTTP 403)'), ERROR),
                  ('HTTP 403 in the shape of a file error',
                   done(code=1, stderr='cannot open this project: permission denied (HTTP 403)'), ERROR),
+                 ('HTTP status with its version',
+                  done(code=1, stderr='HTTP/1.1 403: cannot open this project: permission denied'), ERROR),
+                 ('401 by its reason phrase',
+                  done(code=1, stderr='401 Unauthorized: cannot open this project: permission denied'), ERROR),
+                 ('403 by its reason phrase',
+                  done(code=1, stderr='403 Forbidden: cannot open this project: permission denied'), ERROR),
                  ('missing tool', FileNotFoundError(), ERROR),
                  ('unknown error', done(code=1, stderr='glab: something went wrong'), ERROR),
                  ('dead network', done(code=1, stderr=NETWORK_ERROR), DEAD))

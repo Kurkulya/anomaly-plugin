@@ -223,6 +223,21 @@ class RoadmapCheckTest(CheckCase):
         self.assertEqual(self.check(), (0, 'can start: Ka, Kb, Kc\nroadmap check: 3 rows, 0 problems, 0 warnings\n',
                                         ''))
 
+    def test_a_table_in_a_fenced_code_block_is_not_read(self):
+        """Both fence marks, one indented; a fence directly under a table ends it; `~~~` does not close a backtick
+        fence; the line numbers after the blocks stay right."""
+        fenced = HEADER + '| Kx | Example | — | idea | — |\n'
+        self.roadmap(HEADER + '| Ka | One | — | idea | — |\n'                                   # 1 to 3
+                     f'```md\n~~~\n{fenced}```\n\n   ~~~\n{fenced}   ~~~\n\n'                   # 4 to 16
+                     + HEADER + '| Kb | Two | — | started | — |\n')                             # 17 to 19
+        self.assertEqual(self.check(), (1, (
+            f"{ROADMAP_FILE}:19: status 'started' is not one of idea, planned, in-unit, done, dropped\n"
+            'roadmap check: 2 rows, 1 problems, 0 warnings\n'), ''))
+
+    def test_a_fence_that_is_never_closed_hides_no_table(self):
+        self.roadmap('```\n\n' + HEADER + '| Ka | One | — | idea | — |\n')
+        self.assertEqual(self.check(), (0, 'can start: Ka\nroadmap check: 1 rows, 0 problems, 0 warnings\n', ''))
+
     def test_an_unknown_id_a_duplicate_id_and_an_empty_id_are_a_problem_each(self):
         """Lines: 3 and 4 good rows, 5 an ID with no row, 6 and 7 the ID of line 4 again, 8 and 9 an empty ID."""
         self.roadmap(HEADER + (

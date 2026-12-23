@@ -2,8 +2,8 @@
 
 The file is parsed again on every run (no cache). A table is read when its header has an `ID` column; the columns
 are found by header name and any other column, any text outside tables and any table with no `ID` column is
-ignored, except that the `Unit` cells of every table name units. Run in a linked worktree, the command reads the
-file and the work units of the main checkout, where `.anomaly/` lives.
+ignored, except that the `Unit` cells of every table name units. Tables in fenced code are not read. Run in a
+linked worktree, the command reads the file and the work units of the main checkout, where `.anomaly/` lives.
 `roadmap check` reports the problems of the tables, of the row IDs and of the `Depends on` links, one line each.
 It then warns, one line each, on a finished unit that no `Unit` cell names, on an `in-unit` row whose units are all
 finished and on an `mr.md` that cannot be read. With no problem it lists the rows that can start. With `--graph`
@@ -36,6 +36,7 @@ CUT_BY_BLANK_LINE = ('the row is cut off from the table above by a blank line, s
 
 UNESCAPED_PIPE = re.compile(r'(?<!\\)\|')
 ALIGNMENT_CELL = re.compile(r':?-+:?')
+FENCE = re.compile(r' {0,3}(`{3,}|~{3,})(.*)')
 
 
 class Row(NamedTuple):
@@ -89,12 +90,29 @@ def is_alignment_row(cells):
     return all(ALIGNMENT_CELL.fullmatch(cell) for cell in cells)
 
 
+def fenced_lines(lines):
+    """The indexes of the lines of the fenced code blocks, fence lines included. A fence that is never closed is
+    no fence, so no table after it is lost."""
+    fenced = set()
+    for start, line in enumerate(lines):
+        opened = FENCE.match(line)
+        if start in fenced or not opened or (opened[1][0] == '`' and '`' in opened[2]):
+            continue
+        for end in range(start + 1, len(lines)):
+            closed = FENCE.match(lines[end])
+            if closed and closed[1].startswith(opened[1]) and not closed[2].strip():
+                fenced.update(range(start, end + 1))
+                break
+    return fenced
+
+
 def table_blocks(lines):
-    """[(first line number, [lines])] of each run of consecutive lines that start with `|`."""
+    """[(first line number, [lines])] of each run of consecutive lines that start with `|`, outside fenced code."""
     blocks = []
     run = None
+    fenced = fenced_lines(lines)
     for number, line in enumerate(lines, 1):
-        if line.lstrip().startswith('|'):
+        if number - 1 not in fenced and line.lstrip().startswith('|'):
             if run is None:
                 run = (number, [])
                 blocks.append(run)
@@ -121,6 +139,7 @@ def read_table(text):
     leading `|` or by a blank line, is one problem on the first line cut off."""
     rows, problems = [], []
     lines = text.splitlines()
+    fenced = fenced_lines(lines)
     table_end = None   # the last line of the table above, or of the rows a blank line cut off from it
     for first, block in table_blocks(lines):
         header = split_cells(block[0])
@@ -154,7 +173,7 @@ def read_table(text):
             elif 'Status' in columns and row.status not in STATUSES:
                 problems.append(Problem(number, f"status '{row.status}' is not one of {', '.join(STATUSES)}"))
         table_end = last
-        if last < len(lines) and lines[last].strip():
+        if last < len(lines) and lines[last].strip() and last not in fenced:
             problems.append(Problem(last + 1, CUT_BY_LINE))
     return Roadmap(rows, problems)
 

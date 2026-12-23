@@ -95,17 +95,23 @@ def is_alignment_row(cells):
 
 def fenced_lines(lines):
     """The indexes of the lines of the fenced code blocks, fence lines included. A fence that is never closed is
-    no fence, so no table after it is lost."""
+    no fence, so no table after it is lost; `ticket.fenced`, the other fence scanner, hides the rest of the file
+    there."""
     fenced = set()
+    unclosed = {}   # mark: the shortest opener that found no close; a later one as long finds none either
     for start, line in enumerate(lines):
         opened = FENCE.match(line)
         if start in fenced or not opened or (opened[1][0] == '`' and '`' in opened[2]):
+            continue
+        if len(opened[1]) >= unclosed.get(opened[1][0], len(opened[1]) + 1):
             continue
         for end in range(start + 1, len(lines)):
             closed = FENCE.match(lines[end])
             if closed and closed[1].startswith(opened[1]) and not closed[2].strip():
                 fenced.update(range(start, end + 1))
                 break
+        else:
+            unclosed[opened[1][0]] = len(opened[1])
     return fenced
 
 

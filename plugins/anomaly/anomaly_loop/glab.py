@@ -6,8 +6,10 @@ The merge request calls of the `glab` adapter of the `mr` port are at the end of
 The tool's JSON is read here, in Python. A call that fails with a network error is retried
 (constants.CI_ATTEMPTS tries); when every try fails the error is CiUnreachable, which `ci watch`
 and `ci log` turn into their own exit code, so that a dead watch can never read as a green
-pipeline. Any other failure is a plain CiError and is not retried. Nothing here reads the clock:
-the pause between tries is `pause`, so tests replace it.
+pipeline. A tool that may not start, or a failed call that names a file it may not touch, is
+CiDenied, which they turn into another one. Any other failure is a plain CiError. Only network
+errors are retried. Nothing here reads the clock: the pause between tries is `pause`, so tests
+replace it.
 """
 import json
 import os
@@ -28,6 +30,14 @@ NETWORK_ERROR = re.compile(
     r'|\bHTTP[ /]?(?:429|5\d\d)\b|bad gateway|service unavailable|gateway time-?out|too many requests'
     r'|internal server error',
     re.IGNORECASE)
+# What a failed call says when the operating system blocks a file, as under a sandbox: a file
+# operation, its path, the error. A bare "permission denied" (an HTTP answer) or "operation not
+# permitted" (a dial) does not match. The exact glab wording on a sandboxed host is unconfirmed: a
+# failure it does not match is a plain CiError, which also never reads as green.
+FILE_DENIED = re.compile(
+    r'\b(?:open|mkdir|stat|lstat|chmod|remove|rename|unlinkat) (?:(?!: )[^\n])+: '
+    r'(?:permission denied|operation not permitted|read-only file system)',
+    re.IGNORECASE)
 REASON_MAX_CHARS = 200
 
 
@@ -37,6 +47,10 @@ class CiError(Exception):
 
 class CiUnreachable(CiError):
     """The CI tool kept failing with network errors on every try."""
+
+
+class CiDenied(CiError):
+    """The operating system, or a sandbox through it, blocks the CI tool."""
 
 
 ERROR = CiError                      # the error of this adapter, as `mr` names it for every MR adapter
@@ -64,6 +78,8 @@ def run(*args, environ=None):
                               env=None if environ is None else dict(environ))
     except FileNotFoundError:
         raise CiError('glab is not installed or not on PATH') from None
+    except PermissionError as error:
+        raise CiDenied(f'cannot run glab: {error}') from None
     except OSError as error:
         raise CiError(f'cannot run glab: {error}') from None
 
@@ -86,6 +102,8 @@ def call(path, environ=None):
         if done.returncode == 0:
             return done.stdout
         detail = reason(done)
+        if FILE_DENIED.search(done.stderr or ''):   # the whole text: `detail` may cut the error off a long path
+            raise CiDenied(f'glab api failed: {detail}')
         if not NETWORK_ERROR.search(detail):
             raise CiError(f'glab api failed: {detail}')
         if attempt < constants.CI_ATTEMPTS:

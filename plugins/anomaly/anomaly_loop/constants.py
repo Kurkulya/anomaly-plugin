@@ -350,7 +350,7 @@ MR_ADAPTERS = ('glab', 'gh')         # the `mr` profile values that name an MR t
 # ---------- ci watch and ci log ----------
 
 CI_ADAPTERS = ('glab',)              # the `ci` profile values that name a CI tool wrapper
-CI_PASSED, CI_FAILED, CI_RUNNING, CI_DEAD, CI_NO_PIPELINE = 0, 1, 3, 4, 5   # exit codes; 2 is the error contract
+CI_PASSED, CI_FAILED, CI_RUNNING, CI_DEAD, CI_NO_PIPELINE, CI_DENIED = 0, 1, 3, 4, 5, 6   # exit codes; 2 is the error contract
 CI_DEFAULT_MAX_MIN = 8               # `ci watch` waits about this long: polls are counted, the tool calls come on top
 CI_POLL_SECONDS = 30                 # between two looks at a running pipeline
 CI_ATTEMPTS = 3                      # tries of one CI tool call before a network error is final

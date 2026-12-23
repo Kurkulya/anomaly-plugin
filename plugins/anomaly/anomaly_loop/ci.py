@@ -21,6 +21,7 @@ Exit codes (EXIT_CODES is the help text):
   0 passed   1 a blocking job did not succeed   2 error (an `anomaly:` line)   3 still running
   4 the CI tool did not answer after the retries (a dead watch): never 0
   5 no pipeline for the commit yet: nothing to gate, which is not an error (a plain message)
+  6 the CI tool is denied (an `anomaly:` line): CI is not checked
 The time limit of `ci watch` counts polls, not the clock (handlers never read it), so it is
 "about" the minutes asked for: the time of the tool calls comes on top.
 """
@@ -45,10 +46,11 @@ FAILURE_LINE = re.compile(r' FAIL |Failed Tests|Test Files |Tests {2}|✘|\d+\) 
 EXIT_CODES = f"""exit codes:
   {constants.CI_PASSED}  every blocking job succeeded (or was skipped); also: no CI gate (no adapter, or no origin remote)
   {constants.CI_FAILED}  a blocking job did not succeed: it failed, was canceled, or is manual and holds the pipeline
-  2  an error: one `anomaly:` line (unknown adapter, a tool failure that is not the network, an unknown answer)
+  2  an error: one `anomaly:` line (unknown adapter, a tool failure that is not the network or a denial, an unknown answer)
   {constants.CI_RUNNING}  a job is still running: run the command again
   {constants.CI_DEAD}  the CI tool did not answer after {constants.CI_ATTEMPTS} tries (a dead watch): one `anomaly:` line, never green
   {constants.CI_NO_PIPELINE}  no pipeline for the commit yet: a plain message, not an error; push, then run it again
+  {constants.CI_DENIED}  the CI tool is denied (it may not start, or may not touch a file): one `anomaly:` line, CI is not checked
 """
 
 
@@ -191,6 +193,9 @@ def gate(args, environ, polls, failures):
     except glab.CiUnreachable as error:
         print(f'anomaly: ci {args.action}: {error}', file=sys.stderr)
         return constants.CI_DEAD
+    except glab.CiDenied as error:
+        print(f'anomaly: ci {args.action}: the CI tool is denied, CI is not checked: {error}', file=sys.stderr)
+        return constants.CI_DENIED
     except NoPipeline as error:
         print(error)
         return constants.CI_NO_PIPELINE

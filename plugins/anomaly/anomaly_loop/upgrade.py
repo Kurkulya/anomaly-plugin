@@ -22,7 +22,7 @@ from . import hosts, paths, profile
 from .files import RecordError, write_lines
 from .flags import plural
 
-VERSION = '0.13.1'
+VERSION = '0.14.0'
 
 VERSION_TABLE = {
     '0.2.0': 'removed `worklog report`, `conduct status`, the `upstream` command and port, and the `/anomaly:pilot` skill',
@@ -56,6 +56,8 @@ VERSION_TABLE = {
                'conduct with runners needs git 2.38'),
     '0.13.1': ('transcripts are read from the active Claude profile (`CLAUDE_CONFIG_DIR`), and calls on Opus 5.6, '
                'Sonnet 5.6 and Fable 5.2 get a price'),
+    '0.14.0': ('the new `anomaly roadmap check` and the `/anomaly:roadmap` skill read, check and draw '
+               '`.anomaly/roadmap.md`'),
 }
 
 DASH = '—'

@@ -11,6 +11,20 @@ A release starts with a pull request that sets the new number in both files and 
 release-only key, whose public half is in `.github/allowed_signers`, and publishes a GitHub
 Release with that section as its notes (ADR-0068).
 
+## v0.14.0 — 2026-12-23
+
+Added:
+
+- `anomaly roadmap check` reads the tables of `.anomaly/roadmap.md`. It
+  reports broken links, cycles, bad rows and rows cut off from their
+  table, warns about finished units that the roadmap misses, and lists the
+  rows that can start. With `--graph` it prints the open rows as a Mermaid
+  diagram. A repo with no roadmap file needs no change. See
+  [ADR-0103](docs/adr/0103-the-roadmap-is-flat-rows-in-one-table-file.md).
+- The new skill `/anomaly:roadmap` shows the roadmap, draws it, proposes
+  updates and adds ideas as rows. It writes to the file only after your
+  yes.
+
 ## v0.13.1 — 2026-12-23
 
 Fixed:

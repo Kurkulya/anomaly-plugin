@@ -16,7 +16,7 @@ Three designs were compared: units that hold child units to any depth; flat rows
 
 ## Decision
 
-- **Storage.** One table file per repo. Columns are found by header name: `ID`, `Status` and `Depends on` are required, `Unit`, `Title`, `Evidence` and `Parent` are optional, other columns are ignored. Text outside tables is ignored. `Parent` is read and nothing uses it.
+- **Storage.** One table file per repo. Columns are found by header name: `ID`, `Status` and `Depends on` are required, `Unit`, `Title`, `Evidence` and `Parent` are optional, other columns are ignored. Other text is ignored, as are tables in fenced code; rows cut off from their table are a problem. `Parent` is read and nothing uses it.
 - **Identity.** An ID is a free token. IDs are never renumbered or reused.
 - **Dependencies.** Any row may depend on any row. An ID with no row, a duplicate ID, an empty ID and a cycle are problems.
 - **Status.** Stored in the row and set by the owner; a finished unit never sets it. The values are `STATUSES` in [`roadmap.py`](../../plugins/anomaly/anomaly_loop/roadmap.py).

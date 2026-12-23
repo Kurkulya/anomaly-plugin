@@ -85,7 +85,7 @@ STAGE_PORTS = {   # stage (a skill folder) -> the ports and roles its SKILL.md n
     'review': ('reviewers', 'conventions', 'review_code', 'review_combined', 'review_feature', 'review_security',
                'review', 'ui_check', 'browse'),
     'roadmap': (),
-    'setup':('tracker', 'issue_source'),
+    'setup': ('tracker', 'issue_source'),
     'ship': ('mr', 'ci', 'tracker'),
     'slice': ('gather', 'key_line', 'implement_wide', 'implement'),
     'specify': ('gather', 'adr_folder'),

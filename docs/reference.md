@@ -65,7 +65,7 @@ claude plugin install anomaly@anomaly-local
 Inside a running session, run `/reload-plugins` (or start a new session). The five loop skills,
 `anomaly:measure`, `anomaly:observe`, `anomaly:calibrate`, `anomaly:assess` and `anomaly:findings`,
 should now be listed, and the pipeline skills `anomaly:build`, `anomaly:conduct`, `anomaly:review`,
-`anomaly:ship`, `anomaly:diagnose`, `anomaly:architecture`, `anomaly:research`, `anomaly:decide` and
+`anomaly:ship`, `anomaly:diagnose`, `anomaly:architecture`, `anomaly:research`, `anomaly:decide`,
 `anomaly:tests` and `anomaly:roadmap` beside them, and `anomaly:interview`, `anomaly:setup`, `anomaly:specify` and `anomaly:slice` too.
 Only `/anomaly:explore` is slash-only: it is not in that list, and you start it by typing it.
 

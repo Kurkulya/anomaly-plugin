@@ -1,6 +1,6 @@
 ---
 name: roadmap
-description: Daily work with the roadmap: status and one pick for the next row, `graph`, `update` or `add <idea>`. Use for "roadmap", "what is next", "update the roadmap", "add this to the roadmap".
+description: Daily work with the roadmap, with status and one pick for the next row, `graph`, `update` or `add <idea>`. Use for "roadmap", "what is next", "update the roadmap", "add this to the roadmap".
 allowed-tools: Bash(anomaly *)
 ---
 

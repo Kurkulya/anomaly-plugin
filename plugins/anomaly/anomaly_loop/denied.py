@@ -25,8 +25,12 @@ def is_denied(error):
     return isinstance(error, OSError) and error.errno in DENIED_ERRNOS
 
 
+def is_native_windows():
+    return sys.platform == 'win32'
+
+
 def is_sandbox_denied(error):
-    return sys.platform != 'win32' and is_denied(error)
+    return not is_native_windows() and is_denied(error)
 
 
 def saved_later(error, kind, records):
@@ -79,7 +83,7 @@ def pasted_text(argv):
     """What to print so a person runs `argv` in their own terminal: the line, followed for a line that spans several
     lines (an argument with a newline) by `note: the command above spans <n> lines; paste all of them`. None on
     native Windows, for a command that is not safe to paste, and when the current folder no longer exists."""
-    if sys.platform == 'win32':
+    if is_native_windows():
         return None
     try:
         if not pasteable(argv):

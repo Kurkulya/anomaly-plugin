@@ -3558,9 +3558,6 @@ upgrade notice. The checks are in `doctor_lines`, `check_python`, `check_home` a
 
 ### Denied writes
 
-When the sandbox blocks `glab`, `mr put`, `mr ready` and `mr show` print the same `run in your own terminal:` line but exit 6, not 0.
-The terminal line of `mr put`, `ready` and `show` adds `--home <the home folder the call used>` when the call had no `--home` (see [MR](#mr)).
-
 A command that writes home answers an access to home that the sandbox or the file mode denies (an `OSError` of
 the set `DENIED_ERRNOS` in [`denied.py`](../plugins/anomaly/anomaly_loop/denied.py)) with one
 line, `run in your own terminal: <the exact command line>`, writes nothing more and exits 0; the
@@ -3570,6 +3567,9 @@ the `anomaly:` line and exit 2; so does every `OSError` on native Windows (`sys.
 a command line that holds a character a person could not paste safely. The line starts with `cd <quoted current folder> && ` before the interpreter, and an ASCII `'` or `\` in any argument, in the current folder, in the interpreter path or in the path of `scripts/anomaly.py` is refused (`anomaly:` line, exit 2): `shlex` quoting is not safe in fish. An argument with a newline is allowed, and a tab is refused; a line that spans several lines is followed by `note: the command above spans <n> lines; paste all of them`, and a current folder that no longer exists keeps the `anomaly:` line and exit 2. A command that writes more than one home file (`assess record` with `adopt`, and each
 `calibrate` action but `plan` and `usage`) first probes the folder of every target (`preflight`'s
 write probe, and `os.access` for a target that already exists); when one is denied it writes nothing and prints the line.
+
+When the sandbox blocks `glab`, `mr put`, `mr ready` and `mr show` print the same `run in your own terminal:` line but exit 6, not 0.
+The terminal line of `mr put`, `ready` and `show` adds `--home <the home folder the call used>` when the call had no `--home` (see [MR](#mr)).
 
 The record commands `worklog add`, `lens tally add`, `lens tally sum` and `observe apply` (except with `--file -` or `--lower`, below) do a **calm write** instead ([ADR-0076](adr/0076-a-denied-record-write-prints-a-saved-later-line.md); `denied.saved_later` in `denied.py` owns the line): they check the record first, and when the sandbox denies the write they print one `saved later: <kind> <record>` line per record and exit 0. The kinds, with what follows them:
 

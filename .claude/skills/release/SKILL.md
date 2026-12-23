@@ -13,7 +13,7 @@ Never create, push or move a tag, and never merge: the tag is CI's job and the m
 ## Steps
 
 1. **Start clean.** Run `git fetch origin`. Stop and tell the user when the working tree has changes, or when the branch to release from is not up to date with `origin/main`. Release from `main` unless the user names another base.
-2. **Check the roadmap.** Run `python plugins/anomaly/scripts/anomaly.py roadmap check`. Show the user each problem and warning line, and go on only after they fix the roadmap or accept those lines. With no roadmap file, go on. If the command fails (exit 2), show the error and stop.
+2. **Check the roadmap.** Run `python plugins/anomaly/scripts/anomaly.py roadmap check`. Show the user each problem and warning line, and go on only after they fix the roadmap or accept those lines. After a fix, run the check again. With no roadmap file, go on. If the command fails (exit 2), show the error and stop.
 3. **Collect.** Find the newest tag with `git describe --tags --abbrev=0 --match 'v*' origin/main`. List the commits since it with `git log --first-parent --oneline <tag>..origin/main`. For each merge, read its pull request title and body (`gh pr view <number>`), and note the ADRs that the range added (`git diff --name-only --diff-filter=A <tag>..origin/main -- docs/adr`). When the range is empty, say there is nothing to release and stop.
 4. **Propose the number.** Follow the rule in the `CHANGELOG.md` preamble. While the first number is 0:
    - a change that needs action from users (a removed or renamed command, skill or port, a file format change, a new required setting) is a minor step;

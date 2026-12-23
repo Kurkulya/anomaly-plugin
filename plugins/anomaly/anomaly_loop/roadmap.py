@@ -1,9 +1,10 @@
 """The roadmap: the rows of `.anomaly/roadmap.md` read from its markdown tables, and the `roadmap` command (ADR-0103).
 
 The file is parsed again on every run (no cache). A table is read when its header has an `ID` column; the columns
-are found by header name and any other column, any text outside tables and any table with no `ID` column is
-ignored, except that the `Unit` cells of every table name units. Tables in fenced code are not read. Run in a
-linked worktree, the command reads the file and the work units of the main checkout, where `.anomaly/` lives.
+are found by header name. Other columns, other text and tables with no `ID` column are ignored, except that the
+`Unit` cells of every table name units. Tables in fenced code are not read; rows cut off from their table are a
+problem. Run in a linked worktree, the command reads the file and the work units of the main checkout, where
+`.anomaly/` lives.
 `roadmap check` reports the problems of the tables, of the row IDs and of the `Depends on` links, one line each.
 It then warns, one line each, on a finished unit that no `Unit` cell names, on an `in-unit` row whose units are all
 finished and on an `mr.md` that cannot be read. With no problem it lists the rows that can start. With `--graph`
@@ -32,8 +33,7 @@ GRAPH_STYLES = {CAN_START_CLASS: 'fill:#d4edda,color:#000', IN_UNIT_CLASS: 'fill
                 WAITING_CLASS: 'fill:#eeeeee,color:#000'}
 
 CUT_BY_LINE = 'the line under the table does not start with |, so it and the rows below it are not read'
-CUT_BY_BLANK_LINE = ('the row is cut off from the table above by a blank line, so it and the rows below it are not '
-                     'read')
+CUT_OFF = 'the row is cut off from the table above, so it and the rows below it are not read'
 
 UNESCAPED_PIPE = re.compile(r'(?<!\\)\|')
 ALIGNMENT_CELL = re.compile(r':?-+:?')
@@ -108,11 +108,11 @@ def fenced_lines(lines):
     return fenced
 
 
-def table_blocks(lines):
-    """[(first line number, [lines])] of each run of consecutive lines that start with `|`, outside fenced code."""
+def table_blocks(lines, fenced):
+    """[(first line number, [lines])] of each run of consecutive lines that start with `|`, outside fenced code
+    (`fenced`, from fenced_lines)."""
     blocks = []
     run = None
-    fenced = fenced_lines(lines)
     for number, line in enumerate(lines, 1):
         if number - 1 not in fenced and line.lstrip().startswith('|'):
             if run is None:
@@ -137,25 +137,26 @@ def read_table(text):
     """The rows of every table with an `ID` column, and the problems found while reading them.
 
     A row of such a table is a row of the result whatever its cell count (a missing cell reads as empty), so the
-    count of rows is the count of table lines under the alignment row. A table cut short, by a line with no
-    leading `|` or by a blank line, is one problem on the first line cut off."""
+    count of rows is the count of table lines under the alignment row. A line with no leading `|` directly under
+    a table is one problem, and so is each later run of rows with no alignment row and no `ID` or `Unit` header."""
     rows, problems = [], []
     lines = text.splitlines()
     fenced = fenced_lines(lines)
-    table_end = None   # the last line of the table above, or of the rows a blank line cut off from it
-    for first, block in table_blocks(lines):
+    below_table = False   # a table with an `ID` column is above, with no other table since
+    cut_line = None       # the index of the CUT_BY_LINE line since the last block
+    for first, block in table_blocks(lines, fenced):
         header = split_cells(block[0])
         last = first + len(block) - 1
         aligned = len(block) > 1 and is_alignment_row(split_cells(block[1]))
+        same_cut = cut_line is not None and all(line.strip() for line in lines[cut_line:first - 1])
+        cut_line = None
         if 'ID' not in header:
-            if (table_end and not aligned and 'Unit' not in header
-                    and not any(line.strip() for line in lines[table_end:first - 1])):
-                problems.append(Problem(first, CUT_BY_BLANK_LINE))
-                table_end = last
-            else:
-                table_end = None
+            if aligned or 'Unit' in header:
+                below_table = False
+            elif below_table and not same_cut:
+                problems.append(Problem(first, CUT_OFF))
             continue
-        table_end = None
+        below_table = False
         if not aligned or len(split_cells(block[1])) != len(header):
             problems.append(Problem(first, 'the table has an ID column but no alignment row'))
             continue
@@ -174,9 +175,10 @@ def read_table(text):
                 problems.append(Problem(number, f'the row has {len(cells)} cells, the table has {len(header)} columns'))
             elif 'Status' in columns and row.status not in STATUSES:
                 problems.append(Problem(number, f"status '{row.status}' is not one of {', '.join(STATUSES)}"))
-        table_end = last
+        below_table = True
         if last < len(lines) and lines[last].strip() and last not in fenced and not HEADING.match(lines[last]):
             problems.append(Problem(last + 1, CUT_BY_LINE))
+            cut_line = last
     return Roadmap(rows, problems)
 
 
@@ -257,7 +259,8 @@ def graph_lines(rows):
 def unit_cells(text):
     """The names in the `Unit` cells of every table, one with no `ID` column or no alignment row included."""
     names = set()
-    for _, block in table_blocks(text.splitlines()):
+    lines = text.splitlines()
+    for _, block in table_blocks(lines, fenced_lines(lines)):
         header = split_cells(block[0])
         if 'Unit' not in header:
             continue

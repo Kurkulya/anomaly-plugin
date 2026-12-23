@@ -205,25 +205,27 @@ class RoadmapCheckTest(CheckCase):
             'read\n'
             'roadmap check: 1 rows, 1 problems, 0 warnings\n'), ''))
 
-    def test_a_heading_directly_under_a_table_ends_it(self):
-        self.roadmap(HEADER + '| Ka | One | — | idea | — |\n   ## Next\n' + HEADER + '| Kb | Two | — | idea | — |\n#\n')
-        self.assertEqual(self.check(), (0, 'can start: Ka, Kb\nroadmap check: 2 rows, 0 problems, 0 warnings\n', ''))
+    def test_a_block_start_directly_under_a_table_ends_it(self):
+        for start in ('   ## Next', '#'):
+            with self.subTest(start=start):
+                self.roadmap(HEADER + f'| Ka | One | — | idea | — |\n{start}\n\n' + HEADER
+                             + '| Kb | Two | — | idea | — |\n')
+                self.assertEqual(self.check(),
+                                 (0, 'can start: Ka, Kb\nroadmap check: 2 rows, 0 problems, 0 warnings\n', ''))
         self.roadmap(HEADER + '| Ka | One | — | idea | — |\n#1 | Two | — | idea | — |\n')
         found, summary = self.problems()
         self.assertEqual((sorted(found), summary), ([4], 'roadmap check: 1 rows, 1 problems, 0 warnings'))
         self.assertIn('does not start with |', found[4])
 
-    def test_rows_cut_off_by_a_blank_line_are_one_problem(self):
-        self.roadmap(HEADER + (
-            '| Ka | One | — | idea | — |\n'
-            '\n'
-            '| Kb | Two | — | idea | — |\n'
-            '| Kc | Three | — | idea | — |\n'
-        ))
-        self.assertEqual(self.check(), (1, (
-            f'{ROADMAP_FILE}:5: the row is cut off from the table above by a blank line, so it and the rows below it '
-            'are not read\n'
-            'roadmap check: 1 rows, 1 problems, 0 warnings\n'), ''))
+    def test_rows_cut_off_from_their_table_are_one_problem_whatever_stands_between(self):
+        for between in ('\n', '## Next\n', '```\ncode\n```\n', '\n<!-- note -->\n', '\nProse.\n\n'):
+            with self.subTest(between=between):
+                self.roadmap(HEADER + '| Ka | One | — | idea | — |\n' + between
+                             + '| Kb | Two | — | idea | — |\n| Kc | Three | — | idea | — |\n')
+                self.assertEqual(self.check(), (1, (
+                    f'{ROADMAP_FILE}:{4 + between.count(chr(10))}: the row is cut off from the table above, so it and '
+                    'the rows below it are not read\n'
+                    'roadmap check: 1 rows, 1 problems, 0 warnings\n'), ''))
 
     def test_prose_a_second_table_and_a_unit_table_after_a_blank_line_are_valid(self):
         self.roadmap(HEADER + '| Ka | One | — | idea | — |\n\nProse.\n\n' + HEADER + '| Kb | Two | — | idea | — |\n'
@@ -243,7 +245,9 @@ class RoadmapCheckTest(CheckCase):
             'roadmap check: 2 rows, 1 problems, 0 warnings\n'), ''))
 
     def test_a_fence_that_is_never_closed_hides_no_table(self):
-        self.roadmap('```\n\n' + HEADER + '| Ka | One | — | idea | — |\n')
+        """A shorter fence after it still counts."""
+        self.roadmap('````\n\n```\n' + HEADER + '| Kx | Example | — | idea | — |\n```\n\n' + HEADER
+                     + '| Ka | One | — | idea | — |\n')
         self.assertEqual(self.check(), (0, 'can start: Ka\nroadmap check: 1 rows, 0 problems, 0 warnings\n', ''))
 
     def test_an_unknown_id_a_duplicate_id_and_an_empty_id_are_a_problem_each(self):

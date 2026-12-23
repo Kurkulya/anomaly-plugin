@@ -77,7 +77,7 @@ With no `Tests:` line, run steps 1-2, step 3 if the area has e2e specs, and step
 
 When a step names `command wide_tests`: unset runs the touched tests only; a command that cannot start, or runs longer than 10 minutes, counts as red.
 
-**CI check**. Run `ci log` (in `build verify`, or alone) on the integration tip. Exit 0 merges (say "no CI gate" if printed). Exit 1 stops. Exit 3 (running), 5 (no pipeline) or 6 (CI tool denied: CI not checked) merges and says so (`build verify`'s stop line is expected). At 6 with a unit folder, write one `log add` line. Exit 2 or 4 stops and reports, never green.
+**CI check**. Run `ci log` (in `build verify`, or alone) on the integration tip. Exit 0 merges (say "no CI gate" if printed). Exit 1 stops. Exit 3 (running), 5 (no pipeline) or 6 (CI not checked) merges and says so (`build verify`'s stop line is expected). At 6 with a unit folder, `log add` one `ci not checked <NN-slug>`. Exit 2 or 4 stops and reports, never green.
 
 **Merge**, on the integration branch:
 1. Run `check pre-merge`. A failed line or exit 2 blocks the merge.

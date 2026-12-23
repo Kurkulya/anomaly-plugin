@@ -56,3 +56,7 @@ A replay that cannot see the effect gives a `fail` or a `pass` that says nothing
 - [ ] A window of 1 to 2 weeks holds few tickets, so some verdicts will be "cannot tell". Owner: VK · revisit 2027-03-17.
 - [ ] The audit's groups are one model's judgement. Owner: VK · revisit 2027-03-17.
 - [ ] The metrics are counted by hand from the lens lines and `held.md`; no command prints them. Owner: VK · revisit 2027-03-17.
+
+## Outcome
+
+The six levers landed within 2 days, not 1 to 2 weeks apart, so they got one verdict on 2026-12-23: cannot tell, all kept.

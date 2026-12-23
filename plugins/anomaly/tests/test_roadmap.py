@@ -352,6 +352,14 @@ class RoadmapCheckTest(CheckCase):
         self.assertTrue(exact.endswith('d' * 40), labels)
         self.assertEqual(bare, 'Kn', labels)
 
+    def test_control_characters_of_the_file_print_as_question_marks(self):
+        linked = HEADER + '| K\x1ba | One\x07 | — | planned | — |\n| Kb | Two | K\x1ba | planned | — |\n'
+        self.roadmap(linked)
+        self.assertEqual(self.check(), (0, 'can start: K?a\nroadmap check: 2 rows, 0 problems, 0 warnings\n', ''))
+        self.assertEqual(sorted(self.diagram()[0].values()), ['K?a: One?', 'Kb: Two'])
+        self.roadmap(linked + '| Kc | Three | — | \x1b[2J | — |\n')
+        self.assertIn("status '?[2J' is not", self.problems()[0][5])
+
     def test_graph_with_no_link_between_open_rows_says_so(self):
         self.roadmap(HEADER + '| Ka | One | — | done | — |\n| Kb | Two | Ka | planned | — |\n'
                               '| Kc | Three | — | idea | — |\n')

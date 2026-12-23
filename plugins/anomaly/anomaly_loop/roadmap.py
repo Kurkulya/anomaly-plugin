@@ -15,6 +15,7 @@ from typing import NamedTuple
 
 from . import files, gitrepo, mr, progress
 from .check import blocker_cycle
+from .pkg_facts import printable
 
 ROADMAP_FILE = '.anomaly/roadmap.md'
 STATUSES = ('idea', 'planned', 'in-unit', 'done', 'dropped')
@@ -330,15 +331,15 @@ def run_check(args, environ):
     table = read_table(text)
     problems = table.problems + id_problems(table.rows) + cycle_problems(table.rows)
     if args.graph and not problems:
-        print('\n'.join(graph_lines(table.rows)))
+        print(printable('\n'.join(graph_lines(table.rows))))
         return 0
     warnings = unit_warnings(table.rows, unit_cells(text), finished_units(root))
     for problem in problems:
-        print(f'{ROADMAP_FILE}:{problem.line}: {problem.text}')
+        print(printable(f'{ROADMAP_FILE}:{problem.line}: {problem.text}'))
     if not args.graph:
         for warning in warnings:
-            print(f'warning: {warning}')
+            print(printable(f'warning: {warning}'))
     if not problems:
-        print(f"can start: {', '.join(row.id for row in startable_rows(table.rows)) or 'none'}")
+        print(printable(f"can start: {', '.join(row.id for row in startable_rows(table.rows)) or 'none'}"))
     print(f'roadmap check: {len(table.rows)} rows, {len(problems)} problems, {len(warnings)} warnings')
     return 1 if problems else 0

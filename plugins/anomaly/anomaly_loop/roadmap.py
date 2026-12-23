@@ -38,6 +38,7 @@ CUT_BY_BLANK_LINE = ('the row is cut off from the table above by a blank line, s
 UNESCAPED_PIPE = re.compile(r'(?<!\\)\|')
 ALIGNMENT_CELL = re.compile(r':?-+:?')
 FENCE = re.compile(r' {0,3}(`{3,}|~{3,})(.*)')
+HEADING = re.compile(r' {0,3}#{1,6}(\s|$)')
 
 
 class Row(NamedTuple):
@@ -174,7 +175,7 @@ def read_table(text):
             elif 'Status' in columns and row.status not in STATUSES:
                 problems.append(Problem(number, f"status '{row.status}' is not one of {', '.join(STATUSES)}"))
         table_end = last
-        if last < len(lines) and lines[last].strip() and last not in fenced:
+        if last < len(lines) and lines[last].strip() and last not in fenced and not HEADING.match(lines[last]):
             problems.append(Problem(last + 1, CUT_BY_LINE))
     return Roadmap(rows, problems)
 

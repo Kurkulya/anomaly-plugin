@@ -205,6 +205,14 @@ class RoadmapCheckTest(CheckCase):
             'read\n'
             'roadmap check: 1 rows, 1 problems, 0 warnings\n'), ''))
 
+    def test_a_heading_directly_under_a_table_ends_it(self):
+        self.roadmap(HEADER + '| Ka | One | — | idea | — |\n   ## Next\n' + HEADER + '| Kb | Two | — | idea | — |\n#\n')
+        self.assertEqual(self.check(), (0, 'can start: Ka, Kb\nroadmap check: 2 rows, 0 problems, 0 warnings\n', ''))
+        self.roadmap(HEADER + '| Ka | One | — | idea | — |\n#1 | Two | — | idea | — |\n')
+        found, summary = self.problems()
+        self.assertEqual((sorted(found), summary), ([4], 'roadmap check: 1 rows, 1 problems, 0 warnings'))
+        self.assertIn('does not start with |', found[4])
+
     def test_rows_cut_off_by_a_blank_line_are_one_problem(self):
         self.roadmap(HEADER + (
             '| Ka | One | — | idea | — |\n'

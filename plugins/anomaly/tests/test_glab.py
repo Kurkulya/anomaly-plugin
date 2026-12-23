@@ -10,6 +10,9 @@ from unittest import mock
 
 from anomaly_loop import constants, glab
 
+DENIED_REASONS = ('permission denied', 'operation not permitted', 'read-only file system')
+MAC_CHECK = 'tls: failed to verify certificate: x509: OSStatus -26276'
+
 
 def done(stdout='', code=0, stderr=''):
     return subprocess.CompletedProcess(['glab'], code, stdout, stderr)
@@ -126,6 +129,48 @@ class CallTest(unittest.TestCase):
         self.answers(done(code=1, stderr=f'open /{"d" * 300}/config.yml: permission denied'))
         with self.assertRaises(glab.CiDenied):
             glab.api('p')
+
+    def assert_read_and_write_raise(self, kind, said):
+        self.answers(*[done(code=1, stderr=said)] * 2)
+        for name, failing in (('read', lambda: glab.api('p')), ('write', lambda: glab.send('p', []))):
+            with self.subTest(call=name, said=said):
+                with self.assertRaises(glab.CiError) as caught:
+                    failing()
+                self.assertIs(type(caught.exception), kind)
+
+    def assert_denied_when_split(self, verb):
+        for why in DENIED_REASONS:
+            whole = f'{verb} /home/u/.config/glab-cli/config.yml: {why}'
+            breaks = [whole.replace(' ', '\n', 1), whole.replace('/config.yml', '/\nconfig.yml'), whole.replace(': ', ':\n')]
+            breaks += [whole.replace(why, why[:at] + '\n' + why[at + 1:])
+                       for at, char in enumerate(why) if char == ' ']
+            for split in breaks:
+                for indent in ('', '    '):
+                    self.assert_read_and_write_raise(glab.CiDenied, split.replace('\n', '\n' + indent))
+
+    def test_a_denied_file_split_over_lines_is_still_a_denied_tool(self):
+        self.assert_denied_when_split('open')
+
+    def test_a_folder_the_tool_may_not_create_is_a_denied_tool(self):
+        for why in DENIED_REASONS:
+            self.assert_read_and_write_raise(glab.CiDenied, f'mkdir /home/u/.config/glab-cli: {why}')
+        self.assert_denied_when_split('mkdir')
+
+    def test_the_blocked_certificate_check_of_a_mac_is_a_denied_tool(self):
+        for said in (MAC_CHECK, MAC_CHECK.replace('OSStatus ', 'OSStatus\n  ')):
+            self.assert_read_and_write_raise(glab.CiDenied, said)
+
+    def test_another_os_status_of_a_mac_is_a_plain_error(self):
+        for number in ('-26275', '-262760'):
+            self.assert_read_and_write_raise(glab.CiError, MAC_CHECK.replace('-26276', number))
+
+    def test_an_http_refusal_is_a_plain_error_also_beside_a_text_of_a_sandbox(self):
+        for said in ('mkdir /home/u/.config/glab-cli: permission denied', MAC_CHECK,
+                     'open /home/u/.config/glab-cli/\n  config.yml: permission denied'):
+            self.assert_read_and_write_raise(glab.CiError, f'{said}\nHTTP 403')
+
+    def test_the_word_open_and_a_reason_on_two_lines_with_no_path_are_a_plain_error(self):
+        self.assert_read_and_write_raise(glab.CiError, 'could not open the merge request\nremote: permission denied')
 
     def test_the_failure_reason_is_one_short_line(self):
         self.answers(done(code=1, stderr='first\nsecond ' + 'x' * 500))

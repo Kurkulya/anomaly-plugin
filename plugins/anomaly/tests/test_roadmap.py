@@ -193,6 +193,59 @@ class RoadmapCheckTest(CheckCase):
             f'{ROADMAP_FILE}:3: the table has an ID column but no alignment row\n'
             'roadmap check: 0 rows, 1 problems, 0 warnings\n'), ''))
 
+    def test_a_line_under_a_table_that_does_not_start_with_a_pipe_is_one_problem(self):
+        """The rows under it are cut off too: one problem for the cut, on the first cut line."""
+        self.roadmap(HEADER + (
+            '| Ka | One | — | idea | — |\n'
+            'Kb | Two | — | idea | — |\n'
+            '| Kc | Three | — | idea | — |\n'
+        ))
+        self.assertEqual(self.check(), (1, (
+            f'{ROADMAP_FILE}:4: the line under the table does not start with |, so it and the rows below it are not '
+            'read\n'
+            'roadmap check: 1 rows, 1 problems, 0 warnings\n'), ''))
+
+    def test_a_heading_directly_under_a_table_ends_it(self):
+        self.roadmap(HEADER + '| Ka | One | — | idea | — |\n   ## Next\n' + HEADER + '| Kb | Two | — | idea | — |\n#\n')
+        self.assertEqual(self.check(), (0, 'can start: Ka, Kb\nroadmap check: 2 rows, 0 problems, 0 warnings\n', ''))
+        self.roadmap(HEADER + '| Ka | One | — | idea | — |\n#1 | Two | — | idea | — |\n')
+        found, summary = self.problems()
+        self.assertEqual((sorted(found), summary), ([4], 'roadmap check: 1 rows, 1 problems, 0 warnings'))
+        self.assertIn('does not start with |', found[4])
+
+    def test_rows_cut_off_by_a_blank_line_are_one_problem(self):
+        self.roadmap(HEADER + (
+            '| Ka | One | — | idea | — |\n'
+            '\n'
+            '| Kb | Two | — | idea | — |\n'
+            '| Kc | Three | — | idea | — |\n'
+        ))
+        self.assertEqual(self.check(), (1, (
+            f'{ROADMAP_FILE}:5: the row is cut off from the table above by a blank line, so it and the rows below it '
+            'are not read\n'
+            'roadmap check: 1 rows, 1 problems, 0 warnings\n'), ''))
+
+    def test_prose_a_second_table_and_a_unit_table_after_a_blank_line_are_valid(self):
+        self.roadmap(HEADER + '| Ka | One | — | idea | — |\n\nProse.\n\n' + HEADER + '| Kb | Two | — | idea | — |\n'
+                     '\n' + HEADER + '| Kc | Three | — | idea | — |\n\n| Work | Unit |\n| no alignment row | u-x |\n')
+        self.assertEqual(self.check(), (0, 'can start: Ka, Kb, Kc\nroadmap check: 3 rows, 0 problems, 0 warnings\n',
+                                        ''))
+
+    def test_a_table_in_a_fenced_code_block_is_not_read(self):
+        """Both fence marks, one indented; a fence directly under a table ends it; `~~~` does not close a backtick
+        fence; the line numbers after the blocks stay right."""
+        fenced = HEADER + '| Kx | Example | — | idea | — |\n'
+        self.roadmap(HEADER + '| Ka | One | — | idea | — |\n'                                   # 1 to 3
+                     f'```md\n~~~\n{fenced}```\n\n   ~~~\n{fenced}   ~~~\n\n'                   # 4 to 16
+                     + HEADER + '| Kb | Two | — | started | — |\n')                             # 17 to 19
+        self.assertEqual(self.check(), (1, (
+            f"{ROADMAP_FILE}:19: status 'started' is not one of idea, planned, in-unit, done, dropped\n"
+            'roadmap check: 2 rows, 1 problems, 0 warnings\n'), ''))
+
+    def test_a_fence_that_is_never_closed_hides_no_table(self):
+        self.roadmap('```\n\n' + HEADER + '| Ka | One | — | idea | — |\n')
+        self.assertEqual(self.check(), (0, 'can start: Ka\nroadmap check: 1 rows, 0 problems, 0 warnings\n', ''))
+
     def test_an_unknown_id_a_duplicate_id_and_an_empty_id_are_a_problem_each(self):
         """Lines: 3 and 4 good rows, 5 an ID with no row, 6 and 7 the ID of line 4 again, 8 and 9 an empty ID."""
         self.roadmap(HEADER + (
@@ -306,6 +359,23 @@ class RoadmapCheckTest(CheckCase):
         self.assertTrue(long.endswith(f'a#quot;{"b" * 38}…'), labels)
         self.assertTrue(exact.endswith('d' * 40), labels)
         self.assertEqual(bare, 'Kn', labels)
+
+    def test_control_characters_of_the_file_print_as_question_marks(self):
+        linked = HEADER + '| K\x1ba | One\x07 | — | planned | — |\n| Kb | Two | K\x1ba | planned | — |\n'
+        self.roadmap(linked)
+        self.assertEqual(self.check(), (0, 'can start: K?a\nroadmap check: 2 rows, 0 problems, 0 warnings\n', ''))
+        self.assertEqual(sorted(self.diagram()[0].values()), ['K?a: One?', 'Kb: Two'])
+        self.roadmap(linked + '| Kc | Three | — | \x1b[2J | — |\n')
+        self.assertIn("status '?[2J' is not", self.problems()[0][5])
+
+    def test_graph_labels_write_a_hash_as_its_code_after_the_cut(self):
+        """A `#quot;` in the text stays text, and the cut counts a `#` as one character."""
+        self.roadmap(HEADER + (
+            '| #1 | a #quot; "b" | — | idea | — |\n'
+            f'| Kl | {"x" * 39}#yy | #1 | idea | — |\n'
+        ))
+        self.assertEqual(sorted(self.diagram()[0].values()),
+                         ['#35;1: a #35;quot; #quot;b#quot;', f'Kl: {"x" * 39}#35;…'])
 
     def test_graph_with_no_link_between_open_rows_says_so(self):
         self.roadmap(HEADER + '| Ka | One | — | done | — |\n| Kb | Two | Ka | planned | — |\n'

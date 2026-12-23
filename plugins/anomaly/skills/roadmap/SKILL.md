@@ -34,7 +34,9 @@ Write nothing. Run `roadmap check` and read the roadmap file. Show:
 - the rows with status `in-unit`
 - the rows that can start
 - the warnings
-- one pick for the next row, with its reason, taken from the order and the goal the file states
+- one pick for the next row, only from the `can start:` rows, with its reason taken from the
+  order and the goal the file states. With `can start: none`, say so and give no pick. When the
+  file states no order or goal, say so and ask the user.
 
 When the check finds a problem, show the problems, give no start list and no pick, and offer
 `update`.
@@ -59,5 +61,6 @@ Write after the user's yes and run `roadmap check` again.
 ## `add <idea>`
 
 Read the roadmap file. Draft one row, or several when the idea is too big for one unit. Each row
-has the next free number of its plan, a title, a size, dependencies and a done-when text. Write
-after the user's yes and run `roadmap check` again.
+has the next free number of its plan, a title, a size, dependencies, a done-when text and the
+status `idea`, with `—` in every other column of its table. Write after the user's yes and run
+`roadmap check` again.

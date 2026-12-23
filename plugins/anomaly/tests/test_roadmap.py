@@ -193,6 +193,36 @@ class RoadmapCheckTest(CheckCase):
             f'{ROADMAP_FILE}:3: the table has an ID column but no alignment row\n'
             'roadmap check: 0 rows, 1 problems, 0 warnings\n'), ''))
 
+    def test_a_line_under_a_table_that_does_not_start_with_a_pipe_is_one_problem(self):
+        """The rows under it are cut off too: one problem for the cut, on the first cut line."""
+        self.roadmap(HEADER + (
+            '| Ka | One | — | idea | — |\n'
+            'Kb | Two | — | idea | — |\n'
+            '| Kc | Three | — | idea | — |\n'
+        ))
+        self.assertEqual(self.check(), (1, (
+            f'{ROADMAP_FILE}:4: the line under the table does not start with |, so it and the rows below it are not '
+            'read\n'
+            'roadmap check: 1 rows, 1 problems, 0 warnings\n'), ''))
+
+    def test_rows_cut_off_by_a_blank_line_are_one_problem(self):
+        self.roadmap(HEADER + (
+            '| Ka | One | — | idea | — |\n'
+            '\n'
+            '| Kb | Two | — | idea | — |\n'
+            '| Kc | Three | — | idea | — |\n'
+        ))
+        self.assertEqual(self.check(), (1, (
+            f'{ROADMAP_FILE}:5: the row is cut off from the table above by a blank line, so it and the rows below it '
+            'are not read\n'
+            'roadmap check: 1 rows, 1 problems, 0 warnings\n'), ''))
+
+    def test_prose_a_second_table_and_a_unit_table_after_a_blank_line_are_valid(self):
+        self.roadmap(HEADER + '| Ka | One | — | idea | — |\n\nProse.\n\n' + HEADER + '| Kb | Two | — | idea | — |\n'
+                     '\n' + HEADER + '| Kc | Three | — | idea | — |\n\n| Work | Unit |\n| no alignment row | u-x |\n')
+        self.assertEqual(self.check(), (0, 'can start: Ka, Kb, Kc\nroadmap check: 3 rows, 0 problems, 0 warnings\n',
+                                        ''))
+
     def test_an_unknown_id_a_duplicate_id_and_an_empty_id_are_a_problem_each(self):
         """Lines: 3 and 4 good rows, 5 an ID with no row, 6 and 7 the ID of line 4 again, 8 and 9 an empty ID."""
         self.roadmap(HEADER + (

@@ -30,6 +30,10 @@ CAN_START_CLASS, IN_UNIT_CLASS, WAITING_CLASS = 'canStart', 'inUnit', 'waiting'
 GRAPH_STYLES = {CAN_START_CLASS: 'fill:#d4edda,color:#000', IN_UNIT_CLASS: 'fill:#cce5ff,color:#000',
                 WAITING_CLASS: 'fill:#eeeeee,color:#000'}
 
+CUT_BY_LINE = 'the line under the table does not start with |, so it and the rows below it are not read'
+CUT_BY_BLANK_LINE = ('the row is cut off from the table above by a blank line, so it and the rows below it are not '
+                     'read')
+
 UNESCAPED_PIPE = re.compile(r'(?<!\\)\|')
 ALIGNMENT_CELL = re.compile(r':?-+:?')
 
@@ -113,13 +117,25 @@ def read_table(text):
     """The rows of every table with an `ID` column, and the problems found while reading them.
 
     A row of such a table is a row of the result whatever its cell count (a missing cell reads as empty), so the
-    count of rows is the count of table lines under the alignment row."""
+    count of rows is the count of table lines under the alignment row. A table cut short, by a line with no
+    leading `|` or by a blank line, is one problem on the first line cut off."""
     rows, problems = [], []
-    for first, block in table_blocks(text.splitlines()):
+    lines = text.splitlines()
+    table_end = None   # the last line of the table above, or of the rows a blank line cut off from it
+    for first, block in table_blocks(lines):
         header = split_cells(block[0])
+        last = first + len(block) - 1
+        aligned = len(block) > 1 and is_alignment_row(split_cells(block[1]))
         if 'ID' not in header:
+            if (table_end and not aligned and 'Unit' not in header
+                    and not any(line.strip() for line in lines[table_end:first - 1])):
+                problems.append(Problem(first, CUT_BY_BLANK_LINE))
+                table_end = last
+            else:
+                table_end = None
             continue
-        if len(block) < 2 or not is_alignment_row(split_cells(block[1])) or len(split_cells(block[1])) != len(header):
+        table_end = None
+        if not aligned or len(split_cells(block[1])) != len(header):
             problems.append(Problem(first, 'the table has an ID column but no alignment row'))
             continue
         columns = {}
@@ -137,6 +153,9 @@ def read_table(text):
                 problems.append(Problem(number, f'the row has {len(cells)} cells, the table has {len(header)} columns'))
             elif 'Status' in columns and row.status not in STATUSES:
                 problems.append(Problem(number, f"status '{row.status}' is not one of {', '.join(STATUSES)}"))
+        table_end = last
+        if last < len(lines) and lines[last].strip():
+            problems.append(Problem(last + 1, CUT_BY_LINE))
     return Roadmap(rows, problems)
 
 

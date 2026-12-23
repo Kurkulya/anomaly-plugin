@@ -33,9 +33,8 @@ NETWORK_ERROR = re.compile(
 # What a failed call says when the operating system blocks a file, as under a sandbox: `open`, the
 # path, the error. A bare "permission denied" or "operation not permitted" (a dial) does not match,
 # and an answer that names an HTTP 4xx status, or a 401 or 403 by its reason phrase (HTTP_REFUSAL),
-# is never read as denied. The exact glab
-# wording on a sandboxed host is unconfirmed: a failure it does not match is not CiDenied, so it
-# also never reads as green.
+# is never read as denied. The exact glab wording on a sandboxed host is unconfirmed: a failure it
+# does not match is not CiDenied, so it also never reads as green.
 FILE_DENIED = re.compile(
     r'\bopen (?:(?!: )[^\n])+: (?:permission denied|operation not permitted|read-only file system)',
     re.IGNORECASE)

@@ -4938,6 +4938,59 @@ class DeniedCiToolDocsTest(unittest.TestCase):
                             'ship does not stop on exit 6 as never green')
         assert_one_sentence(self, sentences, [r'(?i)\buser\b', r'(?i)\bchecks?\b', r'(?i)\bpipeline\b'],
                             'ship does not leave the pipeline check to the user')
+        assert_one_sentence(self, sentences, [r'(?i)\basks?\b', r'(?i)\buser\b', r'(?i)\bcheck\b', r'(?i)\bpipeline\b'],
+                            'ship does not ask the user to check the pipeline')
+        assert_one_sentence(self, sentences, [r'(?i)\bonly\b', r'(?i)\buser says\b', r'(?i)\bgreen\b',
+                                              r'(?i)tracker re-check\b.*\bmr ready\b'],
+                            'ship does not go on to the tracker re-check, then mr ready, only on a green the user states')
+
+    def test_ship_shows_the_terminal_line_of_a_blocked_mr_command_waits_and_runs_nothing_itself(self):
+        blocks = self.blocks('ship/SKILL.md')
+        assert_one_sentence(self, blocks, [r'\b6\b', r'\bput\b', r'\bready\b', r'\bshow\b', r'run in your own terminal|terminal line'],
+                            'ship SKILL.md does not name exit 6 of mr put, ready and show with the terminal line')
+        sentences = self.sentences(blocks)
+        assert_one_sentence(self, sentences, [r'(?i)\bunchanged\b', r'(?i)\bwaits?\b'],
+                            'ship does not show the terminal line unchanged and wait')
+        assert_one_sentence(self, sentences, [r'(?i)\b(?:neither|never|not)\b', r'(?i)\bagain\b', r'\bglab\b'],
+                            'ship does not say it runs neither the command again nor glab itself')
+
+    def test_ship_names_the_check_after_the_wait_for_each_mr_command(self):
+        sentences = self.sentences(self.blocks('ship/SKILL.md'))
+        for case, patterns in (
+                ('a first put', [r'\bput\b', r'\bMR:', r'(?i)\b(?:no|without)\b', r'(?i)\bbefore\b']),
+                ('a put that replaces a body', [r'\bput\b', r'(?i)\breplaces?\b', r'(?i)\bbody\b',
+                                                r'(?i)\buser says\b', r'(?i)\bdone\b']),
+                ('ready of a work unit', [r'\bready\b', r'\bReady:', r'(?i)\bunit\b', r'(?i)\bhead\b']),
+                ('ready on the light path', [r'\bready\b', r'(?i)\blight path\b', r'(?i)\buser says\b', r'(?i)\bdone\b']),
+                ('show', [r'\bshow\b', r'(?i)\bpastes?\b', r'\bmergeable:'])):
+            with self.subTest(case):
+                assert_one_sentence(self, sentences, patterns, f'ship names no check after the wait for {case}')
+
+    def test_ship_shows_the_terminal_line_again_and_does_not_go_on_when_the_check_fails(self):
+        assert_one_sentence(self, self.sentences(self.blocks('ship/SKILL.md')),
+                            [r'(?i)\bcheck\b[^.;]*\bfails?\b|\bfail(?:s|ed)\b[^.;]*\bcheck\b', r'(?i)\bagain\b',
+                             r'(?i)\bwaits?\b', r'(?i)\b(?:not|never)\b[^.;]*\b(?:go|goes) on\b'],
+                            'ship does not show the line again, wait and hold when the check fails')
+
+    def test_the_reference_states_the_terminal_line_of_the_mr_commands_in_both_sections(self):
+        if not self.REFERENCE.is_file():
+            self.skipTest('no docs/reference.md two folders above the plugin: an installed copy, not the repository')
+        text = self.REFERENCE.read_text(encoding='utf-8')
+        for heading in ('## MR', '### Denied writes'):
+            with self.subTest(heading):
+                section = re.split(r'\n##+ ', text.split(f'\n{heading}\n', 1)[1])[0]
+                blocks = rule_sentences(section.replace('`', ''))
+                line = r'run in your own terminal|terminal line'
+                assert_one_sentence(self, blocks, [line, r'\b6\b', r'\bput\b', r'\bready\b', r'\bshow\b'],
+                                    f'{heading} does not state the terminal line and exit 6 of the three commands')
+                assert_one_sentence(self, blocks, [line, r'--home\b', r'\bput\b', r'\bready\b', r'\bshow\b'],
+                                    f'{heading} does not state the --home rule of the terminal line')
+
+    def blocks(self, doc):
+        return rule_sentences((self.SKILLS / doc).read_text(encoding='utf-8').replace('`', '').replace('*', ''))
+
+    def sentences(self, blocks):
+        return [sentence for block in blocks for sentence in re.split(r'(?<=[.;])\s+', block)]
 
     def test_the_reference_lists_exit_6_in_the_ci_exit_codes(self):
         if not self.REFERENCE.is_file():

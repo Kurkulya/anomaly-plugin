@@ -6,8 +6,9 @@ The merge request calls of the `glab` adapter of the `mr` port are at the end of
 The tool's JSON is read here, in Python. A call that fails with a network error is retried
 (constants.CI_ATTEMPTS tries); when every try fails the error is CiUnreachable, which `ci watch`
 and `ci log` turn into their own exit code, so that a dead watch can never read as a green
-pipeline. A tool that may not start, or a failed call that names a file it may not open, is
-CiDenied, which they turn into another one. Any other failure is a plain CiError. Only network
+pipeline. A tool that may not start, or a failed call (a read or a write) that names a file it may
+not open, is CiDenied, which they turn into another one, as `mr put`, `ready` and `show` do with
+their terminal line. Any other failure is a plain CiError. Only network
 errors are retried. Nothing here reads the clock: the pause between tries is `pause`, so tests
 replace it.
 """
@@ -95,6 +96,12 @@ def reason(done):
     return text[:REASON_MAX_CHARS]
 
 
+def names_denied_file(done):
+    """True when the failed call `done` names a file it may not open and no HTTP refusal."""
+    said = done.stderr or ''   # the whole text: `reason` may cut the error off a long path
+    return bool(FILE_DENIED.search(said)) and not HTTP_REFUSAL.search(said)
+
+
 def call(path, environ=None):
     """The output text of `glab api <path>`, with network errors retried."""
     detail = ''
@@ -103,8 +110,7 @@ def call(path, environ=None):
         if done.returncode == 0:
             return done.stdout
         detail = reason(done)
-        said = done.stderr or ''   # the whole text: `detail` may cut the error off a long path
-        if FILE_DENIED.search(said) and not HTTP_REFUSAL.search(said):
+        if names_denied_file(done):
             raise CiDenied(f'glab api failed: {detail}')
         if not NETWORK_ERROR.search(detail):
             raise CiError(f'glab api failed: {detail}')
@@ -136,14 +142,15 @@ READY_MUTATION = ('mutation($path: ID!, $iid: String!) '
 
 def send(path, fields, method=None, environ=None):
     """Run `glab api <path> [--method M] -f key=value ...` once and return the answer text. A write is never
-    retried (a repeat after a network error could make a second merge request); a failure is a CiError that says
-    what the tool said. The values go from Python as one argument each."""
+    retried (a repeat after a network error could make a second merge request); a failure is a CiError (CiDenied
+    for a file the tool may not open) that says what the tool said. The values go from Python as one argument each."""
     args = ['api', path] + (['--method', method] if method else [])
     for key, value in fields:
         args += ['-f', f'{key}={value}']
     done = run(*args, environ=environ)
     if done.returncode != 0:
-        raise CiError(f'glab api failed: {reason(done)}')
+        kind = CiDenied if names_denied_file(done) else CiError
+        raise kind(f'glab api failed: {reason(done)}')
     return done.stdout
 
 

@@ -360,6 +360,15 @@ class RoadmapCheckTest(CheckCase):
         self.roadmap(linked + '| Kc | Three | — | \x1b[2J | — |\n')
         self.assertIn("status '?[2J' is not", self.problems()[0][5])
 
+    def test_graph_labels_write_a_hash_as_its_code_after_the_cut(self):
+        """A `#quot;` in the text stays text, and the cut counts a `#` as one character."""
+        self.roadmap(HEADER + (
+            '| #1 | a #quot; "b" | — | idea | — |\n'
+            f'| Kl | {"x" * 39}#yy | #1 | idea | — |\n'
+        ))
+        self.assertEqual(sorted(self.diagram()[0].values()),
+                         ['#35;1: a #35;quot; #quot;b#quot;', f'Kl: {"x" * 39}#35;…'])
+
     def test_graph_with_no_link_between_open_rows_says_so(self):
         self.roadmap(HEADER + '| Ka | One | — | done | — |\n| Kb | Two | Ka | planned | — |\n'
                               '| Kc | Three | — | idea | — |\n')

@@ -227,7 +227,7 @@ def node_label(row):
     if len(title) > GRAPH_TITLE_CHARS:
         title = title[:GRAPH_TITLE_CHARS] + '…'
     label = f'{row.id}: {title}' if title else row.id
-    return label.replace('"', '#quot;').replace('`', '')
+    return label.replace('#', '#35;').replace('"', '#quot;').replace('`', '')
 
 
 def graph_lines(rows):

@@ -2301,7 +2301,7 @@ anomaly mr cleanup  [<work unit folder>] [--repo <dir>] [--home <dir>]
   The body reaches `gh` on its standard input (`--body-file -` for `gh pr create`, `-F body=@-` for the
   REST call `gh api -X PATCH repos/<project>/pulls/<number>` that replaces a body, since `gh pr edit`
   fails on gh 2.46 with the deprecated Projects classic query) and `glab api` as one argument; a write
-  is tried once, and a failed call prints the tool's message (exit 2).
+  is tried once, and a failed call prints the tool's message (exit 2; see **A blocked `glab`** below).
   TODO(VK, revisit 2027-01-15): verify mr put, ready and show against a live gitlab.com project
 - **put.** Reads the title from the first `Title:` line of the body file (`mr-body.md`, or the sibling
   `<name>.mr-body.md` of an ad-hoc ticket) and the body from the lines after the blank line that follows
@@ -2325,6 +2325,12 @@ anomaly mr cleanup  [<work unit folder>] [--repo <dir>] [--home <dir>]
   calls nothing. Ship passes the flag only after the user's yes; at `auto` no flag is needed. The core
   default `put` (print only) and the `ready` that writes the `Ready:` line alone call no tool, so the flag
   does not apply to them ([ADR-0056](adr/0056-outward-steps-stop-for-the-user-by-default.md)).
+- **A blocked `glab`.** When `glab` may not start, or names a file it may not open, `mr put`, `mr ready` and
+  `mr show` write nothing to the MR file, print one `run in your own terminal: <command>` line and exit 6.
+  The command repeats the call from the current folder; when the call of `mr put`, `ready` or `show` had no
+  `--home`, the terminal line adds `--home <the home folder the call used>`, since a terminal may find another home.
+  On native Windows, and for a command that is not safe to paste (see [Denied writes](#denied-writes)), they keep
+  the `anomaly:` line and exit 2, as for any other failure. `mr cleanup` prints its unit's error line and exits 2.
 - **ready, show.** Act on the MR of the `MR:` line; without one they say to run `mr put` first. `ready`
   first refuses, before any call, a work unit whose `held.md` holds a line with no ending or an old `open:` ending, naming the first one: end each with `held close`; it
   takes the draft state off; for a work unit it then writes the `Ready:` line (see The MR file), and a
@@ -3561,6 +3567,9 @@ the `anomaly:` line and exit 2; so does every `OSError` on native Windows (`sys.
 a command line that holds a character a person could not paste safely. The line starts with `cd <quoted current folder> && ` before the interpreter, and an ASCII `'` or `\` in any argument, in the current folder, in the interpreter path or in the path of `scripts/anomaly.py` is refused (`anomaly:` line, exit 2): `shlex` quoting is not safe in fish. An argument with a newline is allowed, and a tab is refused; a line that spans several lines is followed by `note: the command above spans <n> lines; paste all of them`, and a current folder that no longer exists keeps the `anomaly:` line and exit 2. A command that writes more than one home file (`assess record` with `adopt`, and each
 `calibrate` action but `plan` and `usage`) first probes the folder of every target (`preflight`'s
 write probe, and `os.access` for a target that already exists); when one is denied it writes nothing and prints the line.
+
+When the sandbox blocks `glab`, `mr put`, `mr ready` and `mr show` print the same `run in your own terminal:` line but exit 6, not 0.
+The terminal line of `mr put`, `ready` and `show` adds `--home <the home folder the call used>` when the call had no `--home` (see [MR](#mr)).
 
 The record commands `worklog add`, `lens tally add`, `lens tally sum` and `observe apply` (except with `--file -` or `--lower`, below) do a **calm write** instead ([ADR-0076](adr/0076-a-denied-record-write-prints-a-saved-later-line.md); `denied.saved_later` in `denied.py` owns the line): they check the record first, and when the sandbox denies the write they print one `saved later: <kind> <record>` line per record and exit 0. The kinds, with what follows them:
 

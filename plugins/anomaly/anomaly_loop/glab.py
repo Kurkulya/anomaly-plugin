@@ -6,8 +6,10 @@ The merge request calls of the `glab` adapter of the `mr` port are at the end of
 The tool's JSON is read here, in Python. A call that fails with a network error is retried
 (constants.CI_ATTEMPTS tries); when every try fails the error is CiUnreachable, which `ci watch`
 and `ci log` turn into their own exit code, so that a dead watch can never read as a green
-pipeline. Any other failure is a plain CiError and is not retried. Nothing here reads the clock:
-the pause between tries is `pause`, so tests replace it.
+pipeline. A tool that may not start, or a failed call that names a file it may not open, is
+CiDenied, which they turn into another one. Any other failure is a plain CiError. Only network
+errors are retried. Nothing here reads the clock: the pause between tries is `pause`, so tests
+replace it.
 """
 import json
 import os
@@ -28,6 +30,15 @@ NETWORK_ERROR = re.compile(
     r'|\bHTTP[ /]?(?:429|5\d\d)\b|bad gateway|service unavailable|gateway time-?out|too many requests'
     r'|internal server error',
     re.IGNORECASE)
+# What a failed call says when the operating system blocks a file, as under a sandbox: `open`, the
+# path, the error. A bare "permission denied" or "operation not permitted" (a dial) does not match,
+# and an answer that names an HTTP 4xx status, or a 401 or 403 by its reason phrase (HTTP_REFUSAL),
+# is never read as denied. The exact glab wording on a sandboxed host is unconfirmed: a failure it
+# does not match is not CiDenied, so it also never reads as green.
+FILE_DENIED = re.compile(
+    r'\bopen (?:(?!: )[^\n])+: (?:permission denied|operation not permitted|read-only file system)',
+    re.IGNORECASE)
+HTTP_REFUSAL = re.compile(r'\bHTTP(?:/\d(?:\.\d)?)?[ /]?4\d\d\b|\b401 unauthorized\b|\b403 forbidden\b', re.IGNORECASE)
 REASON_MAX_CHARS = 200
 
 
@@ -37,6 +48,10 @@ class CiError(Exception):
 
 class CiUnreachable(CiError):
     """The CI tool kept failing with network errors on every try."""
+
+
+class CiDenied(CiError):
+    """The operating system, or a sandbox through it, blocks the CI tool."""
 
 
 ERROR = CiError                      # the error of this adapter, as `mr` names it for every MR adapter
@@ -65,7 +80,9 @@ def run(*args, environ=None):
     except FileNotFoundError:
         raise CiError('glab is not installed or not on PATH') from None
     except OSError as error:
-        raise CiError(f'cannot run glab: {error}') from None
+        from . import denied      # here: it loads command modules, which every CLI call would then pay for
+        kind = CiDenied if denied.is_denied(error) else CiError
+        raise kind(f'cannot run glab: {error}') from None
 
 
 def pause(seconds):
@@ -86,6 +103,9 @@ def call(path, environ=None):
         if done.returncode == 0:
             return done.stdout
         detail = reason(done)
+        said = done.stderr or ''   # the whole text: `detail` may cut the error off a long path
+        if FILE_DENIED.search(said) and not HTTP_REFUSAL.search(said):
+            raise CiDenied(f'glab api failed: {detail}')
         if not NETWORK_ERROR.search(detail):
             raise CiError(f'glab api failed: {detail}')
         if attempt < constants.CI_ATTEMPTS:

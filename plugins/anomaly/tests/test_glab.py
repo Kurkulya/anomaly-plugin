@@ -116,6 +116,17 @@ class CallTest(unittest.TestCase):
         self.assertNotIsInstance(caught.exception, glab.CiUnreachable)
         self.assertEqual((self.run.call_count, self.pauses), (1, []))
 
+    def test_a_dial_the_system_does_not_permit_is_a_network_error_not_a_denied_tool(self):
+        refused = done(code=1, stderr='dial tcp 192.0.2.1:443: connect: operation not permitted')
+        self.answers(*[refused] * constants.CI_ATTEMPTS)
+        with self.assertRaises(glab.CiUnreachable):
+            glab.api('p')
+
+    def test_a_denied_file_behind_a_long_path_is_still_a_denied_tool(self):
+        self.answers(done(code=1, stderr=f'open /{"d" * 300}/config.yml: permission denied'))
+        with self.assertRaises(glab.CiDenied):
+            glab.api('p')
+
     def test_the_failure_reason_is_one_short_line(self):
         self.answers(done(code=1, stderr='first\nsecond ' + 'x' * 500))
         with self.assertRaises(glab.CiError) as caught:

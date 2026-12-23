@@ -3242,10 +3242,11 @@ anomaly ci log   <commit|ref> [--pipeline] [--project <group/project>] [--repo <
 |---|---|
 | 0 | every blocking job succeeded or was skipped (a job with `allow_failure` never blocks), or no CI gate (no adapter, or no `origin` remote) |
 | 1 | a blocking job did not succeed: it failed, was canceled, or is manual and holds the pipeline |
-| 2 | an error, as one `anomaly:` line: unknown adapter, a failure that is not the network, an answer in an unknown shape, a bad option or ref |
+| 2 | an error, as one `anomaly:` line: unknown adapter, a failure that is not the network or a denial, an answer in an unknown shape, a bad option or ref |
 | 3 | a job is still running (`ci watch`: still so at about the time limit; `ci log`: whenever a job is still running): run it again |
 | 4 | the CI tool did not answer after the retries (a dead watch): one `anomaly:` line, never 0 |
 | 5 | no pipeline for the commit yet: nothing to gate, so not an error; a plain message on standard output (no `anomaly:` prefix), push and run it again |
+| 6 | the CI tool is denied: it may not start, or the operating system stops it from opening a file (permission denied, operation not permitted, read-only file system); one `anomaly:` line, no retry, CI is not checked |
 
 ## Risk areas, lens tally and work units
 

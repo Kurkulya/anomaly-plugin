@@ -508,7 +508,7 @@ class UsageTest(CiCase):
         for action in ('watch', 'log'):
             with self.subTest(action=action):
                 text = self.help_text('ci', action)
-                for code in ('0', '1', '2', '3', '4', '5'):
+                for code in ('0', '1', '2', '3', '4', '5', '6'):
                     self.assertRegex(text, rf'(?m)^\s*{code}\s')
 
     def test_the_help_of_watch_promises_about_the_time_limit_not_a_hard_bound(self):
@@ -534,3 +534,63 @@ class UsageTest(CiCase):
         code, out, err = self.ci('watch', 'HEAD', '--failures')
         assert_cli_error(self, (code, out, err))
         self.assertEqual(out, '')
+
+
+class DeniedToolTest(CiCase):
+    """A CI tool that the sandbox blocks has its own exit code. The fake stands at `subprocess.run`, so the
+    wrapper's own reading of a start failure and of the tool's text is what runs; git still runs for real."""
+    shared_repo = True
+
+    def setUp(self):
+        super().setUp()
+        self.set_ci()
+
+    def glab_answers(self, outcome):
+        """Every glab start ends in `outcome` (an exception or a completed process); returns the starts and pauses."""
+        real, starts, pauses = subprocess.run, [], []
+
+        def fake(command, *args, **kwargs):
+            if Path(command[0]).stem != 'glab':
+                return real(command, *args, **kwargs)
+            starts.append(command)
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+
+        for target, replacement in (('subprocess.run', fake), ('anomaly_loop.glab.pause', pauses.append)):
+            patcher = mock.patch(target, replacement)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        return starts, pauses
+
+    def test_a_tool_the_sandbox_blocks_is_one_anomaly_line_and_exit_6_without_a_retry(self):
+        cases = (('cannot start', PermissionError(13, 'Permission denied')),
+                 ('permission denied', done(code=1, stderr='open config.yml: permission denied')),
+                 ('operation not permitted', done(code=1, stderr='open config.yml: operation not permitted')),
+                 ('read-only file system', done(code=1, stderr='open config.yml: read-only file system')))
+        for case, outcome in cases:
+            for action in ('watch', 'log'):
+                with self.subTest(case=case, action=action):
+                    starts, pauses = self.glab_answers(outcome)
+                    code, out, err = self.ci(action, 'HEAD')
+                    self.assertEqual(code, 6, (out, err))
+                    self.assertTrue(err.startswith('anomaly: ') and err.count('\n') == 1, err)
+                    self.assertRegex(err, r'(?i)\bdenied\b')
+                    self.assertRegex(err, r'(?i)\bnot checked\b')
+                    self.assertEqual(out, '')
+                    self.assertEqual((len(starts), pauses), (1, []))
+
+    def test_other_tool_failures_keep_their_exit_codes(self):
+        cases = (('HTTP 401', done(code=1, stderr='glab: 401 Unauthorized'), ERROR),
+                 ('HTTP 403 that says permission denied',
+                  done(code=1, stderr='glab: 403 Forbidden: permission denied (HTTP 403)'), ERROR),
+                 ('missing tool', FileNotFoundError(), ERROR),
+                 ('unknown error', done(code=1, stderr='glab: something went wrong'), ERROR),
+                 ('dead network', done(code=1, stderr=NETWORK_ERROR), DEAD))
+        for case, outcome, expected in cases:
+            for action in ('watch', 'log'):
+                with self.subTest(case=case, action=action):
+                    self.glab_answers(outcome)
+                    code, out, err = self.ci(action, 'HEAD')
+                    self.assertEqual(code, expected, (out, err))
+                    self.assertTrue(err.startswith('anomaly: ') and err.count('\n') == 1, err)

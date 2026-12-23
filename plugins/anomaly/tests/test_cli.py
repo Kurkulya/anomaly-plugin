@@ -4908,5 +4908,45 @@ class RoadmapSkillTest(unittest.TestCase):
                                     'the skill does not ask when the file states no order or goal')
 
 
+class DeniedCiToolDocsTest(unittest.TestCase):
+    """What build, conduct, ship and the reference say about exit 6 of the `ci` commands (the CI tool is denied).
+    Key words in one sentence of the step that runs the command."""
+    SKILLS = PLUGIN / 'skills'
+    REFERENCE = PLUGIN.parent.parent / 'docs' / 'reference.md'
+
+    def step_sentences(self, doc, opening):
+        blocks = rule_sentences((self.SKILLS / doc).read_text(encoding='utf-8').replace('`', '').replace('*', ''))
+        block = next((one for one in blocks if one.startswith(opening)), '')
+        self.assertTrue(block, f'{doc} has no step that starts "{opening}"')
+        return re.split(r'(?<=[.;])\s+', block)
+
+    def test_build_merges_on_exit_6_says_ci_is_not_checked_and_logs_one_line_for_a_work_unit(self):
+        sentences = self.step_sentences('build/SKILL.md', 'CI check.')
+        assert_one_sentence(self, sentences, [r'\b6\b', r'\bmerges\b', r'(?i)\bnot checked\b'],
+                            'build does not merge on exit 6 and say CI is not checked')
+        assert_one_sentence(self, sentences, [r'\blog add\b', r'\bunit folder\b', r'(?i)\bone\b'],
+                            'build does not write one log add line when the ticket has a work-unit folder')
+
+    def test_conduct_reads_exit_6_of_ci_watch_as_no_red_tip_and_goes_on(self):
+        sentences = self.step_sentences('conduct/SKILL.md', 'When the ci port')
+        assert_one_sentence(self, sentences, [r'\b6\b', r'(?i)\bnot checked\b', r'(?i)\bgo(es)? on\b'],
+                            'conduct does not say CI not checked and go on at exit 6')
+
+    def test_ship_stops_the_ready_gate_on_exit_6_and_the_user_checks_the_pipeline(self):
+        sentences = self.step_sentences('ship/DOCS-GATE.md', 'Run CI after')
+        assert_one_sentence(self, sentences, [r'\b6\b', r'(?i)\bstops?\b', r'(?i)\bnever\b[^.;]*\bgreen\b'],
+                            'ship does not stop on exit 6 as never green')
+        assert_one_sentence(self, sentences, [r'(?i)\buser\b', r'(?i)\bchecks?\b', r'(?i)\bpipeline\b'],
+                            'ship does not leave the pipeline check to the user')
+
+    def test_the_reference_lists_exit_6_in_the_ci_exit_codes(self):
+        if not self.REFERENCE.is_file():
+            self.skipTest('no docs/reference.md two folders above the plugin: an installed copy, not the repository')
+        text = self.REFERENCE.read_text(encoding='utf-8')
+        start = 'listed in `ci watch --help`:'
+        self.assertIn(start, text, 'docs/reference.md has no ci exit code table')
+        self.assertRegex(text.split(start, 1)[1].split('\n## ', 1)[0], r'(?m)^\| 6 \|')
+
+
 if __name__ == '__main__':
     unittest.main()

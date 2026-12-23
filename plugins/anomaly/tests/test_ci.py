@@ -2,6 +2,7 @@
 in-process against a temporary home and a temporary git repository. The tool is faked at the wrapper,
 so no test calls a real CI tool or sleeps."""
 import contextlib
+import errno
 import io
 import json
 import subprocess
@@ -565,6 +566,8 @@ class DeniedToolTest(CiCase):
 
     def test_a_tool_the_sandbox_blocks_is_one_anomaly_line_and_exit_6_without_a_retry(self):
         cases = (('cannot start', PermissionError(13, 'Permission denied')),
+                 ('cannot start on a read-only file system', OSError(errno.EROFS, 'Read-only file system')),
+                 ('a path with digits', done(code=1, stderr='open 403/config.yml: permission denied')),
                  ('permission denied', done(code=1, stderr='open config.yml: permission denied')),
                  ('operation not permitted', done(code=1, stderr='open config.yml: operation not permitted')),
                  ('read-only file system', done(code=1, stderr='open config.yml: read-only file system')))
@@ -584,6 +587,8 @@ class DeniedToolTest(CiCase):
         cases = (('HTTP 401', done(code=1, stderr='glab: 401 Unauthorized'), ERROR),
                  ('HTTP 403 that says permission denied',
                   done(code=1, stderr='glab: 403 Forbidden: permission denied (HTTP 403)'), ERROR),
+                 ('HTTP 403 in the shape of a file error',
+                  done(code=1, stderr='cannot open this project: permission denied (HTTP 403)'), ERROR),
                  ('missing tool', FileNotFoundError(), ERROR),
                  ('unknown error', done(code=1, stderr='glab: something went wrong'), ERROR),
                  ('dead network', done(code=1, stderr=NETWORK_ERROR), DEAD))

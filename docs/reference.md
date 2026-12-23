@@ -3246,7 +3246,7 @@ anomaly ci log   <commit|ref> [--pipeline] [--project <group/project>] [--repo <
 | 3 | a job is still running (`ci watch`: still so at about the time limit; `ci log`: whenever a job is still running): run it again |
 | 4 | the CI tool did not answer after the retries (a dead watch): one `anomaly:` line, never 0 |
 | 5 | no pipeline for the commit yet: nothing to gate, so not an error; a plain message on standard output (no `anomaly:` prefix), push and run it again |
-| 6 | the CI tool is denied: it may not start, or an operating-system file error stops it (permission denied, operation not permitted, read-only file system); one `anomaly:` line, no retry, CI is not checked |
+| 6 | the CI tool is denied: it may not start, or the operating system stops it from opening a file (permission denied, operation not permitted, read-only file system); one `anomaly:` line, no retry, CI is not checked |
 
 ## Risk areas, lens tally and work units
 

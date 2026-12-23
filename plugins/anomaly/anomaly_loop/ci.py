@@ -50,7 +50,7 @@ EXIT_CODES = f"""exit codes:
   {constants.CI_RUNNING}  a job is still running: run the command again
   {constants.CI_DEAD}  the CI tool did not answer after {constants.CI_ATTEMPTS} tries (a dead watch): one `anomaly:` line, never green
   {constants.CI_NO_PIPELINE}  no pipeline for the commit yet: a plain message, not an error; push, then run it again
-  {constants.CI_DENIED}  the CI tool is denied (it may not start, or may not touch a file): one `anomaly:` line, CI is not checked
+  {constants.CI_DENIED}  the CI tool is denied (it may not start, or may not open a file): one `anomaly:` line, CI is not checked
 """
 
 

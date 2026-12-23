@@ -3,8 +3,8 @@
 The file is parsed again on every run (no cache). A table is read when its header has an `ID` column; the columns
 are found by header name. Other columns, other text and tables with no `ID` column are ignored, except that the
 `Unit` cells of every table name units. Tables in fenced code and in HTML comments are not read; rows cut off from
-their table are a problem. Run in a linked worktree, the command reads the file and the work units of the main checkout, where
-`.anomaly/` lives.
+their table are a problem. Run in a linked worktree, the command reads the file and the work units of the main
+checkout, where `.anomaly/` lives.
 `roadmap check` reports the problems of the tables, of the row IDs and of the `Depends on` links, one line each.
 It then warns, one line each, on a finished unit that no `Unit` cell names, on an `in-unit` row whose units are all
 finished and on an `mr.md` that cannot be read. With no problem it lists the rows that can start. With `--graph`

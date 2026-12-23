@@ -38,7 +38,8 @@ CUT_OFF = 'the row is cut off from the table above, so it and the rows below it 
 UNESCAPED_PIPE = re.compile(r'(?<!\\)\|')
 ALIGNMENT_CELL = re.compile(r':?-+:?')
 FENCE = re.compile(r' {0,3}(`{3,}|~{3,})(.*)')
-HEADING = re.compile(r' {0,3}#{1,6}(\s|$)')
+# A heading, list item, quote, thematic break or HTML comment or tag: each ends a table in markdown.
+BLOCK_START = re.compile(r' {0,3}(?:#{1,6}(?:\s|$)|[-*+]\s|\d{1,9}[.)]\s|>|(?:-{3,}|\*{3,}|_{3,})\s*$|<[!/?A-Za-z])')
 
 
 class Row(NamedTuple):
@@ -176,7 +177,7 @@ def read_table(text):
             elif 'Status' in columns and row.status not in STATUSES:
                 problems.append(Problem(number, f"status '{row.status}' is not one of {', '.join(STATUSES)}"))
         below_table = True
-        if last < len(lines) and lines[last].strip() and last not in fenced and not HEADING.match(lines[last]):
+        if last < len(lines) and lines[last].strip() and last not in fenced and not BLOCK_START.match(lines[last]):
             problems.append(Problem(last + 1, CUT_BY_LINE))
             cut_line = last
     return Roadmap(rows, problems)

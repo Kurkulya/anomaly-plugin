@@ -206,7 +206,8 @@ class RoadmapCheckTest(CheckCase):
             'roadmap check: 1 rows, 1 problems, 0 warnings\n'), ''))
 
     def test_a_block_start_directly_under_a_table_ends_it(self):
-        for start in ('   ## Next', '#'):
+        for start in ('   ## Next', '#', '- item', '* item', '+ item', '1. item', '12) item', '> quote', '---', '***',
+                      '___', '<!-- note -->', '<br>', '</p>', '<?x?>'):
             with self.subTest(start=start):
                 self.roadmap(HEADER + f'| Ka | One | — | idea | — |\n{start}\n\n' + HEADER
                              + '| Kb | Two | — | idea | — |\n')

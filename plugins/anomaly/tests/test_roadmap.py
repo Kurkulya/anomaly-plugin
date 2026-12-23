@@ -245,6 +245,24 @@ class RoadmapCheckTest(CheckCase):
             f"{ROADMAP_FILE}:19: status 'started' is not one of idea, planned, in-unit, done, dropped\n"
             'roadmap check: 2 rows, 1 problems, 0 warnings\n'), ''))
 
+    def test_a_table_or_row_in_an_html_comment_is_not_read(self):
+        kx = '| Kx | Old | — | idea | — |\n'
+        self.roadmap(HEADER + '| Ka | One | — | idea | — |\n'                   # 1 to 3
+                     f'<!--\n{kx}-->\n\n  <!-- old\n{HEADER}{kx}end -->\n\n'    # 4 to 13
+                     + HEADER + '| Kb | Two | — | started | — |\n')             # 14 to 16
+        self.assertEqual(self.check(), (1, (
+            f"{ROADMAP_FILE}:16: status 'started' is not one of idea, planned, in-unit, done, dropped\n"
+            'roadmap check: 2 rows, 1 problems, 0 warnings\n'), ''))
+
+    def test_a_comment_never_closed_hides_no_table_and_what_opens_first_wins(self):
+        table = HEADER + '| Ka | One | — | idea | — |\n'
+        for text in ('<!-- never\n\n' + table,
+                     '```\n<!--\n```\n' + table + '\n-->\n',
+                     '<!--\n```\n-->\n' + table + '\n```\n'):
+            with self.subTest(text=text):
+                self.roadmap(text)
+                self.assertEqual(self.check(), (0, 'can start: Ka\nroadmap check: 1 rows, 0 problems, 0 warnings\n', ''))
+
     def test_a_fence_that_is_never_closed_hides_no_table(self):
         """A shorter fence after it still counts."""
         self.roadmap('````\n\n```\n' + HEADER + '| Kx | Example | — | idea | — |\n```\n\n' + HEADER

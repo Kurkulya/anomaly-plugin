@@ -2,8 +2,8 @@
 
 The file is parsed again on every run (no cache). A table is read when its header has an `ID` column; the columns
 are found by header name. Other columns, other text and tables with no `ID` column are ignored, except that the
-`Unit` cells of every table name units. Tables in fenced code are not read; rows cut off from their table are a
-problem. Run in a linked worktree, the command reads the file and the work units of the main checkout, where
+`Unit` cells of every table name units. Tables in fenced code and in HTML comments are not read; rows cut off from
+their table are a problem. Run in a linked worktree, the command reads the file and the work units of the main checkout, where
 `.anomaly/` lives.
 `roadmap check` reports the problems of the tables, of the row IDs and of the `Depends on` links, one line each.
 It then warns, one line each, on a finished unit that no `Unit` cell names, on an `in-unit` row whose units are all
@@ -38,6 +38,7 @@ CUT_OFF = 'the row is cut off from the table above, so it and the rows below it 
 UNESCAPED_PIPE = re.compile(r'(?<!\\)\|')
 ALIGNMENT_CELL = re.compile(r':?-+:?')
 FENCE = re.compile(r' {0,3}(`{3,}|~{3,})(.*)')
+COMMENT = re.compile(r' {0,3}<!--')
 # A heading, list item, quote, thematic break or HTML comment or tag: each ends a table in markdown.
 BLOCK_START = re.compile(r' {0,3}(?:#{1,6}(?:\s|$)|[-*+]\s|\d{1,9}[.)]\s|>|(?:-{3,}|\*{3,}|_{3,})\s*$|<[!/?A-Za-z])')
 
@@ -93,35 +94,46 @@ def is_alignment_row(cells):
     return all(ALIGNMENT_CELL.fullmatch(cell) for cell in cells)
 
 
-def fenced_lines(lines):
-    """The indexes of the lines of the fenced code blocks, fence lines included. A fence that is never closed is
-    no fence, so no table after it is lost; `ticket.fenced`, the other fence scanner, hides the rest of the file
-    there."""
-    fenced = set()
-    unclosed = {}   # mark: the shortest opener that found no close; a later one as long finds none either
+def skipped_lines(lines):
+    """The indexes of the lines of the fenced code blocks and of the HTML comment blocks, their first and last
+    lines included; whichever opens first holds the other. A fence or comment that is never closed is none, so no
+    table after it is lost; `ticket.fenced`, the other fence scanner, hides the rest of the file there."""
+    skipped = set()
+    unclosed = {}   # fence mark: the shortest opener that found no close; a later one as long finds none either
+    comments_close = True   # False once a comment found no close: no later one finds one
     for start, line in enumerate(lines):
+        if start in skipped:
+            continue
+        comment = COMMENT.match(line)
+        if comment and comments_close:
+            for end in range(start, len(lines)):
+                if '-->' in (lines[end] if end > start else line[comment.end():]):
+                    skipped.update(range(start, end + 1))
+                    break
+            else:
+                comments_close = False
         opened = FENCE.match(line)
-        if start in fenced or not opened or (opened[1][0] == '`' and '`' in opened[2]):
+        if not opened or (opened[1][0] == '`' and '`' in opened[2]):
             continue
         if len(opened[1]) >= unclosed.get(opened[1][0], len(opened[1]) + 1):
             continue
         for end in range(start + 1, len(lines)):
             closed = FENCE.match(lines[end])
             if closed and closed[1].startswith(opened[1]) and not closed[2].strip():
-                fenced.update(range(start, end + 1))
+                skipped.update(range(start, end + 1))
                 break
         else:
             unclosed[opened[1][0]] = len(opened[1])
-    return fenced
+    return skipped
 
 
-def table_blocks(lines, fenced):
-    """[(first line number, [lines])] of each run of consecutive lines that start with `|`, outside fenced code
-    (`fenced`, from fenced_lines)."""
+def table_blocks(lines, skipped):
+    """[(first line number, [lines])] of each run of consecutive lines that start with `|`, outside the `skipped`
+    lines (skipped_lines)."""
     blocks = []
     run = None
     for number, line in enumerate(lines, 1):
-        if number - 1 not in fenced and line.lstrip().startswith('|'):
+        if number - 1 not in skipped and line.lstrip().startswith('|'):
             if run is None:
                 run = (number, [])
                 blocks.append(run)
@@ -148,10 +160,10 @@ def read_table(text):
     a table is one problem, and so is each later run of rows with no alignment row and no `ID` or `Unit` header."""
     rows, problems = [], []
     lines = text.splitlines()
-    fenced = fenced_lines(lines)
+    skipped = skipped_lines(lines)
     below_table = False   # a table with an `ID` column is above, with no other table since
     cut_line = None       # the index of the CUT_BY_LINE line since the last block
-    for first, block in table_blocks(lines, fenced):
+    for first, block in table_blocks(lines, skipped):
         header = split_cells(block[0])
         last = first + len(block) - 1
         aligned = len(block) > 1 and is_alignment_row(split_cells(block[1]))
@@ -183,7 +195,7 @@ def read_table(text):
             elif 'Status' in columns and row.status not in STATUSES:
                 problems.append(Problem(number, f"status '{row.status}' is not one of {', '.join(STATUSES)}"))
         below_table = True
-        if last < len(lines) and lines[last].strip() and last not in fenced and not BLOCK_START.match(lines[last]):
+        if last < len(lines) and lines[last].strip() and last not in skipped and not BLOCK_START.match(lines[last]):
             problems.append(Problem(last + 1, CUT_BY_LINE))
             cut_line = last
     return Roadmap(rows, problems)
@@ -267,7 +279,7 @@ def unit_cells(text):
     """The names in the `Unit` cells of every table, one with no `ID` column or no alignment row included."""
     names = set()
     lines = text.splitlines()
-    for _, block in table_blocks(lines, fenced_lines(lines)):
+    for _, block in table_blocks(lines, skipped_lines(lines)):
         header = split_cells(block[0])
         if 'Unit' not in header:
             continue

@@ -38,7 +38,7 @@ The hand-kept start list was already right, and none of these catches the drift 
 - **A parent link** between rows, with a status derived from the children.
 - **A tree view**, which needs the parent link.
 - **`roadmap frontier`** as its own command: the start list is one line of `roadmap check`.
-- **`roadmap set`**: the owner edits the file.
+- **`roadmap set`**: the owner edits the file, or the `roadmap` skill does after the owner's yes.
 - **A roadmap row as an owner**: a left-out item that names a roadmap row as its owner. It does not catch drift between the file and the units.
 
 ## Alternatives rejected

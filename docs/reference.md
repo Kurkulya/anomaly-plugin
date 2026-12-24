@@ -2839,8 +2839,10 @@ anomaly bench skill [<case> | --all] [--runs N] [--max-total-usd N] [--max-minut
 - `--runs N`: run both arms (with and without the plugin) N times, 1 to `BENCH_MAX_RUNS`, default 1.
 - `--max-total-usd`: the dollar limit of the whole call, a finite number above 0. No default:
   required whenever a run would start.
-- `--max-minutes`: the wall-time limit of each run, a finite number above 0, default 15.
-- `--model`: the model of both arms, default `opus`.
+- `--max-minutes`: the wall-time limit of each run, a finite number above 0, default
+  `BENCH_SKILL_MINUTES`.
+- `--model`: the model of both arms, default `BENCH_SKILL_MODEL`. These names and `BENCH_MAX_RUNS`
+  are in [`constants.py`](../plugins/anomaly/anomaly_loop/constants.py).
 - `--plugin`: the plugin folder of the with-arm, default the one the CLI runs from. The cases always
   come from the latter, so two plugin versions run the same cases.
 - `--home`, `--data`, `--host`: as for every command (see [Command line](#command-line)).
@@ -2878,7 +2880,7 @@ scored runs. A text check can miss a correct answer in unusual words.
 `cost unknown` in place of the dollars. After the last run come the lines of each case:
 
 ```
-interview: with 83% (100, 100, 50) | without 50% (50, 50, 50) | plugin delta +33 | skill started 3 of 3
+interview: with 83% (100, 100, 50) | without 50% (50, -, 50) | plugin delta +33 | skill started 3 of 3
 interview: run 2 without: no score (time limit)
 ```
 
@@ -2905,10 +2907,11 @@ cost, the second reads `cost: at least $4.12 total, $0.23 per run with a known c
 unknown cost; models: claude-opus-5-6`. It shows `n/a per run with a known cost` when no run has a
 known cost, and `models: unknown` when no model id is known.
 
-**The money limit.** Each run may spend what is left of `--max-total-usd`. The cost of a run is
-unknown when it has no transcript or a call with no price. The call then stops, as it does when
-nothing is left before a run, and prints the lines above for what ran. It says why on standard
-error:
+**The money limit.** Each run may spend what is left of `--max-total-usd`. The dollar flag of a run
+may not limit a subscription login ([ADR-0085](adr/0085-bench-run-headless-history-and-caps.md));
+then `--max-minutes` is what ends a run. The cost of a run is unknown when it has no transcript or a
+call with no price. The call then stops, as it does when nothing is left before a run, and prints the
+lines above for what ran. It says why on standard error:
 
 ```
 stopped: the cost of a run is unknown; 3 runs not started
@@ -2920,8 +2923,9 @@ limit used up by the last run prints no `stopped:` line.
 
 **Result file.** Each call that gets as far as its runs writes one JSON file into the `bench-skill`
 folder of the data folder, also when a run raises (it then holds the finished runs). Its keys are
-`plugin` (the plugin version), `sha` (the git commit of the with-arm's plugin folder, or null),
-`model_ids` and `runs`; a run holds the `RECORD_FIELDS` of `bench_skill.py`.
+`plugin` (the version of the CLI that runs, also with `--plugin`), `sha` (the git commit of the
+with-arm's plugin folder, or null), `model_ids` and `runs`; a run holds the `RECORD_FIELDS` of
+`bench_skill.py`.
 
 Exit codes:
 
@@ -2932,9 +2936,8 @@ Exit codes:
   be written.
 
 **No sandbox.** The runs have no sandbox and work with your rights; the scratch repository is where a
-run starts, not a boundary, as in `bench run`
-([ADR-0085](adr/0085-bench-run-headless-history-and-caps.md)). Only the cases in the CLI's own plugin
-folder run ([ADR-0112](adr/0112-our-own-command-compares-a-skill-with-and-without-the-plugin.md)).
+run starts, not a boundary, as in `bench run`. Only the cases in the CLI's own plugin folder run
+([ADR-0112](adr/0112-our-own-command-compares-a-skill-with-and-without-the-plugin.md)).
 
 ## The build skill
 

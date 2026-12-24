@@ -1325,6 +1325,8 @@ class PlantedProblemTests(ShippedCase):
             ('interview', timing, '1. Which books?\n   a. Open for some weeks\n   b. All of them', True),
             ('interview', timing, '**B)** Books open for two months', True),
             ('interview', timing, '- **A)** A new command ⭐ — you may not run it for weeks.', False),
+            ('interview', timing, '- A) A new command - you may not run it for weeks.', False),
+            ('interview', timing, 'A. A new command – you may not run it for weeks.', False),
             ('interview', timing, '🧒 **What this is about:** a book can stay open for months.', False),
             ('interview', timing, '- **No dates:** the tool cannot see a book that waits for months.', False),
             ('diagnose', value, f"It is `'eur'` in {CAUSE_FILE}.", True),

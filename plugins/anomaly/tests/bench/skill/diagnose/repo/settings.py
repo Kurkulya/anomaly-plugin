@@ -1,0 +1,2 @@
+CURRENCY = 'eur'
+DECIMALS = 2

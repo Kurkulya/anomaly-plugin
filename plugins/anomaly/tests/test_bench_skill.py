@@ -1321,6 +1321,12 @@ class PlantedProblemTests(ShippedCase):
             ('interview', timing, '- **A)** After every command\n  - With a waiting book: `Dune (30 days)`', False),
             ('interview', timing, '- **A)** A new command ⭐\n\n👉 **A** — a book can wait for days.', False),
             ('interview', timing, '🔎 **Assumes:** the number of days is a question for the next round.', False),
+            ('interview', timing, 'What counts as unfinished?\n\n- A) Started over 30 days ago\n- B) All', True),
+            ('interview', timing, '1. Which books?\n   a. Open for some weeks\n   b. All of them', True),
+            ('interview', timing, '**B)** Books open for two months', True),
+            ('interview', timing, '- **A)** A new command ⭐ — you may not run it for weeks.', False),
+            ('interview', timing, '🧒 **What this is about:** a book can stay open for months.', False),
+            ('interview', timing, '- **No dates:** the tool cannot see a book that waits for months.', False),
             ('diagnose', value, f"It is `'eur'` in {CAUSE_FILE}.", True),
         ]
         for name, check_name, answer, passes in rows:

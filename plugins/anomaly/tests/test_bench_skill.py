@@ -583,6 +583,9 @@ class SkillRefusalTests(BenchSkillCase):
             'money limit below 0': ('--max-total-usd', ('demo-case', '--max-total-usd', '-1')),
             'time limit 0': ('--max-minutes', ('demo-case', '--max-minutes', '0', *money)),
             'time limit below 0': ('--max-minutes', ('demo-case', '--max-minutes', '-1', *money)),
+            **{f'{flag} {value}': (f'{flag} must be a finite number above 0, not {value}',
+                                   ('demo-case', *money, flag, value))
+               for flag in ('--max-total-usd', '--max-minutes') for value in ('nan', 'inf')},
             'no money limit': ('--max-total-usd', ('demo-case',)),
             'no money limit with --all': ('--max-total-usd', ('--all',)),
             'host without a runner': ('codex', ('demo-case', '--host', 'codex', *money)),

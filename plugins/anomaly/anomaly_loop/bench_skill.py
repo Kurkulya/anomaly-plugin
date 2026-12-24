@@ -13,6 +13,7 @@ in the answer and in each changed file by itself. Of a new file the whole text i
 there before only the lines the run added or changed. The score of a run is the percent of its checks that
 pass."""
 import json
+import math
 import os
 import re
 import shutil
@@ -313,8 +314,8 @@ def run_command(args, environ):
     if args.max_total_usd is None:
         raise RecordError('bench skill: a run needs --max-total-usd')
     for flag, value in (('--max-total-usd', args.max_total_usd), ('--max-minutes', args.max_minutes)):
-        if not value > 0:   # not `<= 0`: that lets nan through
-            raise RecordError(f'bench skill: {flag} must be above 0, not {value:g}')
+        if not (math.isfinite(value) and value > 0):   # inf is no limit at all, and nan is no number
+            raise RecordError(f'bench skill: {flag} must be a finite number above 0, not {value:g}')
     resolution = ports.checked(ports.resolve(paths.resolve_home(args.home, environ), host=args.host, environ=environ))
     if resolution.host.replay is None:
         raise RecordError(f'bench skill: no headless runner for host {resolution.host_name}')

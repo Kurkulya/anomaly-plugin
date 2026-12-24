@@ -256,10 +256,14 @@ class RunnerCallTest(RunCase):
             _, env, _ = self.run_runner(data=self.data)
         self.assertEqual(env[paths.ANOMALY_DATA_ENV], str(self.data))
 
-    def test_a_run_that_printed_no_answer_returns_the_given_session_id(self):
+    def test_the_returned_session_id_is_the_answers_and_the_given_one_when_no_answer_was_printed(self):
         session = '11111111-2222-3333-4444-555555555555'
-        _, _, result = self.run_runner(stdout='', timed_out=True, session_id=session)
-        self.assertEqual(result['session_id'], session)
+        answered = '66666666-7777-8888-9999-000000000000'
+        for stdout, timed_out, expected in (('', True, session),
+                                            (json.dumps({'session_id': answered}), False, answered)):
+            with self.subTest(stdout=stdout):
+                _, _, result = self.run_runner(stdout=stdout, timed_out=timed_out, session_id=session)
+                self.assertEqual(result['session_id'], expected)
 
 
 class PromptTest(RunCase):

@@ -12,9 +12,9 @@ Revisit: when `claude plugin eval` can run shell tools on native Windows; when a
 
 ## Decision
 
-- Both runs get the same prompt, model, limits and scratch repository. The prompt never names a skill, the plugin or the command.
+- Both runs get the same prompt, model, time limit and scratch repository. The prompt never names a skill, the plugin or the command.
 - Both runs load project settings only (`--setting-sources project`), so the personal `CLAUDE.md` and the installed plugin stay out. The plugin comes in through `--plugin-dir`. An organization policy file, when there is one, still loads in both runs.
-- One dollar limit covers the whole call. The command counts the cost of each finished run and stops when a cost is unknown.
+- One dollar limit covers the whole call. The command counts the cost of each finished run, the larger of its transcript cost and the total in claude's answer, and stops when a cost is unknown.
 - Whether the skill started is printed and never scored.
 - The score of an arm is the mean of its runs.
 

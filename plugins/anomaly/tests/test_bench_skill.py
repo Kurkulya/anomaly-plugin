@@ -398,7 +398,21 @@ class ArmScoreTests(unittest.TestCase):
         self.assertIsNone(bench_skill.arm_score([]))
 
 
-PRICED, OTHER_PRICED = 'claude-opus-5-5', 'claude-opus-5-6'
+class RunDollarsTests(unittest.TestCase):
+    def test_the_larger_of_the_transcript_cost_and_the_total_of_the_answer_counts(self):
+        cost = {'total': 0.5, 'unpriced_calls_by_model': {}}
+        for billed, dollars in ((0.75, 0.75), (2, 2), (0.25, 0.5), (None, 0.5), ('2', 0.5), (True, 0.5), (-1, 0.5),
+                                (float('nan'), 0.5), (float('inf'), 0.5)):
+            with self.subTest(billed=billed):
+                self.assertEqual(bench_skill.run_dollars(cost, billed), dollars)
+
+    def test_the_total_of_the_answer_does_not_make_an_unknown_cost_known(self):
+        for cost in (None, {'total': 0.5, 'unpriced_calls_by_model': {'some-model': 1}}):
+            with self.subTest(cost=cost):
+                self.assertIsNone(bench_skill.run_dollars(cost, 2.0))
+
+
+PRICED, OTHER_PRICED ='claude-opus-5-5', 'claude-opus-5-6'
 UNPRICED = 'claude-mystery-1-20261001'
 
 
@@ -431,11 +445,13 @@ class SkillRunner(FakeRunner):
         return {**run, 'session_id': session, **given['end']}
 
 
-def step(answer='', skills=(), writes=None, error=None, is_error=False, **end):
+def step(answer='', skills=(), writes=None, error=None, is_error=False, billed=None, **end):
     """One run of SkillRunner: its final answer, the skills its transcript calls, the files it writes, the error it
-    raises, and its end state (`timed_out`, `capped`, `exit_code`, `is_error`)."""
+    raises, its end state (`timed_out`, `capped`, `exit_code`, `is_error`) and the `total_cost_usd` of its answer
+    (`billed`; None: the answer has none)."""
+    total = {} if billed is None else {'total_cost_usd': billed}
     return {'skills': skills, 'writes': writes or {}, 'error': error,
-            'end': {'result_text': answer, 'answer': {'result': answer, 'is_error': is_error}, **end}}
+            'end': {'result_text': answer, 'answer': {'result': answer, 'is_error': is_error, **total}, **end}}
 
 
 def write_transcript(projects, session, *models, skills=()):
@@ -710,6 +726,11 @@ class MoneyLimitTests(BenchSkillCase):
         self.assertEqual(code, 0, err)
         self.assertEqual(len(self.runner.calls), 2, err)
         self.assertEqual(self.stop_lines(out, err), [])
+
+    def test_the_total_of_the_answer_of_claude_counts_against_the_limit_when_it_is_the_larger(self):
+        self.runner = SkillRunner(self.projects, steps=[step(billed=600)])
+        self.ran('demo-case')
+        self.assertEqual(self.budgets(), [1000, 400])
 
     def test_a_run_of_unknown_cost_stops_the_call(self):
         for reason, models in (('no transcript', ()), ('a call with no price', (UNPRICED,)),

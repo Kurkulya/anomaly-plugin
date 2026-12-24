@@ -31,7 +31,7 @@ from difflib import SequenceMatcher
 from functools import partial
 from pathlib import Path, PurePosixPath
 
-from . import files, flags, gitrepo, paths, ports, profile
+from . import files, flags, gitrepo, paths, ports, profile, records
 from .bench import (SCRATCH_BRANCH, SCRATCH_MESSAGE, TreeKillError, known_mean, percent, run_limited, scratch_commit,
                     session_cost, session_row, whole_run_minutes, write_record)
 from .bench_run import BENCH_FOLDER, plugin_state, remove_tree
@@ -95,6 +95,7 @@ class Outcome:
     changes: Changes
     minutes: float | None
     error: TreeKillError | None = None   # stops the call, after the run is recorded
+    billed: object = None       # the `total_cost_usd` of claude's answer, unchecked
 
 
 @dataclass(frozen=True)
@@ -331,7 +332,7 @@ def run_once(case, *, runner, snapshot, model, budget, timeout):
         except TreeKillError as error:
             return Outcome(session, 'time limit', '', Changes({}, 0), None, error)
         return Outcome(session, end_reason(run), run['result_text'], changed_files(before, repo),
-                       whole_run_minutes(run))
+                       whole_run_minutes(run), billed=run['answer'].get('total_cost_usd'))
     finally:
         try:
             remove_tree(holder)
@@ -339,10 +340,14 @@ def run_once(case, *, runner, snapshot, model, budget, timeout):
             print(f'bench skill: cannot delete the scratch folder {holder}: {error}', file=sys.stderr)
 
 
-def run_dollars(cost):
-    """The dollars of a run with the session_cost `cost`, or None when unknown: no transcript of it, or a call with
-    no price."""
-    return None if cost is None or cost['unpriced_calls_by_model'] else cost['total']
+def run_dollars(cost, billed):
+    """The dollars of a run: the larger of the total of its session_cost `cost` and `billed`, the `total_cost_usd`
+    of claude's answer, when that is a number. None when unknown: no transcript of the run, or a call with no
+    price."""
+    if cost is None or cost['unpriced_calls_by_model']:
+        return None
+    billed = records.number(billed)
+    return cost['total'] if billed is None else max(cost['total'], billed)
 
 
 def run_models(cost):
@@ -367,7 +372,7 @@ def run_job(case, number, snapshot, *, projects, ticket_key, **options):
     started = None if snapshot is None else skill_started(case.skill, outcome.session, projects, ticket_key)
     result = RunResult(case.name, number, 'without' if snapshot is None else 'with',
                        None if score is None else score.score, None if score is None else score.passed,
-                       run_dollars(cost), outcome.minutes, outcome.end_reason, outcome.changes.skipped,
+                       run_dollars(cost, outcome.billed), outcome.minutes, outcome.end_reason, outcome.changes.skipped,
                        run_models(cost), started, outcome.session)
     return result, outcome.error
 
@@ -390,7 +395,7 @@ def run_jobs(jobs, results, *, total_usd, keep, **options):
             raise error
         if result.usd is None:
             return stop('the cost of a run is unknown', len(jobs) - started - 1)
-        left = round(left - result.usd, 6)   # the recorded cost has 6 decimals; a float residue would start a run
+        left = round(left - result.usd, 6)   # rounded: a float residue would start a run
     return 0
 
 

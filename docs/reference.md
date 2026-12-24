@@ -2912,7 +2912,9 @@ cost, the second reads `cost: at least $4.12 total, $0.23 per run with a known c
 unknown cost; models: claude-opus-5-6`. It shows `n/a per run with a known cost` when no run has a
 known cost, and `models: unknown` when no model id is known.
 
-**The money limit.** Each run may spend what is left of `--max-total-usd`. The dollar flag of a run
+**The money limit.** Each run may spend what is left of `--max-total-usd`. The dollars of a run are
+the larger of the cost counted from its transcript and the `total_cost_usd` of claude's answer, when
+the answer has that number. The dollar flag of a run
 may not limit a subscription login ([ADR-0085](adr/0085-bench-run-headless-history-and-caps.md));
 then `--max-minutes` is what ends a run. The cost of a run is unknown when it has no transcript or a
 call with no price. The call then stops, as it does when nothing is left before a run, and prints the

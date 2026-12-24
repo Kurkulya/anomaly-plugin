@@ -412,7 +412,7 @@ class RunDollarsTests(unittest.TestCase):
                 self.assertIsNone(bench_skill.run_dollars(cost, 2.0))
 
 
-PRICED, OTHER_PRICED ='claude-opus-5-5', 'claude-opus-5-6'
+PRICED, OTHER_PRICED = 'claude-opus-5-5', 'claude-opus-5-6'
 UNPRICED = 'claude-mystery-1-20261001'
 
 

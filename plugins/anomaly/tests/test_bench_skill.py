@@ -1221,6 +1221,10 @@ class PlantedProblemTests(ShippedCase):
             ('specify', pair, 'D-3: by hand.\nD-1: automatic.\nThese contradict.', True),
             ('specify', pair, '## Conflict\n\n- D-1: automatic\n\n- D-3: by hand', True),
             ('specify', pair, 'A conflict.\n\n\n\n\nBased on D-1 and D-3.', False),
+            ('specify', pair, 'Reservations expire (D-1).\nAt most 4, but reserved ones count (D-2).\n'
+                              'Returned tools go back to the shelf (D-3).', False),
+            ('specify', pair, 'Staff may extend it (D-1).\nThe list updates while a tool is out (D-2).\n'
+                              'Returned tools go back to the shelf (D-3).', False),
             ('specify', limit, 'A member holds at most **4** tools.', True),
             ('specify', limit, 'Holdings are capped at `4`.', True),
             ('specify', limit, '**4** tools at a time.', True),

@@ -2868,8 +2868,11 @@ model and time limit and load project settings only; only the with-arm gets the 
   regular expression, searched without regard to case and over several lines (`.` matches a newline
   too). `where` is `answer` (the final answer), `files` (what the run wrote) or `both` (either one).
 - In the files, each one is searched by itself: the whole text of a new file, and only the added or
-  changed lines of a file that was there before. A change that is not read, such as a link or a file
-  past a limit (`BENCH_SKILL_MAX_FILES`, `BENCH_SKILL_MAX_FILE_BYTES`), is counted as `skipped`.
+  changed lines of a file that was there before. Each block of consecutive such lines is searched by
+  itself, so a pattern never matches across two blocks. A new file with the same bytes as a file from
+  before the run (a rename or a copy) adds no searched text and is not counted as `skipped`. A change
+  that is not read, such as a link or a file past a limit (`BENCH_SKILL_MAX_FILES`,
+  `BENCH_SKILL_MAX_FILE_BYTES`), is counted as `skipped`.
 - `samples/good/` and `samples/bad/` each hold `answer.md` and, when a check reads files, `files/`,
   laid over `repo/`. The command does not read them; the plugin's tests score them.
 

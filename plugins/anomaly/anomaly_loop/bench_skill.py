@@ -13,8 +13,8 @@ loader does not read. `case.json` is
 `{"skill": <name>, "prompt": <text>, "checks": [{"name": <text>, "pattern": <regex>, "where": <place>}, ...]}`,
 the place being one of BENCH_SKILL_WHERE. A pattern is searched without regard to case and over several lines,
 in the answer and in each changed file by itself. Of a new file the whole text is searched, of a file that was
-there before only the lines the run added or changed. The score of a run is the percent of its checks that
-pass."""
+there before only the lines the run added or changed, each block of them by itself. A new file with the bytes of
+one from before the run is not searched. The score of a run is the percent of its checks that pass."""
 import json
 import math
 import os
@@ -26,6 +26,7 @@ import tempfile
 import uuid
 from collections import Counter
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 from pathlib import Path, PurePosixPath
 
 from . import files, flags, gitrepo, paths, ports, profile
@@ -73,7 +74,7 @@ class Entry:
 
 @dataclass(frozen=True)
 class Changes:
-    texts: dict     # relative path with forward slashes -> the text the checks search, in path order
+    texts: dict     # relative path with forward slashes -> the texts the checks search, each by itself; in path order
     skipped: int    # changed files, links and unlisted folders whose text is not in `texts`
 
 
@@ -215,30 +216,42 @@ def decoded(data):
 
 
 def added_lines(before, after):
-    """The lines of the text `after` that `before` does not hold as often, without their line endings."""
-    held = Counter(before.splitlines())
-    added = []
-    for line in after.splitlines():
-        if held[line]:
-            held[line] -= 1
-        else:
-            added.append(line)
-    return '\n'.join(added)
+    """The lines of the text `after` that `before` does not hold as often, without their line endings, as one text
+    for each block of them that stand together in `after`."""
+    old, new = before.splitlines(), after.splitlines()
+    kept = {number for _, start, size in SequenceMatcher(None, old, new).get_matching_blocks()
+            for number in range(start, start + size)}   # in place: such a line never breaks a block of new ones
+    moved = Counter(old) - Counter(new[number] for number in kept)
+    blocks, block = [], []
+    for number, line in enumerate(new):
+        if number not in kept and not moved[line]:
+            block.append(line)
+            continue
+        if number not in kept:
+            moved[line] -= 1
+        if block:
+            blocks.append('\n'.join(block))
+            block = []
+    if block:
+        blocks.append('\n'.join(block))
+    return tuple(blocks)
 
 
 def changed_files(before, root):
     """The Changes of the scratch repository `root` since the snapshot `before`. A deleted file is neither added
-    nor changed. A change is skipped and counted when its bytes are not read now (see Entry), when its bytes
-    before the run are not known, or past BENCH_SKILL_MAX_FILES. Once that many texts are held, a path that
-    `before` does not hold is counted without being opened."""
+    nor changed, and a new file with the bytes of a file in `before` (a rename or a copy) has no new text. A change
+    is skipped and counted when its bytes are not read now (see Entry), when its bytes before the run are not
+    known, or past BENCH_SKILL_MAX_FILES. Once that many texts are held, a path that `before` does not hold is
+    counted without being opened."""
     texts, skipped = {}, 0
+    held = {entry.data for entry in before.values() if entry.data is not None}
     for relative, path in sorted(list_paths(root).items()):
         old = before.get(relative)
         if old is None and len(texts) == BENCH_SKILL_MAX_FILES:
             skipped += 1
             continue
         entry = listed_entry(path)
-        if old == entry:
+        if old == entry or (old is None and entry.data in held):
             continue
         was_hidden = any(f'{parent.as_posix()}/' in before for parent in PurePosixPath(relative).parents)
         unknown_before = was_hidden or (old is not None and old.data is None)
@@ -247,7 +260,7 @@ def changed_files(before, root):
         elif old is not None:
             texts[relative] = added_lines(decoded(old.data), decoded(entry.data))
         else:
-            texts[relative] = decoded(entry.data)
+            texts[relative] = (decoded(entry.data),)
     return Changes(texts, skipped)
 
 
@@ -257,7 +270,8 @@ def score_run(case, answer, changes):
     for check in case.checks:
         pattern = re.compile(check.pattern, PATTERN_FLAGS)
         in_answer = check.where in (ANSWER, BOTH) and pattern.search(answer) is not None
-        in_files = check.where in (FILES, BOTH) and any(pattern.search(text) for text in changes.texts.values())
+        in_files = check.where in (FILES, BOTH) and any(pattern.search(text)
+                                                       for texts in changes.texts.values() for text in texts)
         passed[check.name] = in_answer or in_files
     return Score(passed, 100 * sum(passed.values()) / len(passed))
 

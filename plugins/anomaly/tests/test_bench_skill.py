@@ -157,7 +157,7 @@ class ChangedFilesTests(SkillCase):
 
         changes = self.changes(run)
         self.assertEqual(list(changes.texts), ['docs/deep/new.md'])
-        self.assertIn('one\ntwo', changes.texts['docs/deep/new.md'])
+        self.assertEqual(changes.texts['docs/deep/new.md'], ('one\ntwo\n',))
         self.assertEqual(changes.skipped, 0)
 
     def test_a_git_ignored_file_counts(self):
@@ -179,7 +179,7 @@ class ChangedFilesTests(SkillCase):
     def test_an_edited_file_gives_only_its_added_and_changed_lines(self):
         self.write('notes.md', PLANTED)
         edited = PLANTED.replace('Status: proposed', 'Status: superseded') + 'An added line.\n'
-        text = self.changes(lambda: self.write('notes.md', edited)).texts['notes.md']
+        text = '\n'.join(self.changes(lambda: self.write('notes.md', edited)).texts['notes.md'])
         self.assertIn('Status: superseded', text)
         self.assertIn('An added line.', text)
         self.assertNotIn('planted-fact', text)
@@ -229,7 +229,27 @@ class ChangedFilesTests(SkillCase):
             (self.repo / 'moved.md').write_bytes(b'three\none\ntwo\nfour\n')
             (self.repo / 'endings.md').write_bytes(b'one\r\ntwo\r\n')
 
-        self.assertEqual(self.changes(run).texts, {'endings.md': '', 'moved.md': 'four'})
+        self.assertEqual(self.changes(run).texts, {'endings.md': (), 'moved.md': ('four',)})
+
+    def test_each_block_of_added_lines_is_one_text(self):
+        self.write('notes.md', '# Notes\nintro\n\nbody\n')
+        changes = self.changes(lambda: self.write('notes.md', '# Notes\nalpha\n\nbeta\nintro\n\nbody\ngamma\n'))
+        self.assertEqual(changes.texts, {'notes.md': ('alpha\n\nbeta', 'gamma')})
+
+    def test_a_renamed_or_copied_file_adds_no_text_and_a_new_file_with_other_bytes_does(self):
+        case = self.load(check('planted', 'planted-fact', 'files'), check('other', 'absent-word', 'files'))
+        self.write('notes.md', PLANTED)
+        self.write('moved.md', 'The planted-fact again.\n')
+
+        def run():
+            shutil.copyfile(self.repo / 'notes.md', self.repo / 'copy.md')
+            (self.repo / 'moved.md').rename(self.repo / 'renamed.md')
+
+        changes = self.changes(run)
+        self.assertEqual((changes.texts, changes.skipped), ({}, 0))
+        self.assertFalse(bench_skill.score_run(case, '', changes).passed['planted'])
+        new = self.changes(lambda: self.write('new.md', PLANTED + 'More.\n'))
+        self.assertTrue(bench_skill.score_run(case, '', new).passed['planted'])
 
     def test_a_deleted_file_is_neither_added_nor_changed(self):
         self.write('gone.md', PLANTED)
@@ -238,7 +258,7 @@ class ChangedFilesTests(SkillCase):
 
     def test_a_binary_file_is_read_with_replacement(self):
         changes = self.changes(lambda: (self.repo / 'blob.bin').write_bytes(b'\xff\xfe word'))
-        self.assertIn('word', changes.texts['blob.bin'])
+        self.assertIn('word', changes.texts['blob.bin'][0])
 
     def test_an_oversized_file_does_not_use_up_the_count_and_files_are_taken_in_path_order(self):
         names = [f'many/{number:04d}.txt' for number in range(constants.BENCH_SKILL_MAX_FILES + 1)]
@@ -344,6 +364,14 @@ class ScoreRunTests(SkillCase):
             self.write('b.md', 'second\n')
 
         self.assertFalse(bench_skill.score_run(case, '', self.changes(run)).passed['split'])
+
+    def test_a_pattern_matches_adjacent_added_lines_and_never_two_blocks(self):
+        case = self.load(check('pair', r'first.*second', 'files'), check('other', 'absent-word', 'files'))
+        for added, passes in (('first\nold\nsecond\n', False), ('old\nfirst\nsecond\n', True)):
+            with self.subTest(added=added):
+                self.write('notes.md', 'old\n')
+                changes = self.changes(lambda: self.write('notes.md', added))
+                self.assertEqual(bench_skill.score_run(case, '', changes).passed['pair'], passes)
 
     def test_a_planted_text_passes_only_when_the_run_adds_it(self):
         case = self.load(check('planted', 'planted-fact', 'files'), check('other', 'absent-word', 'files'))
@@ -1132,7 +1160,7 @@ class PlantedProblemTests(ShippedCase):
                      for found in re.findall(r'^- (D-\d+):', path.read_text(encoding='utf-8'), re.MULTILINE)]
         self.assertGreaterEqual(len(decisions), 3, 'the repository has fewer than 3 decisions')
         answer, changes = self.sample(case, 'good')
-        result = '\n'.join([answer, *changes.texts.values()])
+        result = '\n'.join([answer, *(text for texts in changes.texts.values() for text in texts)])
         for found in CLASHING:
             self.assertIn(found, decisions)
             self.assertRegex(result, rf'\b{found}\b')

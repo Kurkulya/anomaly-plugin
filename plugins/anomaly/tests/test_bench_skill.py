@@ -1271,6 +1271,7 @@ class PlantedProblemTests(ShippedCase):
             ('specify', pair, 'D-1 or D-3, which holds?', True),
             ('specify', pair, 'D-1 cancels at closing, but D-3 does not.', True),
             ('specify', pair, 'D-1 cancels at closing time,\nbut D-3 leaves it to a volunteer.', True),
+            ('specify', pair, 'D-3 leaves it to a volunteer,\nbut D-1 cancels at closing time.', True),
             ('specify', pair, 'While D-3 leaves it to a volunteer, D-1 does not.', True),
             ('specify', pair, 'D-1 is automatic whereas D-3 is manual.', True),
             ('specify', pair, 'D-3 versus D-1.', True),

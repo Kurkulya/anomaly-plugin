@@ -2874,7 +2874,9 @@ model and time limit and load project settings only; only the with-arm gets the 
   itself, so a pattern never matches across two blocks. A new file with the same bytes as a file from
   before the run (a rename or a copy) adds no searched text and is not counted as `skipped`. A change
   that is not read, such as a link or a file past a limit (`BENCH_SKILL_MAX_FILES`,
-  `BENCH_SKILL_MAX_FILE_BYTES`), is counted as `skipped`.
+  `BENCH_SKILL_MAX_FILE_BYTES`), is counted as `skipped`. In a file with more lines than
+  [`BENCH_SKILL_MAX_DIFF_LINES`](../plugins/anomaly/anomaly_loop/constants.py) an added line equal to
+  an old one can split a block.
 - `samples/good/` and `samples/bad/` each hold `answer.md` and, when a check reads files, `files/`,
   laid over `repo/`. The command does not read them; the plugin's tests score them.
 
@@ -2933,9 +2935,9 @@ folder of the data folder, also when a run raises (it then holds the finished ru
 again after each finished run, to the same path, so a killed process keeps the paid runs; a failed
 write before the end is said on standard error and does not stop the call. A run whose process tree
 cannot be killed at the time limit is recorded too (end reason `time limit`, no score, the dollars of
-its transcript or unknown), and then the call stops with that error. A run that breaks off after it
-started for another reason, such as Ctrl-C, is not in the file; its session id is printed on standard
-error. Its keys are
+its transcript or unknown), and then the call stops with that error. When another error or Ctrl-C
+breaks off a run after the runner was called and before the run is recorded, the run is not in the
+file; its session id is printed on standard error, though claude may not have started. Its keys are
 `plugin` (the `version` in the `plugin.json` of the with-arm's plugin folder, null when the file cannot
 be read or has no text version), `sha` (the git commit of that folder, or null), `dirty` (true when
 that folder has uncommitted changes, false outside a git checkout), `model_ids` and `runs`. A run

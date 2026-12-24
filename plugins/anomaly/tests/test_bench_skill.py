@@ -845,30 +845,35 @@ class BrokenOffRunTests(BenchSkillCase):
         super().setUp()
         self.add_case('demo-case')
 
-    def broken_off(self, raised, runner_error=None, changes_error=None):
-        """(standard error, session id) of one run_once that `raised` leaves."""
+    def broken_off(self, broken, error):
+        """(standard error, the runner mock) of one run_job that `error`, raised by `broken`, leaves."""
         runner = mock.Mock()
-        runner.run.side_effect = runner_error
         runner.run.return_value = {'timed_out': False, 'capped': False, 'exit_code': 0, 'result_text': '',
                                    'answer': {}, 'start': None, 'end': None}
-        real = bench_skill.changed_files
+        if broken == 'run':
+            runner.run.side_effect = error
+        case = bench_skill.load_case(self.cases / 'demo-case')
         err = io.StringIO()
-        with mock.patch.object(bench_skill, 'changed_files', side_effect=changes_error or real), \
-                contextlib.redirect_stderr(err), self.assertRaises(raised):
-            bench_skill.run_once(bench_skill.load_case(self.cases / 'demo-case'), runner=runner, snapshot=None,
-                                 model='opus', budget=1, timeout=1)
-        return err.getvalue(), runner.run.call_args.kwargs['session_id']
+        with contextlib.ExitStack() as patches, contextlib.redirect_stderr(err):
+            if broken != 'run':
+                patches.enter_context(mock.patch.object(bench_skill, broken, side_effect=error))
+            with self.assertRaises(type(error)) as caught:
+                bench_skill.run_job(case, 1, None, projects=self.projects, ticket_key=TICKET_KEY, runner=runner,
+                                    model='opus', budget=1, timeout=1)
+        self.assertIs(caught.exception, error)
+        return err.getvalue(), runner.run
 
-    def test_a_run_that_breaks_off_after_the_runner_started_has_its_session_id_named(self):
-        for label, raised, errors in (('interrupt', KeyboardInterrupt, {'runner_error': KeyboardInterrupt()}),
-                                      ('after the run', OSError, {'changes_error': OSError('gone')})):
-            with self.subTest(label):
-                err, session = self.broken_off(raised, **errors)
-                self.assertIn(session, err)
+    def test_a_run_that_breaks_off_once_the_runner_is_called_has_its_session_id_named_once(self):
+        for broken, error in (('run', KeyboardInterrupt()), ('run', files.RecordError('cannot run claude: boom')),
+                              ('changed_files', OSError('gone')), ('session_cost', OSError('gone'))):
+            with self.subTest(broken=broken, error=error):
+                err, run = self.broken_off(broken, error)
+                self.assertEqual(err.count(run.call_args.kwargs['session_id']), 1, err)
 
-    def test_an_error_of_the_start_names_no_session(self):
-        err, session = self.broken_off(files.RecordError, runner_error=files.RecordError('cannot run claude: boom'))
-        self.assertNotIn(session, err)
+    def test_an_error_before_the_runner_is_called_names_no_session(self):
+        err, run = self.broken_off('take_snapshot', OSError('gone'))
+        run.assert_not_called()
+        self.assertEqual(err, '')
 
 
 class RunLineTests(BenchSkillCase):

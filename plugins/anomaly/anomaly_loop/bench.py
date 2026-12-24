@@ -800,15 +800,21 @@ def run_limited(command, folder, timeout, env=None, text=None):
     return subprocess.CompletedProcess(command, process.returncode, stdout, stderr), timed_out
 
 
-def session_cost(session, projects, ticket_key):
-    """The `cost_usd` measure computes for this session's transcripts (`<projects>/<project>/<session>.jsonl`
+def session_row(session, projects, ticket_key):
+    """The row measure computes for this session's transcripts (`<projects>/<project>/<session>.jsonl`
     and its subagent files), or None when no transcript of it is there or measure gives no row for it."""
     if not isinstance(session, str) or not session or Path(session).name != session:
         return None
     for main in sorted(projects.glob(f'*/{glob.escape(session)}.jsonl')):
         row, _ = metrics.summarize_session(session, main.parent.name, main, metrics.subagent_files(main), ticket_key)
-        return row['cost_usd'] if row else None
+        return row
     return None
+
+
+def session_cost(session, projects, ticket_key):
+    """The `cost_usd` of the session_row of this session, or None when there is none."""
+    row = session_row(session, projects, ticket_key)
+    return row['cost_usd'] if row else None
 
 
 def session_dollars(session, projects, ticket_key):

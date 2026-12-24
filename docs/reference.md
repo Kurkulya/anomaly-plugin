@@ -2673,7 +2673,7 @@ and prints the result. The frozen tickets, the snapshots and the bench home stay
 repository. It dispatches through the
 active host's plug-5 `ReplayRunner` (`host.replay`, currently `hosts/claude/replay.py`); hosts with
 `host.replay is None` (any non-Claude host) are refused before any scratch repository is created
-([`bench.py:1143`](../plugins/anomaly/anomaly_loop/bench.py#L1143), exit 2).
+([`bench.py:1149`](../plugins/anomaly/anomaly_loop/bench.py#L1149), exit 2).
 
 ```
 anomaly bench replay <config.json>

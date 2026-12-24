@@ -28,9 +28,9 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-from . import files, flags, gitrepo, metrics, paths, ports, profile
+from . import files, flags, gitrepo, paths, ports, profile
 from .bench import (SCRATCH_BRANCH, SCRATCH_MESSAGE, known_mean, percent, run_limited, scratch_commit, session_cost,
-                    whole_run_minutes, write_record)
+                    session_row, whole_run_minutes, write_record)
 from .bench_run import BENCH_FOLDER, plugin_state, remove_tree
 from .constants import (BENCH_MAX_RUNS, BENCH_SKILL_MAX_FILE_BYTES, BENCH_SKILL_MAX_FILES, BENCH_SKILL_MIN_CHECKS,
                         BENCH_SKILL_WHERE)
@@ -327,10 +327,7 @@ def run_models(cost):
 def skill_started(skill, session, projects, ticket_key):
     """Whether a Skill tool call in the transcripts of `session` names `skill`, bare or with PLUGIN_PREFIX, or
     None when there is no transcript to tell by."""
-    main = next(iter(sorted(projects.glob(f'*/{session}.jsonl'))), None)
-    if main is None:
-        return None
-    row, _ = metrics.summarize_session(session, main.parent.name, main, metrics.subagent_files(main), ticket_key)
+    row = session_row(session, projects, ticket_key)
     if row is None:
         return None
     return any(name in row['skills_invoked'] for name in (skill, PLUGIN_PREFIX + skill))

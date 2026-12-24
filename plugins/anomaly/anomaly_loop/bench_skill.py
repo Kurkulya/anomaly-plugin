@@ -135,15 +135,15 @@ def read_entry(path):
     return Entry(data) if len(data) <= BENCH_SKILL_MAX_FILE_BYTES else Entry(None, mark)
 
 
-def take_snapshot(root):
-    """The scratch repository `root` as it is now, without its `.git/`: relative path with forward slashes ->
-    Entry. A link is an entry of its own and is not followed. A folder that cannot be listed is an entry
-    under its path plus `/`."""
+def list_paths(root):
+    """The paths of the scratch repository `root`, without its `.git/`, none of them opened: relative path with
+    forward slashes -> path. A link is listed by itself and is not followed. A folder that cannot be listed is
+    listed as its path plus `/` -> None."""
     root = Path(root)
-    snapshot = {}
+    listed = {}
 
     def unlisted(error):
-        snapshot[Path(error.filename).relative_to(root).as_posix() + '/'] = Entry(None, ('unlisted',))
+        listed[Path(error.filename).relative_to(root).as_posix() + '/'] = None
 
     for folder, folders, names in os.walk(root, onerror=unlisted):
         folder = Path(folder)
@@ -152,8 +152,18 @@ def take_snapshot(root):
         links = [name for name in folders if is_link(folder / name)]
         folders[:] = [name for name in folders if name not in links]   # os.walk would follow a junction
         for path in (folder / name for name in names + links):
-            snapshot[path.relative_to(root).as_posix()] = read_entry(path)
-    return snapshot
+            listed[path.relative_to(root).as_posix()] = path
+    return listed
+
+
+def listed_entry(path):
+    """The Entry of one value of list_paths."""
+    return Entry(None, ('unlisted',)) if path is None else read_entry(path)
+
+
+def take_snapshot(root):
+    """The scratch repository `root` as it is now: relative path -> Entry, over every path of list_paths."""
+    return {relative: listed_entry(path) for relative, path in list_paths(root).items()}
 
 
 def decoded(data):
@@ -175,10 +185,15 @@ def added_lines(before, after):
 def changed_files(before, root):
     """The Changes of the scratch repository `root` since the snapshot `before`. A deleted file is neither added
     nor changed. A change is skipped and counted when its bytes are not read now (see Entry), when its bytes
-    before the run are not known, or past BENCH_SKILL_MAX_FILES."""
+    before the run are not known, or past BENCH_SKILL_MAX_FILES. Once that many texts are held, a path that
+    `before` does not hold is counted without being opened."""
     texts, skipped = {}, 0
-    for relative, entry in sorted(take_snapshot(root).items()):
+    for relative, path in sorted(list_paths(root).items()):
         old = before.get(relative)
+        if old is None and len(texts) == BENCH_SKILL_MAX_FILES:
+            skipped += 1
+            continue
+        entry = listed_entry(path)
         if old == entry:
             continue
         was_hidden = any(f'{parent.as_posix()}/' in before for parent in PurePosixPath(relative).parents)

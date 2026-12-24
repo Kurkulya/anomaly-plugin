@@ -159,6 +159,22 @@ class ChangedFilesTests(SkillCase):
         self.assertEqual(len(changes.texts), constants.BENCH_SKILL_MAX_FILES)
         self.assertEqual(changes.skipped, 3)
 
+    def test_a_new_file_past_the_count_limit_is_never_opened(self):
+        names = [f'many/{number:04d}.txt' for number in range(constants.BENCH_SKILL_MAX_FILES + 1)]
+        before = bench_skill.take_snapshot(self.repo)
+        for name in names:
+            self.write(name, 'x\n')
+        seen = []
+
+        def opened(path, *args, **kwargs):
+            seen.append(Path(path).relative_to(self.repo).as_posix())
+            return open(path, *args, **kwargs)
+
+        with mock.patch.object(bench_skill, 'open', opened, create=True):
+            changes = bench_skill.changed_files(before, self.repo)
+        self.assertEqual(seen, names[:constants.BENCH_SKILL_MAX_FILES])
+        self.assertEqual(changes.skipped, 1)
+
     def test_a_file_over_the_size_limit_is_skipped_and_counted(self):
         def run():
             (self.repo / 'at-limit.txt').write_bytes(b'a' * constants.BENCH_SKILL_MAX_FILE_BYTES)

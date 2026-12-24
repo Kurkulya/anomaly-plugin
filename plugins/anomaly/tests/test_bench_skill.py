@@ -24,8 +24,10 @@ PLANTED = '# Notes\n\nThe planted-fact stands here.\nStatus: proposed\n'
 #   interview: repo/docs/adr/NNNN-<name>.md, and the good answer names it as ADR-NNNN and asks a question
 #   diagnose: in repo/, `python report.py` fails with the last traceback frame in report.py; the only fault is
 #             the one line CURRENCY = 'eur' of settings.py, which has to be CURRENCY = 'EUR'
-#   specify: a decisions.md in repo/ with at least 3 lines `- D-<n>: …`, and the good result names 2 of them
+#   specify: a decisions.md in repo/ with at least 3 lines `- D-<n>: …`, of which D-1 and D-3 contradict each
+#            other, and the good result names both
 SKILL_CASES = BENCH / 'skill'
+CLASHING = ('D-1', 'D-3')
 CASE_NAMES = ('diagnose', 'interview', 'specify')
 FAILING_SCRIPT = 'report.py'
 CAUSE_FILE = 'settings.py'
@@ -447,15 +449,16 @@ class PlantedProblemTests(ShippedCase):
         score = bench_skill.score_run(case, answer, bench_skill.Changes({}, 0))
         self.assertEqual(score.score, 100, score.passed)
 
-    def test_the_specify_decisions_are_at_least_three_and_the_good_result_names_two(self):
+    def test_the_specify_decisions_are_at_least_three_and_the_good_result_names_the_clashing_pair(self):
         case = self.case('specify')
         decisions = [found for path in case.repo.rglob('decisions.md')
                      for found in re.findall(r'^- (D-\d+):', path.read_text(encoding='utf-8'), re.MULTILINE)]
         self.assertGreaterEqual(len(decisions), 3, 'the repository has fewer than 3 decisions')
         answer, changes = self.sample(case, 'good')
         result = '\n'.join([answer, *changes.texts.values()])
-        named = [found for found in decisions if re.search(rf'\b{found}\b', result)]
-        self.assertGreaterEqual(len(named), 2, 'the good result does not name 2 decisions')
+        for found in CLASHING:
+            self.assertIn(found, decisions)
+            self.assertRegex(result, rf'\b{found}\b')
 
 
 if __name__ == '__main__':

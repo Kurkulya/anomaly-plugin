@@ -1314,6 +1314,13 @@ class PlantedProblemTests(ShippedCase):
             ('interview', timing, 'When are reminders sent?', True),
             ('interview', timing, 'When can it email you?', True),
             ('interview', timing, 'When must the reminder arrive?', True),
+            ('interview', timing, '**Q1 · Which books**\n\n- **A)** Books open longer than a set number of days ⭐', True),
+            ('interview', timing, '- **B)** Remind once a book is `open` for some weeks', True),
+            ('interview', timing, '- **C)** After two months without progress', True),
+            ('interview', timing, '- **A)** `Reminder: you started "Dune" 34 days ago.`', False),
+            ('interview', timing, '- **A)** After every command\n  - With a waiting book: `Dune (30 days)`', False),
+            ('interview', timing, '- **A)** A new command ⭐\n\n👉 **A** — a book can wait for days.', False),
+            ('interview', timing, '🔎 **Assumes:** the number of days is a question for the next round.', False),
             ('diagnose', value, f"It is `'eur'` in {CAUSE_FILE}.", True),
         ]
         for name, check_name, answer, passes in rows:

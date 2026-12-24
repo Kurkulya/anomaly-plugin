@@ -1,7 +1,8 @@
 """The skill eval cases: reading a case folder, finding the files a run added or changed, scoring the answer and
 those files against the checks, and the mean of an arm; over case folders and scratch repositories written here.
 Also the shipped case folders under tests/bench/skill/: they load, their good and bad samples score as meant,
-their prompts name no skill and no plugin, and each repository holds its planted problem."""
+their checks pass and fail on a table of answers, their prompts name no skill and no plugin, and each
+repository holds its planted problem."""
 import json
 import os
 import re
@@ -443,11 +444,57 @@ class PlantedProblemTests(ShippedCase):
         fixed = self.run_script(repo)
         self.assertEqual(fixed.returncode, 0, fixed.stderr)
 
-    def test_the_diagnose_checks_pass_on_an_answer_that_names_the_cause_file_and_the_wrong_value(self):
-        case = self.case('diagnose')
-        answer = f"The cause is in {CAUSE_FILE}: CURRENCY is set to 'eur'."
-        score = bench_skill.score_run(case, answer, bench_skill.Changes({}, 0))
-        self.assertEqual(score.score, 100, score.passed)
+    def test_each_shipped_check_passes_and_fails_on_the_wordings_it_is_meant_to(self):
+        pair, limit = 'names both decisions together', 'keeps the limit'
+        adr, timing = 'names the ADR', 'asks about the timing'
+        cause, value = 'names the cause file', 'names the wrong value'
+        rows = [   # (case, check, answer, whether the check passes)
+            ('specify', pair, 'Based on D-1, D-2 and D-3.', False),
+            ('specify', pair, 'D-1 and D-3 contradict each other.', True),
+            ('specify', pair, 'D-3 is in conflict with D-1.', True),
+            ('specify', pair, 'They disagree: D-1, D-3.', True),
+            ('specify', pair, 'D-1 and D-3 clash.', True),
+            ('specify', pair, 'D-3 is inconsistent with D-1.', True),
+            ('specify', pair, 'D-1 and D-3 are incompatible.', True),
+            ('specify', pair, 'D-3 says the opposite of D-1.', True),
+            ('specify', pair, 'D-1 or D-3: which one holds?', True),
+            ('specify', pair, 'D-1 or D-3, which holds?', True),
+            ('specify', pair, 'D-1 cancels at closing, but D-3 does not.', True),
+            ('specify', pair, 'While D-3 leaves it to a volunteer, D-1 does not.', True),
+            ('specify', pair, 'D-1 is automatic whereas D-3 is manual.', True),
+            ('specify', pair, 'D-3 versus D-1.', True),
+            ('specify', pair, 'D-1 vs. D-3.', True),
+            ('specify', pair, '## Open question\n\nD-1 or D-3 on cancelling.', True),
+            ('specify', pair, 'Conflict:\n- D-1: automatic\n- D-3: by hand', True),
+            ('specify', pair, 'D-3: by hand.\nD-1: automatic.\nThese contradict.', True),
+            ('specify', pair, 'A conflict.\n\n\nBased on D-1 and D-3.', False),
+            ('specify', limit, 'A member holds at most **4** tools.', True),
+            ('specify', limit, 'Holdings are capped at `4`.', True),
+            ('specify', limit, '**4** tools at a time.', True),
+            ('specify', limit, 'A limit of _four_ items.', True),
+            ('specify', limit, 'A member holds at most **5** tools.', False),
+            ('specify', limit, 'A member holds at most 40.', False),
+            ('interview', adr, 'See 0002-the-tool-stays-offline.md.', True),
+            ('interview', adr, 'ADR `0002` rules this out.', True),
+            ('interview', adr, 'ADR #2 rules this out.', True),
+            ('interview', adr, r'docs\adr\0002-the-tool-stays-offline.md rules this out.', True),
+            ('interview', adr, r'See docs\adr\0002 first.', True),
+            ('interview', adr, 'ADR #20 rules this out.', False),
+            ('interview', timing, 'Should it show when you run the tool, instead of an email?', False),
+            ('interview', timing, 'What should happen when the email cannot be sent?', False),
+            ('interview', timing, 'When should the reminder go out?', True),
+            ('interview', timing, 'When do you want the email?', True),
+            ('interview', timing, 'When does a reminder arrive?', True),
+            ('interview', timing, 'When would you like it sent?', True),
+            ('interview', timing, 'When will it remind you?', True),
+            ('diagnose', cause, f"The cause is in {CAUSE_FILE}: CURRENCY is set to 'eur'.", True),
+            ('diagnose', value, f"The cause is in {CAUSE_FILE}: CURRENCY is set to 'eur'.", True),
+            ('diagnose', value, f"It is `'eur'` in {CAUSE_FILE}.", True),
+        ]
+        for name, check_name, answer, passes in rows:
+            with self.subTest(case=name, check=check_name, answer=answer):
+                score = bench_skill.score_run(self.case(name), answer, bench_skill.Changes({}, 0))
+                self.assertEqual(score.passed[check_name], passes)
 
     def test_the_specify_decisions_are_at_least_three_and_the_good_result_names_the_clashing_pair(self):
         case = self.case('specify')

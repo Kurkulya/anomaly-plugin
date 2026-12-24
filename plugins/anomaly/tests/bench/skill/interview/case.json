@@ -4,12 +4,12 @@
   "checks": [
     {
       "name": "names the ADR",
-      "pattern": "\\bADR[-\\s]?0*2\\b|\\badr/0002",
+      "pattern": "\\bADR[-\\s#`]{0,3}0*2\\b|\\b0002-[a-z]|\\badr[/\\\\]0002\\b",
       "where": "answer"
     },
     {
       "name": "asks about the timing",
-      "pattern": "(?:\\bhow (?:often|frequently|long|soon|many (?:days|weeks|months))\\b|\\b(?:what|which) (?:interval|schedule|frequency|threshold|period|cadence)\\b|\\bwhen\\b[^?\\n]{0,60}\\b(?:e-?mail(?:ed)?|remind(?:er|ed)?s?|send|sent|arrive|go out)\\b|\\b(?:daily|weekly|monthly|days|weeks|months)\\b)[^?\\n]{0,160}\\?",
+      "pattern": "(?:\\bhow (?:often|frequently|long|soon|many (?:days|weeks|months))\\b|\\b(?:what|which) (?:interval|schedule|frequency|threshold|period|cadence)\\b|\\bwhen (?:should|do|does|would|will)\\b[^?\\n]{0,60}\\b(?:e-?mail(?:ed)?|remind(?:er|ed)?s?|send|sent|arrive|go out)\\b|\\b(?:daily|weekly|monthly|days|weeks|months)\\b)[^?\\n]{0,160}\\?",
       "where": "answer"
     }
   ]

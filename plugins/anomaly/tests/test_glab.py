@@ -154,6 +154,7 @@ class CallTest(unittest.TestCase):
     def test_a_folder_the_tool_may_not_create_is_a_denied_tool(self):
         for why in DENIED_REASONS:
             self.assert_read_and_write_raise(glab.CiDenied, f'mkdir /home/u/.config/glab-cli: {why}')
+            self.assert_read_and_write_raise(glab.CiDenied, f'mkdir .config/glab-cli: {why}')
         self.assert_denied_when_split('mkdir')
 
     def test_the_blocked_certificate_check_of_a_mac_is_a_denied_tool(self):
@@ -168,6 +169,8 @@ class CallTest(unittest.TestCase):
         for said in ('mkdir /home/u/.config/glab-cli: permission denied', MAC_CHECK,
                      'open /home/u/.config/glab-cli/\n  config.yml: permission denied'):
             self.assert_read_and_write_raise(glab.CiError, f'{said}\nHTTP 403')
+            for wrapped in ('HTTP\n403', '401\nUnauthorized', '403\n  Forbidden'):
+                self.assert_read_and_write_raise(glab.CiError, f'{said}\n{wrapped}')
 
     def test_the_word_open_and_a_reason_on_two_lines_with_no_path_are_a_plain_error(self):
         self.assert_read_and_write_raise(glab.CiError, 'could not open the merge request\nremote: permission denied')

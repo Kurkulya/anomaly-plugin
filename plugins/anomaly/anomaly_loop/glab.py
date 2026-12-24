@@ -32,24 +32,27 @@ NETWORK_ERROR = re.compile(
     r'|\bHTTP[ /]?(?:429|5\d\d)\b|bad gateway|service unavailable|gateway time-?out|too many requests'
     r'|internal server error',
     re.IGNORECASE)
-# What a failed call says when the operating system blocks a file, as under a sandbox: `open`, the
-# path, the error, on one line. A bare "permission denied" or "operation not permitted" (a dial) does
+# What a failed call says when the operating system blocks a file or a folder, as under a sandbox:
+# `open` or `mkdir`, the path, the error, on one line. A bare "permission denied" or "operation not permitted" (a dial) does
 # not match, and an answer that names an HTTP 4xx status, or a 401 or 403 by its reason phrase
 # (HTTP_REFUSAL), is never read as denied. The exact glab wording on a sandboxed host is unconfirmed:
 # a failure that neither this nor SANDBOX_DENIED matches is not CiDenied, so it also never reads as
 # green.
 FILE_DENIED = re.compile(
-    r'\bopen (?:(?!: )[^\n])+: (?:permission denied|operation not permitted|read-only file system)',
+    r'\b(?:open|mkdir) (?:(?!: )[^\n])+: (?:permission denied|operation not permitted|read-only file system)',
     re.IGNORECASE)
 # The other texts of a sandbox. `open` or `mkdir`, an absolute path and the error, where a line break
 # may stand for any space and may also cut the path. And the status of the Mac certificate check,
-# which names no file; a real certificate problem on a Mac can give it too.
+# which names no file; a real certificate problem on a Mac can give it too. The path may run over
+# several lines, so a later line with a reason can read as denied when an absolute path stands before
+# it: accepted, since a denied call never reads as green.
 SANDBOX_DENIED = re.compile(
     r'\b(?:open|mkdir)\s+/(?:(?!:\s).)*:\s+'
     r'(?:permission\s+denied|operation\s+not\s+permitted|read-only\s+file\s+system)'
     r'|\bOSStatus\s+-26276(?!\d)',
     re.IGNORECASE | re.DOTALL)
-HTTP_REFUSAL = re.compile(r'\bHTTP(?:/\d(?:\.\d)?)?[ /]?4\d\d\b|\b401 unauthorized\b|\b403 forbidden\b', re.IGNORECASE)
+HTTP_REFUSAL = re.compile(r'\bHTTP(?:/\d(?:\.\d)?)?(?:\s+|/)?4\d\d\b|\b401\s+unauthorized\b|\b403\s+forbidden\b',
+                          re.IGNORECASE)
 REASON_MAX_CHARS = 200
 
 

@@ -60,7 +60,7 @@ When a call would reach the MR tool, `put` and `ready` refuse (exit 2, one error
 the `outward_confirm` user stop is `ask`, unless the call carries `--confirmed`, which ship passes after the user's yes
 (ADR-0056); at `auto` no flag is needed.
 
-When the sandbox blocks `glab` in `put`, `ready` or `show` (it may not start, or names a file it may not open), the
+When the sandbox blocks `glab` in `put`, `ready` or `show` (its start, a file, a new folder, a Mac certificate check), the
 command writes nothing to the MR file, prints `run in your own terminal: <command>` (`handed_over`: the same call, with
 `--home <the home folder used>` added when it had none) and exits 6 (constants.CI_DENIED). On native Windows, and for a
 command that is not safe to paste, it keeps the `anomaly:` line and exit 2, as every other failure does. `cleanup` is

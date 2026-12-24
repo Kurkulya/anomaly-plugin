@@ -134,3 +134,7 @@
 | **reference source** | Where an outside reference comes from, such as a design canvas or files the user saves; the `reference_source` port says how it is fetched. An explore reference has none. | design source, origin tool |
 | **roadmap** | The one file `.anomaly/roadmap.md` of a repo that lists the work above work units as rows, with their dependencies. | scope, plan, backlog |
 | **roadmap row** | One item of the roadmap: an ID, a title, a status, the rows it depends on and the work units that carry it out. It owns no branch and no merge request. | epic, scope row, plan row, item |
+| **eval case** | One folder under `plugins/anomaly/tests/bench/skill/` with a prompt and its **graders**, run by `anomaly bench skill`, not by `claude plugin eval` (ADR-0112). The folder's format is in `docs/reference.md`, Skill bench. | test case, bench set, fixture |
+| **grader** | One automatic check of an eval case's run: a text pattern, with no judge model (ADR-0112). The code and `case.json` call it a `check` (`anomaly_loop/bench_skill.py`). | assertion, scorer |
+| **without-arm** | The run of an eval case with the plugin off, started by `anomaly bench skill`. | baseline (that is the P2-05 snapshot), **before run** |
+| **plugin delta** | An eval case's score with the plugin minus its score in the **without-arm**. | lift, vs last (that is **bench run**) |

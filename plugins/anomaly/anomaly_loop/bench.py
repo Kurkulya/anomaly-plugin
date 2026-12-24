@@ -105,7 +105,7 @@ from . import (conduct, files, flags, gitrepo, hosts, metrics, paths, ports, pri
                trends, worklog)
 from .constants import (BENCH_FALSE_HIGH, BENCH_FOUND_FLOOR, BENCH_MAX_RUNS, BENCH_WINDOW, FINDING_SEVERITIES,
                         FINDING_STATES, OWASP_2021, TICKET_NUMBER_DIGITS, TICKET_STATUS_READY, USER_STOP_VALUES,
-                        USER_STOPS_KEY, WORKLOG_BUILD_STAGE)
+                        USER_STOPS_KEY, WORKLOG_BUILD_STAGE, BENCH_SKILL_MINUTES, BENCH_SKILL_MODEL)
 from .files import RecordError
 
 SEVERITY_WORDS = '|'.join(FINDING_SEVERITIES)
@@ -757,22 +757,29 @@ def scratch_commit(repo, message):
         gitrepo.run(repo, 'commit', '-q', '-m', message, config=(*SCRATCH_CONFIG, f'core.hooksPath={hooks}'))
 
 
+class TreeKillError(RecordError):
+    """A process tree that kill_tree could not kill: its command did start, and may still be running."""
+
+
 def kill_tree(process):
     """Kill the process and every process it started: `taskkill /F /T` on Windows, its process group elsewhere
     (run_limited starts it in a new session). A plain kill ends only a `claude.cmd` wrapper, and the claude
-    process under it outlives the wall-time limit. A failed `taskkill` raises RecordError naming the pid; a process
-    or process group already gone (TASKKILL_GONE, ProcessLookupError) is not an error."""
-    if sys.platform == 'win32':
-        done = subprocess.run(['taskkill', '/F', '/T', '/PID', str(process.pid)], capture_output=True, text=True,
-                              encoding='utf-8', errors='replace')
-        if done.returncode not in (0, TASKKILL_GONE):
-            raise RecordError(f'taskkill could not kill the process tree of pid {process.pid} (exit code '
-                              f'{done.returncode}): {(done.stderr or done.stdout).strip()}')
-    else:
-        try:
+    process under it outlives the wall-time limit. A failed `taskkill`, or one of these calls refused by the system,
+    raises TreeKillError naming the pid; a process or process group already gone (TASKKILL_GONE, ProcessLookupError)
+    is not an error."""
+    try:
+        if sys.platform == 'win32':
+            done = subprocess.run(['taskkill', '/F', '/T', '/PID', str(process.pid)], capture_output=True, text=True,
+                                  encoding='utf-8', errors='replace')
+            if done.returncode not in (0, TASKKILL_GONE):
+                raise TreeKillError(f'taskkill could not kill the process tree of pid {process.pid} (exit code '
+                                    f'{done.returncode}): {(done.stderr or done.stdout).strip()}')
+        else:
             os.killpg(os.getpgid(process.pid), signal.SIGKILL)
-        except ProcessLookupError:
-            pass
+    except ProcessLookupError:
+        pass
+    except OSError as error:
+        raise TreeKillError(f'could not kill the process tree of pid {process.pid}: {error}') from None
 
 
 def run_limited(command, folder, timeout, env=None, text=None):
@@ -800,15 +807,21 @@ def run_limited(command, folder, timeout, env=None, text=None):
     return subprocess.CompletedProcess(command, process.returncode, stdout, stderr), timed_out
 
 
-def session_cost(session, projects, ticket_key):
-    """The `cost_usd` measure computes for this session's transcripts (`<projects>/<project>/<session>.jsonl`
+def session_row(session, projects, ticket_key):
+    """The row measure computes for this session's transcripts (`<projects>/<project>/<session>.jsonl`
     and its subagent files), or None when no transcript of it is there or measure gives no row for it."""
     if not isinstance(session, str) or not session or Path(session).name != session:
         return None
     for main in sorted(projects.glob(f'*/{glob.escape(session)}.jsonl')):
         row, _ = metrics.summarize_session(session, main.parent.name, main, metrics.subagent_files(main), ticket_key)
-        return row['cost_usd'] if row else None
+        return row
     return None
+
+
+def session_cost(session, projects, ticket_key):
+    """The `cost_usd` of the session_row of this session, or None when there is none."""
+    row = session_row(session, projects, ticket_key)
+    return row['cost_usd'] if row else None
 
 
 def session_dollars(session, projects, ticket_key):
@@ -1050,7 +1063,8 @@ def replay_result(a_runs, b_runs, judge=REPLAY_JUDGE_DEFAULT):
 
 def register(commands, common):
     command = commands.add_parser('bench', help='score a reviewer or reader agent against a bench fixture, or replay '
-                                                'frozen tickets headless under a plugin snapshot, or run plugin sets or a user fixture headless')
+                                                'frozen tickets headless under a plugin snapshot, or run plugin sets or a user fixture headless, '
+                                                'or run skill eval cases with and without the plugin')
     actions = command.add_subparsers(dest='action', required=True, metavar='action')
     score = actions.add_parser('score', parents=[common],
                                help='found, found at min severity, missed, false High, recall and precision of 1 to 3 runs '
@@ -1093,6 +1107,23 @@ def register(commands, common):
     run.add_argument('--plugin', help='the plugin folder to run (default: the one the CLI runs from)')
     run.add_argument('--mode', choices=bench_run.MODES, help="the prompt mode (default: the set's folder gives it)")
     run.set_defaults(handler=bench_run.run_command)
+    from . import bench_skill   # here, not at the top: bench_skill imports this module
+    skill = actions.add_parser('skill', parents=[common],
+                               help='run skill eval cases headless, each with the plugin and without it')
+    skill.add_argument('case', nargs='?', help='the case name; with no case and no --all the cases are listed and '
+                                               'nothing runs')
+    skill.add_argument('--all', action='store_true', help='run every case, in name order')
+    skill.add_argument('--runs', type=int, default=1,
+                       help=f'run both arms this many times, up to {BENCH_MAX_RUNS} (default: 1)')
+    skill.add_argument('--max-total-usd', type=float,
+                       help='the dollar limit of the whole call (required whenever a run would start)')
+    skill.add_argument('--max-minutes', type=float, default=BENCH_SKILL_MINUTES,
+                       help=f'the wall-time limit of each run, in minutes (default: {BENCH_SKILL_MINUTES})')
+    skill.add_argument('--model', default=BENCH_SKILL_MODEL,
+                       help=f'the model of both arms (default: {BENCH_SKILL_MODEL})')
+    skill.add_argument('--plugin', help='the plugin folder of the with-arm (default: the one the CLI runs from); the '
+                                        'cases always come from the latter')
+    skill.set_defaults(handler=bench_skill.run_command)
 
 
 def run_score(args, environ):

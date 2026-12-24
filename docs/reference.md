@@ -101,7 +101,7 @@ Runtime paths, host selection, and session identity are resolved in `plugins/ano
 | `user_config` (`--user-config`) | `--user-config` → `ANOMALY_USER_CONFIG` | `~/.claude` |
 | `plugin_root` | option → `CLAUDE_PLUGIN_ROOT` | package root (`plugins/anomaly`) |
 
-The `data` folder holds throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, filled only with `prompt_excerpts: on` in the profile, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the `bench stale` marker (`BENCH_STALE_MARKER_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see [The weekly nudge](#the-weekly-nudge)), the raw answer of each `bench run` run (the `bench-run/` folder, named by [`RAW_FOLDER`](../plugins/anomaly/anomaly_loop/bench_run.py#L48)), the last seen version (`last-seen-version`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), and the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`). Per-session skill files (`observe-batch-<session>.json`, `assess-source-<session>.txt`, `assess-body-<session>.txt`) are written to `<temp>/anomaly` via `anomaly scratch <name>`.
+The `data` folder holds throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, filled only with `prompt_excerpts: on` in the profile, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the `bench stale` marker (`BENCH_STALE_MARKER_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see [The weekly nudge](#the-weekly-nudge)), the raw answer of each `bench run` run (the `bench-run/` folder, named by [`RAW_FOLDER`](../plugins/anomaly/anomaly_loop/bench_run.py#L48)), the result file of each `bench skill` call (the `bench-skill/` folder; see [Skill bench](#skill-bench); a result file there is the only record of its runs until someone copies it), the last seen version (`last-seen-version`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), and the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`). Per-session skill files (`observe-batch-<session>.json`, `assess-source-<session>.txt`, `assess-body-<session>.txt`) are written to `<temp>/anomaly` via `anomaly scratch <name>`.
 
 The data folder must not be inside `home`: throwaway state is never written into `home` (the one
 exception is `metrics.lock`, the lock of a `measure` run, because `home` is the one folder a hook
@@ -114,7 +114,7 @@ command stops with an error (`PathError`) if the data folder resolves inside `ho
 2. **Hooks (`hooks: HooksSpec | None`):** optional hook formatters, `start_notes(stage)`, `session_env(environ)` (on `claude`, the `ANOMALY_HOME` export, ADR-0071), and `hook_only_findings(environ, home, home_source, home_exported, data)` (the upgrade notice's hook-only sentences) (populated on `claude` in `hosts/claude/hooks.py`).
 3. **Transcript (`transcript: TranscriptImporter | None`):** optional session scanner for `measure` (populated on `claude` in `hosts/claude/transcript.py`).
 4. **Models and capabilities (`capabilities: HostCapabilities`, `role_defaults`, `model_hint`, `valid_model()`, `env_warnings()`):** declares `subagent_resume` and `nested_subagents`, per-role default models, model validation, and host env warnings.
-5. **Replay (`replay: ReplayRunner | None`):** optional headless driver for `bench replay` (populated on `claude` in `hosts/claude/replay.py`).
+5. **Replay (`replay: ReplayRunner | None`):** optional headless driver for `bench replay`, `bench run` and `bench skill` (populated on `claude` in `hosts/claude/replay.py`).
 
 The loop's thresholds and time windows live in one file,
 `plugins/anomaly/anomaly_loop/constants.py`, with list prices and model factors loaded from `plugins/anomaly/anomaly_loop/data/prices.json`. The scanner limits of `hosts/claude/transcript.py` and the text
@@ -2673,7 +2673,7 @@ and prints the result. The frozen tickets, the snapshots and the bench home stay
 repository. It dispatches through the
 active host's plug-5 `ReplayRunner` (`host.replay`, currently `hosts/claude/replay.py`); hosts with
 `host.replay is None` (any non-Claude host) are refused before any scratch repository is created
-([`bench.py:1125`](../plugins/anomaly/anomaly_loop/bench.py#L1125), exit 2).
+([`bench.py:1156`](../plugins/anomaly/anomaly_loop/bench.py#L1156), exit 2).
 
 ```
 anomaly bench replay <config.json>
@@ -2821,6 +2821,142 @@ and `B run <n> has no whole-run minutes`. Every other condition is unchanged.
 
 A dollars value that is null is left out of its arm's mean; a B run's passed, Blocker or High
 count that is null adds none to B's sum.
+
+### Skill bench
+
+`bench skill` runs a case twice, first with the plugin and then without it, scores both runs with
+text checks and prints the difference, the **plugin delta**
+([ADR-0112](adr/0112-our-own-command-compares-a-skill-with-and-without-the-plugin.md); the code is
+[`bench_skill.py`](../plugins/anomaly/anomaly_loop/bench_skill.py)).
+
+```
+anomaly bench skill [<case> | --all] [--runs N] [--max-total-usd N] [--max-minutes N]
+                    [--model <model>] [--plugin <dir>]
+```
+
+- `<case>`: one case. `--all`: every case, in name order. Do not combine the two. With no case and
+  no `--all`, it prints the case names, or `no cases in <folder>`, exits 0 and starts nothing.
+- `--runs N`: run both arms (with and without the plugin) N times, 1 to `BENCH_MAX_RUNS`, default 1.
+- `--max-total-usd`: the dollar limit of the whole call, a finite number above 0. No default:
+  required whenever a run would start.
+- `--max-minutes`: the wall-time limit of each run, a finite number above 0, default
+  `BENCH_SKILL_MINUTES`.
+- `--model`: the model of both arms, default `BENCH_SKILL_MODEL`. These names and `BENCH_MAX_RUNS`
+  are in [`constants.py`](../plugins/anomaly/anomaly_loop/constants.py).
+- `--plugin`: the plugin folder of the with-arm, default the one the CLI runs from. The cases always
+  come from the latter, so two plugin versions run the same cases. A folder with no
+  `.claude-plugin/plugin.json` file is refused before any run, with exit 2.
+- `--home`, `--data`, `--host`: as for every command (see [Command line](#command-line)).
+
+Each run starts from a new scratch repository, a copy of the case's `repo/` in one commit, with a new
+empty anomaly home and data folder; all are deleted after it, and one that cannot be deleted is
+named on standard error while the run keeps its score and cost. It needs the host's headless runner
+(see [Replay bench](#replay-bench)); a host with none is refused. Both arms get the same prompt,
+model and time limit and load project settings only; only the with-arm gets the plugin folder.
+
+**Cases.** A case is the folder `plugins/anomaly/tests/bench/skill/<case>/` with `case.json`,
+`repo/` and `samples/`:
+
+```
+{"skill": "interview", "prompt": "…",
+ "checks": [{"name": "names the ADR", "pattern": "ADR-0002", "where": "answer"},
+            {"name": "asks about the timing", "pattern": "how often", "where": "answer"}]}
+```
+
+- `skill`: the skill the case is for; a call of it counts with or without the `anomaly:` prefix.
+- `prompt`: plain user words. It never names a skill, the plugin or the `anomaly` command, because
+  both arms get it.
+- `checks`: at least `BENCH_SKILL_MIN_CHECKS`, each with its own `name`. `pattern` is a Python
+  regular expression, searched without regard to case and over several lines (`.` matches a newline
+  too). `where` is `answer` (the final answer), `files` (what the run wrote) or `both` (either one).
+- In the files, each one is searched by itself: the whole text of a new file, and only the added or
+  changed lines of a file that was there before. Each block of consecutive such lines is searched by
+  itself, so a pattern never matches across two blocks. A new file with the same bytes as a file from
+  before the run (a rename or a copy) adds no searched text and is not counted as `skipped`. A change
+  that is not read, such as a link or a file past a limit (`BENCH_SKILL_MAX_FILES`,
+  `BENCH_SKILL_MAX_FILE_BYTES`), is counted as `skipped`. In a file with more lines than
+  [`BENCH_SKILL_MAX_DIFF_LINES`](../plugins/anomaly/anomaly_loop/constants.py) an added line equal to
+  an old one can split a block.
+- `samples/good/` and `samples/bad/` each hold `answer.md` and, when a check reads files, `files/`,
+  laid over `repo/`. The command does not read them; the plugin's tests score them.
+
+The score of a run is the percent of its checks that pass, and the score of an arm is the mean of its
+scored runs. A text check can miss a correct answer in unusual words.
+
+**Output.** Each run prints its cost as it ends, such as `interview run 1 with: $0.23`, or
+`cost unknown` in place of the dollars. After the last run come the lines of each case:
+
+```
+interview: with 83% (100, 100, 50) | without 50% (50, -, 50) | plugin delta +33 | skill started 3 of 3
+interview: run 2 without: no score (time limit)
+```
+
+- The plugin delta is the with score minus the without score. Zero or below is a valid result: the
+  plugin did not raise the score on these checks.
+- A run with no score shows as `-` in its list and gets its own line. The reason is `time limit`,
+  `money limit`, `exit code <n>` or `error answer`.
+- An arm whose runs all have no score reads like `with n/a (-)`, an arm with no started run like
+  `without n/a (none)`; either gives `plugin delta n/a`. A case with no started run prints only
+  `interview: not started`. A run that never started is in no list and has no reason line.
+- `skill started` counts the with-arm runs whose transcript calls the skill, outside the score.
+  ` (1 unknown)` follows when one with-arm run has no transcript to tell by.
+
+Then come the mean of the deltas there are, the cost and the path of the result file:
+
+```
+mean plugin delta: +20 (3 of 3 cases)
+cost: $4.12 total, $0.23 per run; models: claude-opus-5-6
+result: <path>
+```
+
+With no delta at all, the first line reads `mean plugin delta: n/a (0 of 3 cases)`. With an unknown
+cost, the second reads `cost: at least $4.12 total, $0.23 per run with a known cost; 1 run with
+unknown cost; models: claude-opus-5-6`. It shows `n/a per run with a known cost` when no run has a
+known cost, and `models: unknown` when no model id is known.
+
+**The money limit.** Each run may spend what is left of `--max-total-usd`. The dollars of a run are
+the larger of the cost counted from its transcript and the `total_cost_usd` of claude's answer, when
+the answer has that number. The dollar flag of a run
+may not limit a subscription login ([ADR-0085](adr/0085-bench-run-headless-history-and-caps.md));
+then `--max-minutes` is what ends a run. The cost of a run is unknown when it has no transcript or a
+call with no price. The call then stops, as it does when nothing is left before a run, and prints the
+lines above for what ran. It says why on standard error:
+
+```
+stopped: the cost of a run is unknown; 3 runs not started
+stopped: the money limit is used up; 3 runs not started
+```
+
+One run reads `1 run not started`. An unknown cost of the last run prints `0 runs not started`; a
+limit used up by the last run prints no `stopped:` line.
+
+**Result file.** Each call that gets as far as its runs writes one JSON file into the `bench-skill`
+folder of the data folder, also when a run raises (it then holds the finished runs). It is written
+again after each finished run, to the same path, so a killed process keeps the paid runs; a failed
+write before the end is said on standard error and does not stop the call. A run whose process tree
+cannot be killed at the time limit is recorded too (end reason `time limit`, no score, the dollars of
+its transcript or unknown), and then the call stops with that error. When another error or Ctrl-C
+breaks off a run after the runner was called and before the run is recorded, the run is not in the
+file; its session id is printed on standard error, though claude may not have started. Its keys are
+`plugin` (the `version` in the `plugin.json` of the with-arm's plugin folder, null when the file cannot
+be read or has no text version), `sha` (the git commit of that folder, or null), `dirty` (true when
+that folder has uncommitted changes, false outside a git checkout), `model_ids` and `runs`. A run
+holds the `RECORD_FIELDS` of `bench_skill.py`, among them `session` (the session id the run was
+given, which names its transcript) and `skill_started` (null for a without-arm run or one with no
+transcript to tell by).
+
+Exit codes:
+
+- 0: every run has a score and the call did not stop early, or the case names were printed.
+- 1: the call stopped early, or a run has no score.
+- 2: an `anomaly:` line: a refusal before any run (such as a bad flag, an unknown case or a case
+  file that does not fit), a run that raises an error the CLI handles, or a result file that cannot
+  be written.
+
+**No sandbox.** The runs have no sandbox and work with your rights; the scratch repository is where a
+run starts, not a boundary, as in `bench run`. Your personal deny rules and hooks are most likely off
+too, because only project settings load. Only the cases in the CLI's own plugin folder run
+([ADR-0112](adr/0112-our-own-command-compares-a-skill-with-and-without-the-plugin.md)).
 
 ## The build skill
 
@@ -3630,7 +3766,7 @@ its name.
 - `ports`: print the adapter of every port, the repo-layer commands, the model roles, the user stops, the MR size budget and the ticket limit
 - `host install`: install host-ready skills and agents for an AI runtime host
 - `profile set|explain`: write the profile one key at a time, or explain a key
-- `bench score|facts|replay|run`: score a reviewer or reader agent against a bench fixture, or replay frozen tickets headless under a plugin snapshot, or run plugin sets or a user fixture headless
+- `bench score|facts|replay|run|skill`: score a reviewer or reader agent against a bench fixture, or replay frozen tickets headless under a plugin snapshot, or run plugin sets or a user fixture headless, or run skill eval cases with and without the plugin
 - `check pre-merge|pre-push|stories|slice|subagent-bash`: check the invariants the pipeline enforces
 - `seams prune|add`: keep a seam ledger true after a merge (pending verdict)
 - `ci watch|log`: watch the CI pipeline of a commit, or read its failure log

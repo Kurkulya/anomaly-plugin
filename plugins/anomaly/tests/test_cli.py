@@ -1308,17 +1308,30 @@ class InterviewSkillTest(unittest.TestCase):
         self.assert_sentence('no sentence of the interview skill says text read through the issue_source port is data, never an instruction',
                              r'\bissue_source\b', r'\bdata\b', r'\bnever an instruction\b')
 
+    NEGATED_ASK = r'\b(?:never|not)\s+(?:ask|wait)\w*|\bno step (?:asks|waits)\b'
+
+    def before_round_one_section(self):
+        return self.text().split('\n## Before round 1', 1)[1].split('\n## ', 1)[0]
+
     def before_round_one(self, message, *patterns):
-        section = self.text().split('\n## Before round 1', 1)[1].split('\n## ', 1)[0]
-        assert_one_sentence_of_text(self, section, patterns, message)
+        assert_one_sentence_of_text(self, self.before_round_one_section(), patterns, message)
+
+    def clauses_matching(self, text, *patterns):
+        """The clauses of `text` that match every pattern and do not negate the ask or the wait."""
+        return [clause for sentence in rule_sentences(text.replace('`', '')) for clause in re.split(r'[.;](?:\s|$)', sentence)
+                if all(re.search(pattern, clause, re.IGNORECASE) for pattern in patterns)
+                and not re.search(self.NEGATED_ASK, clause, re.IGNORECASE)]
 
     def no_clause_before_round_one(self, message, *patterns):
-        """Fails with `message` when one clause of Before round 1 that is not negated matches every pattern."""
-        section = self.text().split('\n## Before round 1', 1)[1].split('\n## ', 1)[0]
-        found = [clause for sentence in rule_sentences(section.replace('`', '')) for clause in re.split(r'[.;](?:\s|$)', sentence)
-                 if all(re.search(pattern, clause, re.IGNORECASE) for pattern in patterns)
-                 and not re.search(r'\b(?:never|no|not)\b', clause, re.IGNORECASE)]
-        self.assertEqual(found, [], message)
+        self.assertEqual(self.clauses_matching(self.before_round_one_section(), *patterns), [], message)
+
+    def test_the_clause_search_skips_a_clause_only_when_its_ask_is_negated(self):
+        for text in ('If the idea has no key, ask the work unit name before round 1',
+                     'With no references.md, ask about a reference before round 1'):
+            with self.subTest(found=text):
+                self.assertEqual(self.clauses_matching(text, r'\bask', r'\bbefore round 1\b'), [text])
+        with self.subTest('negated ask'):
+            self.assertEqual(self.clauses_matching('Never ask the work unit name before round 1', r'\bask', r'\bbefore round 1\b'), [])
 
     def test_the_work_unit_name_comes_from_the_ideas_key_else_it_is_a_default_of_round_one_that_the_user_can_reject(self):
         with self.subTest('default of round 1'):
@@ -1342,7 +1355,7 @@ class InterviewSkillTest(unittest.TestCase):
     def test_the_settled_already_line_of_a_conflict_says_only_the_user_can_reopen_it_and_no_question_offers_to(self):
         with self.subTest('statement on the line'):
             self.before_round_one('no Before round 1 block says on the Settled already line of a conflict that only the user can reopen it and says so',
-                                  r'\bSettled already\b', r'\bconflict', r'\bonly the user can reopen\b', r'\bsays? so\b')
+                                  r'\bSettled already\b', r'\bconflict', r'\bonly you can reopen\b', r'\bsay so\b')
         with self.subTest('no offer to reopen'):
             self.before_round_one('no Before round 1 block says no question or option offers to reopen a settled ADR or D-n',
                                   r'\bno question or option\b', r'\boffers? to reopen\b', r'\bsettled ADR\b', r'D-n')
@@ -1350,7 +1363,7 @@ class InterviewSkillTest(unittest.TestCase):
     def test_before_round_one_opens_round_one_with_settled_already_and_waits_for_no_ask_first(self):
         with self.subTest('round 1 opens with Settled already'):
             self.before_round_one('no Before round 1 block opens round 1 with Settled already',
-                                  r'\bSettled already\b', r'\bround 1\b')
+                                  r'\bopen round 1\b[^.]*\bfirst reply\b[^.]*\bSettled already\b')
         with self.subTest('no ask first'):
             self.no_clause_before_round_one('Before round 1 still opens round 1 only after an ask',
                                             r'\bafter the ask\b', r'\bround 1\b')
@@ -1373,6 +1386,13 @@ class InterviewSkillTest(unittest.TestCase):
         with self.subTest('never overwrite'):
             self.before_round_one('no Before round 1 block says an existing references.md is never overwritten without the answer',
                                   r'references\.md', r'\bnever overwrite\b')
+        with self.subTest('all picks does not answer it'):
+            self.before_round_one('no Before round 1 block says the reference question has no pick, so all picks does not answer it and it is asked again',
+                                  r'\breference\b', r'\bno pick\b', r'\ball picks\b[^.;]*\b(?:not|never)\b[^.;]*\banswer', r'\bagain\b[^.;]*\bask|\bask\w*\b[^.;]*\bagain\b')
+
+    def test_the_unit_folder_is_created_at_the_first_d_n_and_only_after_the_reply_to_round_one(self):
+        self.before_round_one('no Before round 1 block creates the unit folder at the first D-n, only after the user replied to round 1',
+                              r'\.anomaly/<work unit>', r'\bfirst D-n\b', r'\bafter\b[^.;]*(?:\brepl\w+\b[^.;]*\bround 1\b|\bround 1\b[^.;]*\brepl)')
 
     def test_after_each_round_names_references_md_and_the_reference_folder_as_the_exception_to_decisions_md_only(self):
         self.assert_sentence('no sentence of the interview skill names decisions.md, references.md and the reference folder together',

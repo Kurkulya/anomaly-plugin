@@ -653,15 +653,17 @@ def run_show(args, environ):
 def handed_over(handler):
     """`handler` (args, environ -> exit code) with a blocked MR tool (ports.ToolDenied) answered by the terminal line
     of the call (denied.pasted_text) and exit constants.CI_DENIED. A call with no `--home` gets the home it used, since
-    the user's terminal may find another one. With no line to print, the error stands."""
+    the user's terminal may find another one. The tool's error goes to standard error as one `note:` line, so the
+    cause is seen. With no line to print, the error stands."""
     def run(args, environ):
         try:
             return handler(args, environ)
-        except ports.ToolDenied:
+        except ports.ToolDenied as error:
             home = [] if args.home is not None else ['--home', paths.resolve_home(None, environ).as_posix()]
             pasted = denied.pasted_text([*args.argv, *home])
             if pasted is None:
                 raise
+            print(f'note: the MR tool is blocked: {error}', file=sys.stderr)
             print(pasted)
             return constants.CI_DENIED
     return run

@@ -2328,10 +2328,12 @@ anomaly mr cleanup  [<work unit folder>] [--repo <dir>] [--home <dir>]
 - **A blocked `glab`.** When `glab` may not start, names a file it may not open or a folder it may not create,
   or shows the certificate check of a Mac that the sandbox blocks (`OSStatus -26276`), `mr put`, `mr ready` and
   `mr show` write nothing to the MR file, print one `run in your own terminal: <command>` line and exit 6.
-  The command repeats the call from the current folder; when the call of `mr put`, `ready` or `show` had no
+  One `note:` line on standard error names the error of `glab`. The command repeats the call from the current folder; when the call of `mr put`, `ready` or `show` had no
   `--home`, the terminal line adds `--home <the home folder the call used>`, since a terminal may find another home.
   On native Windows, and for a command that is not safe to paste (see [Denied writes](#denied-writes)), they keep
   the `anomaly:` line and exit 2, as for any other failure. `mr cleanup` prints its unit's error line and exits 2.
+  A blocked `gh` keeps the `anomaly:` line and exit 2 too.
+  TODO(VK, revisit 2027-01-31): print the terminal line for a blocked `gh` and in `mr cleanup`
 - **ready, show.** Act on the MR of the `MR:` line; without one they say to run `mr put` first. `ready`
   first refuses, before any call, a work unit whose `held.md` holds a line with no ending or an old `open:` ending, naming the first one: end each with `held close`; it
   takes the draft state off; for a work unit it then writes the `Ready:` line (see The MR file), and a

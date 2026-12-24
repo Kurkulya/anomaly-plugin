@@ -5,7 +5,8 @@ those files against the case's checks, take the mean of an arm, and run `bench s
 order, each run in its own scratch repository with its own empty anomaly home and data folder, all deleted after
 it. It keeps the whole call under `--max-total-usd`, prints the dollars of each run and scores each run that ended
 well; a failed run has no score. After the last run it prints both arm scores and the plugin delta of each case,
-with in how many with-arm runs the skill started, then the mean delta, the cost and the models.
+with in how many with-arm runs the skill started, then the mean delta, the cost and the models. Each call writes
+one JSON result file into the data folder and prints its path, also when a run raises.
 
 A case folder holds `case.json`, `repo/`, the scratch repository a run starts from, and `samples/`, which the
 loader does not read. `case.json` is
@@ -29,15 +30,18 @@ from pathlib import Path, PurePosixPath
 
 from . import files, flags, gitrepo, metrics, paths, ports, profile
 from .bench import (SCRATCH_BRANCH, SCRATCH_MESSAGE, known_mean, percent, run_limited, scratch_commit, session_cost,
-                    whole_run_minutes)
-from .bench_run import BENCH_FOLDER, remove_tree
+                    whole_run_minutes, write_record)
+from .bench_run import BENCH_FOLDER, plugin_state, remove_tree
 from .constants import (BENCH_MAX_RUNS, BENCH_SKILL_MAX_FILE_BYTES, BENCH_SKILL_MAX_FILES, BENCH_SKILL_MIN_CHECKS,
                         BENCH_SKILL_WHERE)
 from .files import RecordError
+from .upgrade import VERSION
 
 CASE_FILE = 'case.json'
 CASE_REPO = 'repo'
 CASES_FOLDER = 'skill'                       # in BENCH_FOLDER: one folder per case
+RESULT_FOLDER = 'bench-skill'                # in the data folder: one result file for each call
+RECORD_FIELDS = ('case', 'run', 'arm', 'score', 'checks', 'usd', 'minutes', 'end_reason', 'skipped')   # of a RunResult
 SETTING_SOURCES = 'project'                  # neither arm loads the user's settings, plugins or CLAUDE.md
 ANSWER, FILES, BOTH = BENCH_SKILL_WHERE
 PATTERN_FLAGS = re.IGNORECASE | re.MULTILINE | re.DOTALL
@@ -430,6 +434,26 @@ def report_lines(cases, results):
     return lines
 
 
+def write_results(path, sha, results):
+    """Write the result file of one call to `path` and print the path; `sha` is the git commit of the with-arm's
+    plugin folder, or None."""
+    record = {'plugin': VERSION, 'sha': sha, 'model_ids': model_ids(results),
+              'runs': [{field: getattr(result, field) for field in RECORD_FIELDS} for result in results]}
+    try:
+        write_record(path, record)
+    except OSError as error:
+        raise RecordError(f'bench skill: cannot write the result file {path}: {error}') from None
+    print(f'result: {path}')
+
+
+def keep_results(path, sha, results):
+    """write_results while another error is on its way out: a failed write is only said, so that error stays."""
+    try:
+        write_results(path, sha, results)
+    except RecordError as error:
+        print(error, file=sys.stderr)
+
+
 def run_command(args, environ):
     if args.all and args.case:
         raise RecordError(f'bench skill: --all and the case {args.case} together; choose one')
@@ -455,11 +479,19 @@ def run_command(args, environ):
     if resolution.host.replay is None:
         raise RecordError(f'bench skill: no headless runner for host {resolution.host_name}')
     cases = [load_case(folder / name) for name in ([args.case] if args.case else names)]
+    data = paths.resolve_data(args.data, environ, resolution.home)
+    path = data / RESULT_FOLDER / f'{args.now:%Y%m%d-%H%M%S}-{uuid.uuid4().hex}.json'
+    sha, _ = plugin_state(plugin)   # before any run: a git failure costs nothing
     results = []
-    stopped = run_jobs(job_plan(cases, args.runs, plugin), results, total_usd=args.max_total_usd,
-                       projects=paths.resolve_projects(None, environ),
-                       ticket_key=profile.ticket_key_pattern(profile.load_profile(resolution.home)),
-                       runner=resolution.host.replay, model=args.model, timeout=args.max_minutes * 60)
+    try:
+        stopped = run_jobs(job_plan(cases, args.runs, plugin), results, total_usd=args.max_total_usd,
+                           projects=paths.resolve_projects(None, environ),
+                           ticket_key=profile.ticket_key_pattern(profile.load_profile(resolution.home)),
+                           runner=resolution.host.replay, model=args.model, timeout=args.max_minutes * 60)
+    except BaseException:
+        keep_results(path, sha, results)
+        raise
     for line in report_lines(cases, results):
         print(line)
+    write_results(path, sha, results)
     return 1 if stopped or any(result.score is None for result in results) else 0

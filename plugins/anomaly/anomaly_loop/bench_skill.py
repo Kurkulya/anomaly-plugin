@@ -4,10 +4,10 @@ those files against the case's checks, take the mean of an arm, and run `bench s
 `bench skill` runs a case through the host's headless runner once with the plugin and once without it, in that
 order, each run in its own scratch repository with its own empty anomaly home and data folder, all deleted after
 it (one that cannot be deleted is only named). It keeps the whole call under `--max-total-usd`, prints the dollars
-of each run and scores each run that ended well; a failed run has no score. After the last run it prints both arm scores and the plugin delta of each case,
-with in how many with-arm runs the skill started, then the mean delta, the cost and the models. Each call writes
-one JSON result file into the data folder, again after each finished run, and prints its path once, also when a
-run raises.
+of each run and scores each run that ended well; a failed run has no score. After the last run it prints both arm
+scores and the plugin delta of each case, with in how many with-arm runs the skill started, then the mean delta,
+the cost and the models. Each call writes one JSON result file into the data folder, again after each finished
+run, and prints its path once, also when a run raises.
 
 A case folder holds `case.json`, `repo/`, the scratch repository a run starts from, and `samples/`, which the
 loader does not read. `case.json` is
@@ -312,12 +312,12 @@ def end_reason(run):
     return 'error answer' if answer.get('is_error') or not isinstance(answer.get('result'), str) else 'ok'
 
 
-def run_once(case, *, runner, snapshot, model, budget, timeout):
+def run_once(case, *, runner, snapshot, model, budget, timeout, on_call):
     """Run `case` once in a new scratch repository with a new empty anomaly home and data folder, all deleted
     afterwards, also when the run fails; returns its Outcome, with the session id the run was given. A folder that
     cannot be deleted is only named on standard error. A run whose process tree cannot be killed at the time limit
-    has an Outcome with that error and no answer or changes. When anything else breaks off a run that started, its
-    session id is printed on standard error."""
+    has an Outcome with that error and no answer or changes. `on_call` gets the session id just before the runner
+    is called."""
     session = str(uuid.uuid4())
     holder = Path(tempfile.mkdtemp(prefix='anomaly-bench-skill-'))
     try:
@@ -328,19 +328,15 @@ def run_once(case, *, runner, snapshot, model, budget, timeout):
         gitrepo.run(repo, 'init', '-q', '-b', SCRATCH_BRANCH)
         scratch_commit(repo, SCRATCH_MESSAGE)
         before = take_snapshot(repo)
-        run = None
+        on_call(session)
         try:
             run = runner.run(scratch=repo, snapshot=snapshot, home=home, data=data, prompt=case.prompt, model=model,
                              max_budget_usd=str(budget), timeout=timeout, run_limited=run_limited,
                              setting_sources=SETTING_SOURCES, session_id=session)
-            return Outcome(session, end_reason(run), run['result_text'], changed_files(before, repo),
-                           whole_run_minutes(run), billed=run['answer'].get('total_cost_usd'))
         except TreeKillError as error:
             return Outcome(session, 'time limit', '', Changes({}, 0), None, error)
-        except BaseException as error:
-            if run is not None or not isinstance(error, RecordError):   # the runner's RecordError: it did not start
-                print(f'bench skill: the run of session {session} broke off and is in no result file', file=sys.stderr)
-            raise
+        return Outcome(session, end_reason(run), run['result_text'], changed_files(before, repo),
+                       whole_run_minutes(run), billed=run['answer'].get('total_cost_usd'))
     finally:
         try:
             remove_tree(holder)
@@ -373,15 +369,23 @@ def skill_started(skill, session, projects, ticket_key):
 
 
 def run_job(case, number, snapshot, *, projects, ticket_key, **options):
-    """(RunResult, Outcome.error) of one job of job_plan; `options` go to run_once."""
-    outcome = run_once(case, snapshot=snapshot, **options)
-    cost = session_cost(outcome.session, projects, ticket_key)
-    score = score_run(case, outcome.answer, outcome.changes) if outcome.end_reason == 'ok' else None
-    started = None if snapshot is None else skill_started(case.skill, outcome.session, projects, ticket_key)
-    result = RunResult(case.name, number, 'without' if snapshot is None else 'with',
-                       None if score is None else score.score, None if score is None else score.passed,
-                       run_dollars(cost, outcome.billed), outcome.minutes, outcome.end_reason, outcome.changes.skipped,
-                       run_models(cost), started, outcome.session)
+    """(RunResult, Outcome.error) of one job of job_plan; `options` go to run_once. When an error or interrupt
+    comes after the runner was called, the session id is printed on standard error."""
+    called = []   # the session id, once the runner is called
+    try:
+        outcome = run_once(case, snapshot=snapshot, on_call=called.append, **options)
+        cost = session_cost(outcome.session, projects, ticket_key)
+        score = score_run(case, outcome.answer, outcome.changes) if outcome.end_reason == 'ok' else None
+        started = None if snapshot is None else skill_started(case.skill, outcome.session, projects, ticket_key)
+        result = RunResult(case.name, number, 'without' if snapshot is None else 'with',
+                           None if score is None else score.score, None if score is None else score.passed,
+                           run_dollars(cost, outcome.billed), outcome.minutes, outcome.end_reason,
+                           outcome.changes.skipped, run_models(cost), started, outcome.session)
+    except BaseException:
+        if called:
+            print(f'bench skill: the run of session {called[0]} may have started and is in no result file',
+                  file=sys.stderr)
+        raise
     return result, outcome.error
 
 

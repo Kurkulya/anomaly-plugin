@@ -20,7 +20,9 @@ from unittest import mock
 import anomaly_loop.bench_skill as bench_skill
 from anomaly_loop import bench, constants, files, paths
 from anomaly_loop.hosts.claude.replay import ClaudeReplayRunner
-from tests.fixtures import BENCH, PLUGIN, TICKET_KEY, assistant, run_cli, ts, write_jsonl, write_text
+from anomaly_loop.upgrade import VERSION
+from tests.fixtures import (BENCH, NOW, PLUGIN, TICKET_KEY, GitFixture, assistant, run_cli, ts, write_jsonl,
+                            write_text)
 from tests.test_bench import make_link
 from tests.test_bench_run import REAL_POPEN, FakeRunner
 
@@ -369,20 +371,23 @@ class ArmScoreTests(unittest.TestCase):
         self.assertIsNone(bench_skill.arm_score([]))
 
 
-PRICED = 'claude-opus-5-5'
+PRICED, OTHER_PRICED = 'claude-opus-5-5', 'claude-opus-5-6'
 UNPRICED = 'claude-mystery-1-20261001'
 
 
 class SkillRunner(FakeRunner):
     """FakeRunner that leaves a transcript under the session id it is given and records what each run was given.
-    `models` holds the models of the calls in each run's transcript, by run; an empty entry leaves no transcript."""
+    `models` holds the models of the calls in each run's transcript, by run; an empty entry leaves no transcript.
+    `steps` holds the `step` of each run, by run; a run past its end answers like FakeRunner."""
 
-    def __init__(self, projects, models=(), **changes):
+    def __init__(self, projects, models=(), steps=(), **changes):
         super().__init__(**changes)
-        self.projects, self.models = projects, list(models)
+        self.projects, self.models, self.steps = projects, list(models), list(steps)
 
     def run(self, **kwargs):
         number = len(self.calls)
+        given = self.steps[number] if number < len(self.steps) else {'end': {}}
+        self.error = given.get('error', self.error)
         scratch = Path(kwargs['scratch'])
         seen = {'home_held': list(Path(kwargs['home']).iterdir()), 'data_held': list(Path(kwargs['data']).iterdir()),
                 'is_repo': (scratch / '.git').is_dir(), 'has_notes': (scratch / 'notes.md').is_file()}
@@ -393,13 +398,25 @@ class SkillRunner(FakeRunner):
         session = kwargs['session_id']
         models = self.models[number] if number < len(self.models) else (PRICED,)
         if models:
-            write_transcript(self.projects, session, *models)
-        return {**run, 'session_id': session}
+            write_transcript(self.projects, session, *models, skills=given.get('skills', ()))
+        for relative, text in given.get('writes', {}).items():
+            write_text(scratch / relative, text)
+        return {**run, 'session_id': session, **given['end']}
 
 
-def write_transcript(projects, session, *models):
+def step(answer='', skills=(), writes=None, error=None, is_error=False, **end):
+    """One run of SkillRunner: its final answer, the skills its transcript calls, the files it writes, the error it
+    raises, and its end state (`timed_out`, `capped`, `exit_code`, `is_error`)."""
+    return {'skills': skills, 'writes': writes or {}, 'error': error,
+            'end': {'result_text': answer, 'answer': {'result': answer, 'is_error': is_error}, **end}}
+
+
+def write_transcript(projects, session, *models, skills=()):
+    """One call for each of `models`; the first one holds a Skill tool call for each of `skills`."""
+    tools = [(f'{session}-tool-{number}', 'Skill', {'skill': skill}) for number, skill in enumerate(skills)]
     write_jsonl(projects / 'project' / f'{session}.jsonl',
-                [assistant(ts(number), f'{session}-{number}', model=model, inp=1000, out=100_000)
+                [assistant(ts(number), f'{session}-{number}', model=model, inp=1000, out=100_000,
+                           tools=tools if number == 1 else ())
                  for number, model in enumerate(models, start=1)])
 
 
@@ -438,10 +455,10 @@ class BenchSkillCase(unittest.TestCase):
         write_text(folder / '.claude-plugin' / 'plugin.json', '{"name": "anomaly"}\n')
         return folder
 
-    def add_case(self, name, cases=None, prompt=None):
+    def add_case(self, name, cases=None, prompt=None, checks=None):
         folder = (cases or self.cases) / name
         write_text(folder / 'repo' / 'notes.md', 'notes\n')
-        checks = [{'name': word, 'pattern': word, 'where': 'answer'} for word in ('alpha', 'beta')]
+        checks = checks or [check(word, word, 'answer') for word in ('alpha', 'beta')]
         write_text(folder / 'case.json', json.dumps({'skill': 'interview', 'prompt': prompt or f'Plan the {name}.',
                                                      'checks': checks}))
 
@@ -652,7 +669,8 @@ class MoneyLimitTests(BenchSkillCase):
                 self.stopped('the money limit is used up', not_started, started, *argv, total=total)
 
     def test_a_limit_that_is_the_exact_sum_of_the_run_costs_is_used_up(self):
-        costs = [{'total': total, 'unpriced_calls_by_model': {}} for total in (0.7, 0.2, 0.1)]   # 1.0 - each > 0
+        costs = [{'total': total, 'by_model': {PRICED: total}, 'unpriced_calls_by_model': {}}
+                 for total in (0.7, 0.2, 0.1)]   # 1.0 - each > 0
         with mock.patch.object(bench_skill, 'session_cost', side_effect=costs):
             self.stopped('the money limit is used up', '1 run', 3, 'demo-case', '--runs', '2', total=1.0)
 
@@ -723,6 +741,9 @@ class RunTimeLimitTests(BenchSkillCase):
         with mock.patch.object(bench, 'kill_tree', killed.append):
             code, out, err = self.skill('demo-case', '--max-total-usd', '1000')
         self.assertEqual(len(processes), 2, err)
+        self.assertEqual(code, 1, err)
+        for arm in ('with', 'without'):
+            self.assertIn(f'demo-case: run 1 {arm}: no score (time limit)', out.splitlines())
         self.assertEqual(killed, processes)
         self.assertEqual(self.stop_lines(out, err), [])
         self.assertEqual(['--plugin-dir' in process.args for process in processes], [True, False])
@@ -755,7 +776,7 @@ class RunLineTests(BenchSkillCase):
     def test_each_run_prints_one_line_with_its_case_run_number_arm_and_dollars(self):
         self.add_case('demo-case')
         cost = self.run_cost()
-        lines = [line for line in self.ran('demo-case', '--runs', '2').splitlines() if 'demo-case' in line]
+        lines = [line for line in self.ran('demo-case', '--runs', '2').splitlines() if line.startswith('demo-case run ')]
         self.assertEqual(len(lines), 4, lines)
         self.assertEqual(self.arms(), [self.plugin, None] * 2)
         named = []
@@ -768,6 +789,205 @@ class RunLineTests(BenchSkillCase):
             rest = line.replace(dollars, '', 1)
             named.append(([number for number in ('1', '2') if re.search(rf'\b{number}\b', rest)], plugin is None))
         self.assertEqual(named, [(['1'], False), (['1'], True), (['2'], False), (['2'], True)])
+
+
+GOOD, HALF, NONE = 'alpha beta', 'alpha', 'nothing'   # answers that score 100, 50 and 0 on the checks of add_case
+
+
+class ReportCase(BenchSkillCase):
+    def setUp(self):
+        super().setUp()
+        self.add_case('demo-case')
+
+    def report(self, *argv, steps, models=(), code=0):
+        """The output of a call whose runs are `steps`, in order, that must exit with `code`."""
+        self.runner = SkillRunner(self.projects, models=models, steps=steps)
+        found, out, self.err = self.skill(*argv, '--max-total-usd', '1000')
+        self.assertEqual(found, code, self.err)
+        return out
+
+    def line(self, out, start):
+        """The one output line that starts with `start`."""
+        lines = [line for line in out.splitlines() if line.startswith(start)]
+        self.assertEqual(len(lines), 1, f'{start!r} in {out}')
+        return lines[0]
+
+    def result(self, out):
+        """(path, content) of the result file the output names."""
+        path = Path(self.line(out, 'result: ').removeprefix('result: '))
+        self.assertTrue(path.resolve().is_relative_to(self.root / 'data'), path)
+        return path, json.loads(path.read_text(encoding='utf-8'))
+
+
+class ReportLineTests(ReportCase):
+    def test_a_case_line_shows_both_arm_scores_every_run_the_delta_and_the_skill_starts(self):
+        started = {'skills': ('interview',)}
+        out = self.report('demo-case', '--runs', '3', steps=[
+            step(GOOD, **started), step(HALF), step(GOOD, **started), step(HALF), step(HALF, **started), step(HALF)])
+        self.assertEqual(self.line(out, 'demo-case: '), 'demo-case: with 83% (100, 100, 50) | without 50% (50, 50, 50) '
+                                                        '| plugin delta +33 | skill started 3 of 3')
+
+    def test_the_delta_of_a_case_and_the_mean_delta_print_with_their_sign(self):
+        self.add_case('other-case')
+        for answers, deltas, mean in (((GOOD, NONE, HALF, GOOD), ('+100', '-50'), '+25'),
+                                      ((HALF, HALF, NONE, NONE), ('+0', '+0'), '+0'),
+                                      ((NONE, GOOD, HALF, HALF), ('-100', '+0'), '-50')):
+            with self.subTest(mean=mean):
+                out = self.report('--all', steps=map(step, answers))
+                for name, delta in zip(('demo-case', 'other-case'), deltas):
+                    self.assertIn(f' | plugin delta {delta} | ', self.line(out, f'{name}: '))
+                self.assertEqual(self.line(out, 'mean plugin delta: '), f'mean plugin delta: {mean} (2 of 2 cases)')
+
+    def test_the_skill_starts_count_the_with_runs_that_called_the_skill_of_the_case_and_change_no_score(self):
+        out = self.report('demo-case', '--runs', '3', steps=[
+            step(HALF, skills=('interview', 'interview')), step(HALF, skills=('interview',)),
+            step(HALF, skills=('anomaly:interview',)), step(HALF),
+            step(HALF, skills=('anomaly:diagnose',)), step(HALF)])
+        self.assertEqual(self.line(out, 'demo-case: '), 'demo-case: with 50% (50, 50, 50) | without 50% (50, 50, 50) '
+                                                        '| plugin delta +0 | skill started 2 of 3')
+
+    def test_a_run_without_a_transcript_has_an_unknown_skill_start_and_an_unknown_cost(self):
+        cost = self.run_cost()
+        out = self.report('demo-case', '--runs', '2', code=1, models=[(PRICED,), (PRICED,), ()], steps=[
+            step(GOOD, skills=('interview',)), step(HALF), step(GOOD)])
+        self.assertEqual(self.line(out, 'demo-case: '), 'demo-case: with 100% (100, 100) | without 50% (50) '
+                                                        '| plugin delta +50 | skill started 1 of 2 (1 unknown)')
+        self.assertEqual(self.line(out, 'cost: '), f'cost: at least ${2 * cost:.2f} total, ${cost:.2f} per run with a '
+                                                   f'known cost; 1 run with unknown cost; models: {PRICED}')
+
+    def test_an_arm_and_a_case_that_never_started_are_said_so_and_have_no_delta(self):
+        self.add_case('other-case')
+        out = self.report('--all', code=1, models=[(UNPRICED,)], steps=[step(GOOD)])
+        self.assertEqual(self.line(out, 'demo-case: '), 'demo-case: with 100% (100) | without n/a (none) '
+                                                        '| plugin delta n/a | skill started 0 of 1')
+        self.assertEqual(self.line(out, 'other-case: '), 'other-case: not started')
+        self.assertEqual(self.line(out, 'mean plugin delta: '), 'mean plugin delta: n/a (0 of 2 cases)')
+        self.assertNotIn('no score', out + self.err)
+        self.assertRegex(self.line(out, 'cost: '), r'^cost: at least \$0\.00 total, n/a per run\b.*; '
+                                                   rf'1 run with unknown cost; models: {UNPRICED}$')
+
+    def test_the_mean_delta_counts_only_the_cases_where_both_arms_have_a_score(self):
+        self.add_case('other-case')
+        out = self.report('--all', code=1, steps=[
+            step(GOOD, skills=('interview',), timed_out=True, capped=True, exit_code=None), step(HALF),
+            step(GOOD), step(NONE)])
+        self.assertIn('demo-case: with n/a (-) | without 50% (50) | plugin delta n/a | skill started 1 of 1',
+                      out.splitlines())
+        self.assertEqual(self.line(out, 'mean plugin delta: '), 'mean plugin delta: +100 (1 of 2 cases)')
+
+    def test_the_output_ends_with_the_mean_delta_the_cost_with_the_models_and_the_result_path(self):
+        cost = self.run_cost()
+        out = self.report('demo-case', models=[(PRICED,), (PRICED, PRICED)], steps=[step(GOOD), step(HALF)])
+        last = out.splitlines()[-3:]
+        self.assertEqual([line.split(':')[0] for line in last], ['mean plugin delta', 'cost', 'result'], out)
+        self.assertEqual(last[1], f'cost: ${3 * cost:.2f} total, ${1.5 * cost:.2f} per run; models: {PRICED}')
+
+
+class EndReasonTests(ReportCase):
+    def test_a_failed_run_is_listed_with_its_reason_has_no_score_and_the_next_run_starts(self):
+        failures = {   # end reason -> the end state of the run
+            'time limit': {'timed_out': True, 'capped': True, 'exit_code': None},
+            'money limit': {'capped': True, 'exit_code': 1, 'is_error': True},
+            'exit code 3': {'exit_code': 3},
+            'error answer': {'is_error': True},
+        }
+        for reason, end in failures.items():
+            with self.subTest(reason):
+                out = self.report('demo-case', '--runs', '2', code=1,
+                                  steps=[step(GOOD), step(GOOD, **end), step(GOOD), step(HALF)])
+                self.assertEqual(len(self.runner.calls), 4)
+                self.assertEqual(self.stop_lines(out, self.err), [])
+                self.assertEqual([line for line in out.splitlines() if 'no score' in line],
+                                 [f'demo-case: run 1 without: no score ({reason})'])
+                self.assertIn('demo-case: with 100% (100, 100) | without 50% (-, 50) | plugin delta +50 '
+                              '| skill started 0 of 2', out.splitlines())
+                _, result = self.result(out)
+                self.assertEqual([(run['score'], run['end_reason']) for run in result['runs']],
+                                 [(100, 'ok'), (None, reason), (100, 'ok'), (50, 'ok')])
+
+
+class ResultFileTests(ReportCase):
+    def test_the_result_file_holds_the_plugin_the_models_and_every_run(self):
+        self.add_case('files-case', checks=[check('says', 'alpha', 'answer'), check('writes', 'beta', 'files')])
+        repo = GitFixture(self.plugin)
+        sha = repo.commit(['.claude-plugin/plugin.json'], 'chore: plugin', NOW.date())
+        cost = self.run_cost()
+        too_big = 'a' * (constants.BENCH_SKILL_MAX_FILE_BYTES + 1)
+        out = self.report('files-case', models=[(PRICED,), (PRICED, OTHER_PRICED)], steps=[
+            step(HALF, writes={'out.md': 'beta\n', 'big.txt': too_big}), step(HALF)])
+        _, result = self.result(out)
+        self.assertEqual((result['plugin'], result['sha']), (VERSION, sha))
+        self.assertEqual(result['model_ids'], sorted([PRICED, OTHER_PRICED]))
+        models = self.line(out, 'cost: ').partition('; models: ')[2]
+        self.assertEqual(sorted(re.findall(r'[\w.-]+', models)), sorted([PRICED, OTHER_PRICED]))
+        expected = [
+            {'case': 'files-case', 'run': 1, 'arm': 'with', 'score': 100, 'checks': {'says': True, 'writes': True},
+             'minutes': 1.5, 'end_reason': 'ok', 'skipped': 1},
+            {'case': 'files-case', 'run': 1, 'arm': 'without', 'score': 50, 'checks': {'says': True, 'writes': False},
+             'minutes': 1.5, 'end_reason': 'ok', 'skipped': 0}]
+        self.assertEqual([{key: run.get(key) for key in expected[0]} for run in result['runs']], expected)
+        self.assertAlmostEqual(result['runs'][0]['usd'], cost)
+        self.assertGreater(result['runs'][1]['usd'], cost)
+
+    def test_a_call_that_a_later_run_breaks_off_still_writes_the_finished_runs(self):
+        out = self.report('demo-case', code=2, steps=[
+            step(GOOD), step(error=files.RecordError('cannot run claude: boom'))])
+        self.assertIn('cannot run claude: boom', self.err)
+        _, result = self.result(out)
+        self.assertEqual([(run['arm'], run['score'], run['end_reason']) for run in result['runs']],
+                         [('with', 100, 'ok')])
+
+    def test_two_calls_write_two_result_files(self):
+        found = [self.result(self.report('demo-case', steps=[step(GOOD), step(answer)])) for answer in (HALF, NONE)]
+        self.assertNotEqual(found[0][0], found[1][0])
+        self.assertEqual([json.loads(path.read_text(encoding='utf-8'))['runs'][1]['score'] for path, _ in found],
+                         [50, 0])
+
+    def test_a_result_file_that_cannot_be_written_exits_2_after_the_scores_and_names_the_path(self):
+        write_text(self.root / 'data', 'a file where the data folder should be\n')
+        out = self.report('demo-case', code=2, steps=[step(GOOD), step(HALF)])
+        self.assertEqual(self.line(out, 'demo-case: '), 'demo-case: with 100% (100) | without 50% (50) '
+                                                        '| plugin delta +50 | skill started 0 of 1')
+        self.assertIn(str(self.root / 'data'), self.err)
+
+    def test_a_first_run_that_raises_writes_a_result_file_with_no_runs(self):
+        out = self.report('demo-case', code=2, steps=[step(error=files.RecordError('cannot run claude: boom'))])
+        _, result = self.result(out)
+        self.assertEqual((result['runs'], result['model_ids']), ([], []))
+
+    def test_a_failed_write_after_a_raising_run_does_not_hide_the_error_of_the_run(self):
+        write_text(self.root / 'data', 'a file where the data folder should be\n')
+        self.report('demo-case', code=2, steps=[step(error=files.RecordError('cannot run claude: boom'))])
+        self.assertIn('cannot write the result file', self.err)
+        self.assertEqual(self.err.splitlines()[-1], 'anomaly: cannot run claude: boom')
+
+    def test_with_no_known_model_id_the_cost_line_says_unknown(self):
+        out = self.report('demo-case', code=1, models=[()], steps=[step(GOOD)])
+        self.assertTrue(self.line(out, 'cost: ').endswith('; models: unknown'), out)
+
+    def test_a_report_line_that_cannot_be_printed_still_leaves_the_result_file_with_every_run(self):
+        def closed_at_the_report(*args, **kwargs):
+            if str(args[0]).startswith('demo-case: '):
+                raise BrokenPipeError('the output is closed')
+            print(*args, **kwargs)
+
+        with mock.patch.object(bench_skill, 'print', closed_at_the_report, create=True):
+            out = self.report('demo-case', code=2, steps=[step(GOOD), step(HALF)])
+        self.assertIn('the output is closed', self.err)
+        _, result = self.result(out)
+        self.assertEqual([run['score'] for run in result['runs']], [100, 50])
+
+    def test_a_run_with_exit_0_and_no_answer_text_has_no_score_and_the_next_run_starts(self):
+        no_answer = {**step(), 'end': {'result_text': '', 'answer': {}}}
+        out = self.report('demo-case', code=1, steps=[no_answer, step(HALF)])
+        self.assertIn('demo-case: run 1 with: no score (error answer)', out.splitlines())
+        _, result = self.result(out)
+        self.assertEqual([(run['score'], run['end_reason']) for run in result['runs']],
+                         [(None, 'error answer'), (50, 'ok')])
+
+    def test_a_skill_of_the_same_name_from_another_plugin_is_not_counted_as_started(self):
+        out = self.report('demo-case', steps=[step(HALF, skills=('other:interview',)), step(HALF)])
+        self.assertTrue(self.line(out, 'demo-case: ').endswith('| skill started 0 of 1'), out)
 
 
 class ShippedCase(unittest.TestCase):

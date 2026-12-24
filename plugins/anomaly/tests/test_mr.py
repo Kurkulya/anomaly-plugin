@@ -1858,8 +1858,9 @@ class BlockedGlabTest(PutSetup, MrCase):
         self.assertEqual(self.terminal_lines(result[1]), [], result)
 
     def test_a_blocked_view_or_write_prints_the_terminal_line_once_exits_6_and_leaves_the_mr_file(self):
-        outcomes = (('a file it may not open', BLOCKED_TEXT), ('cannot start', PermissionError(13, 'Permission denied')))
-        for name, outcome in outcomes:
+        outcomes = (('a file it may not open', BLOCKED_TEXT, BLOCKED_TEXT),
+                    ('cannot start', PermissionError(13, 'Permission denied'), 'cannot run glab: '))
+        for name, outcome, cause in outcomes:
             for action, link, kind in self.CALLS:
                 with self.subTest(outcome=name, action=action, link=link, blocked=kind):
                     folder = self.state_of(link)
@@ -1869,6 +1870,9 @@ class BlockedGlabTest(PutSetup, MrCase):
                     self.assertTrue(self.calls(kind), self.glab.records)
                     self.assertEqual(code, 6, (out, err))
                     self.assertEqual(len(self.terminal_lines(out)), 1, (out, err))
+                    notes = [line for line in err.splitlines() if line.startswith('note: ')]
+                    self.assertEqual(len(notes), 1, (out, err))
+                    self.assertIn(cause, notes[0])
                     if link:
                         self.assertEqual((folder / 'mr.md').read_bytes(), before)
                     else:

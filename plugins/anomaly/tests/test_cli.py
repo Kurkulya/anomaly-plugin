@@ -4970,6 +4970,11 @@ class DeniedCiToolDocsTest(unittest.TestCase):
                              r'(?i)\bwaits?\b', r'(?i)\b(?:not|never)\b[^.;]*\b(?:go|goes) on\b'],
                             'ship does not show the line again, wait and hold when the check fails')
 
+    def test_ship_goes_on_when_the_mr_show_after_ready_is_blocked(self):
+        sentences = self.step_sentences('ship/SKILL.md', 'Run mr ready, right after')
+        assert_one_sentence(self, sentences, [r'\b6\b', r'\bmr show\b', r'(?i)\bgo on\b'],
+                            'ship does not go on after exit 6 of the last mr show')
+
     def test_the_reference_states_the_terminal_line_of_the_mr_commands_in_both_sections(self):
         if not self.REFERENCE.is_file():
             self.skipTest('no docs/reference.md two folders above the plugin: an installed copy, not the repository')

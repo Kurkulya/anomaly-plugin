@@ -3864,7 +3864,7 @@ is in `plugins/anomaly/docs/boundaries.md`.
 ## The interview skill
 
 The user starts `/anomaly:interview`, or the model starts it directly, without suggesting it first. It turns an idea into settled
-decisions and terms by asking the user in rounds. Before round 1 it asks whether an outside reference exists, and at the first `D-n` it saves each one under the unit's `reference/` folder and lists it in `references.md`, fetched as the `reference_source` port says; the steps of one source are read from its source profile in the skill's `reference/sources/` folder, only when the port value names that source. Before the close it asks the edge rows of spec-gate check 10 that fit each behaviour the idea adds ([ADR-0096](adr/0096-the-spec-gate-asks-an-edge-table-of-each-behaviour-ac.md)). The rules are in
+decisions and terms by asking the user in rounds. Round 1 asks whether an outside reference exists, and once the user has answered and the first `D-n` exists, the skill saves each one under the unit's `reference/` folder and lists it in `references.md`, fetched as the `reference_source` port says; the steps of one source are read from its source profile in the skill's `reference/sources/` folder, only when the port value names that source. Before the close it asks the edge rows of spec-gate check 10 that fit each behaviour the idea adds ([ADR-0096](adr/0096-the-spec-gate-asks-an-edge-table-of-each-behaviour-ac.md)). The rules are in
 [SKILL.md](../plugins/anomaly/skills/interview/SKILL.md).
 
 ## The explore skill

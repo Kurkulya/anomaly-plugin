@@ -64,8 +64,8 @@ class Score:
 
 def text_field(source, where, data, key):
     value = data.get(key)
-    if not isinstance(value, str):
-        raise RecordError(f'{source}: {where}{key} is missing or not text')
+    if not isinstance(value, str) or not value.strip():
+        raise RecordError(f'{source}: {where}{key} is missing, blank or not text')
     return value
 
 
@@ -75,11 +75,11 @@ def parse_check(source, number, raw):
         raise RecordError(f'{source}: {where}a check is an object')
     check = Check(*(text_field(source, where, raw, key) for key in ('name', 'pattern', 'where')))
     if check.where not in BENCH_SKILL_WHERE:
-        raise RecordError(f'{source}: {where}where is one of {", ".join(BENCH_SKILL_WHERE)}')
+        raise RecordError(f'{source}: {where}where is one of {", ".join(BENCH_SKILL_WHERE)}, not {check.where!r}')
     try:
         re.compile(check.pattern, PATTERN_FLAGS)
-    except (re.error, OverflowError, RecursionError) as error:
-        raise RecordError(f'{source}: {where}the pattern does not compile ({error})') from None
+    except (re.error, ValueError, OverflowError, RecursionError) as error:   # ValueError: flags that do not fit
+        raise RecordError(f'{source}: {where}the pattern {check.pattern!r} does not compile ({error})') from None
     return check
 
 
@@ -100,8 +100,10 @@ def load_case(folder):
         raise RecordError(f'{source}: a case is a JSON object')
     skill, prompt = (text_field(source, '', data, key) for key in ('skill', 'prompt'))
     checks = data.get('checks')
-    if not isinstance(checks, list) or len(checks) < BENCH_SKILL_MIN_CHECKS:
-        raise RecordError(f'{source}: checks is a list of at least {BENCH_SKILL_MIN_CHECKS} checks')
+    if not isinstance(checks, list):
+        raise RecordError(f'{source}: checks is missing or not a list')
+    if len(checks) < BENCH_SKILL_MIN_CHECKS:
+        raise RecordError(f'{source}: checks has {len(checks)}, at least {BENCH_SKILL_MIN_CHECKS} are needed')
     checks = tuple(parse_check(source, number, raw) for number, raw in enumerate(checks))
     names = [check.name for check in checks]
     repeated = next((name for name in names if names.count(name) > 1), None)

@@ -67,21 +67,31 @@ class LoadCaseTests(SkillCase):
         good = check('good', 'alpha', 'answer')
         no_prompt = case_data()
         del no_prompt['prompt']
-        refused = {
-            'missing case file': None,
-            'not JSON': '{"skill": ',
-            'not an object': '[]',
-            'no prompt': json.dumps(no_prompt),
-            'unknown place to look': json.dumps(case_data(good, check('other', 'beta', 'elsewhere'))),
-            'fewer than 2 checks': json.dumps(case_data(good)),
-            'pattern does not compile': json.dumps(case_data(good, check('broken', '(unclosed', 'answer'))),
+
+        def with_check(name, pattern, where):
+            return json.dumps(case_data(good, check(name, pattern, where)))
+
+        refused = {   # reason -> (the case file, what the refusal says)
+            'missing case file': (None, 'cannot be read'),
+            'not JSON': ('{"skill": ', 'not JSON'),
+            'not an object': ('[]', 'a case is a JSON object'),
+            'no prompt': (json.dumps(no_prompt), 'prompt is missing'),
+            'blank skill': (json.dumps(case_data(skill=' ')), 'skill is missing, blank or not text'),
+            'empty pattern': (with_check('other', '', 'answer'), 'checks[1]: pattern is missing, blank or not text'),
+            'unknown place to look': (with_check('other', 'beta', 'elsewhere'), "not 'elsewhere'"),
+            'checks not a list': (json.dumps(case_data(checks=5)), 'checks is missing or not a list'),
+            'a check not an object': (json.dumps(case_data(checks=['alpha', 'beta'])), 'checks[0]: a check is an object'),
+            'fewer than 2 checks': (json.dumps(case_data(good)), 'checks has 1, at least 2 are needed'),
+            'pattern does not compile': (with_check('broken', '(unclosed', 'answer'), "pattern '(unclosed' does not"),
+            'flags do not fit': (with_check('broken', '(?a)(?u)x', 'answer'), "pattern '(?a)(?u)x' does not"),
         }
         self.assertEqual(constants.BENCH_SKILL_MIN_CHECKS, 2)
-        for number, (reason, text) in enumerate(refused.items()):
+        for number, (reason, (text, message)) in enumerate(refused.items()):
             with self.subTest(reason):
                 folder = self.write_case(text, name=f'case-{number}')
-                with self.assertRaises(files.RecordError):
+                with self.assertRaises(files.RecordError) as caught:
                     bench_skill.load_case(folder)
+                self.assertIn(message, str(caught.exception))
 
     def test_a_case_folder_without_its_repository_is_refused(self):
         folder = self.write_case(json.dumps(case_data()))

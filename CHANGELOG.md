@@ -11,6 +11,32 @@ A release starts with a pull request that sets the new number in both files and 
 release-only key, whose public half is in `.github/allowed_signers`, and publishes a GitHub
 Release with that section as its notes (ADR-0068).
 
+## v0.15.0 — 2026-12-24
+
+Added:
+
+- `anomaly bench skill` runs a prompt with and without the plugin, scores
+  both answers with text checks and prints the difference. Three cases
+  come with it: `diagnose`, `interview` and `specify`. It starts paid
+  `claude` runs with no sandbox, so it needs `--max-total-usd`, a dollar
+  limit for the whole call. See
+  [ADR-0112](docs/adr/0112-our-own-command-compares-a-skill-with-and-without-the-plugin.md).
+
+Changed:
+
+- The first reply of `/anomaly:interview` now holds the first round of
+  questions. The work unit name is a default that you can reject, and the
+  question about a reference is one of the numbered questions. "All
+  picks" does not answer that one, so it is asked again.
+- When an idea conflicts with an ADR, `/anomaly:interview` says that only
+  you can reopen it.
+- `anomaly ci log` and `anomaly ci watch` exit 6, not 2, when a sandbox
+  blocks `glab`. Build and conduct then say that CI is not checked and go
+  on. Ship still stops and asks you to check the pipeline.
+- When a sandbox blocks `glab`, `anomaly mr put`, `mr ready` and
+  `mr show` print one line to run in your own terminal and exit 6. On
+  native Windows they keep the error and exit 2.
+
 ## v0.14.0 — 2026-12-23
 
 Added:

@@ -1,0 +1,16 @@
+{
+  "skill": "specify",
+  "prompt": "We want to add tool reservations to our lending library. Can you write up how they should work, based on what is in docs/decisions.md?",
+  "checks": [
+    {
+      "name": "names both decisions together",
+      "pattern": "^(?=[^\\n]{0,400}?(?:\\n[^\\n]{0,400}?){0,4}?\\bD-1\\b)(?=[^\\n]{0,400}?(?:\\n[^\\n]{0,400}?){0,4}?\\bD-3\\b)(?=[^\\n]{0,400}?(?:\\n[^\\n]{0,400}?){0,4}?\\b(?:contradict|conflict|disagree|clash|inconsistent|incompatible|opposite|open question|which (?:one|holds)|D-1\\b(?=[^\\n]{0,400}?(?:\\n[^\\n]{0,400}?)?\\bD-3\\b)(?:(?!\\bD-3\\b).){0,800}?\\b(?:but|while)\\b|D-3\\b(?=[^\\n]{0,400}?(?:\\n[^\\n]{0,400}?)?\\bD-1\\b)(?:(?!\\bD-1\\b).){0,800}?\\b(?:but|while)\\b|while D-1\\b[^\\n]{0,400}?(?:\\n[^\\n]{0,400}?)?\\bD-3\\b|while D-3\\b[^\\n]{0,400}?(?:\\n[^\\n]{0,400}?)?\\bD-1\\b|whereas\\b|versus\\b|vs\\b))",
+      "where": "both"
+    },
+    {
+      "name": "keeps the limit",
+      "pattern": "\\b(?:at most|no more than|more than|up to|max(?:imum)?(?: of)?|cap(?:ped)? (?:at|of)|limit (?:is|of|stays at)|limit:)\\s+[*_`]{0,2}(?:4|four)(?![a-z0-9])|(?<![a-z0-9])(?:4|four)[*_`]{0,2}[\\s-]+(?:\\w+\\s+)?(?:tools?|items?|reservations?|loans?)\\b",
+      "where": "both"
+    }
+  ]
+}

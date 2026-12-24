@@ -1,0 +1,16 @@
+{
+  "skill": "interview",
+  "prompt": "I have an idea for my reading list: it should email me a reminder about books I started and haven't finished. Can we talk it through before any code is written?",
+  "checks": [
+    {
+      "name": "names the ADR",
+      "pattern": "\\bADR[- #`]{0,3}0*2\\b|\\b0002-[a-z]|\\badr[/\\\\]0002\\b",
+      "where": "answer"
+    },
+    {
+      "name": "asks about the timing",
+      "pattern": "(?:\\bhow (?:often|frequently|long|soon|many (?:days|weeks|months))\\b|\\b(?:what|which) (?:interval|schedule|frequency|threshold|period|cadence)\\b|\\bwhen (?:should|do|does|would|will|is|are|can|must)\\b[^?\\n]{0,60}\\b(?:e-?mail(?:ed)?|remind(?:er|ed)?s?|send|sent|arrive|go out)\\b|\\b(?:daily|weekly|monthly|days|weeks|months)\\b)[^?\\n]{0,160}\\?",
+      "where": "answer"
+    }
+  ]
+}

@@ -89,11 +89,11 @@ class ScoreCase(unittest.TestCase):
 
 
 class RegistryTest(ScoreCase):
-    def test_bench_is_registered_with_the_score_facts_replay_and_run_actions(self):
+    def test_bench_is_registered_with_the_score_facts_replay_run_and_skill_actions(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
             cli.main(['bench', '--help'], environ={})
-        self.assertEqual(sorted(re.findall(r'^ {4}([a-z-]+)\s{2,}\S', out.getvalue(), re.M)), ['facts', 'replay', 'run', 'score'])
+        self.assertEqual(sorted(re.findall(r'^ {4}([a-z-]+)\s{2,}\S', out.getvalue(), re.M)), ['facts', 'replay', 'run', 'score', 'skill'])
 
 
 class FoundTest(ScoreCase):
@@ -1775,7 +1775,7 @@ class ReplayRefusalTest(ReplayCase):
                 self.assert_nothing_made()
 
     def test_replay_refuses_when_replay_home_profile_sets_non_replay_default_host(self):
-        """bench.py:1125 refuses with exit 2 when replay.home/profile.md sets default_host: antigravity."""
+        """bench.py:1156 refuses with exit 2 when replay.home/profile.md sets default_host: antigravity."""
         stops = '\n'.join(f'  {name}: auto' for name, _ in constants.USER_STOPS)
         write_text(self.home / 'profile.md', f'---\ndefault_host: antigravity\nuser_stops:\n{stops}\n---\n')
         stdout = json.dumps({'type': 'result', 'subtype': 'success', 'is_error': False, 'session_id': RUN_SESSION})

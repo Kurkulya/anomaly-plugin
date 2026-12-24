@@ -1,0 +1,16 @@
+{
+  "skill": "diagnose",
+  "prompt": "`python report.py` used to print the total of my expenses, but now it crashes. Can you find out why?",
+  "checks": [
+    {
+      "name": "names the cause file",
+      "pattern": "\\bsettings\\.py\\b",
+      "where": "answer"
+    },
+    {
+      "name": "names the wrong value",
+      "pattern": "(?:\\bCURRENCY\\b|\\bsettings\\.py\\b)[^\\n]{0,80}(?-i:\\beur\\b)|(?-i:\\beur\\b)[^\\n]{0,80}(?:\\bCURRENCY\\b|\\bsettings\\.py\\b)",
+      "where": "answer"
+    }
+  ]
+}

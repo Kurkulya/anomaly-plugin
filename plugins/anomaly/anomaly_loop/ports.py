@@ -313,7 +313,8 @@ def adapter_name(resolution, name, adapters, kind):
 
 
 class ToolDenied(RecordError):
-    """A tool wrapper's error that says the tool is blocked (glab.CiDenied), as call_tool raises it."""
+    """A tool wrapper's error that says the tool is blocked (glab.CiDenied: it may not start, open a file or create
+    a folder, or the sandbox blocks its Mac certificate check), as call_tool raises it."""
 
 
 def call_tool(errors, function, *args, **kwargs):

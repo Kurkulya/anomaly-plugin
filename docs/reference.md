@@ -2325,7 +2325,8 @@ anomaly mr cleanup  [<work unit folder>] [--repo <dir>] [--home <dir>]
   calls nothing. Ship passes the flag only after the user's yes; at `auto` no flag is needed. The core
   default `put` (print only) and the `ready` that writes the `Ready:` line alone call no tool, so the flag
   does not apply to them ([ADR-0056](adr/0056-outward-steps-stop-for-the-user-by-default.md)).
-- **A blocked `glab`.** When `glab` may not start, or names a file it may not open, `mr put`, `mr ready` and
+- **A blocked `glab`.** When `glab` may not start, names a file it may not open or a folder it may not create,
+  or shows the certificate check of a Mac that the sandbox blocks (`OSStatus -26276`), `mr put`, `mr ready` and
   `mr show` write nothing to the MR file, print one `run in your own terminal: <command>` line and exit 6.
   The command repeats the call from the current folder; when the call of `mr put`, `ready` or `show` had no
   `--home`, the terminal line adds `--home <the home folder the call used>`, since a terminal may find another home.
@@ -3252,7 +3253,7 @@ anomaly ci log   <commit|ref> [--pipeline] [--project <group/project>] [--repo <
 | 3 | a job is still running (`ci watch`: still so at about the time limit; `ci log`: whenever a job is still running): run it again |
 | 4 | the CI tool did not answer after the retries (a dead watch): one `anomaly:` line, never 0 |
 | 5 | no pipeline for the commit yet: nothing to gate, so not an error; a plain message on standard output (no `anomaly:` prefix), push and run it again |
-| 6 | the CI tool is denied: it may not start, or the operating system stops it from opening a file (permission denied, operation not permitted, read-only file system); one `anomaly:` line, no retry, CI is not checked |
+| 6 | the CI tool is denied: it may not start, or the operating system stops it from opening a file or creating a folder (permission denied, operation not permitted, read-only file system), or the sandbox blocks the certificate check of a Mac (`OSStatus -26276`); one `anomaly:` line, no retry, CI is not checked |
 
 ## Risk areas, lens tally and work units
 

@@ -299,7 +299,7 @@ def run_command(args, environ):
         raise RecordError(f'bench skill: --all and the case {args.case} together; choose one')
     folder = paths.DEFAULT_PLUGIN_ROOT.joinpath(*BENCH_FOLDER, CASES_FOLDER)
     names = case_names(folder)
-    if not (args.all or args.case):
+    if not (args.case or args.all and names):
         for line in names or [f'no cases in {folder}']:
             print(line)
         return 0

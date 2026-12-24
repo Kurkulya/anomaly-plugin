@@ -471,9 +471,10 @@ class SkillCaseListTests(BenchSkillCase):
             with self.subTest(state):
                 if state == 'empty':
                     self.cases.mkdir(parents=True)
-                code, out, err = self.skill()
-                self.assertEqual(code, 0, err)
-                self.assertEqual(out.splitlines(), [f'no cases in {self.cases}'])
+                for argv in ((), ('--all',)):
+                    code, out, err = self.skill(*argv)
+                    self.assertEqual(code, 0, err)
+                    self.assertEqual(out.splitlines(), [f'no cases in {self.cases}'])
         self.assertEqual(self.runner.calls, [])
 
 

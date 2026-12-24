@@ -286,7 +286,7 @@ def run_jobs(jobs, *, total_usd, projects, ticket_key, **options):
         print(f'{case.name} run {number} {arm}: {cost}')
         if dollars is None:
             return stop('the cost of a run is unknown', len(jobs) - started - 1)
-        left -= dollars
+        left = round(left - dollars, 6)   # the recorded cost has 6 decimals; a float residue would start a run
     return 0
 
 

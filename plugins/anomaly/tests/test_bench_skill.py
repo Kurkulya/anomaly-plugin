@@ -633,6 +633,11 @@ class MoneyLimitTests(BenchSkillCase):
                     self.add_case('other-case')
                 self.stopped('the money limit is used up', not_started, started, *argv, total=total)
 
+    def test_a_limit_that_is_the_exact_sum_of_the_run_costs_is_used_up(self):
+        costs = [{'total': total, 'unpriced_calls_by_model': {}} for total in (0.7, 0.2, 0.1)]   # 1.0 - each > 0
+        with mock.patch.object(bench_skill, 'session_cost', side_effect=costs):
+            self.stopped('the money limit is used up', '1 run', 3, 'demo-case', '--runs', '2', total=1.0)
+
     def test_a_limit_used_up_by_the_last_run_prints_no_stop_line_and_exits_0(self):
         cost = self.run_cost()
         code, out, err = self.skill('demo-case', '--max-total-usd', str(cost * 1.5))

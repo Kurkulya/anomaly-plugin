@@ -279,14 +279,15 @@ def job_plan(cases, runs, plugin):
 
 def end_reason(run):
     """Why a run of the host's runner ended, `ok` when it ended well. A run that hit a limit has that limit as its
-    reason, whatever its exit code and answer say."""
+    reason, whatever its exit code and answer say. An answer with no `result` text is an error answer."""
     if run['timed_out']:
         return 'time limit'
     if run['capped']:
         return 'money limit'
     if run['exit_code']:
         return f'exit code {run["exit_code"]}'
-    return 'error answer' if run['answer'].get('is_error') else 'ok'
+    answer = run['answer']
+    return 'error answer' if answer.get('is_error') or not isinstance(answer.get('result'), str) else 'ok'
 
 
 def run_once(case, *, runner, snapshot, model, budget, timeout):

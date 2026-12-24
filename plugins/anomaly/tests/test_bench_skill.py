@@ -977,6 +977,14 @@ class ResultFileTests(ReportCase):
         _, result = self.result(out)
         self.assertEqual([run['score'] for run in result['runs']], [100, 50])
 
+    def test_a_run_with_exit_0_and_no_answer_text_has_no_score_and_the_next_run_starts(self):
+        no_answer = {**step(), 'end': {'result_text': '', 'answer': {}}}
+        out = self.report('demo-case', code=1, steps=[no_answer, step(HALF)])
+        self.assertIn('demo-case: run 1 with: no score (error answer)', out.splitlines())
+        _, result = self.result(out)
+        self.assertEqual([(run['score'], run['end_reason']) for run in result['runs']],
+                         [(None, 'error answer'), (50, 'ok')])
+
 
 class ShippedCase(unittest.TestCase):
     def case(self, name):

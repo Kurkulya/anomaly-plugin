@@ -83,8 +83,33 @@ class LoadCaseTests(SkillCase):
                 with self.assertRaises(files.RecordError):
                     bench_skill.load_case(folder)
 
+    def test_a_case_folder_without_its_repository_is_refused(self):
+        folder = self.write_case(json.dumps(case_data()))
+        (folder / 'repo').rmdir()
+        with self.assertRaisesRegex(files.RecordError, 'case.json.*repo'):
+            bench_skill.load_case(folder)
+
+    def test_two_checks_of_one_name_are_refused(self):
+        with self.assertRaisesRegex(files.RecordError, 'case.json.*twice'):
+            self.load(check('twice', 'alpha', 'answer'), check('twice', 'beta', 'answer'))
+
 
 class ChangedFilesTests(SkillCase):
+    def unreadable(self, name):
+        """Opening a file of this name in the module fails, as for a file without read permission."""
+        def opened(path, *args, **kwargs):
+            if Path(path).name == name:
+                raise PermissionError(13, 'denied', str(path))
+            return open(path, *args, **kwargs)
+
+        return mock.patch.object(bench_skill, 'open', opened, create=True)
+
+    def link(self, target, relative):
+        try:
+            make_link(target, self.repo / relative)
+        except OSError as error:
+            self.skipTest(f'folder links are not available: {error}')
+
     def test_an_added_file_counts_whole_and_an_untouched_one_does_not(self):
         self.write('docs/untouched.md', PLANTED)
         self.write('docs/rewritten.md', PLANTED)
@@ -143,77 +168,6 @@ class ChangedFilesTests(SkillCase):
         self.assertEqual(list(changes.texts), ['at-limit.txt'])
         self.assertEqual(changes.skipped, 1)
 
-
-class ScoreRunTests(SkillCase):
-    def test_a_check_looks_in_the_answer_the_files_or_either(self):
-        case = self.load(check('answer hit', 'said-word', 'answer'), check('answer miss', 'filed-word', 'answer'),
-                         check('files hit', 'filed-word', 'files'), check('files miss', 'said-word', 'files'),
-                         check('both in answer', 'said-word', 'both'), check('both in files', 'filed-word', 'both'),
-                         check('both nowhere', 'absent-word', 'both'))
-        changes = self.changes(lambda: self.write('out.md', 'filed-word\n'))
-        score = bench_skill.score_run(case, 'said-word', changes)
-        self.assertEqual(score.passed, {'answer hit': True, 'answer miss': False, 'files hit': True,
-                                        'files miss': False, 'both in answer': True, 'both in files': True,
-                                        'both nowhere': False})
-
-    def test_a_pattern_ignores_case_and_matches_over_several_lines(self):
-        case = self.load(check('answer', r'first\s+second', 'answer'), check('files', r'third\s+fourth', 'files'))
-        changes = self.changes(lambda: self.write('out.md', 'THIRD\nFourth\n'))
-        score = bench_skill.score_run(case, 'intro\nFirst\nSECOND\n', changes)
-        self.assertEqual(score.passed, {'answer': True, 'files': True})
-
-    def test_a_planted_text_passes_only_when_the_run_adds_it(self):
-        case = self.load(check('planted', 'planted-fact', 'files'), check('other', 'absent-word', 'files'))
-        self.write('notes.md', PLANTED)
-        untouched = self.changes(lambda: self.write('notes.md', PLANTED + 'An unrelated line.\n'))
-        self.assertFalse(bench_skill.score_run(case, '', untouched).passed['planted'])
-        added = self.changes(lambda: self.write('notes.md', PLANTED + 'An unrelated line.\nSee planted-fact.\n'))
-        self.assertTrue(bench_skill.score_run(case, '', added).passed['planted'])
-
-    def test_the_score_of_a_run_is_the_percent_of_checks_that_pass(self):
-        case = self.load(check('one', 'alpha', 'answer'), check('two', 'beta', 'answer'),
-                         check('three', 'gamma', 'answer'))
-        nothing = self.changes(lambda: None)
-        for answer, percent in (('none', 0), ('alpha', 100 / 3), ('alpha beta', 200 / 3), ('alpha beta gamma', 100)):
-            with self.subTest(answer):
-                self.assertAlmostEqual(bench_skill.score_run(case, answer, nothing).score, percent)
-
-
-class ArmScoreTests(unittest.TestCase):
-    def test_the_arm_score_is_the_mean_of_the_runs_that_have_a_score(self):
-        self.assertAlmostEqual(bench_skill.arm_score([0, 100, 100]), 200 / 3)
-        self.assertEqual(bench_skill.arm_score([100, None, 50]), 75)
-        self.assertEqual(bench_skill.arm_score([0, None]), 0)
-        self.assertIsNone(bench_skill.arm_score([None, None]))
-        self.assertIsNone(bench_skill.arm_score([]))
-
-
-class SettledReadingTests(SkillCase):
-    def unreadable(self, name):
-        """Opening a file of this name in the module fails, as for a file without read permission."""
-        def opened(path, *args, **kwargs):
-            if Path(path).name == name:
-                raise PermissionError(13, 'denied', str(path))
-            return open(path, *args, **kwargs)
-
-        return mock.patch.object(bench_skill, 'open', opened, create=True)
-
-    def link(self, target, relative):
-        try:
-            make_link(target, self.repo / relative)
-        except OSError as error:
-            self.skipTest(f'folder links are not available: {error}')
-
-    def test_a_case_folder_without_its_repository_is_refused(self):
-        folder = self.write_case(json.dumps(case_data()))
-        (folder / 'repo').rmdir()
-        with self.assertRaisesRegex(files.RecordError, 'case.json.*repo'):
-            bench_skill.load_case(folder)
-
-    def test_two_checks_of_one_name_are_refused(self):
-        with self.assertRaisesRegex(files.RecordError, 'case.json.*twice'):
-            self.load(check('twice', 'alpha', 'answer'), check('twice', 'beta', 'answer'))
-
     def test_a_moved_line_or_a_new_line_ending_is_not_an_added_line(self):
         (self.repo / 'moved.md').write_bytes(b'one\ntwo\nthree\n')
         (self.repo / 'endings.md').write_bytes(b'one\ntwo\n')
@@ -232,15 +186,6 @@ class SettledReadingTests(SkillCase):
     def test_a_binary_file_is_read_with_replacement(self):
         changes = self.changes(lambda: (self.repo / 'blob.bin').write_bytes(b'\xff\xfe word'))
         self.assertIn('word', changes.texts['blob.bin'])
-
-    def test_a_pattern_never_matches_across_two_files(self):
-        case = self.load(check('split', r'first.*second', 'files'), check('other', 'absent-word', 'files'))
-
-        def run():
-            self.write('a.md', 'first\n')
-            self.write('b.md', 'second\n')
-
-        self.assertFalse(bench_skill.score_run(case, '', self.changes(run)).passed['split'])
 
     def test_an_oversized_file_does_not_use_up_the_count_and_files_are_taken_in_path_order(self):
         names = [f'many/{number:04d}.txt' for number in range(constants.BENCH_SKILL_MAX_FILES + 1)]
@@ -318,6 +263,59 @@ class SettledReadingTests(SkillCase):
 
         changes = self.changes(run)
         self.assertEqual((changes.texts, changes.skipped), ({}, 1))
+
+
+class ScoreRunTests(SkillCase):
+    def test_a_check_looks_in_the_answer_the_files_or_either(self):
+        case = self.load(check('answer hit', 'said-word', 'answer'), check('answer miss', 'filed-word', 'answer'),
+                         check('files hit', 'filed-word', 'files'), check('files miss', 'said-word', 'files'),
+                         check('both in answer', 'said-word', 'both'), check('both in files', 'filed-word', 'both'),
+                         check('both nowhere', 'absent-word', 'both'))
+        changes = self.changes(lambda: self.write('out.md', 'filed-word\n'))
+        score = bench_skill.score_run(case, 'said-word', changes)
+        self.assertEqual(score.passed, {'answer hit': True, 'answer miss': False, 'files hit': True,
+                                        'files miss': False, 'both in answer': True, 'both in files': True,
+                                        'both nowhere': False})
+
+    def test_a_pattern_ignores_case_and_matches_over_several_lines(self):
+        case = self.load(check('answer', r'first\s+second', 'answer'), check('files', r'third\s+fourth', 'files'))
+        changes = self.changes(lambda: self.write('out.md', 'THIRD\nFourth\n'))
+        score = bench_skill.score_run(case, 'intro\nFirst\nSECOND\n', changes)
+        self.assertEqual(score.passed, {'answer': True, 'files': True})
+
+    def test_a_pattern_never_matches_across_two_files(self):
+        case = self.load(check('split', r'first.*second', 'files'), check('other', 'absent-word', 'files'))
+
+        def run():
+            self.write('a.md', 'first\n')
+            self.write('b.md', 'second\n')
+
+        self.assertFalse(bench_skill.score_run(case, '', self.changes(run)).passed['split'])
+
+    def test_a_planted_text_passes_only_when_the_run_adds_it(self):
+        case = self.load(check('planted', 'planted-fact', 'files'), check('other', 'absent-word', 'files'))
+        self.write('notes.md', PLANTED)
+        untouched = self.changes(lambda: self.write('notes.md', PLANTED + 'An unrelated line.\n'))
+        self.assertFalse(bench_skill.score_run(case, '', untouched).passed['planted'])
+        added = self.changes(lambda: self.write('notes.md', PLANTED + 'An unrelated line.\nSee planted-fact.\n'))
+        self.assertTrue(bench_skill.score_run(case, '', added).passed['planted'])
+
+    def test_the_score_of_a_run_is_the_percent_of_checks_that_pass(self):
+        case = self.load(check('one', 'alpha', 'answer'), check('two', 'beta', 'answer'),
+                         check('three', 'gamma', 'answer'))
+        nothing = self.changes(lambda: None)
+        for answer, percent in (('none', 0), ('alpha', 100 / 3), ('alpha beta', 200 / 3), ('alpha beta gamma', 100)):
+            with self.subTest(answer):
+                self.assertAlmostEqual(bench_skill.score_run(case, answer, nothing).score, percent)
+
+
+class ArmScoreTests(unittest.TestCase):
+    def test_the_arm_score_is_the_mean_of_the_runs_that_have_a_score(self):
+        self.assertAlmostEqual(bench_skill.arm_score([0, 100, 100]), 200 / 3)
+        self.assertEqual(bench_skill.arm_score([100, None, 50]), 75)
+        self.assertEqual(bench_skill.arm_score([0, None]), 0)
+        self.assertIsNone(bench_skill.arm_score([None, None]))
+        self.assertIsNone(bench_skill.arm_score([]))
 
 
 if __name__ == '__main__':

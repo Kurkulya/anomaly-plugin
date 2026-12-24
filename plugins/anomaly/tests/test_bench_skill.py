@@ -950,6 +950,21 @@ class ResultFileTests(ReportCase):
                                                         '| plugin delta +50 | skill started 0 of 1')
         self.assertIn(str(self.root / 'data'), self.err)
 
+    def test_a_first_run_that_raises_writes_a_result_file_with_no_runs(self):
+        out = self.report('demo-case', code=2, steps=[step(error=files.RecordError('cannot run claude: boom'))])
+        _, result = self.result(out)
+        self.assertEqual((result['runs'], result['model_ids']), ([], []))
+
+    def test_a_failed_write_after_a_raising_run_does_not_hide_the_error_of_the_run(self):
+        write_text(self.root / 'data', 'a file where the data folder should be\n')
+        self.report('demo-case', code=2, steps=[step(error=files.RecordError('cannot run claude: boom'))])
+        self.assertIn('cannot write the result file', self.err)
+        self.assertEqual(self.err.splitlines()[-1], 'anomaly: cannot run claude: boom')
+
+    def test_with_no_known_model_id_the_cost_line_says_unknown(self):
+        out = self.report('demo-case', code=1, models=[()], steps=[step(GOOD)])
+        self.assertTrue(self.line(out, 'cost: ').endswith('; models: unknown'), out)
+
 
 class ShippedCase(unittest.TestCase):
     def case(self, name):

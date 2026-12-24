@@ -369,7 +369,7 @@ class ArmScoreTests(unittest.TestCase):
         self.assertIsNone(bench_skill.arm_score([]))
 
 
-PRICED ='claude-opus-5-5'
+PRICED = 'claude-opus-5-5'
 UNPRICED = 'claude-mystery-1-20261001'
 
 

@@ -985,6 +985,10 @@ class ResultFileTests(ReportCase):
         self.assertEqual([(run['score'], run['end_reason']) for run in result['runs']],
                          [(None, 'error answer'), (50, 'ok')])
 
+    def test_a_skill_of_the_same_name_from_another_plugin_is_not_counted_as_started(self):
+        out = self.report('demo-case', steps=[step(HALF, skills=('other:interview',)), step(HALF)])
+        self.assertTrue(self.line(out, 'demo-case: ').endswith('| skill started 0 of 1'), out)
+
 
 class ShippedCase(unittest.TestCase):
     def case(self, name):

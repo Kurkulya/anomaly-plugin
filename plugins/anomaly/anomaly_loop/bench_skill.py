@@ -40,6 +40,7 @@ from .upgrade import VERSION
 CASE_FILE = 'case.json'
 CASE_REPO = 'repo'
 CASES_FOLDER = 'skill'                       # in BENCH_FOLDER: one folder per case
+PLUGIN_PREFIX = 'anomaly:'                   # before a skill name, as a Skill tool call may name a skill of the plugin
 RESULT_FOLDER = 'bench-skill'                # in the data folder: one result file for each call
 RECORD_FIELDS = ('case', 'run', 'arm', 'score', 'checks', 'usd', 'minutes', 'end_reason', 'skipped')   # of a RunResult
 SETTING_SOURCES = 'project'                  # neither arm loads the user's settings, plugins or CLAUDE.md
@@ -324,7 +325,7 @@ def run_models(cost):
 
 
 def skill_started(skill, session, projects, ticket_key):
-    """Whether a Skill tool call in the transcripts of `session` names `skill`, with or without a plugin prefix, or
+    """Whether a Skill tool call in the transcripts of `session` names `skill`, bare or with PLUGIN_PREFIX, or
     None when there is no transcript to tell by."""
     main = next(iter(sorted(projects.glob(f'*/{session}.jsonl'))), None)
     if main is None:
@@ -332,7 +333,7 @@ def skill_started(skill, session, projects, ticket_key):
     row, _ = metrics.summarize_session(session, main.parent.name, main, metrics.subagent_files(main), ticket_key)
     if row is None:
         return None
-    return any(skill in names for names in metrics.skills_used_each({'skills_invoked': row['skills_invoked']}))
+    return any(name in row['skills_invoked'] for name in (skill, PLUGIN_PREFIX + skill))
 
 
 def run_job(case, number, snapshot, *, projects, ticket_key, **options):

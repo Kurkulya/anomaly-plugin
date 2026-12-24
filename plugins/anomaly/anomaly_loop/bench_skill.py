@@ -3,10 +3,11 @@ those files against the case's checks, take the mean of an arm, and run `bench s
 
 `bench skill` runs a case through the host's headless runner once with the plugin and once without it, in that
 order, each run in its own scratch repository with its own empty anomaly home and data folder, all deleted after
-it. It keeps the whole call under `--max-total-usd`, prints the dollars of each run and scores each run that ended
+it (one that cannot be deleted is only named). It keeps the whole call under `--max-total-usd`, prints the dollars of each run and scores each run that ended
 well; a failed run has no score. After the last run it prints both arm scores and the plugin delta of each case,
 with in how many with-arm runs the skill started, then the mean delta, the cost and the models. Each call writes
-one JSON result file into the data folder and prints its path, also when a run raises.
+one JSON result file into the data folder, again after each finished run, and prints its path once, also when a
+run raises.
 
 A case folder holds `case.json`, `repo/`, the scratch repository a run starts from, and `samples/`, which the
 loader does not read. `case.json` is
@@ -27,11 +28,12 @@ import uuid
 from collections import Counter
 from dataclasses import dataclass
 from difflib import SequenceMatcher
+from functools import partial
 from pathlib import Path, PurePosixPath
 
 from . import files, flags, gitrepo, paths, ports, profile
-from .bench import (SCRATCH_BRANCH, SCRATCH_MESSAGE, known_mean, percent, run_limited, scratch_commit, session_cost,
-                    session_row, whole_run_minutes, write_record)
+from .bench import (SCRATCH_BRANCH, SCRATCH_MESSAGE, TreeKillError, known_mean, percent, run_limited, scratch_commit,
+                    session_cost, session_row, whole_run_minutes, write_record)
 from .bench_run import BENCH_FOLDER, plugin_state, remove_tree
 from .constants import (BENCH_MAX_RUNS, BENCH_SKILL_MAX_FILE_BYTES, BENCH_SKILL_MAX_FILES, BENCH_SKILL_MIN_CHECKS,
                         BENCH_SKILL_WHERE)
@@ -92,6 +94,7 @@ class Outcome:
     answer: str
     changes: Changes
     minutes: float | None
+    error: TreeKillError | None = None   # stops the call, after the run is recorded
 
 
 @dataclass(frozen=True)
@@ -308,7 +311,9 @@ def end_reason(run):
 
 def run_once(case, *, runner, snapshot, model, budget, timeout):
     """Run `case` once in a new scratch repository with a new empty anomaly home and data folder, all deleted
-    afterwards, also when the run fails; returns its Outcome, with the session id the run was given."""
+    afterwards, also when the run fails; returns its Outcome, with the session id the run was given. A folder that
+    cannot be deleted is only named on standard error. A run whose process tree cannot be killed at the time limit
+    has an Outcome with that error and no answer or changes."""
     session = str(uuid.uuid4())
     holder = Path(tempfile.mkdtemp(prefix='anomaly-bench-skill-'))
     try:
@@ -319,13 +324,19 @@ def run_once(case, *, runner, snapshot, model, budget, timeout):
         gitrepo.run(repo, 'init', '-q', '-b', SCRATCH_BRANCH)
         scratch_commit(repo, SCRATCH_MESSAGE)
         before = take_snapshot(repo)
-        run = runner.run(scratch=repo, snapshot=snapshot, home=home, data=data, prompt=case.prompt, model=model,
-                         max_budget_usd=str(budget), timeout=timeout, run_limited=run_limited,
-                         setting_sources=SETTING_SOURCES, session_id=session)
+        try:
+            run = runner.run(scratch=repo, snapshot=snapshot, home=home, data=data, prompt=case.prompt, model=model,
+                             max_budget_usd=str(budget), timeout=timeout, run_limited=run_limited,
+                             setting_sources=SETTING_SOURCES, session_id=session)
+        except TreeKillError as error:
+            return Outcome(session, 'time limit', '', Changes({}, 0), None, error)
         return Outcome(session, end_reason(run), run['result_text'], changed_files(before, repo),
                        whole_run_minutes(run))
     finally:
-        remove_tree(holder)
+        try:
+            remove_tree(holder)
+        except OSError as error:   # a locked file must not cost a paid run its record, nor hide another error
+            print(f'bench skill: cannot delete the scratch folder {holder}: {error}', file=sys.stderr)
 
 
 def run_dollars(cost):
@@ -349,29 +360,34 @@ def skill_started(skill, session, projects, ticket_key):
 
 
 def run_job(case, number, snapshot, *, projects, ticket_key, **options):
-    """The RunResult of one job of job_plan; `options` go to run_once."""
+    """(RunResult, Outcome.error) of one job of job_plan; `options` go to run_once."""
     outcome = run_once(case, snapshot=snapshot, **options)
     cost = session_cost(outcome.session, projects, ticket_key)
     score = score_run(case, outcome.answer, outcome.changes) if outcome.end_reason == 'ok' else None
     started = None if snapshot is None else skill_started(case.skill, outcome.session, projects, ticket_key)
-    return RunResult(case.name, number, 'without' if snapshot is None else 'with',
-                     None if score is None else score.score, None if score is None else score.passed,
-                     run_dollars(cost), outcome.minutes, outcome.end_reason, outcome.changes.skipped,
-                     run_models(cost), started, outcome.session)
+    result = RunResult(case.name, number, 'without' if snapshot is None else 'with',
+                       None if score is None else score.score, None if score is None else score.passed,
+                       run_dollars(cost), outcome.minutes, outcome.end_reason, outcome.changes.skipped,
+                       run_models(cost), started, outcome.session)
+    return result, outcome.error
 
 
-def run_jobs(jobs, results, *, total_usd, **options):
-    """Run the jobs of job_plan in order, add the RunResult of each to `results` and print its dollars; `options` go
-    to run_job. Each run may spend at most what is left of `total_usd`. The call stops, says why and returns 1 when
-    nothing is left before a run, or when the cost of a run is unknown; else 0."""
+def run_jobs(jobs, results, *, total_usd, keep, **options):
+    """Run the jobs of job_plan in order, add the RunResult of each to `results`, hand them all to `keep` and print
+    its dollars; `options` go to run_job. Each run may spend at most what is left of `total_usd`. The call stops,
+    says why and returns 1 when nothing is left before a run, or when the cost of a run is unknown; else 0. The
+    error of a run (Outcome.error) is raised once the run is kept."""
     left = total_usd
     for started, (case, number, snapshot) in enumerate(jobs):
         if left <= 0:
             return stop('the money limit is used up', len(jobs) - started)
-        result = run_job(case, number, snapshot, budget=left, **options)
+        result, error = run_job(case, number, snapshot, budget=left, **options)
         results.append(result)
+        keep(results)
         cost = 'cost unknown' if result.usd is None else f'${result.usd:.2f}'
         print(f'{case.name} run {number} {result.arm}: {cost}')
+        if error is not None:
+            raise error
         if result.usd is None:
             return stop('the cost of a run is unknown', len(jobs) - started - 1)
         left = round(left - result.usd, 6)   # the recorded cost has 6 decimals; a float residue would start a run
@@ -457,24 +473,26 @@ def plugin_version(plugin):
     return version if isinstance(version, str) and version.strip() else None
 
 
-def write_results(path, about, results):
-    """Write the result file of one call to `path` and print the path; `about` holds what the file says of the
-    with-arm's plugin folder: `plugin` (its version), `sha` and `dirty` (see plugin_state)."""
+def save_results(path, about, results):
+    """Write the result file of one call to `path`; `about` holds what the file says of the with-arm's plugin
+    folder: `plugin` (its version), `sha` and `dirty` (see plugin_state)."""
     record = {**about, 'model_ids': model_ids(results),
               'runs': [{field: getattr(result, field) for field in RECORD_FIELDS} for result in results]}
     try:
         write_record(path, record)
     except OSError as error:
         raise RecordError(f'bench skill: cannot write the result file {path}: {error}') from None
-    print(f'result: {path}')
 
 
 def keep_results(path, about, results):
-    """write_results while another error is on its way out: a failed write is only said, so that error stays."""
+    """save_results where the call goes on, or another error is on its way out: a failed write is only said, and
+    False returned."""
     try:
-        write_results(path, about, results)
+        save_results(path, about, results)
     except RecordError as error:
         print(error, file=sys.stderr)
+        return False
+    return True
 
 
 def run_command(args, environ):
@@ -513,11 +531,14 @@ def run_command(args, environ):
         stopped = run_jobs(job_plan(cases, args.runs, plugin), results, total_usd=args.max_total_usd,
                            projects=paths.resolve_projects(None, environ),
                            ticket_key=profile.ticket_key_pattern(profile.load_profile(resolution.home)),
-                           runner=resolution.host.replay, model=args.model, timeout=args.max_minutes * 60)
+                           runner=resolution.host.replay, model=args.model, timeout=args.max_minutes * 60,
+                           keep=partial(keep_results, path, about))
         for line in report_lines(cases, results):
             print(line)
     except BaseException:
-        keep_results(path, about, results)
+        if keep_results(path, about, results):
+            print(f'result: {path}')
         raise
-    write_results(path, about, results)
+    save_results(path, about, results)
+    print(f'result: {path}')
     return 1 if stopped or any(result.score is None for result in results) else 0

@@ -757,17 +757,21 @@ def scratch_commit(repo, message):
         gitrepo.run(repo, 'commit', '-q', '-m', message, config=(*SCRATCH_CONFIG, f'core.hooksPath={hooks}'))
 
 
+class TreeKillError(RecordError):
+    """A process tree that kill_tree could not kill: its command did start, and may still be running."""
+
+
 def kill_tree(process):
     """Kill the process and every process it started: `taskkill /F /T` on Windows, its process group elsewhere
     (run_limited starts it in a new session). A plain kill ends only a `claude.cmd` wrapper, and the claude
-    process under it outlives the wall-time limit. A failed `taskkill` raises RecordError naming the pid; a process
+    process under it outlives the wall-time limit. A failed `taskkill` raises TreeKillError naming the pid; a process
     or process group already gone (TASKKILL_GONE, ProcessLookupError) is not an error."""
     if sys.platform == 'win32':
         done = subprocess.run(['taskkill', '/F', '/T', '/PID', str(process.pid)], capture_output=True, text=True,
                               encoding='utf-8', errors='replace')
         if done.returncode not in (0, TASKKILL_GONE):
-            raise RecordError(f'taskkill could not kill the process tree of pid {process.pid} (exit code '
-                              f'{done.returncode}): {(done.stderr or done.stdout).strip()}')
+            raise TreeKillError(f'taskkill could not kill the process tree of pid {process.pid} (exit code '
+                                f'{done.returncode}): {(done.stderr or done.stdout).strip()}')
     else:
         try:
             os.killpg(os.getpgid(process.pid), signal.SIGKILL)

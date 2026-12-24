@@ -2673,7 +2673,7 @@ and prints the result. The frozen tickets, the snapshots and the bench home stay
 repository. It dispatches through the
 active host's plug-5 `ReplayRunner` (`host.replay`, currently `hosts/claude/replay.py`); hosts with
 `host.replay is None` (any non-Claude host) are refused before any scratch repository is created
-([`bench.py:1149`](../plugins/anomaly/anomaly_loop/bench.py#L1149), exit 2).
+([`bench.py:1153`](../plugins/anomaly/anomaly_loop/bench.py#L1153), exit 2).
 
 ```
 anomaly bench replay <config.json>
@@ -2849,7 +2849,8 @@ anomaly bench skill [<case> | --all] [--runs N] [--max-total-usd N] [--max-minut
 - `--home`, `--data`, `--host`: as for every command (see [Command line](#command-line)).
 
 Each run starts from a new scratch repository, a copy of the case's `repo/` in one commit, with a new
-empty anomaly home and data folder; all are deleted after it. It needs the host's headless runner
+empty anomaly home and data folder; all are deleted after it, and one that cannot be deleted is
+named on standard error while the run keeps its score and cost. It needs the host's headless runner
 (see [Replay bench](#replay-bench)); a host with none is refused. Both arms get the same prompt,
 model and time limit and load project settings only; only the with-arm gets the plugin folder.
 
@@ -2926,7 +2927,11 @@ One run reads `1 run not started`. An unknown cost of the last run prints `0 run
 limit used up by the last run prints no `stopped:` line.
 
 **Result file.** Each call that gets as far as its runs writes one JSON file into the `bench-skill`
-folder of the data folder, also when a run raises (it then holds the finished runs). Its keys are
+folder of the data folder, also when a run raises (it then holds the finished runs). It is written
+again after each finished run, to the same path, so a killed process keeps the paid runs; a failed
+write before the end is said on standard error and does not stop the call. A run whose process tree
+cannot be killed at the time limit is recorded too (end reason `time limit`, no score, the dollars of
+its transcript or unknown), and then the call stops with that error. Its keys are
 `plugin` (the `version` in the `plugin.json` of the with-arm's plugin folder, null when the file cannot
 be read or has no text version), `sha` (the git commit of that folder, or null), `dirty` (true when
 that folder has uncommitted changes, false outside a git checkout), `model_ids` and `runs`. A run

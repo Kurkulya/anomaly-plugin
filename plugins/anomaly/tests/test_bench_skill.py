@@ -724,6 +724,33 @@ class MoneyLimitTests(BenchSkillCase):
         self.stopped('the cost of a run is unknown', '0 runs', 2, 'demo-case', total=1000)
 
 
+class TimedOutClaude:
+    """A `claude` process that leaves a transcript and then runs into the time limit."""
+    returncode = 1
+
+    def __init__(self, projects, command, cwd, env):
+        self.projects, self.args, self.cwd, self.env, self.timeouts = projects, command, Path(cwd), env, []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def kill(self):
+        pass
+
+    def option(self, name):
+        return self.args[self.args.index(name) + 1]
+
+    def communicate(self, text=None, timeout=None):
+        self.timeouts.append(timeout)
+        if len(self.timeouts) == 1:
+            write_transcript(self.projects, self.option('--session-id'), PRICED)
+            raise subprocess.TimeoutExpired(self.args, timeout)
+        return '', ''
+
+
 class RunTimeLimitTests(BenchSkillCase):
     def setUp(self):
         super().setUp()
@@ -739,32 +766,10 @@ class RunTimeLimitTests(BenchSkillCase):
     def test_a_run_that_hits_its_time_limit_has_its_process_tree_killed_and_its_cost_counted(self):
         self.fake_runner.stop()
         cost = self.run_cost()
-        projects, processes, killed = self.projects, [], []
-
-        class TimedOutClaude:
-            returncode = 1
-
-            def __init__(self, command, cwd, env):
-                self.args, self.cwd, self.env, self.timeouts = command, Path(cwd), env, []
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *exc):
-                return False
-
-            def option(self, name):
-                return self.args[self.args.index(name) + 1]
-
-            def communicate(self, text=None, timeout=None):
-                self.timeouts.append(timeout)
-                if len(self.timeouts) == 1:
-                    write_transcript(projects, self.option('--session-id'), PRICED)
-                    raise subprocess.TimeoutExpired(self.args, timeout)
-                return '', ''
+        processes, killed = [], []
 
         def claude(command, cwd=None, env=None, **kwargs):
-            processes.append(TimedOutClaude(command, cwd, env))
+            processes.append(TimedOutClaude(self.projects, command, cwd, env))
             return processes[-1]
 
         self.claude = claude
@@ -997,6 +1002,58 @@ class ResultFileTests(ReportCase):
         self.assertEqual(self.line(out, 'demo-case: '), 'demo-case: with 100% (100) | without 50% (50) '
                                                         '| plugin delta +50 | skill started 0 of 1')
         self.assertIn(str(self.root / 'data'), self.err)
+        self.assertEqual(self.err.count('cannot write the result file'), 3, self.err)   # one per run, one at the end
+
+    def test_the_result_file_holds_each_finished_run_while_the_next_one_runs(self):
+        held, real = [], self.runner.run
+
+        def run(**kwargs):
+            files_now = (self.root / 'data' / bench_skill.RESULT_FOLDER).glob('*.json')
+            held.append([[entry['arm'] for entry in json.loads(path.read_text(encoding='utf-8'))['runs']]
+                         for path in files_now])
+            return real(**kwargs)
+
+        self.runner.run = run
+        out = self.ran('demo-case')
+        self.assertEqual(held, [[], [['with']]])
+        self.assertEqual(len([line for line in out.splitlines() if line.startswith('result: ')]), 1, out)
+
+    def test_a_scratch_folder_that_cannot_be_deleted_is_named_and_loses_no_run(self):
+        with mock.patch.object(bench_skill, 'remove_tree', side_effect=OSError('locked')):
+            out = self.report('demo-case', steps=[step(GOOD), step(HALF)])
+        for call in self.runner.calls:
+            self.assertIn(str(Path(call['scratch']).parent), self.err)
+        self.assertEqual([run['score'] for run in self.result(out)[1]['runs']], [100, 50])
+
+    def test_a_scratch_folder_that_cannot_be_deleted_does_not_hide_the_error_of_the_run(self):
+        with mock.patch.object(bench_skill, 'remove_tree', side_effect=OSError('locked')):
+            self.report('demo-case', code=2, steps=[step(error=files.RecordError('cannot run claude: boom'))])
+        self.assertEqual(self.err.splitlines()[-1], 'anomaly: cannot run claude: boom')
+
+    def test_a_run_whose_process_tree_cannot_be_killed_is_recorded_and_stops_the_call(self):
+        self.fake_runner.stop()
+        cost, processes = self.run_cost(), []
+
+        def claude(command, cwd=None, env=None, **kwargs):
+            processes.append(TimedOutClaude(self.projects, command, cwd, env))
+            return processes[-1]
+
+        self.claude = claude
+        with mock.patch.object(bench, 'kill_tree', side_effect=bench.TreeKillError('cannot kill the tree')):
+            code, out, err = self.skill('demo-case', '--runs', '2', '--max-total-usd', '1000')
+        self.assertEqual((code, len(processes)), (2, 1), err)
+        self.assertEqual(err.splitlines()[-1], 'anomaly: cannot kill the tree')
+        run, = self.result(out)[1]['runs']
+        self.assertEqual((run['session'], run['end_reason'], run['score']),
+                         (processes[0].option('--session-id'), 'time limit', None))
+        self.assertAlmostEqual(run['usd'], cost)
+
+    def test_a_tree_kill_that_fails_is_its_own_record_error(self):
+        failed = subprocess.CompletedProcess([], 1, '', 'access denied')
+        with mock.patch.object(sys, 'platform', 'win32'), mock.patch.object(subprocess, 'run', return_value=failed):
+            with self.assertRaisesRegex(bench.TreeKillError, 'access denied'):
+                bench.kill_tree(mock.Mock(pid=1))
+        self.assertTrue(issubclass(bench.TreeKillError, files.RecordError))
 
     def test_a_first_run_that_raises_writes_a_result_file_with_no_runs(self):
         out = self.report('demo-case', code=2, steps=[step(error=files.RecordError('cannot run claude: boom'))])

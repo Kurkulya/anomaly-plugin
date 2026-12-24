@@ -1,7 +1,8 @@
 """The skill eval cases: read a case folder, find the files a run added or changed, score the final answer and
 those files against the case's checks, and take the mean of an arm.
 
-A case folder holds `case.json` and `repo/`, the scratch repository a run starts from. `case.json` is
+A case folder holds `case.json`, `repo/`, the scratch repository a run starts from, and `samples/`, which the
+loader does not read. `case.json` is
 `{"skill": <name>, "prompt": <text>, "checks": [{"name": <text>, "pattern": <regex>, "where": <place>}, ...]}`,
 the place being one of BENCH_SKILL_WHERE. A pattern is searched without regard to case and over several lines,
 in the answer and in each changed file by itself. Of a new file the whole text is searched, of a file that was

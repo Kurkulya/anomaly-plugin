@@ -1,13 +1,16 @@
 """The skill eval cases: reading a case folder, finding the files a run added or changed, scoring the answer and
 those files against the checks, and the mean of an arm; over case folders and scratch repositories written here."""
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import anomaly_loop.bench_skill as bench_skill
 from anomaly_loop import constants, files
 from tests.fixtures import write_text
+from tests.test_bench import make_link
 
 PLANTED = '# Notes\n\nThe planted-fact stands here.\nStatus: proposed\n'
 
@@ -183,6 +186,138 @@ class ArmScoreTests(unittest.TestCase):
         self.assertEqual(bench_skill.arm_score([0, None]), 0)
         self.assertIsNone(bench_skill.arm_score([None, None]))
         self.assertIsNone(bench_skill.arm_score([]))
+
+
+class SettledReadingTests(SkillCase):
+    def unreadable(self, name):
+        """Opening a file of this name in the module fails, as for a file without read permission."""
+        def opened(path, *args, **kwargs):
+            if Path(path).name == name:
+                raise PermissionError(13, 'denied', str(path))
+            return open(path, *args, **kwargs)
+
+        return mock.patch.object(bench_skill, 'open', opened, create=True)
+
+    def link(self, target, relative):
+        try:
+            make_link(target, self.repo / relative)
+        except OSError as error:
+            self.skipTest(f'folder links are not available: {error}')
+
+    def test_a_case_folder_without_its_repository_is_refused(self):
+        folder = self.write_case(json.dumps(case_data()))
+        (folder / 'repo').rmdir()
+        with self.assertRaisesRegex(files.RecordError, 'case.json.*repo'):
+            bench_skill.load_case(folder)
+
+    def test_two_checks_of_one_name_are_refused(self):
+        with self.assertRaisesRegex(files.RecordError, 'case.json.*twice'):
+            self.load(check('twice', 'alpha', 'answer'), check('twice', 'beta', 'answer'))
+
+    def test_a_moved_line_or_a_new_line_ending_is_not_an_added_line(self):
+        (self.repo / 'moved.md').write_bytes(b'one\ntwo\nthree\n')
+        (self.repo / 'endings.md').write_bytes(b'one\ntwo\n')
+
+        def run():
+            (self.repo / 'moved.md').write_bytes(b'three\none\ntwo\nfour\n')
+            (self.repo / 'endings.md').write_bytes(b'one\r\ntwo\r\n')
+
+        self.assertEqual(self.changes(run).texts, {'endings.md': '', 'moved.md': 'four'})
+
+    def test_a_deleted_file_is_neither_added_nor_changed(self):
+        self.write('gone.md', PLANTED)
+        changes = self.changes((self.repo / 'gone.md').unlink)
+        self.assertEqual((changes.texts, changes.skipped), ({}, 0))
+
+    def test_a_binary_file_is_read_with_replacement(self):
+        changes = self.changes(lambda: (self.repo / 'blob.bin').write_bytes(b'\xff\xfe word'))
+        self.assertIn('word', changes.texts['blob.bin'])
+
+    def test_a_pattern_never_matches_across_two_files(self):
+        case = self.load(check('split', r'first.*second', 'files'), check('other', 'absent-word', 'files'))
+
+        def run():
+            self.write('a.md', 'first\n')
+            self.write('b.md', 'second\n')
+
+        self.assertFalse(bench_skill.score_run(case, '', self.changes(run)).passed['split'])
+
+    def test_an_oversized_file_does_not_use_up_the_count_and_files_are_taken_in_path_order(self):
+        names = [f'many/{number:04d}.txt' for number in range(constants.BENCH_SKILL_MAX_FILES + 1)]
+
+        def run():
+            (self.repo / 'a-big.txt').write_bytes(b'a' * (constants.BENCH_SKILL_MAX_FILE_BYTES + 1))
+            for name in reversed(names):
+                self.write(name, 'x\n')
+
+        changes = self.changes(run)
+        self.assertEqual(list(changes.texts), names[:constants.BENCH_SKILL_MAX_FILES])
+        self.assertEqual(changes.skipped, 2)
+
+    def test_an_untouched_oversized_file_is_not_counted(self):
+        (self.repo / 'big.txt').write_bytes(b'a' * (constants.BENCH_SKILL_MAX_FILE_BYTES + 1))
+        self.assertEqual(self.changes(lambda: None).skipped, 0)
+
+    def test_a_changed_file_that_cannot_be_read_is_skipped_and_counted(self):
+        self.write('locked.md', PLANTED)
+        before = bench_skill.take_snapshot(self.repo)
+        self.write('locked.md', PLANTED + 'An added line.\n')
+        self.write('open.md', 'alpha\n')
+        with self.unreadable('locked.md'):
+            changes = bench_skill.changed_files(before, self.repo)
+        self.assertEqual((list(changes.texts), changes.skipped), (['open.md'], 1))
+
+    def test_a_file_that_could_not_be_read_before_the_run_never_counts_as_new(self):
+        self.write('locked.md', PLANTED)
+        with self.unreadable('locked.md'):
+            before = bench_skill.take_snapshot(self.repo)
+        self.write('locked.md', PLANTED + 'An added line.\n')
+        changes = bench_skill.changed_files(before, self.repo)
+        self.assertEqual((changes.texts, changes.skipped), ({}, 1))
+
+    def test_a_folder_that_cannot_be_listed_is_counted_as_skipped(self):
+        before = bench_skill.take_snapshot(self.repo)
+        self.write('locked/new.md', 'alpha\n')
+        real = os.scandir
+
+        def scandir(path):
+            if Path(path).name == 'locked':
+                raise PermissionError(13, 'denied', str(path))
+            return real(path)
+
+        with mock.patch('os.scandir', scandir):
+            changes = bench_skill.changed_files(before, self.repo)
+            hidden_before = bench_skill.take_snapshot(self.repo)
+        self.assertEqual((changes.texts, changes.skipped), ({}, 1))
+        listed_again = bench_skill.changed_files(hidden_before, self.repo)
+        self.assertEqual((listed_again.texts, listed_again.skipped), ({}, 1))
+
+    def test_a_folder_link_the_run_added_or_changed_is_skipped_and_not_followed(self):
+        outside, other = self.root / 'outside', self.root / 'other'
+        for folder in (outside, other):
+            write_text(folder / 'secret.md', PLANTED)
+        self.link(outside, 'kept')
+        self.link(outside, 'moved')
+
+        def run():
+            (self.repo / 'moved').rmdir() if os.name == 'nt' else (self.repo / 'moved').unlink()
+            self.link(other, 'moved')
+            self.link(outside, 'added')
+
+        changes = self.changes(run)
+        self.assertEqual((changes.texts, changes.skipped), ({}, 2))
+
+    def test_a_file_link_the_run_added_is_skipped_and_not_followed(self):
+        write_text(self.root / 'outside.md', PLANTED)
+
+        def run():
+            try:
+                (self.repo / 'linked.md').symlink_to(self.root / 'outside.md')
+            except (OSError, NotImplementedError) as error:
+                self.skipTest(f'symlinks are not available: {error}')
+
+        changes = self.changes(run)
+        self.assertEqual((changes.texts, changes.skipped), ({}, 1))
 
 
 if __name__ == '__main__':

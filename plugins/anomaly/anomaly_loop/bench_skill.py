@@ -10,9 +10,10 @@ pass."""
 import json
 import os
 import re
+import stat
 from collections import Counter
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from . import files
 from .bench import known_mean
@@ -43,9 +44,16 @@ class Case:
 
 
 @dataclass(frozen=True)
+class Entry:
+    """One path of a snapshot."""
+    data: bytes | None      # None: not read (over the size limit, a link, not a plain file, not readable)
+    mark: tuple | None = None   # without data, what tells a change: size and time, a link's target, or `unlisted`
+
+
+@dataclass(frozen=True)
 class Changes:
     texts: dict     # relative path with forward slashes -> the text the checks search, in path order
-    skipped: int    # changed files that were not read
+    skipped: int    # changed files, links and unlisted folders whose text is not in `texts`
 
 
 @dataclass(frozen=True)
@@ -95,33 +103,57 @@ def load_case(folder):
     if not isinstance(checks, list) or len(checks) < BENCH_SKILL_MIN_CHECKS:
         raise RecordError(f'{source}: checks is a list of at least {BENCH_SKILL_MIN_CHECKS} checks')
     checks = tuple(parse_check(source, number, raw) for number, raw in enumerate(checks))
+    names = [check.name for check in checks]
+    repeated = next((name for name in names if names.count(name) > 1), None)
+    if repeated is not None:   # the results of a run are keyed by the check name
+        raise RecordError(f'{source}: the check name {repeated!r} is used twice')
+    if not (folder / CASE_REPO).is_dir():
+        raise RecordError(f'{source}: the case folder has no {CASE_REPO}/ folder beside this file')
     return Case(folder.name, skill, prompt, folder / CASE_REPO, checks)
 
 
-def read_capped(path):
-    """The bytes of the file, or None when it is over BENCH_SKILL_MAX_FILE_BYTES. Raises OSError."""
-    if os.lstat(path).st_size > BENCH_SKILL_MAX_FILE_BYTES:
-        return None
-    with open(path, 'rb') as f:
-        data = f.read(BENCH_SKILL_MAX_FILE_BYTES + 1)   # it may have grown since the size was read
-    return data if len(data) <= BENCH_SKILL_MAX_FILE_BYTES else None
+def is_link(path):
+    return os.path.islink(path) or os.path.isjunction(path)
 
 
-def repo_paths(root):
-    """(relative path with forward slashes, path) of every file under `root` without `.git/`, in path order."""
-    root = Path(root)
-    found = []
-    for folder, folders, names in os.walk(root):
-        if Path(folder) == root and '.git' in folders:
-            folders.remove('.git')
-        found.extend(Path(folder) / name for name in names)
-    return sorted((path.relative_to(root).as_posix(), path) for path in found)
+def read_entry(path):
+    """The Entry of one file or link; a file over the size limit is not read."""
+    try:
+        if is_link(path):
+            return Entry(None, ('link', os.readlink(path)))
+        found = os.lstat(path)
+    except OSError:
+        return Entry(None)
+    mark = (found.st_size, found.st_mtime_ns)
+    if not stat.S_ISREG(found.st_mode) or found.st_size > BENCH_SKILL_MAX_FILE_BYTES:
+        return Entry(None, mark)
+    try:
+        with open(path, 'rb') as f:
+            data = f.read(BENCH_SKILL_MAX_FILE_BYTES + 1)   # it may have grown since the size was read
+    except OSError:
+        return Entry(None, mark)
+    return Entry(data) if len(data) <= BENCH_SKILL_MAX_FILE_BYTES else Entry(None, mark)
 
 
 def take_snapshot(root):
-    """The files of the scratch repository `root` as they are now: relative path -> bytes, None for a file
-    over the size limit."""
-    return {relative: read_capped(path) for relative, path in repo_paths(root)}
+    """The scratch repository `root` as it is now, without its `.git/`: relative path with forward slashes ->
+    Entry. A link is an entry of its own and is not followed. A folder that cannot be listed is an entry
+    under its path plus `/`."""
+    root = Path(root)
+    snapshot = {}
+
+    def unlisted(error):
+        snapshot[Path(error.filename).relative_to(root).as_posix() + '/'] = Entry(None, ('unlisted',))
+
+    for folder, folders, names in os.walk(root, onerror=unlisted):
+        folder = Path(folder)
+        if folder == root and '.git' in folders:
+            folders.remove('.git')
+        links = [name for name in folders if is_link(folder / name)]
+        folders[:] = [name for name in folders if name not in links]   # os.walk would follow a junction
+        for path in (folder / name for name in names + links):
+            snapshot[path.relative_to(root).as_posix()] = read_entry(path)
+    return snapshot
 
 
 def decoded(data):
@@ -142,19 +174,21 @@ def added_lines(before, after):
 
 def changed_files(before, root):
     """The Changes of the scratch repository `root` since the snapshot `before`. A deleted file is neither added
-    nor changed."""
+    nor changed. A change is skipped and counted when its bytes are not read now (see Entry), when its bytes
+    before the run are not known, or past BENCH_SKILL_MAX_FILES."""
     texts, skipped = {}, 0
-    for relative, path in repo_paths(root):
-        data = read_capped(path)
-        if data is not None and before.get(relative) == data:
+    for relative, entry in sorted(take_snapshot(root).items()):
+        old = before.get(relative)
+        if old == entry:
             continue
-        unknown_before = relative in before and before[relative] is None
-        if data is None or unknown_before or len(texts) == BENCH_SKILL_MAX_FILES:
+        was_hidden = any(f'{parent.as_posix()}/' in before for parent in PurePosixPath(relative).parents)
+        unknown_before = was_hidden or (old is not None and old.data is None)
+        if entry.data is None or unknown_before or len(texts) == BENCH_SKILL_MAX_FILES:
             skipped += 1
-        elif relative in before:
-            texts[relative] = added_lines(decoded(before[relative]), decoded(data))
+        elif old is not None:
+            texts[relative] = added_lines(decoded(old.data), decoded(entry.data))
         else:
-            texts[relative] = decoded(data)
+            texts[relative] = decoded(entry.data)
     return Changes(texts, skipped)
 
 

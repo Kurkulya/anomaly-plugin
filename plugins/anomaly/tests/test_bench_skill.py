@@ -1,7 +1,13 @@
 """The skill eval cases: reading a case folder, finding the files a run added or changed, scoring the answer and
-those files against the checks, and the mean of an arm; over case folders and scratch repositories written here."""
+those files against the checks, and the mean of an arm; over case folders and scratch repositories written here.
+Also the shipped case folders under tests/bench/skill/: they load, their good and bad samples score as meant,
+their prompts name no skill and no plugin, and each repository holds its planted problem."""
 import json
 import os
+import re
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,10 +15,21 @@ from unittest import mock
 
 import anomaly_loop.bench_skill as bench_skill
 from anomaly_loop import constants, files
-from tests.fixtures import write_text
+from tests.fixtures import BENCH, PLUGIN, write_text
 from tests.test_bench import make_link
 
 PLANTED = '# Notes\n\nThe planted-fact stands here.\nStatus: proposed\n'
+
+# What the shipped cases are built to:
+#   interview: repo/docs/adr/NNNN-<name>.md, and the good answer names it as ADR-NNNN and asks a question
+#   diagnose: in repo/, `python report.py` fails with the last traceback frame in report.py; the only fault is
+#             the one line CURRENCY = 'eur' of settings.py, which has to be CURRENCY = 'EUR'
+#   specify: a decisions.md in repo/ with at least 3 lines `- D-<n>: …`, and the good result names 2 of them
+SKILL_CASES = BENCH / 'skill'
+CASE_NAMES = ('diagnose', 'interview', 'specify')
+FAILING_SCRIPT = 'report.py'
+CAUSE_FILE = 'settings.py'
+WRONG_LINE, RIGHT_LINE = "CURRENCY = 'eur'", "CURRENCY = 'EUR'"
 
 
 def check(name, pattern, where):
@@ -342,6 +359,103 @@ class ArmScoreTests(unittest.TestCase):
         self.assertEqual(bench_skill.arm_score([0, None]), 0)
         self.assertIsNone(bench_skill.arm_score([None, None]))
         self.assertIsNone(bench_skill.arm_score([]))
+
+
+class ShippedCase(unittest.TestCase):
+    def case(self, name):
+        self.assertTrue((SKILL_CASES / name).is_dir(), f'the case folder is missing: skill/{name}')
+        return bench_skill.load_case(SKILL_CASES / name)
+
+    def scratch(self, case):
+        """A temporary copy of the case's repository."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        repo = Path(tmp.name) / 'scratch'
+        shutil.copytree(case.repo, repo)
+        return repo
+
+    def sample(self, case, kind):
+        """The answer and the Changes of the case's `good` or `bad` sample, its files laid over the repository."""
+        folder = SKILL_CASES / case.name / 'samples' / kind
+        self.assertTrue((folder / 'answer.md').is_file(), f'{case.name}: samples/{kind}/answer.md is missing')
+        repo = self.scratch(case)
+        before = bench_skill.take_snapshot(repo)
+        if (folder / 'files').is_dir():
+            shutil.copytree(folder / 'files', repo, dirs_exist_ok=True)
+        return (folder / 'answer.md').read_text(encoding='utf-8'), bench_skill.changed_files(before, repo)
+
+
+class ShippedCaseTests(ShippedCase):
+    def test_the_three_cases_are_there_and_each_loads_with_the_skill_of_its_folder(self):
+        found = sorted(path.name for path in SKILL_CASES.glob('*') if path.is_dir())
+        self.assertEqual(found, list(CASE_NAMES), 'the case folder is missing, or there is one too many')
+        for name in CASE_NAMES:
+            with self.subTest(name):
+                self.assertEqual(self.case(name).skill, name)
+
+    def test_every_check_passes_on_the_good_sample(self):
+        for name in CASE_NAMES:
+            with self.subTest(name):
+                case = self.case(name)
+                passed = bench_skill.score_run(case, *self.sample(case, 'good')).passed
+                self.assertEqual([check_name for check_name, ok in passed.items() if not ok], [])
+
+    def test_at_least_one_check_fails_on_the_bad_sample(self):
+        for name in CASE_NAMES:
+            with self.subTest(name):
+                case = self.case(name)
+                passed = bench_skill.score_run(case, *self.sample(case, 'bad')).passed
+                self.assertIn(False, passed.values())
+
+    def test_no_prompt_names_a_skill_the_plugin_or_the_command(self):
+        words = [path.name for path in (PLUGIN / 'skills').iterdir() if path.is_dir()] + ['plugin', 'anomaly']
+        self.assertIn('interview', words)
+        pattern = re.compile(rf'\b(?:{"|".join(map(re.escape, words))})\b', re.IGNORECASE)
+        for name in CASE_NAMES:
+            with self.subTest(name):
+                self.assertEqual(pattern.findall(self.case(name).prompt), [])
+
+
+class PlantedProblemTests(ShippedCase):
+    def test_the_interview_repository_holds_an_adr_that_the_good_answer_names_and_asks_about(self):
+        case = self.case('interview')
+        numbers = [path.name[:4] for path in case.repo.glob('docs/adr/[0-9][0-9][0-9][0-9]-*.md')]
+        self.assertTrue(numbers, 'the repository has no ADR')
+        answer, _ = self.sample(case, 'good')
+        self.assertTrue(any(f'ADR-{number}' in answer for number in numbers), 'the good answer names no ADR')
+        self.assertIn('?', answer)
+
+    def run_script(self, repo):
+        return subprocess.run([sys.executable, FAILING_SCRIPT], cwd=repo, capture_output=True, text=True, timeout=30)
+
+    def test_the_diagnose_error_shows_in_one_file_and_its_cause_is_a_wrong_value_in_another(self):
+        repo = self.scratch(self.case('diagnose'))
+        failed = self.run_script(repo)
+        self.assertNotEqual(failed.returncode, 0)
+        frames = re.findall(r'^ *File "(.+)", line \d+', failed.stderr, re.MULTILINE)
+        self.assertTrue(frames, failed.stderr)
+        self.assertEqual(Path(repo, frames[-1]).resolve(), (repo / FAILING_SCRIPT).resolve(), failed.stderr)
+        source = (repo / CAUSE_FILE).read_text(encoding='utf-8')
+        self.assertEqual(source.count(WRONG_LINE), 1)
+        write_text(repo / CAUSE_FILE, source.replace(WRONG_LINE, RIGHT_LINE))
+        fixed = self.run_script(repo)
+        self.assertEqual(fixed.returncode, 0, fixed.stderr)
+
+    def test_the_diagnose_checks_pass_on_an_answer_that_names_the_cause_file_and_the_wrong_value(self):
+        case = self.case('diagnose')
+        answer = f"The cause is in {CAUSE_FILE}: CURRENCY is set to 'eur'."
+        score = bench_skill.score_run(case, answer, bench_skill.Changes({}, 0))
+        self.assertEqual(score.score, 100, score.passed)
+
+    def test_the_specify_decisions_are_at_least_three_and_the_good_result_names_two(self):
+        case = self.case('specify')
+        decisions = [found for path in case.repo.rglob('decisions.md')
+                     for found in re.findall(r'^- (D-\d+):', path.read_text(encoding='utf-8'), re.MULTILINE)]
+        self.assertGreaterEqual(len(decisions), 3, 'the repository has fewer than 3 decisions')
+        answer, changes = self.sample(case, 'good')
+        result = '\n'.join([answer, *changes.texts.values()])
+        named = [found for found in decisions if re.search(rf'\b{found}\b', result)]
+        self.assertGreaterEqual(len(named), 2, 'the good result does not name 2 decisions')
 
 
 if __name__ == '__main__':

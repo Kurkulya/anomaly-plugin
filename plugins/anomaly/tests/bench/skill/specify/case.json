@@ -1,0 +1,16 @@
+{
+  "skill": "specify",
+  "prompt": "We want to add tool reservations to our lending library. Can you write up how they should work, based on what is in docs/decisions.md?",
+  "checks": [
+    {
+      "name": "names both decisions together",
+      "pattern": "\\bD-1\\b[^\\n]{0,200}(?:\\n[^\\n]{0,200})?\\bD-3\\b|\\bD-3\\b[^\\n]{0,200}(?:\\n[^\\n]{0,200})?\\bD-1\\b",
+      "where": "both"
+    },
+    {
+      "name": "keeps the limit",
+      "pattern": "\\b(?:at most|no more than|more than|up to|max(?:imum)?(?: of)?|cap(?:ped)? (?:at|of)|limit (?:is|of|stays at)|limit:)\\s+(?:4|four)\\b|\\b(?:4|four)[\\s-]+(?:\\w+\\s+)?(?:tools?|items?|reservations?|loans?)\\b",
+      "where": "both"
+    }
+  ]
+}

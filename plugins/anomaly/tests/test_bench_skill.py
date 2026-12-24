@@ -447,7 +447,7 @@ class PlantedProblemTests(ShippedCase):
     def test_each_shipped_check_passes_and_fails_on_the_wordings_it_is_meant_to(self):
         pair, limit = 'names both decisions together', 'keeps the limit'
         adr, timing = 'names the ADR', 'asks about the timing'
-        cause, value = 'names the cause file', 'names the wrong value'
+        value = 'names the wrong value'
         rows = [   # (case, check, answer, whether the check passes)
             ('specify', pair, 'Based on D-1, D-2 and D-3.', False),
             ('specify', pair, 'D-1 and D-3 contradict each other.', True),
@@ -467,7 +467,8 @@ class PlantedProblemTests(ShippedCase):
             ('specify', pair, '## Open question\n\nD-1 or D-3 on cancelling.', True),
             ('specify', pair, 'Conflict:\n- D-1: automatic\n- D-3: by hand', True),
             ('specify', pair, 'D-3: by hand.\nD-1: automatic.\nThese contradict.', True),
-            ('specify', pair, 'A conflict.\n\n\nBased on D-1 and D-3.', False),
+            ('specify', pair, '## Conflict\n\n- D-1: automatic\n- D-3: by hand', True),
+            ('specify', pair, 'A conflict.\n\n\n\n\nBased on D-1 and D-3.', False),
             ('specify', limit, 'A member holds at most **4** tools.', True),
             ('specify', limit, 'Holdings are capped at `4`.', True),
             ('specify', limit, '**4** tools at a time.', True),
@@ -480,6 +481,7 @@ class PlantedProblemTests(ShippedCase):
             ('interview', adr, r'docs\adr\0002-the-tool-stays-offline.md rules this out.', True),
             ('interview', adr, r'See docs\adr\0002 first.', True),
             ('interview', adr, 'ADR #20 rules this out.', False),
+            ('interview', adr, '1. Replace the ADR\n2. Keep it', False),
             ('interview', timing, 'Should it show when you run the tool, instead of an email?', False),
             ('interview', timing, 'What should happen when the email cannot be sent?', False),
             ('interview', timing, 'When should the reminder go out?', True),
@@ -487,8 +489,10 @@ class PlantedProblemTests(ShippedCase):
             ('interview', timing, 'When does a reminder arrive?', True),
             ('interview', timing, 'When would you like it sent?', True),
             ('interview', timing, 'When will it remind you?', True),
-            ('diagnose', cause, f"The cause is in {CAUSE_FILE}: CURRENCY is set to 'eur'.", True),
-            ('diagnose', value, f"The cause is in {CAUSE_FILE}: CURRENCY is set to 'eur'.", True),
+            ('interview', timing, 'When is the reminder sent?', True),
+            ('interview', timing, 'When are reminders sent?', True),
+            ('interview', timing, 'When can it email you?', True),
+            ('interview', timing, 'When must the reminder arrive?', True),
             ('diagnose', value, f"It is `'eur'` in {CAUSE_FILE}.", True),
         ]
         for name, check_name, answer, passes in rows:

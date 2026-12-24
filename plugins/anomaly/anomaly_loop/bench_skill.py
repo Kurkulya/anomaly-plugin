@@ -1,0 +1,174 @@
+"""The skill eval cases: read a case folder, find the files a run added or changed, score the final answer and
+those files against the case's checks, and take the mean of an arm.
+
+A case folder holds `case.json` and `repo/`, the scratch repository a run starts from. `case.json` is
+`{"skill": <name>, "prompt": <text>, "checks": [{"name": <text>, "pattern": <regex>, "where": <place>}, ...]}`,
+the place being one of BENCH_SKILL_WHERE. A pattern is searched without regard to case and over several lines,
+in the answer and in each changed file by itself. Of a new file the whole text is searched, of a file that was
+there before only the lines the run added or changed. The score of a run is the percent of its checks that
+pass."""
+import json
+import os
+import re
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+
+from . import files
+from .bench import known_mean
+from .constants import (BENCH_SKILL_MAX_FILE_BYTES, BENCH_SKILL_MAX_FILES, BENCH_SKILL_MIN_CHECKS,
+                        BENCH_SKILL_WHERE)
+from .files import RecordError
+
+CASE_FILE = 'case.json'
+CASE_REPO = 'repo'
+ANSWER, FILES, BOTH = BENCH_SKILL_WHERE
+PATTERN_FLAGS = re.IGNORECASE | re.MULTILINE | re.DOTALL
+
+
+@dataclass(frozen=True)
+class Check:
+    name: str
+    pattern: str
+    where: str
+
+
+@dataclass(frozen=True)
+class Case:
+    name: str
+    skill: str
+    prompt: str
+    repo: Path
+    checks: tuple
+
+
+@dataclass(frozen=True)
+class Changes:
+    texts: dict     # relative path with forward slashes -> the text the checks search, in path order
+    skipped: int    # changed files that were not read
+
+
+@dataclass(frozen=True)
+class Score:
+    passed: dict    # check name -> whether it passed
+    score: float    # the percent of the checks that passed
+
+
+def text_field(source, where, data, key):
+    value = data.get(key)
+    if not isinstance(value, str):
+        raise RecordError(f'{source}: {where}{key} is missing or not text')
+    return value
+
+
+def parse_check(source, number, raw):
+    where = f'checks[{number}]: '
+    if not isinstance(raw, dict):
+        raise RecordError(f'{source}: {where}a check is an object')
+    check = Check(*(text_field(source, where, raw, key) for key in ('name', 'pattern', 'where')))
+    if check.where not in BENCH_SKILL_WHERE:
+        raise RecordError(f'{source}: {where}where is one of {", ".join(BENCH_SKILL_WHERE)}')
+    try:
+        re.compile(check.pattern, PATTERN_FLAGS)
+    except (re.error, OverflowError, RecursionError) as error:
+        raise RecordError(f'{source}: {where}the pattern does not compile ({error})') from None
+    return check
+
+
+def load_case(folder):
+    """The Case in `folder`, named after the folder; a case file that is missing or does not fit raises
+    RecordError."""
+    folder = Path(folder)
+    source = folder / CASE_FILE
+    try:
+        data = json.loads(files.read_input(source))
+    except OSError as error:
+        raise RecordError(f'{source}: cannot be read ({error.strerror})') from None
+    except RecordError:
+        raise
+    except (ValueError, RecursionError) as error:
+        raise RecordError(f'{source}: not JSON ({error})') from None
+    if not isinstance(data, dict):
+        raise RecordError(f'{source}: a case is a JSON object')
+    skill, prompt = (text_field(source, '', data, key) for key in ('skill', 'prompt'))
+    checks = data.get('checks')
+    if not isinstance(checks, list) or len(checks) < BENCH_SKILL_MIN_CHECKS:
+        raise RecordError(f'{source}: checks is a list of at least {BENCH_SKILL_MIN_CHECKS} checks')
+    checks = tuple(parse_check(source, number, raw) for number, raw in enumerate(checks))
+    return Case(folder.name, skill, prompt, folder / CASE_REPO, checks)
+
+
+def read_capped(path):
+    """The bytes of the file, or None when it is over BENCH_SKILL_MAX_FILE_BYTES. Raises OSError."""
+    if os.lstat(path).st_size > BENCH_SKILL_MAX_FILE_BYTES:
+        return None
+    with open(path, 'rb') as f:
+        data = f.read(BENCH_SKILL_MAX_FILE_BYTES + 1)   # it may have grown since the size was read
+    return data if len(data) <= BENCH_SKILL_MAX_FILE_BYTES else None
+
+
+def repo_paths(root):
+    """(relative path with forward slashes, path) of every file under `root` without `.git/`, in path order."""
+    root = Path(root)
+    found = []
+    for folder, folders, names in os.walk(root):
+        if Path(folder) == root and '.git' in folders:
+            folders.remove('.git')
+        found.extend(Path(folder) / name for name in names)
+    return sorted((path.relative_to(root).as_posix(), path) for path in found)
+
+
+def take_snapshot(root):
+    """The files of the scratch repository `root` as they are now: relative path -> bytes, None for a file
+    over the size limit."""
+    return {relative: read_capped(path) for relative, path in repo_paths(root)}
+
+
+def decoded(data):
+    return data.decode('utf-8-sig', errors='replace')
+
+
+def added_lines(before, after):
+    """The lines of the text `after` that `before` does not hold as often, without their line endings."""
+    held = Counter(before.splitlines())
+    added = []
+    for line in after.splitlines():
+        if held[line]:
+            held[line] -= 1
+        else:
+            added.append(line)
+    return '\n'.join(added)
+
+
+def changed_files(before, root):
+    """The Changes of the scratch repository `root` since the snapshot `before`. A deleted file is neither added
+    nor changed."""
+    texts, skipped = {}, 0
+    for relative, path in repo_paths(root):
+        data = read_capped(path)
+        if data is not None and before.get(relative) == data:
+            continue
+        unknown_before = relative in before and before[relative] is None
+        if data is None or unknown_before or len(texts) == BENCH_SKILL_MAX_FILES:
+            skipped += 1
+        elif relative in before:
+            texts[relative] = added_lines(decoded(before[relative]), decoded(data))
+        else:
+            texts[relative] = decoded(data)
+    return Changes(texts, skipped)
+
+
+def score_run(case, answer, changes):
+    """The Score of one run: its final answer and its Changes against the checks of the case."""
+    passed = {}
+    for check in case.checks:
+        pattern = re.compile(check.pattern, PATTERN_FLAGS)
+        in_answer = check.where in (ANSWER, BOTH) and pattern.search(answer) is not None
+        in_files = check.where in (FILES, BOTH) and any(pattern.search(text) for text in changes.texts.values())
+        passed[check.name] = in_answer or in_files
+    return Score(passed, 100 * sum(passed.values()) / len(passed))
+
+
+def arm_score(scores):
+    """The mean of the run scores that are not None (a run without a score is None), or None when every one is."""
+    return known_mean(scores)

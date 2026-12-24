@@ -2844,7 +2844,8 @@ anomaly bench skill [<case> | --all] [--runs N] [--max-total-usd N] [--max-minut
 - `--model`: the model of both arms, default `BENCH_SKILL_MODEL`. These names and `BENCH_MAX_RUNS`
   are in [`constants.py`](../plugins/anomaly/anomaly_loop/constants.py).
 - `--plugin`: the plugin folder of the with-arm, default the one the CLI runs from. The cases always
-  come from the latter, so two plugin versions run the same cases.
+  come from the latter, so two plugin versions run the same cases. A folder with no
+  `.claude-plugin/plugin.json` file is refused before any run, with exit 2.
 - `--home`, `--data`, `--host`: as for every command (see [Command line](#command-line)).
 
 Each run starts from a new scratch repository, a copy of the case's `repo/` in one commit, with a new
@@ -2926,9 +2927,12 @@ limit used up by the last run prints no `stopped:` line.
 
 **Result file.** Each call that gets as far as its runs writes one JSON file into the `bench-skill`
 folder of the data folder, also when a run raises (it then holds the finished runs). Its keys are
-`plugin` (the version of the CLI that runs, also with `--plugin`), `sha` (the git commit of the
-with-arm's plugin folder, or null), `model_ids` and `runs`; a run holds the `RECORD_FIELDS` of
-`bench_skill.py`.
+`plugin` (the `version` in the `plugin.json` of the with-arm's plugin folder, null when the file cannot
+be read or has no text version), `sha` (the git commit of that folder, or null), `dirty` (true when
+that folder has uncommitted changes, false outside a git checkout), `model_ids` and `runs`. A run
+holds the `RECORD_FIELDS` of `bench_skill.py`, among them `session` (the session id the run was
+given, which names its transcript) and `skill_started` (null for a without-arm run or one with no
+transcript to tell by).
 
 Exit codes:
 

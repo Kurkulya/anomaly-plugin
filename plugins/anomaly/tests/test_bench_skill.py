@@ -20,7 +20,6 @@ from unittest import mock
 import anomaly_loop.bench_skill as bench_skill
 from anomaly_loop import bench, constants, files, paths
 from anomaly_loop.hosts.claude.replay import ClaudeReplayRunner
-from anomaly_loop.upgrade import VERSION
 from tests.fixtures import (BENCH, NOW, PLUGIN, TICKET_KEY, GitFixture, assistant, run_cli, ts, write_jsonl,
                             write_text)
 from tests.test_bench import make_link
@@ -478,9 +477,9 @@ class BenchSkillCase(unittest.TestCase):
     def claude(self, command, **kwargs):
         raise AssertionError(f'a test must not start claude: {command}')
 
-    def plugin_folder(self, name):
+    def plugin_folder(self, name, manifest='{"name": "anomaly", "version": "1.2.3"}\n'):
         folder = self.root / name
-        write_text(folder / '.claude-plugin' / 'plugin.json', '{"name": "anomaly"}\n')
+        write_text(folder / '.claude-plugin' / 'plugin.json', manifest)
         return folder
 
     def add_case(self, name, cases=None, prompt=None, checks=None):
@@ -635,7 +634,10 @@ class SkillRefusalTests(BenchSkillCase):
 
     def test_a_call_that_cannot_run_is_refused_before_any_run(self):
         money = ('--max-total-usd', '5')
+        bare = self.root / 'bare-folder'
+        (bare / '.claude-plugin' / 'plugin.json').mkdir(parents=True)   # a folder, not the manifest file
         refused = {   # reason -> (what the refusal names, the arguments)
+            'plugin folder without a manifest': (str(bare), ('demo-case', '--plugin', str(bare), *money)),
             'unknown case': ('nope', ('nope', *money)),
             'a case with --all': ('--all', ('demo-case', '--all', *money)),
             '0 runs': ('runs', ('demo-case', '--runs', '0', *money)),
@@ -938,13 +940,15 @@ class ResultFileTests(ReportCase):
     def test_the_result_file_holds_the_plugin_the_models_and_every_run(self):
         self.add_case('files-case', checks=[check('says', 'alpha', 'answer'), check('writes', 'beta', 'files')])
         repo = GitFixture(self.plugin)
-        sha = repo.commit(['.claude-plugin/plugin.json'], 'chore: plugin', NOW.date())
+        sha = repo.commit(['.claude-plugin', 'tests'], 'chore: plugin', NOW.date())
         cost = self.run_cost()
         too_big = 'a' * (constants.BENCH_SKILL_MAX_FILE_BYTES + 1)
         out = self.report('files-case', models=[(PRICED,), (PRICED, OTHER_PRICED)], steps=[
-            step(HALF, writes={'out.md': 'beta\n', 'big.txt': too_big}), step(HALF)])
+            step(HALF, writes={'out.md': 'beta\n', 'big.txt': too_big}, skills=('interview',)), step(HALF)])
         _, result = self.result(out)
-        self.assertEqual((result['plugin'], result['sha']), (VERSION, sha))
+        self.assertEqual((result['plugin'], result['sha'], result['dirty']), ('1.2.3', sha, False))
+        self.assertEqual([(run['session'], run['skill_started']) for run in result['runs']],
+                         [(self.runner.calls[0]['session_id'], True), (self.runner.calls[1]['session_id'], None)])
         self.assertEqual(result['model_ids'], sorted([PRICED, OTHER_PRICED]))
         models = self.line(out, 'cost: ').partition('; models: ')[2]
         self.assertEqual(sorted(re.findall(r'[\w.-]+', models)), sorted([PRICED, OTHER_PRICED]))
@@ -956,6 +960,22 @@ class ResultFileTests(ReportCase):
         self.assertEqual([{key: run.get(key) for key in expected[0]} for run in result['runs']], expected)
         self.assertAlmostEqual(result['runs'][0]['usd'], cost)
         self.assertGreater(result['runs'][1]['usd'], cost)
+
+    def test_the_result_file_says_that_the_plugin_folder_had_uncommitted_changes(self):
+        GitFixture(self.plugin).commit(['.claude-plugin', 'tests'], 'chore: plugin', NOW.date())
+        write_text(self.plugin / 'uncommitted.md', 'changed\n')
+        _, result = self.result(self.report('demo-case', steps=[step(GOOD), step(HALF)]))
+        self.assertIs(result['dirty'], True)
+
+    def test_the_plugin_of_the_result_file_is_the_version_of_the_folder_under_test_or_null(self):
+        folders = (('versioned', '{"version": "9.9.9"}', '9.9.9'), ('not-json', '{"version": ', None),
+                   ('not-object', '[]', None), ('no-version', '{"name": "anomaly"}', None),
+                   ('number', '{"version": 2}', None))
+        for name, manifest, version in folders:
+            with self.subTest(name):
+                folder = self.plugin_folder(name, manifest)
+                out = self.report('demo-case', '--plugin', str(folder), steps=[step(GOOD), step(HALF)])
+                self.assertEqual(self.result(out)[1]['plugin'], version)
 
     def test_a_call_that_a_later_run_breaks_off_still_writes_the_finished_runs(self):
         out = self.report('demo-case', code=2, steps=[

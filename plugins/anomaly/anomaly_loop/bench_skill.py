@@ -36,14 +36,14 @@ from .bench_run import BENCH_FOLDER, plugin_state, remove_tree
 from .constants import (BENCH_MAX_RUNS, BENCH_SKILL_MAX_FILE_BYTES, BENCH_SKILL_MAX_FILES, BENCH_SKILL_MIN_CHECKS,
                         BENCH_SKILL_WHERE)
 from .files import RecordError
-from .upgrade import VERSION
 
 CASE_FILE = 'case.json'
 CASE_REPO = 'repo'
 CASES_FOLDER = 'skill'                       # in BENCH_FOLDER: one folder per case
 PLUGIN_PREFIX = 'anomaly:'                   # before a skill name, as a Skill tool call may name a skill of the plugin
 RESULT_FOLDER = 'bench-skill'                # in the data folder: one result file for each call
-RECORD_FIELDS = ('case', 'run', 'arm', 'score', 'checks', 'usd', 'minutes', 'end_reason', 'skipped')   # of a RunResult
+RECORD_FIELDS = ('case', 'run', 'arm', 'score', 'checks', 'usd', 'minutes', 'end_reason', 'skipped', 'session',
+                 'skill_started')            # of a RunResult
 SETTING_SOURCES = 'project'                  # neither arm loads the user's settings, plugins or CLAUDE.md
 ANSWER, FILES, BOTH = BENCH_SKILL_WHERE
 PATTERN_FLAGS = re.IGNORECASE | re.MULTILINE | re.DOTALL
@@ -107,6 +107,7 @@ class RunResult:
     skipped: int                # see Changes
     model_ids: tuple
     skill_started: bool | None  # None: a without-arm run, or no transcript to tell by
+    session: str                # the session id the run was given
 
 
 def text_field(source, where, data, key):
@@ -356,7 +357,7 @@ def run_job(case, number, snapshot, *, projects, ticket_key, **options):
     return RunResult(case.name, number, 'without' if snapshot is None else 'with',
                      None if score is None else score.score, None if score is None else score.passed,
                      run_dollars(cost), outcome.minutes, outcome.end_reason, outcome.changes.skipped,
-                     run_models(cost), started)
+                     run_models(cost), started, outcome.session)
 
 
 def run_jobs(jobs, results, *, total_usd, **options):
@@ -447,10 +448,19 @@ def report_lines(cases, results):
     return lines
 
 
-def write_results(path, sha, results):
-    """Write the result file of one call to `path` and print the path; `sha` is the git commit of the with-arm's
-    plugin folder, or None."""
-    record = {'plugin': VERSION, 'sha': sha, 'model_ids': model_ids(results),
+def plugin_version(plugin):
+    """The `version` text of the manifest of the plugin folder `plugin`, or None when there is none to read."""
+    try:
+        version = json.loads((plugin / flags.MANIFEST).read_text(encoding='utf-8')).get('version')
+    except (OSError, ValueError, AttributeError, RecursionError):
+        return None
+    return version if isinstance(version, str) and version.strip() else None
+
+
+def write_results(path, about, results):
+    """Write the result file of one call to `path` and print the path; `about` holds what the file says of the
+    with-arm's plugin folder: `plugin` (its version), `sha` and `dirty` (see plugin_state)."""
+    record = {**about, 'model_ids': model_ids(results),
               'runs': [{field: getattr(result, field) for field in RECORD_FIELDS} for result in results]}
     try:
         write_record(path, record)
@@ -459,10 +469,10 @@ def write_results(path, sha, results):
     print(f'result: {path}')
 
 
-def keep_results(path, sha, results):
+def keep_results(path, about, results):
     """write_results while another error is on its way out: a failed write is only said, so that error stays."""
     try:
-        write_results(path, sha, results)
+        write_results(path, about, results)
     except RecordError as error:
         print(error, file=sys.stderr)
 
@@ -483,6 +493,8 @@ def run_command(args, environ):
     plugin = Path(args.plugin).resolve() if args.plugin else paths.DEFAULT_PLUGIN_ROOT
     if not plugin.is_dir():
         raise RecordError(f'bench skill: no plugin folder {plugin}')
+    if not (plugin / flags.MANIFEST).is_file():   # else both arms may run without the plugin
+        raise RecordError(f'bench skill: no {flags.MANIFEST.as_posix()} in the plugin folder {plugin}')
     if args.max_total_usd is None:
         raise RecordError('bench skill: a run needs --max-total-usd')
     for flag, value in (('--max-total-usd', args.max_total_usd), ('--max-minutes', args.max_minutes)):
@@ -494,7 +506,8 @@ def run_command(args, environ):
     cases = [load_case(folder / name) for name in ([args.case] if args.case else names)]
     data = paths.resolve_data(args.data, environ, resolution.home)
     path = data / RESULT_FOLDER / f'{args.now:%Y%m%d-%H%M%S}-{uuid.uuid4().hex}.json'
-    sha, _ = plugin_state(plugin)   # before any run: a git failure costs nothing
+    sha, dirty = plugin_state(plugin)   # before any run: a git failure costs nothing
+    about = {'plugin': plugin_version(plugin), 'sha': sha, 'dirty': dirty}
     results = []
     try:
         stopped = run_jobs(job_plan(cases, args.runs, plugin), results, total_usd=args.max_total_usd,
@@ -504,7 +517,7 @@ def run_command(args, environ):
         for line in report_lines(cases, results):
             print(line)
     except BaseException:
-        keep_results(path, sha, results)
+        keep_results(path, about, results)
         raise
-    write_results(path, sha, results)
+    write_results(path, about, results)
     return 1 if stopped or any(result.score is None for result in results) else 0

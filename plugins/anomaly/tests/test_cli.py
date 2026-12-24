@@ -1328,9 +1328,16 @@ class InterviewSkillTest(unittest.TestCase):
             self.no_clause_before_round_one('Before round 1 still asks for the name before round 1',
                                             r'\bask', r'\bname\b', r'\bbefore round 1\b')
 
-    def test_worklog_start_runs_once_the_name_is_settled_at_once_with_a_key_else_after_the_first_reply(self):
-        self.before_round_one('no Before round 1 block runs worklog start at once with a key, else after the first reply of the user',
-                              r'\bworklog start\b', r'\bname\b', r'\bat once\b', r'\bkey\b', r'\bafter\b[^.;]*\bfirst reply\b')
+    def test_worklog_start_runs_before_round_one_with_the_key_or_suggested_name_and_again_when_the_user_rejects_it(self):
+        with self.subTest('before round 1'):
+            self.before_round_one('no Before round 1 block runs worklog start before round 1 with the name from the key, else the suggested name',
+                                  r'\bworklog start\b', r'\bbefore round 1\b', r'\bkey\b', r'\bsuggest|\bdefault\b')
+        with self.subTest('again on a reject'):
+            self.before_round_one('no Before round 1 block runs worklog start again with the new name when the user rejects the name',
+                                  r'\bworklog start\b', r'\breject', r'\bagain\b', r'\bnew\b')
+        with self.subTest('no wait for the first reply'):
+            self.no_clause_before_round_one('Before round 1 still makes worklog start wait for the first reply',
+                                            r'^(?!.*\bagain\b)', r'\bworklog start\b', r'\b(?:after|until|wait\w*)\b.*\bfirst reply\b')
 
     def test_the_settled_already_line_of_a_conflict_says_only_the_user_can_reopen_it_and_no_question_offers_to(self):
         with self.subTest('statement on the line'):

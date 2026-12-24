@@ -488,10 +488,10 @@ def run_command(args, environ):
                            projects=paths.resolve_projects(None, environ),
                            ticket_key=profile.ticket_key_pattern(profile.load_profile(resolution.home)),
                            runner=resolution.host.replay, model=args.model, timeout=args.max_minutes * 60)
+        for line in report_lines(cases, results):
+            print(line)
     except BaseException:
         keep_results(path, sha, results)
         raise
-    for line in report_lines(cases, results):
-        print(line)
     write_results(path, sha, results)
     return 1 if stopped or any(result.score is None for result in results) else 0

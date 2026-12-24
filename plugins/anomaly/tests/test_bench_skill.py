@@ -965,6 +965,18 @@ class ResultFileTests(ReportCase):
         out = self.report('demo-case', code=1, models=[()], steps=[step(GOOD)])
         self.assertTrue(self.line(out, 'cost: ').endswith('; models: unknown'), out)
 
+    def test_a_report_line_that_cannot_be_printed_still_leaves_the_result_file_with_every_run(self):
+        def closed_at_the_report(*args, **kwargs):
+            if str(args[0]).startswith('demo-case: '):
+                raise BrokenPipeError('the output is closed')
+            print(*args, **kwargs)
+
+        with mock.patch.object(bench_skill, 'print', closed_at_the_report, create=True):
+            out = self.report('demo-case', code=2, steps=[step(GOOD), step(HALF)])
+        self.assertIn('the output is closed', self.err)
+        _, result = self.result(out)
+        self.assertEqual([run['score'] for run in result['runs']], [100, 50])
+
 
 class ShippedCase(unittest.TestCase):
     def case(self, name):

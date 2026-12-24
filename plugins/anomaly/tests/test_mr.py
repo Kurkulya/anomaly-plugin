@@ -1878,6 +1878,14 @@ class BlockedGlabTest(PutSetup, MrCase):
                     else:
                         self.assertFalse((folder / 'mr.md').exists())
 
+    def test_the_note_on_the_cause_replaces_a_character_that_could_hide_the_terminal_line(self):
+        argv = self.argv('show', self.state_of(True))
+        with posix_terminal(), self.glab_fails(f'{BLOCKED_TEXT}\x1b[8m', lambda call: True):
+            code, out, err = self.run_blocked(argv)
+        self.assertEqual(code, 6, (out, err))
+        self.assertNotIn('\x1b', err)
+        self.assertIn(f'{BLOCKED_TEXT}?[8m', err)
+
     def test_the_terminal_line_repeats_the_call_from_the_current_folder_with_confirmed_only_when_it_had_it(self):
         for action, flags in (('put', ()), ('put', ('--confirmed',)), ('ready', ()), ('ready', ('--confirmed',)),
                               ('show', ())):

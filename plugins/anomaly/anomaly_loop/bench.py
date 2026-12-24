@@ -105,7 +105,7 @@ from . import (conduct, files, flags, gitrepo, hosts, metrics, paths, ports, pri
                trends, worklog)
 from .constants import (BENCH_FALSE_HIGH, BENCH_FOUND_FLOOR, BENCH_MAX_RUNS, BENCH_WINDOW, FINDING_SEVERITIES,
                         FINDING_STATES, OWASP_2021, TICKET_NUMBER_DIGITS, TICKET_STATUS_READY, USER_STOP_VALUES,
-                        USER_STOPS_KEY, WORKLOG_BUILD_STAGE)
+                        USER_STOPS_KEY, WORKLOG_BUILD_STAGE, BENCH_SKILL_MINUTES, BENCH_SKILL_MODEL)
 from .files import RecordError
 
 SEVERITY_WORDS = '|'.join(FINDING_SEVERITIES)
@@ -1050,7 +1050,8 @@ def replay_result(a_runs, b_runs, judge=REPLAY_JUDGE_DEFAULT):
 
 def register(commands, common):
     command = commands.add_parser('bench', help='score a reviewer or reader agent against a bench fixture, or replay '
-                                                'frozen tickets headless under a plugin snapshot, or run plugin sets or a user fixture headless')
+                                                'frozen tickets headless under a plugin snapshot, or run plugin sets or a user fixture headless, '
+                                                'or run skill eval cases with and without the plugin')
     actions = command.add_subparsers(dest='action', required=True, metavar='action')
     score = actions.add_parser('score', parents=[common],
                                help='found, found at min severity, missed, false High, recall and precision of 1 to 3 runs '
@@ -1093,6 +1094,23 @@ def register(commands, common):
     run.add_argument('--plugin', help='the plugin folder to run (default: the one the CLI runs from)')
     run.add_argument('--mode', choices=bench_run.MODES, help="the prompt mode (default: the set's folder gives it)")
     run.set_defaults(handler=bench_run.run_command)
+    from . import bench_skill   # here, not at the top: bench_skill imports this module
+    skill = actions.add_parser('skill', parents=[common],
+                               help='run skill eval cases headless, each with the plugin and without it')
+    skill.add_argument('case', nargs='?', help='the case name; with no case and no --all the cases are listed and '
+                                               'nothing runs')
+    skill.add_argument('--all', action='store_true', help='run every case, in name order')
+    skill.add_argument('--runs', type=int, default=1,
+                       help=f'run both arms this many times, up to {BENCH_MAX_RUNS} (default: 1)')
+    skill.add_argument('--max-total-usd', type=float,
+                       help='the dollar limit of the whole call (required whenever a run would start)')
+    skill.add_argument('--max-minutes', type=float, default=BENCH_SKILL_MINUTES,
+                       help=f'the wall-time limit of each run, in minutes (default: {BENCH_SKILL_MINUTES})')
+    skill.add_argument('--model', default=BENCH_SKILL_MODEL,
+                       help=f'the model of both arms (default: {BENCH_SKILL_MODEL})')
+    skill.add_argument('--plugin', help='the plugin folder of the with-arm (default: the one the CLI runs from); the '
+                                        'cases always come from the latter')
+    skill.set_defaults(handler=bench_skill.run_command)
 
 
 def run_score(args, environ):

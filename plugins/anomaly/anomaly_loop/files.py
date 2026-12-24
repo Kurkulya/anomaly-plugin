@@ -232,3 +232,8 @@ def write_text_single_link(path, text, command):
         tmp.unlink()
         raise
     os.replace(tmp, path)
+
+
+def is_link(path):
+    """True for a symlink or a Windows junction, which os.path.islink alone does not report."""
+    return os.path.islink(path) or os.path.isjunction(path)

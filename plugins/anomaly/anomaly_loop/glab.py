@@ -35,9 +35,9 @@ NETWORK_ERROR = re.compile(
 # What a failed call says when the operating system blocks a file or a folder, as under a sandbox:
 # `open` or `mkdir`, the path, the error, on one line. A bare "permission denied" or "operation not
 # permitted" (a dial) does not match, and an answer that names an HTTP 4xx status, or a 401 or 403 by
-# its reason phrase (HTTP_REFUSAL), is never read as denied. The exact glab wording on a sandboxed
-# host is unconfirmed: a failure that neither this nor SANDBOX_DENIED matches is not CiDenied, so it
-# also never reads as green.
+# its reason phrase (HTTP_REFUSAL), is never read as denied. The config file text was seen on a real
+# macOS sandbox; the mkdir and OSStatus texts were not. A failure that neither this nor SANDBOX_DENIED
+# matches is not CiDenied, so it also never reads as green.
 DENIED_REASONS = 'permission denied|operation not permitted|read-only file system'
 FILE_DENIED = re.compile(rf'\b(?:open|mkdir) (?:(?!: )[^\n])+: (?:{DENIED_REASONS})', re.IGNORECASE)
 # The other texts of a sandbox. `open` or `mkdir`, an absolute path and the error, where a line break

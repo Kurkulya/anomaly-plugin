@@ -216,18 +216,50 @@ class RunnerCallTest(RunCase):
         enabled = json.loads(option('--settings'))['enabledPlugins']
         self.assertTrue(enabled and not any(enabled.values()), enabled)
 
-    def test_the_runner_builds_the_old_replay_command_when_given_no_agent_and_no_plugin_off(self):
-        commands = []
+    def run_runner(self, stdout='{}', timed_out=False, **changes):
+        """One `ClaudeReplayRunner.run` on a fake `run_limited`: the command, the environment and the result."""
+        calls = []
 
         def fake_limited(command, folder, timeout, env=None, text=None):
-            commands.append(list(command))
-            return subprocess.CompletedProcess(command, 0, '{}', ''), False
+            calls.append((list(command), dict(env)))
+            return subprocess.CompletedProcess(command, 0, stdout, ''), timed_out
 
         from anomaly_loop.hosts.claude.replay import ClaudeReplayRunner
-        ClaudeReplayRunner().run(scratch=self.root, snapshot=self.plugin, home=self.home, prompt='go',
-                                 max_budget_usd='5', run_limited=fake_limited)
-        self.assertEqual(commands[0][1:], ['-p', '--output-format', 'json', '--plugin-dir', str(self.plugin),
-                                           '--permission-mode', 'auto', '--max-budget-usd', '5'])
+        options = {'scratch': self.root, 'snapshot': self.plugin, 'home': self.home, 'prompt': 'go',
+                   'max_budget_usd': '5', 'run_limited': fake_limited}
+        options.update(changes)
+        result = ClaudeReplayRunner().run(**options)
+        command, env = calls[0]
+        return command, env, result
+
+    def test_the_runner_builds_the_old_replay_command_when_given_no_agent_and_no_plugin_off(self):
+        outer = {'KEPT': '1', paths.ANOMALY_DATA_ENV: 'outer-data', paths.DATA_ENV: 'outer-plugin-data'}
+        with mock.patch.dict(os.environ, outer, clear=True):
+            command, env, _ = self.run_runner()
+        self.assertEqual(command[1:], ['-p', '--output-format', 'json', '--plugin-dir', str(self.plugin),
+                                       '--permission-mode', 'auto', '--max-budget-usd', '5'])
+        self.assertEqual(env, {'KEPT': '1', paths.HOME_ENV: str(self.home), paths.ANOMALY_HOME_ENV: str(self.home),
+                               paths.HOST_ENV: 'claude'})
+
+    def test_the_runner_command_takes_no_plugin_folder_the_setting_sources_and_a_session_id(self):
+        session = '11111111-2222-3333-4444-555555555555'
+        head = ['-p', '--output-format', 'json']
+        caps = ['--permission-mode', 'auto', '--max-budget-usd', '5']
+        chosen = ['--setting-sources', 'project', '--session-id', session]
+        for snapshot, plugin in ((None, []), (self.plugin, ['--plugin-dir', str(self.plugin)])):
+            with self.subTest(snapshot=snapshot):
+                command, _, _ = self.run_runner(snapshot=snapshot, setting_sources='project', session_id=session)
+                self.assertEqual(command[1:], head + plugin + caps + chosen)
+
+    def test_the_runner_puts_a_given_data_folder_in_the_environment(self):
+        with mock.patch.dict(os.environ, {paths.ANOMALY_DATA_ENV: 'outer-data'}):
+            _, env, _ = self.run_runner(data=self.data)
+        self.assertEqual(env[paths.ANOMALY_DATA_ENV], str(self.data))
+
+    def test_a_run_that_printed_no_answer_returns_the_given_session_id(self):
+        session = '11111111-2222-3333-4444-555555555555'
+        _, _, result = self.run_runner(stdout='', timed_out=True, session_id=session)
+        self.assertEqual(result['session_id'], session)
 
 
 class PromptTest(RunCase):

@@ -101,7 +101,7 @@ Runtime paths, host selection, and session identity are resolved in `plugins/ano
 | `user_config` (`--user-config`) | `--user-config` → `ANOMALY_USER_CONFIG` | `~/.claude` |
 | `plugin_root` | option → `CLAUDE_PLUGIN_ROOT` | package root (`plugins/anomaly`) |
 
-The `data` folder holds throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, filled only with `prompt_excerpts: on` in the profile, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the `bench stale` marker (`BENCH_STALE_MARKER_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see [The weekly nudge](#the-weekly-nudge)), the raw answer of each `bench run` run (the `bench-run/` folder, named by [`RAW_FOLDER`](../plugins/anomaly/anomaly_loop/bench_run.py#L48)), the result file of each `bench skill` call (the `bench-skill/` folder; see [Skill bench](#skill-bench)), the last seen version (`last-seen-version`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), and the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`). Per-session skill files (`observe-batch-<session>.json`, `assess-source-<session>.txt`, `assess-body-<session>.txt`) are written to `<temp>/anomaly` via `anomaly scratch <name>`.
+The `data` folder holds throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, filled only with `prompt_excerpts: on` in the profile, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the `bench stale` marker (`BENCH_STALE_MARKER_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see [The weekly nudge](#the-weekly-nudge)), the raw answer of each `bench run` run (the `bench-run/` folder, named by [`RAW_FOLDER`](../plugins/anomaly/anomaly_loop/bench_run.py#L48)), the result file of each `bench skill` call (the `bench-skill/` folder; see [Skill bench](#skill-bench); a result file there is the only record of its runs until someone copies it), the last seen version (`last-seen-version`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), and the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`). Per-session skill files (`observe-batch-<session>.json`, `assess-source-<session>.txt`, `assess-body-<session>.txt`) are written to `<temp>/anomaly` via `anomaly scratch <name>`.
 
 The data folder must not be inside `home`: throwaway state is never written into `home` (the one
 exception is `metrics.lock`, the lock of a `measure` run, because `home` is the one folder a hook
@@ -2673,7 +2673,7 @@ and prints the result. The frozen tickets, the snapshots and the bench home stay
 repository. It dispatches through the
 active host's plug-5 `ReplayRunner` (`host.replay`, currently `hosts/claude/replay.py`); hosts with
 `host.replay is None` (any non-Claude host) are refused before any scratch repository is created
-([`bench.py:1149`](../plugins/anomaly/anomaly_loop/bench.py#L1149), exit 2).
+([`bench.py:1153`](../plugins/anomaly/anomaly_loop/bench.py#L1153), exit 2).
 
 ```
 anomaly bench replay <config.json>
@@ -2844,11 +2844,13 @@ anomaly bench skill [<case> | --all] [--runs N] [--max-total-usd N] [--max-minut
 - `--model`: the model of both arms, default `BENCH_SKILL_MODEL`. These names and `BENCH_MAX_RUNS`
   are in [`constants.py`](../plugins/anomaly/anomaly_loop/constants.py).
 - `--plugin`: the plugin folder of the with-arm, default the one the CLI runs from. The cases always
-  come from the latter, so two plugin versions run the same cases.
+  come from the latter, so two plugin versions run the same cases. A folder with no
+  `.claude-plugin/plugin.json` file is refused before any run, with exit 2.
 - `--home`, `--data`, `--host`: as for every command (see [Command line](#command-line)).
 
 Each run starts from a new scratch repository, a copy of the case's `repo/` in one commit, with a new
-empty anomaly home and data folder; all are deleted after it. It needs the host's headless runner
+empty anomaly home and data folder; all are deleted after it, and one that cannot be deleted is
+named on standard error while the run keeps its score and cost. It needs the host's headless runner
 (see [Replay bench](#replay-bench)); a host with none is refused. Both arms get the same prompt,
 model and time limit and load project settings only; only the with-arm gets the plugin folder.
 
@@ -2868,8 +2870,11 @@ model and time limit and load project settings only; only the with-arm gets the 
   regular expression, searched without regard to case and over several lines (`.` matches a newline
   too). `where` is `answer` (the final answer), `files` (what the run wrote) or `both` (either one).
 - In the files, each one is searched by itself: the whole text of a new file, and only the added or
-  changed lines of a file that was there before. A change that is not read, such as a link or a file
-  past a limit (`BENCH_SKILL_MAX_FILES`, `BENCH_SKILL_MAX_FILE_BYTES`), is counted as `skipped`.
+  changed lines of a file that was there before. Each block of consecutive such lines is searched by
+  itself, so a pattern never matches across two blocks. A new file with the same bytes as a file from
+  before the run (a rename or a copy) adds no searched text and is not counted as `skipped`. A change
+  that is not read, such as a link or a file past a limit (`BENCH_SKILL_MAX_FILES`,
+  `BENCH_SKILL_MAX_FILE_BYTES`), is counted as `skipped`.
 - `samples/good/` and `samples/bad/` each hold `answer.md` and, when a check reads files, `files/`,
   laid over `repo/`. The command does not read them; the plugin's tests score them.
 
@@ -2907,7 +2912,9 @@ cost, the second reads `cost: at least $4.12 total, $0.23 per run with a known c
 unknown cost; models: claude-opus-5-6`. It shows `n/a per run with a known cost` when no run has a
 known cost, and `models: unknown` when no model id is known.
 
-**The money limit.** Each run may spend what is left of `--max-total-usd`. The dollar flag of a run
+**The money limit.** Each run may spend what is left of `--max-total-usd`. The dollars of a run are
+the larger of the cost counted from its transcript and the `total_cost_usd` of claude's answer, when
+the answer has that number. The dollar flag of a run
 may not limit a subscription login ([ADR-0085](adr/0085-bench-run-headless-history-and-caps.md));
 then `--max-minutes` is what ends a run. The cost of a run is unknown when it has no transcript or a
 call with no price. The call then stops, as it does when nothing is left before a run, and prints the
@@ -2922,10 +2929,17 @@ One run reads `1 run not started`. An unknown cost of the last run prints `0 run
 limit used up by the last run prints no `stopped:` line.
 
 **Result file.** Each call that gets as far as its runs writes one JSON file into the `bench-skill`
-folder of the data folder, also when a run raises (it then holds the finished runs). Its keys are
-`plugin` (the version of the CLI that runs, also with `--plugin`), `sha` (the git commit of the
-with-arm's plugin folder, or null), `model_ids` and `runs`; a run holds the `RECORD_FIELDS` of
-`bench_skill.py`.
+folder of the data folder, also when a run raises (it then holds the finished runs). It is written
+again after each finished run, to the same path, so a killed process keeps the paid runs; a failed
+write before the end is said on standard error and does not stop the call. A run whose process tree
+cannot be killed at the time limit is recorded too (end reason `time limit`, no score, the dollars of
+its transcript or unknown), and then the call stops with that error. Its keys are
+`plugin` (the `version` in the `plugin.json` of the with-arm's plugin folder, null when the file cannot
+be read or has no text version), `sha` (the git commit of that folder, or null), `dirty` (true when
+that folder has uncommitted changes, false outside a git checkout), `model_ids` and `runs`. A run
+holds the `RECORD_FIELDS` of `bench_skill.py`, among them `session` (the session id the run was
+given, which names its transcript) and `skill_started` (null for a without-arm run or one with no
+transcript to tell by).
 
 Exit codes:
 
@@ -2936,7 +2950,8 @@ Exit codes:
   be written.
 
 **No sandbox.** The runs have no sandbox and work with your rights; the scratch repository is where a
-run starts, not a boundary, as in `bench run`. Only the cases in the CLI's own plugin folder run
+run starts, not a boundary, as in `bench run`. Your personal deny rules and hooks are most likely off
+too, because only project settings load. Only the cases in the CLI's own plugin folder run
 ([ADR-0112](adr/0112-our-own-command-compares-a-skill-with-and-without-the-plugin.md)).
 
 ## The build skill

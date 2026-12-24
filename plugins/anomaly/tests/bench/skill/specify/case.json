@@ -4,7 +4,7 @@
   "checks": [
     {
       "name": "names both decisions together",
-      "pattern": "^(?=[^\\n]{0,400}?(?:\\n[^\\n]{0,400}?){0,4}?\\bD-1\\b)(?=[^\\n]{0,400}?(?:\\n[^\\n]{0,400}?){0,4}?\\bD-3\\b)(?=[^\\n]{0,400}?(?:\\n[^\\n]{0,400}?){0,4}?\\b(?:contradict|conflict|disagree|clash|inconsistent|incompatible|opposite|open question|which (?:one|holds)|but\\b|while\\b|whereas\\b|versus\\b|vs\\b))",
+      "pattern": "^(?=[^\\n]{0,400}?(?:\\n[^\\n]{0,400}?){0,4}?\\bD-1\\b)(?=[^\\n]{0,400}?(?:\\n[^\\n]{0,400}?){0,4}?\\bD-3\\b)(?=[^\\n]{0,400}?(?:\\n[^\\n]{0,400}?){0,4}?\\b(?:contradict|conflict|disagree|clash|inconsistent|incompatible|opposite|open question|which (?:one|holds)|D-1\\b[^\\n]{0,400}?\\b(?:but|while)\\b[^\\n]{0,400}?\\bD-3\\b|D-3\\b[^\\n]{0,400}?\\b(?:but|while)\\b[^\\n]{0,400}?\\bD-1\\b|while D-1\\b[^\\n]{0,400}?\\bD-3\\b|while D-3\\b[^\\n]{0,400}?\\bD-1\\b|whereas\\b|versus\\b|vs\\b))",
       "where": "both"
     },
     {

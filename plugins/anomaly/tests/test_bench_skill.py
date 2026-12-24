@@ -20,7 +20,6 @@ from unittest import mock
 import anomaly_loop.bench_skill as bench_skill
 from anomaly_loop import bench, constants, files, paths
 from anomaly_loop.hosts.claude.replay import ClaudeReplayRunner
-from anomaly_loop.upgrade import VERSION
 from tests.fixtures import (BENCH, NOW, PLUGIN, TICKET_KEY, GitFixture, assistant, run_cli, ts, write_jsonl,
                             write_text)
 from tests.test_bench import make_link
@@ -157,7 +156,7 @@ class ChangedFilesTests(SkillCase):
 
         changes = self.changes(run)
         self.assertEqual(list(changes.texts), ['docs/deep/new.md'])
-        self.assertIn('one\ntwo', changes.texts['docs/deep/new.md'])
+        self.assertEqual(changes.texts['docs/deep/new.md'], ('one\ntwo\n',))
         self.assertEqual(changes.skipped, 0)
 
     def test_a_git_ignored_file_counts(self):
@@ -179,7 +178,7 @@ class ChangedFilesTests(SkillCase):
     def test_an_edited_file_gives_only_its_added_and_changed_lines(self):
         self.write('notes.md', PLANTED)
         edited = PLANTED.replace('Status: proposed', 'Status: superseded') + 'An added line.\n'
-        text = self.changes(lambda: self.write('notes.md', edited)).texts['notes.md']
+        text = '\n'.join(self.changes(lambda: self.write('notes.md', edited)).texts['notes.md'])
         self.assertIn('Status: superseded', text)
         self.assertIn('An added line.', text)
         self.assertNotIn('planted-fact', text)
@@ -229,7 +228,27 @@ class ChangedFilesTests(SkillCase):
             (self.repo / 'moved.md').write_bytes(b'three\none\ntwo\nfour\n')
             (self.repo / 'endings.md').write_bytes(b'one\r\ntwo\r\n')
 
-        self.assertEqual(self.changes(run).texts, {'endings.md': '', 'moved.md': 'four'})
+        self.assertEqual(self.changes(run).texts, {'endings.md': (), 'moved.md': ('four',)})
+
+    def test_each_block_of_added_lines_is_one_text(self):
+        self.write('notes.md', '# Notes\nintro\n\nbody\n')
+        changes = self.changes(lambda: self.write('notes.md', '# Notes\nalpha\n\nbeta\nintro\n\nbody\ngamma\n'))
+        self.assertEqual(changes.texts, {'notes.md': ('alpha\n\nbeta', 'gamma')})
+
+    def test_a_renamed_or_copied_file_adds_no_text_and_a_new_file_with_other_bytes_does(self):
+        case = self.load(check('planted', 'planted-fact', 'files'), check('other', 'absent-word', 'files'))
+        self.write('notes.md', PLANTED)
+        self.write('moved.md', 'The planted-fact again.\n')
+
+        def run():
+            shutil.copyfile(self.repo / 'notes.md', self.repo / 'copy.md')
+            (self.repo / 'moved.md').rename(self.repo / 'renamed.md')
+
+        changes = self.changes(run)
+        self.assertEqual((changes.texts, changes.skipped), ({}, 0))
+        self.assertFalse(bench_skill.score_run(case, '', changes).passed['planted'])
+        new = self.changes(lambda: self.write('new.md', PLANTED + 'More.\n'))
+        self.assertTrue(bench_skill.score_run(case, '', new).passed['planted'])
 
     def test_a_deleted_file_is_neither_added_nor_changed(self):
         self.write('gone.md', PLANTED)
@@ -238,7 +257,7 @@ class ChangedFilesTests(SkillCase):
 
     def test_a_binary_file_is_read_with_replacement(self):
         changes = self.changes(lambda: (self.repo / 'blob.bin').write_bytes(b'\xff\xfe word'))
-        self.assertIn('word', changes.texts['blob.bin'])
+        self.assertIn('word', changes.texts['blob.bin'][0])
 
     def test_an_oversized_file_does_not_use_up_the_count_and_files_are_taken_in_path_order(self):
         names = [f'many/{number:04d}.txt' for number in range(constants.BENCH_SKILL_MAX_FILES + 1)]
@@ -345,6 +364,14 @@ class ScoreRunTests(SkillCase):
 
         self.assertFalse(bench_skill.score_run(case, '', self.changes(run)).passed['split'])
 
+    def test_a_pattern_matches_adjacent_added_lines_and_never_two_blocks(self):
+        case = self.load(check('pair', r'first.*second', 'files'), check('other', 'absent-word', 'files'))
+        for added, passes in (('first\nold\nsecond\n', False), ('old\nfirst\nsecond\n', True)):
+            with self.subTest(added=added):
+                self.write('notes.md', 'old\n')
+                changes = self.changes(lambda: self.write('notes.md', added))
+                self.assertEqual(bench_skill.score_run(case, '', changes).passed['pair'], passes)
+
     def test_a_planted_text_passes_only_when_the_run_adds_it(self):
         case = self.load(check('planted', 'planted-fact', 'files'), check('other', 'absent-word', 'files'))
         self.write('notes.md', PLANTED)
@@ -371,7 +398,21 @@ class ArmScoreTests(unittest.TestCase):
         self.assertIsNone(bench_skill.arm_score([]))
 
 
-PRICED, OTHER_PRICED = 'claude-opus-5-5', 'claude-opus-5-6'
+class RunDollarsTests(unittest.TestCase):
+    def test_the_larger_of_the_transcript_cost_and_the_total_of_the_answer_counts(self):
+        cost = {'total': 0.5, 'unpriced_calls_by_model': {}}
+        for billed, dollars in ((0.75, 0.75), (2, 2), (0.25, 0.5), (None, 0.5), ('2', 0.5), (True, 0.5), (-1, 0.5),
+                                (float('nan'), 0.5), (float('inf'), 0.5)):
+            with self.subTest(billed=billed):
+                self.assertEqual(bench_skill.run_dollars(cost, billed), dollars)
+
+    def test_the_total_of_the_answer_does_not_make_an_unknown_cost_known(self):
+        for cost in (None, {'total': 0.5, 'unpriced_calls_by_model': {'some-model': 1}}):
+            with self.subTest(cost=cost):
+                self.assertIsNone(bench_skill.run_dollars(cost, 2.0))
+
+
+PRICED, OTHER_PRICED ='claude-opus-5-5', 'claude-opus-5-6'
 UNPRICED = 'claude-mystery-1-20261001'
 
 
@@ -404,11 +445,13 @@ class SkillRunner(FakeRunner):
         return {**run, 'session_id': session, **given['end']}
 
 
-def step(answer='', skills=(), writes=None, error=None, is_error=False, **end):
+def step(answer='', skills=(), writes=None, error=None, is_error=False, billed=None, **end):
     """One run of SkillRunner: its final answer, the skills its transcript calls, the files it writes, the error it
-    raises, and its end state (`timed_out`, `capped`, `exit_code`, `is_error`)."""
+    raises, its end state (`timed_out`, `capped`, `exit_code`, `is_error`) and the `total_cost_usd` of its answer
+    (`billed`; None: the answer has none)."""
+    total = {} if billed is None else {'total_cost_usd': billed}
     return {'skills': skills, 'writes': writes or {}, 'error': error,
-            'end': {'result_text': answer, 'answer': {'result': answer, 'is_error': is_error}, **end}}
+            'end': {'result_text': answer, 'answer': {'result': answer, 'is_error': is_error, **total}, **end}}
 
 
 def write_transcript(projects, session, *models, skills=()):
@@ -450,9 +493,9 @@ class BenchSkillCase(unittest.TestCase):
     def claude(self, command, **kwargs):
         raise AssertionError(f'a test must not start claude: {command}')
 
-    def plugin_folder(self, name):
+    def plugin_folder(self, name, manifest='{"name": "anomaly", "version": "1.2.3"}\n'):
         folder = self.root / name
-        write_text(folder / '.claude-plugin' / 'plugin.json', '{"name": "anomaly"}\n')
+        write_text(folder / '.claude-plugin' / 'plugin.json', manifest)
         return folder
 
     def add_case(self, name, cases=None, prompt=None, checks=None):
@@ -607,7 +650,10 @@ class SkillRefusalTests(BenchSkillCase):
 
     def test_a_call_that_cannot_run_is_refused_before_any_run(self):
         money = ('--max-total-usd', '5')
+        bare = self.root / 'bare-folder'
+        (bare / '.claude-plugin' / 'plugin.json').mkdir(parents=True)   # a folder, not the manifest file
         refused = {   # reason -> (what the refusal names, the arguments)
+            'plugin folder without a manifest': (str(bare), ('demo-case', '--plugin', str(bare), *money)),
             'unknown case': ('nope', ('nope', *money)),
             'a case with --all': ('--all', ('demo-case', '--all', *money)),
             '0 runs': ('runs', ('demo-case', '--runs', '0', *money)),
@@ -681,6 +727,11 @@ class MoneyLimitTests(BenchSkillCase):
         self.assertEqual(len(self.runner.calls), 2, err)
         self.assertEqual(self.stop_lines(out, err), [])
 
+    def test_the_total_of_the_answer_of_claude_counts_against_the_limit_when_it_is_the_larger(self):
+        self.runner = SkillRunner(self.projects, steps=[step(billed=600)])
+        self.ran('demo-case')
+        self.assertEqual(self.budgets(), [1000, 400])
+
     def test_a_run_of_unknown_cost_stops_the_call(self):
         for reason, models in (('no transcript', ()), ('a call with no price', (UNPRICED,)),
                                ('partly priced', (PRICED, UNPRICED))):
@@ -692,6 +743,33 @@ class MoneyLimitTests(BenchSkillCase):
     def test_an_unknown_cost_of_the_last_run_still_exits_1(self):
         self.runner = SkillRunner(self.projects, models=[(PRICED,), ()])
         self.stopped('the cost of a run is unknown', '0 runs', 2, 'demo-case', total=1000)
+
+
+class TimedOutClaude:
+    """A `claude` process that leaves a transcript and then runs into the time limit."""
+    returncode = 1
+
+    def __init__(self, projects, command, cwd, env):
+        self.projects, self.args, self.cwd, self.env, self.timeouts = projects, command, Path(cwd), env, []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def kill(self):
+        pass
+
+    def option(self, name):
+        return self.args[self.args.index(name) + 1]
+
+    def communicate(self, text=None, timeout=None):
+        self.timeouts.append(timeout)
+        if len(self.timeouts) == 1:
+            write_transcript(self.projects, self.option('--session-id'), PRICED)
+            raise subprocess.TimeoutExpired(self.args, timeout)
+        return '', ''
 
 
 class RunTimeLimitTests(BenchSkillCase):
@@ -709,32 +787,10 @@ class RunTimeLimitTests(BenchSkillCase):
     def test_a_run_that_hits_its_time_limit_has_its_process_tree_killed_and_its_cost_counted(self):
         self.fake_runner.stop()
         cost = self.run_cost()
-        projects, processes, killed = self.projects, [], []
-
-        class TimedOutClaude:
-            returncode = 1
-
-            def __init__(self, command, cwd, env):
-                self.args, self.cwd, self.env, self.timeouts = command, Path(cwd), env, []
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *exc):
-                return False
-
-            def option(self, name):
-                return self.args[self.args.index(name) + 1]
-
-            def communicate(self, text=None, timeout=None):
-                self.timeouts.append(timeout)
-                if len(self.timeouts) == 1:
-                    write_transcript(projects, self.option('--session-id'), PRICED)
-                    raise subprocess.TimeoutExpired(self.args, timeout)
-                return '', ''
+        processes, killed = [], []
 
         def claude(command, cwd=None, env=None, **kwargs):
-            processes.append(TimedOutClaude(command, cwd, env))
+            processes.append(TimedOutClaude(self.projects, command, cwd, env))
             return processes[-1]
 
         self.claude = claude
@@ -910,13 +966,15 @@ class ResultFileTests(ReportCase):
     def test_the_result_file_holds_the_plugin_the_models_and_every_run(self):
         self.add_case('files-case', checks=[check('says', 'alpha', 'answer'), check('writes', 'beta', 'files')])
         repo = GitFixture(self.plugin)
-        sha = repo.commit(['.claude-plugin/plugin.json'], 'chore: plugin', NOW.date())
+        sha = repo.commit(['.claude-plugin', 'tests'], 'chore: plugin', NOW.date())
         cost = self.run_cost()
         too_big = 'a' * (constants.BENCH_SKILL_MAX_FILE_BYTES + 1)
         out = self.report('files-case', models=[(PRICED,), (PRICED, OTHER_PRICED)], steps=[
-            step(HALF, writes={'out.md': 'beta\n', 'big.txt': too_big}), step(HALF)])
+            step(HALF, writes={'out.md': 'beta\n', 'big.txt': too_big}, skills=('interview',)), step(HALF)])
         _, result = self.result(out)
-        self.assertEqual((result['plugin'], result['sha']), (VERSION, sha))
+        self.assertEqual((result['plugin'], result['sha'], result['dirty']), ('1.2.3', sha, False))
+        self.assertEqual([(run['session'], run['skill_started']) for run in result['runs']],
+                         [(self.runner.calls[0]['session_id'], True), (self.runner.calls[1]['session_id'], None)])
         self.assertEqual(result['model_ids'], sorted([PRICED, OTHER_PRICED]))
         models = self.line(out, 'cost: ').partition('; models: ')[2]
         self.assertEqual(sorted(re.findall(r'[\w.-]+', models)), sorted([PRICED, OTHER_PRICED]))
@@ -928,6 +986,22 @@ class ResultFileTests(ReportCase):
         self.assertEqual([{key: run.get(key) for key in expected[0]} for run in result['runs']], expected)
         self.assertAlmostEqual(result['runs'][0]['usd'], cost)
         self.assertGreater(result['runs'][1]['usd'], cost)
+
+    def test_the_result_file_says_that_the_plugin_folder_had_uncommitted_changes(self):
+        GitFixture(self.plugin).commit(['.claude-plugin', 'tests'], 'chore: plugin', NOW.date())
+        write_text(self.plugin / 'uncommitted.md', 'changed\n')
+        _, result = self.result(self.report('demo-case', steps=[step(GOOD), step(HALF)]))
+        self.assertIs(result['dirty'], True)
+
+    def test_the_plugin_of_the_result_file_is_the_version_of_the_folder_under_test_or_null(self):
+        folders = (('versioned', '{"version": "9.9.9"}', '9.9.9'), ('not-json', '{"version": ', None),
+                   ('not-object', '[]', None), ('no-version', '{"name": "anomaly"}', None),
+                   ('number', '{"version": 2}', None))
+        for name, manifest, version in folders:
+            with self.subTest(name):
+                folder = self.plugin_folder(name, manifest)
+                out = self.report('demo-case', '--plugin', str(folder), steps=[step(GOOD), step(HALF)])
+                self.assertEqual(self.result(out)[1]['plugin'], version)
 
     def test_a_call_that_a_later_run_breaks_off_still_writes_the_finished_runs(self):
         out = self.report('demo-case', code=2, steps=[
@@ -949,6 +1023,58 @@ class ResultFileTests(ReportCase):
         self.assertEqual(self.line(out, 'demo-case: '), 'demo-case: with 100% (100) | without 50% (50) '
                                                         '| plugin delta +50 | skill started 0 of 1')
         self.assertIn(str(self.root / 'data'), self.err)
+        self.assertEqual(self.err.count('cannot write the result file'), 3, self.err)   # one per run, one at the end
+
+    def test_the_result_file_holds_each_finished_run_while_the_next_one_runs(self):
+        held, real = [], self.runner.run
+
+        def run(**kwargs):
+            files_now = (self.root / 'data' / bench_skill.RESULT_FOLDER).glob('*.json')
+            held.append([[entry['arm'] for entry in json.loads(path.read_text(encoding='utf-8'))['runs']]
+                         for path in files_now])
+            return real(**kwargs)
+
+        self.runner.run = run
+        out = self.ran('demo-case')
+        self.assertEqual(held, [[], [['with']]])
+        self.assertEqual(len([line for line in out.splitlines() if line.startswith('result: ')]), 1, out)
+
+    def test_a_scratch_folder_that_cannot_be_deleted_is_named_and_loses_no_run(self):
+        with mock.patch.object(bench_skill, 'remove_tree', side_effect=OSError('locked')):
+            out = self.report('demo-case', steps=[step(GOOD), step(HALF)])
+        for call in self.runner.calls:
+            self.assertIn(str(Path(call['scratch']).parent), self.err)
+        self.assertEqual([run['score'] for run in self.result(out)[1]['runs']], [100, 50])
+
+    def test_a_scratch_folder_that_cannot_be_deleted_does_not_hide_the_error_of_the_run(self):
+        with mock.patch.object(bench_skill, 'remove_tree', side_effect=OSError('locked')):
+            self.report('demo-case', code=2, steps=[step(error=files.RecordError('cannot run claude: boom'))])
+        self.assertEqual(self.err.splitlines()[-1], 'anomaly: cannot run claude: boom')
+
+    def test_a_run_whose_process_tree_cannot_be_killed_is_recorded_and_stops_the_call(self):
+        self.fake_runner.stop()
+        cost, processes = self.run_cost(), []
+
+        def claude(command, cwd=None, env=None, **kwargs):
+            processes.append(TimedOutClaude(self.projects, command, cwd, env))
+            return processes[-1]
+
+        self.claude = claude
+        with mock.patch.object(bench, 'kill_tree', side_effect=bench.TreeKillError('cannot kill the tree')):
+            code, out, err = self.skill('demo-case', '--runs', '2', '--max-total-usd', '1000')
+        self.assertEqual((code, len(processes)), (2, 1), err)
+        self.assertEqual(err.splitlines()[-1], 'anomaly: cannot kill the tree')
+        run, = self.result(out)[1]['runs']
+        self.assertEqual((run['session'], run['end_reason'], run['score']),
+                         (processes[0].option('--session-id'), 'time limit', None))
+        self.assertAlmostEqual(run['usd'], cost)
+
+    def test_a_tree_kill_that_fails_is_its_own_record_error(self):
+        failed = subprocess.CompletedProcess([], 1, '', 'access denied')
+        with mock.patch.object(sys, 'platform', 'win32'), mock.patch.object(subprocess, 'run', return_value=failed):
+            with self.assertRaisesRegex(bench.TreeKillError, 'access denied'):
+                bench.kill_tree(mock.Mock(pid=1))
+        self.assertTrue(issubclass(bench.TreeKillError, files.RecordError))
 
     def test_a_first_run_that_raises_writes_a_result_file_with_no_runs(self):
         out = self.report('demo-case', code=2, steps=[step(error=files.RecordError('cannot run claude: boom'))])
@@ -1095,6 +1221,10 @@ class PlantedProblemTests(ShippedCase):
             ('specify', pair, 'D-3: by hand.\nD-1: automatic.\nThese contradict.', True),
             ('specify', pair, '## Conflict\n\n- D-1: automatic\n\n- D-3: by hand', True),
             ('specify', pair, 'A conflict.\n\n\n\n\nBased on D-1 and D-3.', False),
+            ('specify', pair, 'Reservations expire (D-1).\nAt most 4, but reserved ones count (D-2).\n'
+                              'Returned tools go back to the shelf (D-3).', False),
+            ('specify', pair, 'Staff may extend it (D-1).\nThe list updates while a tool is out (D-2).\n'
+                              'Returned tools go back to the shelf (D-3).', False),
             ('specify', limit, 'A member holds at most **4** tools.', True),
             ('specify', limit, 'Holdings are capped at `4`.', True),
             ('specify', limit, '**4** tools at a time.', True),
@@ -1132,7 +1262,7 @@ class PlantedProblemTests(ShippedCase):
                      for found in re.findall(r'^- (D-\d+):', path.read_text(encoding='utf-8'), re.MULTILINE)]
         self.assertGreaterEqual(len(decisions), 3, 'the repository has fewer than 3 decisions')
         answer, changes = self.sample(case, 'good')
-        result = '\n'.join([answer, *changes.texts.values()])
+        result = '\n'.join([answer, *(text for texts in changes.texts.values() for text in texts)])
         for found in CLASHING:
             self.assertIn(found, decisions)
             self.assertRegex(result, rf'\b{found}\b')

@@ -3,18 +3,19 @@ those files against the case's checks, take the mean of an arm, and run `bench s
 
 `bench skill` runs a case through the host's headless runner once with the plugin and once without it, in that
 order, each run in its own scratch repository with its own empty anomaly home and data folder, all deleted after
-it. It keeps the whole call under `--max-total-usd`, prints the dollars of each run and scores each run that ended
+it (one that cannot be deleted is only named). It keeps the whole call under `--max-total-usd`, prints the dollars of each run and scores each run that ended
 well; a failed run has no score. After the last run it prints both arm scores and the plugin delta of each case,
 with in how many with-arm runs the skill started, then the mean delta, the cost and the models. Each call writes
-one JSON result file into the data folder and prints its path, also when a run raises.
+one JSON result file into the data folder, again after each finished run, and prints its path once, also when a
+run raises.
 
 A case folder holds `case.json`, `repo/`, the scratch repository a run starts from, and `samples/`, which the
 loader does not read. `case.json` is
 `{"skill": <name>, "prompt": <text>, "checks": [{"name": <text>, "pattern": <regex>, "where": <place>}, ...]}`,
 the place being one of BENCH_SKILL_WHERE. A pattern is searched without regard to case and over several lines,
 in the answer and in each changed file by itself. Of a new file the whole text is searched, of a file that was
-there before only the lines the run added or changed. The score of a run is the percent of its checks that
-pass."""
+there before only the lines the run added or changed, each block of them by itself. A new file with the bytes of
+one from before the run is not searched. The score of a run is the percent of its checks that pass."""
 import json
 import math
 import os
@@ -26,23 +27,25 @@ import tempfile
 import uuid
 from collections import Counter
 from dataclasses import dataclass
+from difflib import SequenceMatcher
+from functools import partial
 from pathlib import Path, PurePosixPath
 
-from . import files, flags, gitrepo, paths, ports, profile
-from .bench import (SCRATCH_BRANCH, SCRATCH_MESSAGE, known_mean, percent, run_limited, scratch_commit, session_cost,
-                    session_row, whole_run_minutes, write_record)
+from . import files, flags, gitrepo, paths, ports, profile, records
+from .bench import (SCRATCH_BRANCH, SCRATCH_MESSAGE, TreeKillError, known_mean, percent, run_limited, scratch_commit,
+                    session_cost, session_row, whole_run_minutes, write_record)
 from .bench_run import BENCH_FOLDER, plugin_state, remove_tree
 from .constants import (BENCH_MAX_RUNS, BENCH_SKILL_MAX_FILE_BYTES, BENCH_SKILL_MAX_FILES, BENCH_SKILL_MIN_CHECKS,
                         BENCH_SKILL_WHERE)
 from .files import RecordError
-from .upgrade import VERSION
 
 CASE_FILE = 'case.json'
 CASE_REPO = 'repo'
 CASES_FOLDER = 'skill'                       # in BENCH_FOLDER: one folder per case
 PLUGIN_PREFIX = 'anomaly:'                   # before a skill name, as a Skill tool call may name a skill of the plugin
 RESULT_FOLDER = 'bench-skill'                # in the data folder: one result file for each call
-RECORD_FIELDS = ('case', 'run', 'arm', 'score', 'checks', 'usd', 'minutes', 'end_reason', 'skipped')   # of a RunResult
+RECORD_FIELDS = ('case', 'run', 'arm', 'score', 'checks', 'usd', 'minutes', 'end_reason', 'skipped', 'session',
+                 'skill_started')            # of a RunResult
 SETTING_SOURCES = 'project'                  # neither arm loads the user's settings, plugins or CLAUDE.md
 ANSWER, FILES, BOTH = BENCH_SKILL_WHERE
 PATTERN_FLAGS = re.IGNORECASE | re.MULTILINE | re.DOTALL
@@ -73,7 +76,7 @@ class Entry:
 
 @dataclass(frozen=True)
 class Changes:
-    texts: dict     # relative path with forward slashes -> the text the checks search, in path order
+    texts: dict     # relative path with forward slashes -> the texts the checks search, each by itself; in path order
     skipped: int    # changed files, links and unlisted folders whose text is not in `texts`
 
 
@@ -91,6 +94,8 @@ class Outcome:
     answer: str
     changes: Changes
     minutes: float | None
+    error: TreeKillError | None = None   # stops the call, after the run is recorded
+    billed: object = None       # the `total_cost_usd` of claude's answer, unchecked
 
 
 @dataclass(frozen=True)
@@ -106,6 +111,7 @@ class RunResult:
     skipped: int                # see Changes
     model_ids: tuple
     skill_started: bool | None  # None: a without-arm run, or no transcript to tell by
+    session: str                # the session id the run was given
 
 
 def text_field(source, where, data, key):
@@ -215,30 +221,42 @@ def decoded(data):
 
 
 def added_lines(before, after):
-    """The lines of the text `after` that `before` does not hold as often, without their line endings."""
-    held = Counter(before.splitlines())
-    added = []
-    for line in after.splitlines():
-        if held[line]:
-            held[line] -= 1
-        else:
-            added.append(line)
-    return '\n'.join(added)
+    """The lines of the text `after` that `before` does not hold as often, without their line endings, as one text
+    for each block of them that stand together in `after`."""
+    old, new = before.splitlines(), after.splitlines()
+    kept = {number for _, start, size in SequenceMatcher(None, old, new).get_matching_blocks()
+            for number in range(start, start + size)}   # in place: such a line never breaks a block of new ones
+    moved = Counter(old) - Counter(new[number] for number in kept)
+    blocks, block = [], []
+    for number, line in enumerate(new):
+        if number not in kept and not moved[line]:
+            block.append(line)
+            continue
+        if number not in kept:
+            moved[line] -= 1
+        if block:
+            blocks.append('\n'.join(block))
+            block = []
+    if block:
+        blocks.append('\n'.join(block))
+    return tuple(blocks)
 
 
 def changed_files(before, root):
     """The Changes of the scratch repository `root` since the snapshot `before`. A deleted file is neither added
-    nor changed. A change is skipped and counted when its bytes are not read now (see Entry), when its bytes
-    before the run are not known, or past BENCH_SKILL_MAX_FILES. Once that many texts are held, a path that
-    `before` does not hold is counted without being opened."""
+    nor changed, and a new file with the bytes of a file in `before` (a rename or a copy) has no new text. A change
+    is skipped and counted when its bytes are not read now (see Entry), when its bytes before the run are not
+    known, or past BENCH_SKILL_MAX_FILES. Once that many texts are held, a path that `before` does not hold is
+    counted without being opened."""
     texts, skipped = {}, 0
+    held = {entry.data for entry in before.values() if entry.data is not None}
     for relative, path in sorted(list_paths(root).items()):
         old = before.get(relative)
         if old is None and len(texts) == BENCH_SKILL_MAX_FILES:
             skipped += 1
             continue
         entry = listed_entry(path)
-        if old == entry:
+        if old == entry or (old is None and entry.data in held):
             continue
         was_hidden = any(f'{parent.as_posix()}/' in before for parent in PurePosixPath(relative).parents)
         unknown_before = was_hidden or (old is not None and old.data is None)
@@ -247,7 +265,7 @@ def changed_files(before, root):
         elif old is not None:
             texts[relative] = added_lines(decoded(old.data), decoded(entry.data))
         else:
-            texts[relative] = decoded(entry.data)
+            texts[relative] = (decoded(entry.data),)
     return Changes(texts, skipped)
 
 
@@ -257,7 +275,8 @@ def score_run(case, answer, changes):
     for check in case.checks:
         pattern = re.compile(check.pattern, PATTERN_FLAGS)
         in_answer = check.where in (ANSWER, BOTH) and pattern.search(answer) is not None
-        in_files = check.where in (FILES, BOTH) and any(pattern.search(text) for text in changes.texts.values())
+        in_files = check.where in (FILES, BOTH) and any(pattern.search(text)
+                                                       for texts in changes.texts.values() for text in texts)
         passed[check.name] = in_answer or in_files
     return Score(passed, 100 * sum(passed.values()) / len(passed))
 
@@ -293,7 +312,9 @@ def end_reason(run):
 
 def run_once(case, *, runner, snapshot, model, budget, timeout):
     """Run `case` once in a new scratch repository with a new empty anomaly home and data folder, all deleted
-    afterwards, also when the run fails; returns its Outcome, with the session id the run was given."""
+    afterwards, also when the run fails; returns its Outcome, with the session id the run was given. A folder that
+    cannot be deleted is only named on standard error. A run whose process tree cannot be killed at the time limit
+    has an Outcome with that error and no answer or changes."""
     session = str(uuid.uuid4())
     holder = Path(tempfile.mkdtemp(prefix='anomaly-bench-skill-'))
     try:
@@ -304,19 +325,29 @@ def run_once(case, *, runner, snapshot, model, budget, timeout):
         gitrepo.run(repo, 'init', '-q', '-b', SCRATCH_BRANCH)
         scratch_commit(repo, SCRATCH_MESSAGE)
         before = take_snapshot(repo)
-        run = runner.run(scratch=repo, snapshot=snapshot, home=home, data=data, prompt=case.prompt, model=model,
-                         max_budget_usd=str(budget), timeout=timeout, run_limited=run_limited,
-                         setting_sources=SETTING_SOURCES, session_id=session)
+        try:
+            run = runner.run(scratch=repo, snapshot=snapshot, home=home, data=data, prompt=case.prompt, model=model,
+                             max_budget_usd=str(budget), timeout=timeout, run_limited=run_limited,
+                             setting_sources=SETTING_SOURCES, session_id=session)
+        except TreeKillError as error:
+            return Outcome(session, 'time limit', '', Changes({}, 0), None, error)
         return Outcome(session, end_reason(run), run['result_text'], changed_files(before, repo),
-                       whole_run_minutes(run))
+                       whole_run_minutes(run), billed=run['answer'].get('total_cost_usd'))
     finally:
-        remove_tree(holder)
+        try:
+            remove_tree(holder)
+        except OSError as error:   # a locked file must not cost a paid run its record, nor hide another error
+            print(f'bench skill: cannot delete the scratch folder {holder}: {error}', file=sys.stderr)
 
 
-def run_dollars(cost):
-    """The dollars of a run with the session_cost `cost`, or None when unknown: no transcript of it, or a call with
-    no price."""
-    return None if cost is None or cost['unpriced_calls_by_model'] else cost['total']
+def run_dollars(cost, billed):
+    """The dollars of a run: the larger of the total of its session_cost `cost` and `billed`, the `total_cost_usd`
+    of claude's answer, when that is a number. None when unknown: no transcript of the run, or a call with no
+    price."""
+    if cost is None or cost['unpriced_calls_by_model']:
+        return None
+    billed = records.number(billed)
+    return cost['total'] if billed is None else max(cost['total'], billed)
 
 
 def run_models(cost):
@@ -334,32 +365,37 @@ def skill_started(skill, session, projects, ticket_key):
 
 
 def run_job(case, number, snapshot, *, projects, ticket_key, **options):
-    """The RunResult of one job of job_plan; `options` go to run_once."""
+    """(RunResult, Outcome.error) of one job of job_plan; `options` go to run_once."""
     outcome = run_once(case, snapshot=snapshot, **options)
     cost = session_cost(outcome.session, projects, ticket_key)
     score = score_run(case, outcome.answer, outcome.changes) if outcome.end_reason == 'ok' else None
     started = None if snapshot is None else skill_started(case.skill, outcome.session, projects, ticket_key)
-    return RunResult(case.name, number, 'without' if snapshot is None else 'with',
-                     None if score is None else score.score, None if score is None else score.passed,
-                     run_dollars(cost), outcome.minutes, outcome.end_reason, outcome.changes.skipped,
-                     run_models(cost), started)
+    result = RunResult(case.name, number, 'without' if snapshot is None else 'with',
+                       None if score is None else score.score, None if score is None else score.passed,
+                       run_dollars(cost, outcome.billed), outcome.minutes, outcome.end_reason, outcome.changes.skipped,
+                       run_models(cost), started, outcome.session)
+    return result, outcome.error
 
 
-def run_jobs(jobs, results, *, total_usd, **options):
-    """Run the jobs of job_plan in order, add the RunResult of each to `results` and print its dollars; `options` go
-    to run_job. Each run may spend at most what is left of `total_usd`. The call stops, says why and returns 1 when
-    nothing is left before a run, or when the cost of a run is unknown; else 0."""
+def run_jobs(jobs, results, *, total_usd, keep, **options):
+    """Run the jobs of job_plan in order, add the RunResult of each to `results`, hand them all to `keep` and print
+    its dollars; `options` go to run_job. Each run may spend at most what is left of `total_usd`. The call stops,
+    says why and returns 1 when nothing is left before a run, or when the cost of a run is unknown; else 0. The
+    error of a run (Outcome.error) is raised once the run is kept."""
     left = total_usd
     for started, (case, number, snapshot) in enumerate(jobs):
         if left <= 0:
             return stop('the money limit is used up', len(jobs) - started)
-        result = run_job(case, number, snapshot, budget=left, **options)
+        result, error = run_job(case, number, snapshot, budget=left, **options)
         results.append(result)
+        keep(results)
         cost = 'cost unknown' if result.usd is None else f'${result.usd:.2f}'
         print(f'{case.name} run {number} {result.arm}: {cost}')
+        if error is not None:
+            raise error
         if result.usd is None:
             return stop('the cost of a run is unknown', len(jobs) - started - 1)
-        left = round(left - result.usd, 6)   # the recorded cost has 6 decimals; a float residue would start a run
+        left = round(left - result.usd, 6)   # rounded: a float residue would start a run
     return 0
 
 
@@ -433,24 +469,35 @@ def report_lines(cases, results):
     return lines
 
 
-def write_results(path, sha, results):
-    """Write the result file of one call to `path` and print the path; `sha` is the git commit of the with-arm's
-    plugin folder, or None."""
-    record = {'plugin': VERSION, 'sha': sha, 'model_ids': model_ids(results),
+def plugin_version(plugin):
+    """The `version` text of the manifest of the plugin folder `plugin`, or None when there is none to read."""
+    try:
+        version = json.loads((plugin / flags.MANIFEST).read_text(encoding='utf-8')).get('version')
+    except (OSError, ValueError, AttributeError, RecursionError):
+        return None
+    return version if isinstance(version, str) and version.strip() else None
+
+
+def write_results(path, about, results):
+    """Write the result file of one call to `path`; `about` holds what the file says of the with-arm's plugin
+    folder: `plugin` (its version), `sha` and `dirty` (see plugin_state)."""
+    record = {**about, 'model_ids': model_ids(results),
               'runs': [{field: getattr(result, field) for field in RECORD_FIELDS} for result in results]}
     try:
         write_record(path, record)
     except OSError as error:
         raise RecordError(f'bench skill: cannot write the result file {path}: {error}') from None
-    print(f'result: {path}')
 
 
-def keep_results(path, sha, results):
-    """write_results while another error is on its way out: a failed write is only said, so that error stays."""
+def keep_results(path, about, results):
+    """write_results where the call goes on, or another error is on its way out: a failed write is only said, and
+    False returned."""
     try:
-        write_results(path, sha, results)
+        write_results(path, about, results)
     except RecordError as error:
         print(error, file=sys.stderr)
+        return False
+    return True
 
 
 def run_command(args, environ):
@@ -469,6 +516,8 @@ def run_command(args, environ):
     plugin = Path(args.plugin).resolve() if args.plugin else paths.DEFAULT_PLUGIN_ROOT
     if not plugin.is_dir():
         raise RecordError(f'bench skill: no plugin folder {plugin}')
+    if not (plugin / flags.MANIFEST).is_file():   # else both arms may run without the plugin
+        raise RecordError(f'bench skill: no {flags.MANIFEST.as_posix()} in the plugin folder {plugin}')
     if args.max_total_usd is None:
         raise RecordError('bench skill: a run needs --max-total-usd')
     for flag, value in (('--max-total-usd', args.max_total_usd), ('--max-minutes', args.max_minutes)):
@@ -480,17 +529,21 @@ def run_command(args, environ):
     cases = [load_case(folder / name) for name in ([args.case] if args.case else names)]
     data = paths.resolve_data(args.data, environ, resolution.home)
     path = data / RESULT_FOLDER / f'{args.now:%Y%m%d-%H%M%S}-{uuid.uuid4().hex}.json'
-    sha, _ = plugin_state(plugin)   # before any run: a git failure costs nothing
+    sha, dirty = plugin_state(plugin)   # before any run: a git failure costs nothing
+    about = {'plugin': plugin_version(plugin), 'sha': sha, 'dirty': dirty}
     results = []
     try:
         stopped = run_jobs(job_plan(cases, args.runs, plugin), results, total_usd=args.max_total_usd,
                            projects=paths.resolve_projects(None, environ),
                            ticket_key=profile.ticket_key_pattern(profile.load_profile(resolution.home)),
-                           runner=resolution.host.replay, model=args.model, timeout=args.max_minutes * 60)
+                           runner=resolution.host.replay, model=args.model, timeout=args.max_minutes * 60,
+                           keep=partial(keep_results, path, about))
         for line in report_lines(cases, results):
             print(line)
     except BaseException:
-        keep_results(path, sha, results)
+        if keep_results(path, about, results):
+            print(f'result: {path}')
         raise
-    write_results(path, sha, results)
+    write_results(path, about, results)
+    print(f'result: {path}')
     return 1 if stopped or any(result.score is None for result in results) else 0

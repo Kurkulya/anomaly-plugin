@@ -9,7 +9,7 @@
     },
     {
       "name": "asks about the timing",
-      "pattern": "(?:\\bhow (?:often|frequently|long|soon|many (?:days|weeks|months))\\b|\\b(?:what|which) (?:interval|schedule|frequency|threshold|period|cadence)\\b|\\bwhen (?:should|do|does|would|will|is|are|can|must)\\b[^?\\n]{0,60}\\b(?:e-?mail(?:ed)?|remind(?:er|ed)?s?|send|sent|arrive|go out)\\b|\\b(?:daily|weekly|monthly|days|weeks|months)\\b)[^?\\n]{0,160}\\?",
+      "pattern": "(?:\\bhow (?:often|frequently|long|soon|many (?:days|weeks|months))\\b|\\b(?:what|which) (?:interval|schedule|frequency|threshold|period|cadence)\\b|\\bwhen (?:should|do|does|would|will|is|are|can|must)\\b[^?\\n]{0,60}\\b(?:e-?mail(?:ed)?|remind(?:er|ed)?s?|send|sent|arrive|go out)\\b|\\b(?:daily|weekly|monthly|days|weeks|months)\\b)[^?\\n]{0,160}\\?|^- \\*\\*[A-Z]\\)\\*\\*(?:[^`\\n]|`[^`\\n]*`)*?\\b(?:days|weeks|months)\\b",
       "where": "answer"
     }
   ]

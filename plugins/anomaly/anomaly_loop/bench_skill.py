@@ -1,5 +1,9 @@
 """The skill eval cases: read a case folder, find the files a run added or changed, score the final answer and
-those files against the case's checks, and take the mean of an arm.
+those files against the case's checks, take the mean of an arm, and run `bench skill`.
+
+`bench skill` runs a case through the host's headless runner once with the plugin and once without it, in that
+order, each run in its own scratch repository with its own empty anomaly home and data folder, all deleted after
+it. It prints the dollars of each run and keeps the whole call under `--max-total-usd`; it does not score the runs.
 
 A case folder holds `case.json`, `repo/`, the scratch repository a run starts from, and `samples/`, which the
 loader does not read. `case.json` is
@@ -11,19 +15,26 @@ pass."""
 import json
 import os
 import re
+import shutil
 import stat
+import sys
+import tempfile
+import uuid
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-from . import files
-from .bench import known_mean
-from .constants import (BENCH_SKILL_MAX_FILE_BYTES, BENCH_SKILL_MAX_FILES, BENCH_SKILL_MIN_CHECKS,
+from . import files, flags, gitrepo, paths, ports, profile
+from .bench import SCRATCH_BRANCH, SCRATCH_MESSAGE, known_mean, run_limited, scratch_commit, session_cost
+from .bench_run import BENCH_FOLDER, remove_tree
+from .constants import (BENCH_MAX_RUNS, BENCH_SKILL_MAX_FILE_BYTES, BENCH_SKILL_MAX_FILES, BENCH_SKILL_MIN_CHECKS,
                         BENCH_SKILL_WHERE)
 from .files import RecordError
 
 CASE_FILE = 'case.json'
 CASE_REPO = 'repo'
+CASES_FOLDER = 'skill'                       # in BENCH_FOLDER: one folder per case
+SETTING_SOURCES = 'project'                  # neither arm loads the user's settings, plugins or CLAUDE.md
 ANSWER, FILES, BOTH = BENCH_SKILL_WHERE
 PATTERN_FLAGS = re.IGNORECASE | re.MULTILINE | re.DOTALL
 
@@ -220,3 +231,95 @@ def score_run(case, answer, changes):
 def arm_score(scores):
     """The mean of the run scores that are not None (a run without a score is None), or None when every one is."""
     return known_mean(scores)
+
+
+def case_names(folder):
+    """The names of the case folders in `folder`, sorted; none when it is missing."""
+    return sorted(path.name for path in folder.iterdir() if path.is_dir()) if folder.is_dir() else []
+
+
+def job_plan(cases, runs, plugin):
+    """The runs of one call, in order: (case, run number, plugin folder or None), the with-arm first in each pair."""
+    return [(case, number, snapshot) for case in cases for number in range(1, runs + 1)
+            for snapshot in (plugin, None)]
+
+
+def run_once(case, *, runner, snapshot, model, budget, timeout):
+    """Run `case` once in a new scratch repository with a new empty anomaly home and data folder, all deleted
+    afterwards, also when the run fails; returns the session id the run was given."""
+    session = str(uuid.uuid4())
+    holder = Path(tempfile.mkdtemp(prefix='anomaly-bench-skill-'))
+    try:
+        repo, home, data = holder / 'repo', holder / 'home', holder / 'data'
+        shutil.copytree(case.repo, repo)
+        home.mkdir()
+        data.mkdir()
+        gitrepo.run(repo, 'init', '-q', '-b', SCRATCH_BRANCH)
+        scratch_commit(repo, SCRATCH_MESSAGE)
+        runner.run(scratch=repo, snapshot=snapshot, home=home, data=data, prompt=case.prompt, model=model,
+                   max_budget_usd=str(budget), timeout=timeout, run_limited=run_limited,
+                   setting_sources=SETTING_SOURCES, session_id=session)
+    finally:
+        remove_tree(holder)
+    return session
+
+
+def run_dollars(session, projects, ticket_key):
+    """The dollars of the run with `session`, or None when unknown: no transcript of it, or a call with no price."""
+    cost = session_cost(session, projects, ticket_key)
+    return None if cost is None or cost['unpriced_calls_by_model'] else cost['total']
+
+
+def run_jobs(jobs, *, total_usd, projects, ticket_key, **options):
+    """Run the jobs of job_plan in order and print one line for each; `options` go to run_once. Each run may spend
+    at most what is left of `total_usd`. The call stops, says why and returns 1 when nothing is left before a run,
+    or when the cost of a run is unknown; else 0."""
+    left = total_usd
+    for started, (case, number, snapshot) in enumerate(jobs):
+        if left <= 0:
+            return stop('the money limit is used up', len(jobs) - started)
+        session = run_once(case, snapshot=snapshot, budget=left, **options)
+        dollars = run_dollars(session, projects, ticket_key)
+        arm = 'without' if snapshot is None else 'with'
+        cost = 'cost unknown' if dollars is None else f'${dollars:.2f}'
+        print(f'{case.name} run {number} {arm}: {cost}')
+        if dollars is None:
+            return stop('the cost of a run is unknown', len(jobs) - started - 1)
+        left -= dollars
+    return 0
+
+
+def stop(reason, not_started):
+    print(f'stopped: {reason}; {flags.plural(not_started, "run")} not started', file=sys.stderr)
+    return 1
+
+
+def run_command(args, environ):
+    if args.all and args.case:
+        raise RecordError(f'bench skill: --all and the case {args.case} together; choose one')
+    folder = paths.DEFAULT_PLUGIN_ROOT.joinpath(*BENCH_FOLDER, CASES_FOLDER)
+    names = case_names(folder)
+    if not (args.all or args.case):
+        for line in names or [f'no cases in {folder}']:
+            print(line)
+        return 0
+    if args.case and args.case not in names:
+        raise RecordError(f'bench skill: unknown case {args.case}; the cases are: {", ".join(names) or "none"}')
+    if not 1 <= args.runs <= BENCH_MAX_RUNS:
+        raise RecordError(f'bench skill: --runs takes 1 to {BENCH_MAX_RUNS} runs, not {args.runs}')
+    plugin = Path(args.plugin).resolve() if args.plugin else paths.DEFAULT_PLUGIN_ROOT
+    if not plugin.is_dir():
+        raise RecordError(f'bench skill: no plugin folder {plugin}')
+    if args.max_total_usd is None:
+        raise RecordError('bench skill: a run needs --max-total-usd')
+    for flag, value in (('--max-total-usd', args.max_total_usd), ('--max-minutes', args.max_minutes)):
+        if not value > 0:   # not `<= 0`: that lets nan through
+            raise RecordError(f'bench skill: {flag} must be above 0, not {value:g}')
+    resolution = ports.checked(ports.resolve(paths.resolve_home(args.home, environ), host=args.host, environ=environ))
+    if resolution.host.replay is None:
+        raise RecordError(f'bench skill: no headless runner for host {resolution.host_name}')
+    cases = [load_case(folder / name) for name in ([args.case] if args.case else names)]
+    return run_jobs(job_plan(cases, args.runs, plugin), total_usd=args.max_total_usd,
+                    projects=paths.resolve_projects(None, environ),
+                    ticket_key=profile.ticket_key_pattern(profile.load_profile(resolution.home)),
+                    runner=resolution.host.replay, model=args.model, timeout=args.max_minutes * 60)

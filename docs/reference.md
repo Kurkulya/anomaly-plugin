@@ -2673,7 +2673,7 @@ and prints the result. The frozen tickets, the snapshots and the bench home stay
 repository. It dispatches through the
 active host's plug-5 `ReplayRunner` (`host.replay`, currently `hosts/claude/replay.py`); hosts with
 `host.replay is None` (any non-Claude host) are refused before any scratch repository is created
-([`bench.py:1125`](../plugins/anomaly/anomaly_loop/bench.py#L1125), exit 2).
+([`bench.py:1143`](../plugins/anomaly/anomaly_loop/bench.py#L1143), exit 2).
 
 ```
 anomaly bench replay <config.json>
@@ -3630,7 +3630,7 @@ its name.
 - `ports`: print the adapter of every port, the repo-layer commands, the model roles, the user stops, the MR size budget and the ticket limit
 - `host install`: install host-ready skills and agents for an AI runtime host
 - `profile set|explain`: write the profile one key at a time, or explain a key
-- `bench score|facts|replay|run`: score a reviewer or reader agent against a bench fixture, or replay frozen tickets headless under a plugin snapshot, or run plugin sets or a user fixture headless
+- `bench score|facts|replay|run|skill`: score a reviewer or reader agent against a bench fixture, or replay frozen tickets headless under a plugin snapshot, or run plugin sets or a user fixture headless, or run skill eval cases with and without the plugin
 - `check pre-merge|pre-push|stories|slice|subagent-bash`: check the invariants the pipeline enforces
 - `seams prune|add`: keep a seam ledger true after a merge (pending verdict)
 - `ci watch|log`: watch the CI pipeline of a commit, or read its failure log

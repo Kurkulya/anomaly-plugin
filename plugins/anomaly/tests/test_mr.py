@@ -14,20 +14,22 @@ Ticket 07 adds `mr put`, `ready`, `show`, `reviewed` and `verified`. The two ada
 fakes sort a call by the words of its arguments (create, update, ready or show), not by one argument list, so an
 adapter may use `gh pr ...`, `glab mr ...` or `glab api ...`."""
 import collections
+import contextlib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import tempfile
 import unittest
 from datetime import date
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from unittest import mock
 
-from anomaly_loop import held, mr
+from anomaly_loop import denied, glab, held, mr
 from anomaly_loop.files import RecordError
-from tests.fixtures import GitFixture, assert_cli_error, run_cli, write_text
+from tests.fixtures import GitFixture, assert_cli_error, posix_terminal, run_cli, write_text
 from tests.test_check import slice_ticket
 from tests.test_ci import FakeGlab
 
@@ -864,6 +866,8 @@ MR_TITLE = 'feat(ABC-7): show the widget list'
 MR_BODY_LINE = 'readers of the widget list stop seeing stale rows'
 MR_BODY_FILE = f'Title: {MR_TITLE}\n\n## Why\n\n{MR_BODY_LINE}\n'
 TOOL_FAILURE = 'the tool refused: the title is not allowed here'
+BLOCKED_TEXT = 'open /home/u/.config/glab-cli/config.yml: permission denied'   # a file glab may not open
+REAL_GLAB_RUN = glab.run   # taken before any test fakes it
 Call = collections.namedtuple('Call', 'args text kind')
 
 
@@ -1799,6 +1803,173 @@ class FinishTest(MrCase):
             os.link(self.finish_file, self.root / 'second.md')
             assert_cli_error(self, self.finish('--open', ANSWERED), 'finish.md is a hard link, refused')
         self.assertEqual(self.finish_file.read_bytes(), b'Open: old item\n')
+
+
+class BlockedGlabTest(PutSetup, MrCase):
+    """A `glab` that the sandbox blocks. The fake stands at `subprocess.run`, so the wrapper's own reading of a start
+    failure and of the tool's text is what runs; git still runs for real. Every path is in POSIX form and the machine
+    reads as POSIX (`posix_terminal`), so the terminal line is possible on any OS."""
+    ADAPTER = 'glab'
+    # (action, the MR file has an MR line, the kind of the call that is blocked)
+    CALLS = (('put', True, 'show'), ('put', True, 'update'), ('put', False, 'create'),
+             ('ready', True, 'show'), ('ready', True, 'ready'), ('show', True, 'show'))
+
+    @contextlib.contextmanager
+    def glab_fails(self, outcome, blocked):
+        """Every `glab` call that `blocked(args)` picks ends in `outcome` (an exception, or the stderr text of a
+        failed call); any other call is answered by FakeMrGlab."""
+        real = subprocess.run
+
+        def fake(command, *args, **kwargs):
+            if Path(command[0]).stem != 'glab':
+                return real(command, *args, **kwargs)
+            call = command[1:]
+            if not blocked(call):
+                return self.glab.run(*call)
+            self.glab.records.append(record(call, kwargs))
+            if isinstance(outcome, Exception):
+                raise outcome
+            return finished('glab', call, code=1, stderr=outcome)
+
+        self.glab.records.clear()
+        with mock.patch('anomaly_loop.glab.run', REAL_GLAB_RUN), mock.patch('subprocess.run', fake), \
+                mock.patch('anomaly_loop.glab.pause', self.glab.pauses.append):
+            yield
+
+    def state_of(self, link):
+        """The unit folder, its MR file holding an MR line and an older Ready line, or absent without `link`."""
+        folder = self.unit()
+        (folder / 'mr.md').unlink(missing_ok=True)
+        if link:
+            write_text(folder / 'mr.md', f'MR: {self.link}\nReady: {"a" * 40} feat/old\n')
+        return folder
+
+    def argv(self, action, target, *flags):
+        return ['mr', action, target.as_posix(), *flags, '--repo', self.repo.root.as_posix()]
+
+    def run_blocked(self, argv, home=True, environ=None):
+        return run_cli(*argv, *(['--home', self.home.as_posix()] if home else []), environ=environ)
+
+    def terminal_lines(self, out):
+        return [line for line in out.splitlines() if line.startswith(denied.PREFIX)]
+
+    def assert_refused_as_before(self, result):
+        assert_cli_error(self, result)
+        self.assertEqual(self.terminal_lines(result[1]), [], result)
+
+    def test_a_blocked_view_or_write_prints_the_terminal_line_once_exits_6_and_leaves_the_mr_file(self):
+        outcomes = (('a file it may not open', BLOCKED_TEXT, BLOCKED_TEXT),
+                    ('cannot start', PermissionError(13, 'Permission denied'), 'cannot run glab: '))
+        for name, outcome, cause in outcomes:
+            for action, link, kind in self.CALLS:
+                with self.subTest(outcome=name, action=action, link=link, blocked=kind):
+                    folder = self.state_of(link)
+                    before = (folder / 'mr.md').read_bytes() if link else None
+                    with posix_terminal(), self.glab_fails(outcome, lambda call: classify(call) == kind):
+                        code, out, err = self.run_blocked(self.argv(action, folder))
+                    self.assertTrue(self.calls(kind), self.glab.records)
+                    self.assertEqual(code, 6, (out, err))
+                    self.assertEqual(len(self.terminal_lines(out)), 1, (out, err))
+                    notes = [line for line in err.splitlines() if line.startswith('note: ')]
+                    self.assertEqual(len(notes), 1, (out, err))
+                    self.assertIn(cause, notes[0])
+                    if link:
+                        self.assertEqual((folder / 'mr.md').read_bytes(), before)
+                    else:
+                        self.assertFalse((folder / 'mr.md').exists())
+
+    def test_the_note_on_the_cause_replaces_a_character_that_could_hide_the_terminal_line(self):
+        argv = self.argv('show', self.state_of(True))
+        with posix_terminal(), self.glab_fails(f'{BLOCKED_TEXT}\x1b[8m', lambda call: True):
+            code, out, err = self.run_blocked(argv)
+        self.assertEqual(code, 6, (out, err))
+        self.assertNotIn('\x1b', err)
+        self.assertIn(f'{BLOCKED_TEXT}?[8m', err)
+
+    def test_the_terminal_line_repeats_the_call_from_the_current_folder_with_confirmed_only_when_it_had_it(self):
+        for action, flags in (('put', ()), ('put', ('--confirmed',)), ('ready', ()), ('ready', ('--confirmed',)),
+                              ('show', ())):
+            with self.subTest(action=action, flags=flags):
+                argv = [*self.argv(action, self.state_of(True), *flags), '--home', self.home.as_posix()]
+                with posix_terminal('/home/u/my work'), self.glab_fails(BLOCKED_TEXT, lambda call: True):
+                    code, out, err = run_cli(*argv)
+                expected = denied.PREFIX + "cd '/home/u/my work' && " + shlex.join(
+                    ['/usr/bin/python3', '/opt/anomaly/scripts/anomaly.py', *argv])
+                self.assertEqual(self.terminal_lines(out), [expected], (code, err))
+
+    def test_the_terminal_line_of_a_call_without_home_ends_with_the_home_the_call_used(self):
+        for action in ('put', 'ready', 'show'):
+            with self.subTest(action=action):
+                argv = self.argv(action, self.state_of(True))
+                with posix_terminal(), self.glab_fails(BLOCKED_TEXT, lambda call: True):
+                    code, out, err = self.run_blocked(argv, home=False,
+                                                      environ={'ANOMALY_HOME': self.home.as_posix()})
+                expected = denied.PREFIX + 'cd /home/u/work/app && ' + shlex.join(
+                    ['/usr/bin/python3', '/opt/anomaly/scripts/anomaly.py', *argv, '--home', self.home.as_posix()])
+                self.assertEqual(self.terminal_lines(out), [expected], (code, err))
+
+    def test_any_other_glab_failure_is_one_anomaly_line_and_exit_2_with_no_terminal_line(self):
+        outcomes = (('not installed', FileNotFoundError()),
+                    ('network error', 'dial tcp: connection refused'),
+                    ('HTTP 403 in the shape of a file error', 'cannot open this project: permission denied (HTTP 403)'))
+        for name, outcome in outcomes:
+            for action, link, kind in self.CALLS:
+                with self.subTest(outcome=name, action=action, link=link, failed=kind):
+                    folder = self.state_of(link)
+                    with posix_terminal(), self.glab_fails(outcome, lambda call: classify(call) == kind):
+                        result = self.run_blocked(self.argv(action, folder))
+                    self.assert_refused_as_before(result)
+
+    def test_on_native_windows_a_blocked_glab_is_one_anomaly_line_and_exit_2_with_no_terminal_line(self):
+        for action, link, kind in self.CALLS:
+            with self.subTest(action=action, link=link, blocked=kind):
+                folder = self.state_of(link)
+                with posix_terminal(), mock.patch('sys.platform', 'win32'), \
+                        self.glab_fails(BLOCKED_TEXT, lambda call: classify(call) == kind):
+                    result = self.run_blocked(self.argv(action, folder))
+                self.assert_refused_as_before(result)
+
+    def test_a_command_that_is_not_safe_to_paste_is_one_anomaly_line_and_exit_2_with_no_terminal_line(self):
+        folder = self.state_of(True)
+        quoted_unit = self.repo.root / '.anomaly' / "o'x-unit"
+        write_text(quoted_unit / 'mr.md', f'MR: {self.link}\n')
+        quoted_home = self.root / "o'x-home"
+        write_text(quoted_home / 'profile.md', (self.home / 'profile.md').read_text(encoding='utf-8'))
+        cases = (('an argument', quoted_unit, contextlib.nullcontext, '/home/u/work/app', None),
+                 ('the current folder', folder, contextlib.nullcontext, "/home/o'x", None),
+                 ('the interpreter path', folder,
+                  lambda: mock.patch.object(denied.sys, 'executable', "/home/o'x/bin/python3"), '/home/u/work/app', None),
+                 ('the script path', folder,
+                  lambda: mock.patch.object(denied, 'ENTRY', PurePosixPath("/home/o'x/anomaly.py")),
+                  '/home/u/work/app', None),
+                 ('the added --home', folder, contextlib.nullcontext, '/home/u/work/app', quoted_home))
+        for name, target, patch, cwd, added_home in cases:
+            with self.subTest(name):
+                environ = {'ANOMALY_HOME': added_home.as_posix()} if added_home else None
+                with posix_terminal(cwd), patch(), self.glab_fails(BLOCKED_TEXT, lambda call: True):
+                    result = self.run_blocked(self.argv('show', target), home=not added_home, environ=environ)
+                self.assertTrue(self.glab.records)
+                self.assert_refused_as_before(result)
+
+    def test_a_blocked_glab_in_cleanup_is_its_units_line_and_exit_2_and_the_next_unit_still_runs(self):
+        units = {}
+        for number, name in ((8, 'a-blocked-unit'), (9, 'b-open-unit')):
+            branch = f'feat/{name}'
+            self.repo.git('branch', branch)
+            units[name] = self.repo.root / '.anomaly' / name
+            link = self.link.replace('/merge_requests/7', f'/merge_requests/{number}')
+            write_text(units[name] / 'mr.md', f'MR: {link}\nReady: {"a" * 40} {branch}\n')
+        blocked = lambda call: call[-1].endswith('/merge_requests/8')
+        common = ['--repo', self.repo.root.as_posix()]
+        with posix_terminal(), self.glab_fails(BLOCKED_TEXT, blocked):
+            with_target = self.run_blocked(['mr', 'cleanup', units['a-blocked-unit'].as_posix(), *common])
+            code, out, err = self.run_blocked(['mr', 'cleanup', *common])
+        self.assert_refused_as_before(with_target)
+        self.assertEqual(code, 2, (out, err))
+        lines = out.splitlines()
+        self.assertEqual(len(lines), 2, out)
+        self.assertTrue(lines[0].startswith('a-blocked-unit: ') and 'permission denied' in lines[0], out)
+        self.assertEqual(lines[1], 'b-open-unit: the MR is open; nothing deleted')
 
 
 if __name__ == '__main__':

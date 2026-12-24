@@ -52,7 +52,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import frontmatter, gitrepo, hosts, paths, profile, repolayer
+from . import frontmatter, gitrepo, glab, hosts, paths, profile, repolayer
 from .constants import (ADD, MODEL_FALLBACKS, MODEL_ROLES, MODELS_KEY, MR_LINES_DEFAULT,
                         MR_LINES_KEY, NAMEABLE_LENSES, OVERRIDE_NONE, PARALLEL_TICKETS_DEFAULT, PARALLEL_TICKETS_KEY,
                         PER_STACK_PORTS, PORTS, REPLACE, REVIEWERS_KEY, USER_STOP_VALUES, USER_STOPS, USER_STOPS_KEY)
@@ -312,12 +312,19 @@ def adapter_name(resolution, name, adapters, kind):
     return adapter.value
 
 
+class ToolDenied(RecordError):
+    """A tool wrapper's error that says the tool is blocked (glab.CiDenied: it may not start, open a file or create
+    a folder, or the sandbox blocks its Mac certificate check), as call_tool raises it."""
+
+
 def call_tool(errors, function, *args, **kwargs):
-    """function(*args, **kwargs), with a tool wrapper's error (one of `errors`) as a RecordError."""
+    """function(*args, **kwargs), with a tool wrapper's error (one of `errors`) as a RecordError; a blocked
+    tool's as ToolDenied."""
     try:
         return function(*args, **kwargs)
     except errors as error:
-        raise RecordError(str(error)) from None
+        kind = ToolDenied if isinstance(error, glab.CiDenied) else RecordError
+        raise kind(str(error)) from None
 
 
 def command(resolution, name):

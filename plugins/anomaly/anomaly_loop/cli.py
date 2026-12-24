@@ -7,7 +7,7 @@ in COMMAND_MODULES beside each top-level name it registers (COMMANDS derives fro
 0 for success, or 1 for a negative result that is not an error (`ticket gate` with an open or unreadable
 blocker, `check pre-merge` with a failed rule, `frontier` with no startable or running ticket and one blocked, `ci` with a red job, `roadmap check` with a problem, `pkg-facts` with a failed fetch or no adapter, `terms-grep` with a page it cannot read); `ci` also returns its own 3 (still running), 4 (the CI tool never answered:
 it prints one `anomaly:` line itself), 5 (no pipeline yet: a plain message, not an error)
-and 6 (the CI tool is denied: it prints one `anomaly:` line itself), documented in its help. A bundle (`build`, `review`) exits with the code of the step it stopped at. 2 is only the error below, with one `anomaly:` line;
+and 6 (the CI tool is denied: it prints one `anomaly:` line itself), documented in its help. `mr put`, `ready` and `show` return 6 too, when `glab` is blocked and they print the terminal line (mr.handed_over). A bundle (`build`, `review`) exits with the code of the step it stopped at. 2 is only the error below, with one `anomaly:` line;
 errors raise UsageError, paths.PathError, records.RecordError, gitrepo.GitError, glab.CiError or OSError and are printed as
 `anomaly: <message>` with exit 2, except that a command wrapped by denied.routed answers an OSError of errno 1, 13 or 30 with the terminal line and exit 0, and a calm command (denied.saved_later, ADR-0076) with a `saved later:` line and exit 0 (neither on native Windows, where it keeps `anomaly:` and exit 2); `progress` turns its read and git errors into JSON warnings with exit 0
 (ADR-0025), except that a `work-units.jsonl` or `metrics.jsonl` that cannot be opened reads as missing, with no
@@ -119,7 +119,7 @@ def main(argv=None, environ=None, now=None):
     except UsageError as error:
         print(f'anomaly: {error}', file=sys.stderr)
         return 2
-    args.argv = argv   # denied.routed prints it as the command to run in a terminal
+    args.argv = argv   # denied.pasted_text makes the command to run in a terminal from it
     args.now = now or datetime.now().astimezone()
     args.today = args.now.date()
     try:

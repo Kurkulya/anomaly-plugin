@@ -60,6 +60,12 @@ When a call would reach the MR tool, `put` and `ready` refuse (exit 2, one error
 the `outward_confirm` user stop is `ask`, unless the call carries `--confirmed`, which ship passes after the user's yes
 (ADR-0056); at `auto` no flag is needed.
 
+When the sandbox blocks `glab` in `put`, `ready` or `show` (its start, a file, a new folder, a Mac certificate check), the
+command writes nothing to the MR file, prints `run in your own terminal: <command>` (`handed_over`: the same call, with
+`--home <the home folder used>` added when it had none) and exits 6 (constants.CI_DENIED). On native Windows, and for a
+command that is not safe to paste, it keeps the `anomaly:` line and exit 2, as every other failure does. `cleanup` is
+not handed over: a blocked `glab` is its unit's error.
+
 The MR file holds the lines `MR: <link>`, `Reviewed: <sha>`, `Verified: <sha>`, `Ready: <sha> <branch>` and
 `Merged: <sha> <branch>`, in this order, and is written only here: `put` sets the first, `reviewed` and `verified` set
 the next two (the ref is resolved to a full commit id through git), `ready` sets the fourth to the full id of the
@@ -92,7 +98,7 @@ from importlib import import_module
 from pathlib import Path
 from typing import NamedTuple
 
-from . import check, constants, files, frontier, gitrepo, held, paths, ports, privacy, records, ticket
+from . import check, constants, denied, files, frontier, gitrepo, held, paths, ports, privacy, records, ticket
 from .constants import TICKET_ADHOC_DIR, TICKET_STATUS_DONE, TICKET_STATUS_HUMAN, TICKET_STATUS_WONTFIX
 from .files import RecordError
 
@@ -161,7 +167,7 @@ def register(commands, common):
             action.add_argument('--confirmed', action='store_true',
                                 help=f'the user said yes to this step; needed while the {OUTWARD_STOP} stop is ask')
         action.add_argument('--repo', help=gitrepo.REPO_HELP)
-        action.set_defaults(handler=handler)
+        action.set_defaults(handler=handed_over(handler))
     for label, handler in ((REVIEWED_LABEL, run_reviewed), (VERIFIED_LABEL, run_verified)):
         gate = actions.add_parser(label.lower(), parents=[common],
                                   help=f'write the {label}: line of mr.md with the full commit id of a ref')
@@ -642,6 +648,26 @@ def run_show(args, environ):
     link, state, draft, _, mergeable = ports.call_tool(ADAPTER_ERRORS, tool.view_mr, project, number, environ=environ)
     print(f'{link}\nstate: {state}{", draft" if draft else ""}\nmergeable: {mergeable}')
     return 0
+
+
+def handed_over(handler):
+    """`handler` (args, environ -> exit code) with a blocked MR tool (ports.ToolDenied) answered by the terminal line
+    of the call (denied.pasted_text) and exit constants.CI_DENIED. A call with no `--home` gets the home it used, since
+    the user's terminal may find another one. The tool's error goes to standard error as one `note:` line, so the
+    cause is seen. With no line to print, the error stands."""
+    def run(args, environ):
+        try:
+            return handler(args, environ)
+        except ports.ToolDenied as error:
+            home = [] if args.home is not None else ['--home', paths.resolve_home(None, environ).as_posix()]
+            pasted = denied.pasted_text([*args.argv, *home])
+            if pasted is None:
+                raise
+            cause = ''.join(char if char.isprintable() else '?' for char in str(error))   # ESC could hide the line
+            print(f'note: the MR tool is blocked: {cause}', file=sys.stderr)
+            print(pasted)
+            return constants.CI_DENIED
+    return run
 
 
 def ready_units(repo):

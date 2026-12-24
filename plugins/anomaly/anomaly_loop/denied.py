@@ -1,7 +1,8 @@
 """The route of a denied home write (D-17): a write the sandbox or the file mode refuses prints one line with the
 exact command, for a person to run in their own terminal, and the command exits 0 having written nothing more. A calm
 command (saved_later, ADR-0076) prints a `saved later: <kind> <record>` line instead, which backfill rebuilds; exit 0.
-Any other OSError, and every OSError on native Windows (no sandbox there), keeps the `anomaly: <message>` line and exit 2."""
+Any other OSError, and every OSError on native Windows (no sandbox there), keeps the `anomaly: <message>` line and exit 2.
+A blocked MR tool (`mr put`, `ready`, `show`) prints the same line (pasted_text) but exits 6, not 0; see mr.handed_over."""
 import errno
 import os
 import shlex
@@ -24,8 +25,12 @@ def is_denied(error):
     return isinstance(error, OSError) and error.errno in DENIED_ERRNOS
 
 
+def is_native_windows():
+    return sys.platform == 'win32'
+
+
 def is_sandbox_denied(error):
-    return sys.platform != 'win32' and is_denied(error)
+    return not is_native_windows() and is_denied(error)
 
 
 def saved_later(error, kind, records):
@@ -74,26 +79,37 @@ def line(argv):
     return PREFIX + f'cd {shlex.quote(os.getcwd())} && ' + shlex.join([sys.executable, str(ENTRY), *argv])
 
 
+def pasted_text(argv):
+    """What to print so a person runs `argv` in their own terminal: the line, followed for a line that spans several
+    lines (an argument with a newline) by `note: the command above spans <n> lines; paste all of them`. None on
+    native Windows, for a command that is not safe to paste, and when the current folder no longer exists."""
+    if is_native_windows():
+        return None
+    try:
+        if not pasteable(argv):
+            return None
+        pasted = line(argv)
+    except OSError:   # the current folder was deleted: os.getcwd() fails
+        return None
+    if '\n' in pasted:
+        pasted += f'\nnote: the command above spans {pasted.count(chr(10)) + 1} lines; paste all of them'
+    return pasted
+
+
 def routed(handler):
     """`handler` (args, environ -> exit code) with a denied write answered by the line and exit 0; args.argv is
     the command line cli.main parsed. Any other error goes on to cli.main; so does a denied write on native Windows
     (`is_sandbox_denied` is false there): it is not routed, and neither is one whose current folder no longer exists.
-    A line that spans several lines (an argument with a newline) is followed by
-    `note: the command above spans <n> lines; paste all of them`."""
+    pasted_text owns what is printed."""
     def run(args, environ):
         try:
             return handler(args, environ)
         except OSError as error:
             if not is_sandbox_denied(error):
                 raise
-            try:
-                pasted = line(args.argv) if pasteable(args.argv) else None
-            except OSError:   # the current folder was deleted: os.getcwd() fails, so the original error stands
-                raise error
+            pasted = pasted_text(args.argv)
             if not pasted:
                 raise
             print(pasted)
-            if '\n' in pasted:
-                print(f'note: the command above spans {pasted.count(chr(10)) + 1} lines; paste all of them')
             return 0
     return run

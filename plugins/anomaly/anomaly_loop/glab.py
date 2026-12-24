@@ -6,8 +6,10 @@ The merge request calls of the `glab` adapter of the `mr` port are at the end of
 The tool's JSON is read here, in Python. A call that fails with a network error is retried
 (constants.CI_ATTEMPTS tries); when every try fails the error is CiUnreachable, which `ci watch`
 and `ci log` turn into their own exit code, so that a dead watch can never read as a green
-pipeline. A tool that may not start, or a failed call that names a file it may not open, is
-CiDenied, which they turn into another one. Any other failure is a plain CiError. Only network
+pipeline. A tool that may not start, or a failed call (a read or a write) that names a file it may
+not open or a folder it may not create, or that shows the Mac certificate check the sandbox blocks,
+is CiDenied, which they turn into another one, as `mr put`, `ready` and `show` do with
+their terminal line. Any other failure is a plain CiError. Only network
 errors are retried. Nothing here reads the clock: the pause between tries is `pause`, so tests
 replace it.
 """
@@ -30,15 +32,26 @@ NETWORK_ERROR = re.compile(
     r'|\bHTTP[ /]?(?:429|5\d\d)\b|bad gateway|service unavailable|gateway time-?out|too many requests'
     r'|internal server error',
     re.IGNORECASE)
-# What a failed call says when the operating system blocks a file, as under a sandbox: `open`, the
-# path, the error. A bare "permission denied" or "operation not permitted" (a dial) does not match,
-# and an answer that names an HTTP 4xx status, or a 401 or 403 by its reason phrase (HTTP_REFUSAL),
-# is never read as denied. The exact glab wording on a sandboxed host is unconfirmed: a failure it
-# does not match is not CiDenied, so it also never reads as green.
-FILE_DENIED = re.compile(
-    r'\bopen (?:(?!: )[^\n])+: (?:permission denied|operation not permitted|read-only file system)',
-    re.IGNORECASE)
-HTTP_REFUSAL = re.compile(r'\bHTTP(?:/\d(?:\.\d)?)?[ /]?4\d\d\b|\b401 unauthorized\b|\b403 forbidden\b', re.IGNORECASE)
+# What a failed call says when the operating system blocks a file or a folder, as under a sandbox:
+# `open` or `mkdir`, the path, the error, on one line. A bare "permission denied" or "operation not
+# permitted" (a dial) does not match, and an answer that names an HTTP 4xx status, or a 401 or 403 by
+# its reason phrase (HTTP_REFUSAL), is never read as denied. The config file text was seen on a real
+# macOS sandbox; the mkdir and OSStatus texts were not. A failure that neither this nor SANDBOX_DENIED
+# matches is not CiDenied, so it also never reads as green.
+DENIED_REASONS = 'permission denied|operation not permitted|read-only file system'
+FILE_DENIED = re.compile(rf'\b(?:open|mkdir) (?:(?!: )[^\n])+: (?:{DENIED_REASONS})', re.IGNORECASE)
+# The other texts of a sandbox. `open` or `mkdir`, an absolute path and the error, where a line break
+# may stand for any space and may also cut the path. And the status of the Mac certificate check,
+# which names no file; a real certificate problem on a Mac can give it too. The path may run over
+# several lines, so a later line with a reason can read as denied when an absolute path stands before
+# it: accepted, since a denied call never reads as green.
+WRAPPED_REASONS = DENIED_REASONS.replace(' ', r'\s+')
+SANDBOX_DENIED = re.compile(
+    rf'\b(?:open|mkdir)\s+/(?:(?!:\s).)*:\s+(?:{WRAPPED_REASONS})'
+    r'|\bOSStatus\s+-26276(?!\d)',
+    re.IGNORECASE | re.DOTALL)
+HTTP_REFUSAL = re.compile(r'\bHTTP(?:/\d(?:\.\d)?)?(?:\s+|/)?4\d\d\b|\b401\s+unauthorized\b|\b403\s+forbidden\b',
+                          re.IGNORECASE)
 REASON_MAX_CHARS = 200
 
 
@@ -95,6 +108,13 @@ def reason(done):
     return text[:REASON_MAX_CHARS]
 
 
+def names_sandbox_block(done):
+    """True when the failed call `done` names a file it may not open or a folder it may not create, or shows
+    the blocked Mac certificate check, and names no HTTP refusal."""
+    said = done.stderr or ''   # the whole text: `reason` may cut the error off a long path
+    return bool(FILE_DENIED.search(said) or SANDBOX_DENIED.search(said)) and not HTTP_REFUSAL.search(said)
+
+
 def call(path, environ=None):
     """The output text of `glab api <path>`, with network errors retried."""
     detail = ''
@@ -103,8 +123,7 @@ def call(path, environ=None):
         if done.returncode == 0:
             return done.stdout
         detail = reason(done)
-        said = done.stderr or ''   # the whole text: `detail` may cut the error off a long path
-        if FILE_DENIED.search(said) and not HTTP_REFUSAL.search(said):
+        if names_sandbox_block(done):
             raise CiDenied(f'glab api failed: {detail}')
         if not NETWORK_ERROR.search(detail):
             raise CiError(f'glab api failed: {detail}')
@@ -136,14 +155,16 @@ READY_MUTATION = ('mutation($path: ID!, $iid: String!) '
 
 def send(path, fields, method=None, environ=None):
     """Run `glab api <path> [--method M] -f key=value ...` once and return the answer text. A write is never
-    retried (a repeat after a network error could make a second merge request); a failure is a CiError that says
-    what the tool said. The values go from Python as one argument each."""
+    retried (a repeat after a network error could make a second merge request); a failure is a CiError (CiDenied
+    when names_sandbox_block says so: a file, a folder or the Mac certificate check) that says what the tool said.
+    The values go from Python as one argument each."""
     args = ['api', path] + (['--method', method] if method else [])
     for key, value in fields:
         args += ['-f', f'{key}={value}']
     done = run(*args, environ=environ)
     if done.returncode != 0:
-        raise CiError(f'glab api failed: {reason(done)}')
+        kind = CiDenied if names_sandbox_block(done) else CiError
+        raise kind(f'glab api failed: {reason(done)}')
     return done.stdout
 
 

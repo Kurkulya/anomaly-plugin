@@ -446,6 +446,7 @@ Reply line: `<finding id> · origin: <value> · <sure|unsure> · <evidence> · a
 BENCH_SKILL_MIN_CHECKS = 2           # a case with fewer checks than this is refused
 BENCH_SKILL_MAX_FILES = 200          # changed files of one run that are read; the others are counted as skipped
 BENCH_SKILL_MAX_FILE_BYTES = 1_000_000   # a changed file over this size is not read and is counted as skipped
+BENCH_SKILL_MAX_DIFF_LINES = 2_000   # a longer text is not diffed: that takes quadratic time before the run is kept
 BENCH_SKILL_WHERE = ('answer', 'files', 'both')   # where a check looks: the final answer, the changed files, either
 BENCH_SKILL_MINUTES = 15             # the wall-time limit of one `bench skill` run without `--max-minutes`
 BENCH_SKILL_MODEL = 'opus'           # the model of both arms of `bench skill` without `--model`

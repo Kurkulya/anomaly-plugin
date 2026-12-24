@@ -3,8 +3,8 @@ those files against the case's checks, take the mean of an arm, and run `bench s
 
 `bench skill` runs a case through the host's headless runner once with the plugin and once without it, in that
 order, each run in its own scratch repository with its own empty anomaly home and data folder, all deleted after
-it (one that cannot be deleted is only named). It keeps the whole call under `--max-total-usd`, prints the dollars of each run and scores each run that ended
-well; a failed run has no score. After the last run it prints both arm scores and the plugin delta of each case,
+it (one that cannot be deleted is only named). It keeps the whole call under `--max-total-usd`, prints the dollars
+of each run and scores each run that ended well; a failed run has no score. After the last run it prints both arm scores and the plugin delta of each case,
 with in how many with-arm runs the skill started, then the mean delta, the cost and the models. Each call writes
 one JSON result file into the data folder, again after each finished run, and prints its path once, also when a
 run raises.
@@ -35,8 +35,8 @@ from . import files, flags, gitrepo, paths, ports, profile, records
 from .bench import (SCRATCH_BRANCH, SCRATCH_MESSAGE, TreeKillError, known_mean, percent, run_limited, scratch_commit,
                     session_cost, session_row, whole_run_minutes, write_record)
 from .bench_run import BENCH_FOLDER, plugin_state, remove_tree
-from .constants import (BENCH_MAX_RUNS, BENCH_SKILL_MAX_FILE_BYTES, BENCH_SKILL_MAX_FILES, BENCH_SKILL_MIN_CHECKS,
-                        BENCH_SKILL_WHERE)
+from .constants import (BENCH_MAX_RUNS, BENCH_SKILL_MAX_DIFF_LINES, BENCH_SKILL_MAX_FILE_BYTES, BENCH_SKILL_MAX_FILES,
+                        BENCH_SKILL_MIN_CHECKS, BENCH_SKILL_WHERE)
 from .files import RecordError
 
 CASE_FILE = 'case.json'
@@ -224,8 +224,10 @@ def added_lines(before, after):
     """The lines of the text `after` that `before` does not hold as often, without their line endings, as one text
     for each block of them that stand together in `after`."""
     old, new = before.splitlines(), after.splitlines()
-    kept = {number for _, start, size in SequenceMatcher(None, old, new).get_matching_blocks()
-            for number in range(start, start + size)}   # in place: such a line never breaks a block of new ones
+    kept = set()   # the lines of `after` that stand in place: such a line never breaks a block of new ones
+    if max(len(old), len(new)) <= BENCH_SKILL_MAX_DIFF_LINES:
+        kept = {number for _, start, size in SequenceMatcher(None, old, new).get_matching_blocks()
+                for number in range(start, start + size)}
     moved = Counter(old) - Counter(new[number] for number in kept)
     blocks, block = [], []
     for number, line in enumerate(new):
@@ -314,7 +316,8 @@ def run_once(case, *, runner, snapshot, model, budget, timeout):
     """Run `case` once in a new scratch repository with a new empty anomaly home and data folder, all deleted
     afterwards, also when the run fails; returns its Outcome, with the session id the run was given. A folder that
     cannot be deleted is only named on standard error. A run whose process tree cannot be killed at the time limit
-    has an Outcome with that error and no answer or changes."""
+    has an Outcome with that error and no answer or changes. When anything else breaks off a run that started, its
+    session id is printed on standard error."""
     session = str(uuid.uuid4())
     holder = Path(tempfile.mkdtemp(prefix='anomaly-bench-skill-'))
     try:
@@ -325,14 +328,19 @@ def run_once(case, *, runner, snapshot, model, budget, timeout):
         gitrepo.run(repo, 'init', '-q', '-b', SCRATCH_BRANCH)
         scratch_commit(repo, SCRATCH_MESSAGE)
         before = take_snapshot(repo)
+        run = None
         try:
             run = runner.run(scratch=repo, snapshot=snapshot, home=home, data=data, prompt=case.prompt, model=model,
                              max_budget_usd=str(budget), timeout=timeout, run_limited=run_limited,
                              setting_sources=SETTING_SOURCES, session_id=session)
+            return Outcome(session, end_reason(run), run['result_text'], changed_files(before, repo),
+                           whole_run_minutes(run), billed=run['answer'].get('total_cost_usd'))
         except TreeKillError as error:
             return Outcome(session, 'time limit', '', Changes({}, 0), None, error)
-        return Outcome(session, end_reason(run), run['result_text'], changed_files(before, repo),
-                       whole_run_minutes(run), billed=run['answer'].get('total_cost_usd'))
+        except BaseException as error:
+            if run is not None or not isinstance(error, RecordError):   # the runner's RecordError: it did not start
+                print(f'bench skill: the run of session {session} broke off and is in no result file', file=sys.stderr)
+            raise
     finally:
         try:
             remove_tree(holder)

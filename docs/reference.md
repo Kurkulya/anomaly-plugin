@@ -2673,7 +2673,7 @@ and prints the result. The frozen tickets, the snapshots and the bench home stay
 repository. It dispatches through the
 active host's plug-5 `ReplayRunner` (`host.replay`, currently `hosts/claude/replay.py`); hosts with
 `host.replay is None` (any non-Claude host) are refused before any scratch repository is created
-([`bench.py:1153`](../plugins/anomaly/anomaly_loop/bench.py#L1153), exit 2).
+([`bench.py:1156`](../plugins/anomaly/anomaly_loop/bench.py#L1156), exit 2).
 
 ```
 anomaly bench replay <config.json>
@@ -2933,7 +2933,9 @@ folder of the data folder, also when a run raises (it then holds the finished ru
 again after each finished run, to the same path, so a killed process keeps the paid runs; a failed
 write before the end is said on standard error and does not stop the call. A run whose process tree
 cannot be killed at the time limit is recorded too (end reason `time limit`, no score, the dollars of
-its transcript or unknown), and then the call stops with that error. Its keys are
+its transcript or unknown), and then the call stops with that error. A run that breaks off after it
+started for another reason, such as Ctrl-C, is not in the file; its session id is printed on standard
+error. Its keys are
 `plugin` (the `version` in the `plugin.json` of the with-arm's plugin folder, null when the file cannot
 be read or has no text version), `sha` (the git commit of that folder, or null), `dirty` (true when
 that folder has uncommitted changes, false outside a git checkout), `model_ids` and `runs`. A run

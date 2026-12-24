@@ -114,14 +114,10 @@ def load_case(folder):
     return Case(folder.name, skill, prompt, folder / CASE_REPO, checks)
 
 
-def is_link(path):
-    return os.path.islink(path) or os.path.isjunction(path)
-
-
 def read_entry(path):
     """The Entry of one file or link; a file over the size limit is not read."""
     try:
-        if is_link(path):
+        if files.is_link(path):
             return Entry(None, ('link', os.readlink(path)))
         found = os.lstat(path)
     except OSError:
@@ -151,7 +147,7 @@ def list_paths(root):
         folder = Path(folder)
         if folder == root and '.git' in folders:
             folders.remove('.git')
-        links = [name for name in folders if is_link(folder / name)]
+        links = [name for name in folders if files.is_link(folder / name)]
         folders[:] = [name for name in folders if name not in links]   # os.walk would follow a junction
         for path in (folder / name for name in names + links):
             listed[path.relative_to(root).as_posix()] = path

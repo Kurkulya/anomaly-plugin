@@ -367,7 +367,7 @@ class HostInstallCommandTest(unittest.TestCase):
                 host_cmd._write_atomic_bytes(asset_dst, b'new', dest, dest.resolve())
         self.assertEqual(list(asset_dst.parent.glob('.asset.bin.*.tmp')), [])
 
-        with mock.patch.object(host_cmd, '_is_link', side_effect=lambda p: p == asset_dst):
+        with mock.patch.object(host_cmd.files, 'is_link',side_effect=lambda p: p == asset_dst):
             with self.assertRaises(paths.PathError):
                 host_cmd._write_atomic_bytes(asset_dst, b'new', dest, dest.resolve())
         self.assertEqual(list(asset_dst.parent.glob('.asset.bin.*.tmp')), [])
@@ -405,7 +405,7 @@ class HostInstallCommandTest(unittest.TestCase):
         for label, host_name, flagged in flagged_paths:
             with self.subTest(symlink_case=label):
                 with mock.patch.dict(hosts.HOSTS, {'claude': extra_claude}), \
-                        mock.patch.object(host_cmd, '_is_link', side_effect=lambda p, target=flagged: p == target):
+                        mock.patch.object(host_cmd.files, 'is_link',side_effect=lambda p, target=flagged: p == target):
                     with self.assertRaises(paths.PathError):
                         host_cmd.install_host(host_name, target=dest, plugin_root=plugin)
 

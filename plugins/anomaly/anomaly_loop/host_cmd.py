@@ -59,11 +59,6 @@ def _installable_hosts() -> str:
     )
 
 
-def _is_link(path: Path) -> bool:
-    """Return True when `path` is a symlink (or NTFS junction on Windows)."""
-    return path.is_symlink() or (hasattr(os.path, 'isjunction') and os.path.isjunction(path))
-
-
 def _ensure_within(path: Path, base_resolved: Path, label: str) -> Path:
     """Return `path.resolve()` after verifying it stays inside `base_resolved`."""
     resolved = path.resolve()
@@ -76,7 +71,7 @@ def _reject_symlinks_under(path: Path, base: Path, label: str) -> None:
     """Reject symlinks on `path` and every ancestor strictly below `base`."""
     current = path
     while current != base:
-        if _is_link(current):
+        if files.is_link(current):
             raise paths.PathError(f'{label} {current} must not be a symlink')
         parent = current.parent
         if parent == current:
@@ -102,7 +97,7 @@ def _write_atomic_bytes(dst_file: Path, data: bytes, target_root: Path, target_r
         ) as handle:
             tmp_path = Path(handle.name)
             handle.write(data)
-        if _is_link(dst_file):
+        if files.is_link(dst_file):
             raise paths.PathError(f'destination file {dst_file} must not be a symlink')
         os.replace(tmp_path, dst_file)
     except Exception:
@@ -130,7 +125,7 @@ def _install_skill_dir(
     for src_file in sorted(skill_src.rglob('*')):
         if '__pycache__' in src_file.parts:
             continue
-        if _is_link(src_file):
+        if files.is_link(src_file):
             raise paths.PathError(f'source file {src_file} must not be a symlink')
         if not src_file.is_file():
             continue
@@ -198,11 +193,11 @@ def install_host(
     written_files: list[Path] = []
     for skill_root in skill_roots:
         for entry in sorted(skill_root.iterdir()):
-            if _is_link(entry):
+            if files.is_link(entry):
                 raise paths.PathError(f'source skill {entry} must not be a symlink')
             if entry.is_dir():
                 skill_md = entry / 'SKILL.md'
-                if _is_link(skill_md):
+                if files.is_link(skill_md):
                     raise paths.PathError(f'source file {skill_md} must not be a symlink')
                 if skill_md.is_file():
                     installed_skills.append(entry.name)
@@ -212,7 +207,7 @@ def install_host(
 
     installed_agents: list[str] = []
     for agent_file in sorted(agents_src.glob('*.md')):
-        if _is_link(agent_file):
+        if files.is_link(agent_file):
             raise paths.PathError(f'source agent {agent_file} must not be a symlink')
         if not agent_file.is_file():
             continue

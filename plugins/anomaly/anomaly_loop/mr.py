@@ -663,7 +663,8 @@ def handed_over(handler):
             pasted = denied.pasted_text([*args.argv, *home])
             if pasted is None:
                 raise
-            print(f'note: the MR tool is blocked: {error}', file=sys.stderr)
+            cause = ''.join(char if char.isprintable() else '?' for char in str(error))   # ESC could hide the line
+            print(f'note: the MR tool is blocked: {cause}', file=sys.stderr)
             print(pasted)
             return constants.CI_DENIED
     return run

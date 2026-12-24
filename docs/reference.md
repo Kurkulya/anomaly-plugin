@@ -2822,6 +2822,120 @@ and `B run <n> has no whole-run minutes`. Every other condition is unchanged.
 A dollars value that is null is left out of its arm's mean; a B run's passed, Blocker or High
 count that is null adds none to B's sum.
 
+### Skill bench
+
+`bench skill` runs a case twice, first with the plugin and then without it, scores both runs with
+text checks and prints the difference, the **plugin delta**
+([ADR-0112](adr/0112-our-own-command-compares-a-skill-with-and-without-the-plugin.md); the code is
+[`bench_skill.py`](../plugins/anomaly/anomaly_loop/bench_skill.py)).
+
+```
+anomaly bench skill [<case> | --all] [--runs N] [--max-total-usd N] [--max-minutes N]
+                    [--model <model>] [--plugin <dir>]
+```
+
+- `<case>`: one case. `--all`: every case, in name order. Do not combine the two. With no case and
+  no `--all`, it prints the case names, or `no cases in <folder>`, exits 0 and starts nothing.
+- `--runs N`: run both arms (with and without the plugin) N times, 1 to `BENCH_MAX_RUNS`, default 1.
+- `--max-total-usd`: the dollar limit of the whole call, a finite number above 0. No default:
+  required whenever a run would start.
+- `--max-minutes`: the wall-time limit of each run, a finite number above 0, default 15.
+- `--model`: the model of both arms, default `opus`.
+- `--plugin`: the plugin folder of the with-arm, default the one the CLI runs from. The cases always
+  come from the latter, so two plugin versions run the same cases.
+- `--home`, `--data`, `--host`: as for every command (see [Command line](#command-line)).
+
+Each run starts from a new scratch repository, a copy of the case's `repo/` in one commit, with a new
+empty anomaly home and data folder; all are deleted after it. It needs the host's headless runner
+(see [Replay bench](#replay-bench)); a host with none is refused. Both arms get the same prompt,
+model and time limit and load project settings only; only the with-arm gets the plugin folder.
+
+**Cases.** A case is the folder `plugins/anomaly/tests/bench/skill/<case>/` with `case.json`,
+`repo/` and `samples/`:
+
+```
+{"skill": "interview", "prompt": "…",
+ "checks": [{"name": "names the ADR", "pattern": "ADR-0002", "where": "answer"},
+            {"name": "asks about the timing", "pattern": "how often", "where": "answer"}]}
+```
+
+- `skill`: the skill the case is for; a call of it counts with or without the `anomaly:` prefix.
+- `prompt`: plain user words. It never names a skill, the plugin or the `anomaly` command, because
+  both arms get it.
+- `checks`: at least `BENCH_SKILL_MIN_CHECKS`, each with its own `name`. `pattern` is a Python
+  regular expression, searched without regard to case and over several lines (`.` matches a newline
+  too). `where` is `answer` (the final answer), `files` (what the run wrote) or `both` (either one).
+- In the files, each one is searched by itself: the whole text of a new file, and only the added or
+  changed lines of a file that was there before. A change that is not read, such as a link or a file
+  past a limit (`BENCH_SKILL_MAX_FILES`, `BENCH_SKILL_MAX_FILE_BYTES`), is counted as `skipped`.
+- `samples/good/` and `samples/bad/` each hold `answer.md` and, when a check reads files, `files/`,
+  laid over `repo/`. The command does not read them; the plugin's tests score them.
+
+The score of a run is the percent of its checks that pass, and the score of an arm is the mean of its
+scored runs. A text check can miss a correct answer in unusual words.
+
+**Output.** Each run prints its cost as it ends, such as `interview run 1 with: $0.23`, or
+`cost unknown` in place of the dollars. After the last run come the lines of each case:
+
+```
+interview: with 83% (100, 100, 50) | without 50% (50, 50, 50) | plugin delta +33 | skill started 3 of 3
+interview: run 2 without: no score (time limit)
+```
+
+- The plugin delta is the with score minus the without score. Zero or below is a valid result: the
+  plugin did not raise the score on these checks.
+- A run with no score shows as `-` in its list and gets its own line. The reason is `time limit`,
+  `money limit`, `exit code <n>` or `error answer`.
+- An arm whose runs all have no score reads like `with n/a (-)`, an arm with no started run like
+  `without n/a (none)`; either gives `plugin delta n/a`. A case with no started run prints only
+  `interview: not started`. A run that never started is in no list and has no reason line.
+- `skill started` counts the with-arm runs whose transcript calls the skill, outside the score.
+  ` (1 unknown)` follows when one with-arm run has no transcript to tell by.
+
+Then come the mean of the deltas there are, the cost and the path of the result file:
+
+```
+mean plugin delta: +20 (3 of 3 cases)
+cost: $4.12 total, $0.23 per run; models: claude-opus-5-6
+result: <path>
+```
+
+With no delta at all, the first line reads `mean plugin delta: n/a (0 of 3 cases)`. With an unknown
+cost, the second reads `cost: at least $4.12 total, $0.23 per run with a known cost; 1 run with
+unknown cost; models: claude-opus-5-6`. It shows `n/a per run with a known cost` when no run has a
+known cost, and `models: unknown` when no model id is known.
+
+**The money limit.** Each run may spend what is left of `--max-total-usd`. The cost of a run is
+unknown when it has no transcript or a call with no price. The call then stops, as it does when
+nothing is left before a run, and prints the lines above for what ran. It says why on standard
+error:
+
+```
+stopped: the cost of a run is unknown; 3 runs not started
+stopped: the money limit is used up; 3 runs not started
+```
+
+One run reads `1 run not started`. An unknown cost of the last run prints `0 runs not started`; a
+limit used up by the last run prints no `stopped:` line.
+
+**Result file.** Each call that gets as far as its runs writes one JSON file into the `bench-skill`
+folder of the data folder, also when a run raises (it then holds the finished runs). Its keys are
+`plugin` (the plugin version), `sha` (the git commit of the with-arm's plugin folder, or null),
+`model_ids` and `runs`; a run holds the `RECORD_FIELDS` of `bench_skill.py`.
+
+Exit codes:
+
+- 0: every run has a score and the call did not stop early, or the case names were printed.
+- 1: the call stopped early, or a run has no score.
+- 2: an `anomaly:` line: a refusal before any run (such as a bad flag, an unknown case or a case
+  file that does not fit), a run that raises an error the CLI handles, or a result file that cannot
+  be written.
+
+**No sandbox.** The runs have no sandbox and work with your rights; the scratch repository is where a
+run starts, not a boundary, as in `bench run`
+([ADR-0085](adr/0085-bench-run-headless-history-and-caps.md)). Only the cases in the CLI's own plugin
+folder run ([ADR-0112](adr/0112-our-own-command-compares-a-skill-with-and-without-the-plugin.md)).
+
 ## The build skill
 
 `anomaly:build` takes one ticket through its route (a red acceptance test for a `behaviour` AC, a `ticket proof` for a `look` or `measure` AC;

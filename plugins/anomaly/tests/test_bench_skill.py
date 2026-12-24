@@ -467,7 +467,7 @@ class PlantedProblemTests(ShippedCase):
             ('specify', pair, '## Open question\n\nD-1 or D-3 on cancelling.', True),
             ('specify', pair, 'Conflict:\n- D-1: automatic\n- D-3: by hand', True),
             ('specify', pair, 'D-3: by hand.\nD-1: automatic.\nThese contradict.', True),
-            ('specify', pair, '## Conflict\n\n- D-1: automatic\n- D-3: by hand', True),
+            ('specify', pair, '## Conflict\n\n- D-1: automatic\n\n- D-3: by hand', True),
             ('specify', pair, 'A conflict.\n\n\n\n\nBased on D-1 and D-3.', False),
             ('specify', limit, 'A member holds at most **4** tools.', True),
             ('specify', limit, 'Holdings are capped at `4`.', True),

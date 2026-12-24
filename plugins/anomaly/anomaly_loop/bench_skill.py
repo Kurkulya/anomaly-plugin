@@ -478,7 +478,7 @@ def plugin_version(plugin):
     return version if isinstance(version, str) and version.strip() else None
 
 
-def save_results(path, about, results):
+def write_results(path, about, results):
     """Write the result file of one call to `path`; `about` holds what the file says of the with-arm's plugin
     folder: `plugin` (its version), `sha` and `dirty` (see plugin_state)."""
     record = {**about, 'model_ids': model_ids(results),
@@ -490,10 +490,10 @@ def save_results(path, about, results):
 
 
 def keep_results(path, about, results):
-    """save_results where the call goes on, or another error is on its way out: a failed write is only said, and
+    """write_results where the call goes on, or another error is on its way out: a failed write is only said, and
     False returned."""
     try:
-        save_results(path, about, results)
+        write_results(path, about, results)
     except RecordError as error:
         print(error, file=sys.stderr)
         return False
@@ -544,6 +544,6 @@ def run_command(args, environ):
         if keep_results(path, about, results):
             print(f'result: {path}')
         raise
-    save_results(path, about, results)
+    write_results(path, about, results)
     print(f'result: {path}')
     return 1 if stopped or any(result.score is None for result in results) else 0

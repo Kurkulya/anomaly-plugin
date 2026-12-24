@@ -33,8 +33,9 @@ def hit_cap(answer: dict[str, Any], timed_out: bool) -> bool:
     return timed_out or answer.get('subtype') == CAPPED_SUBTYPE
 
 
-def build_env(home: Path, base_env: dict[str, str] | None = None) -> dict[str, str]:
-    """Isolate anomaly home, host, session, and data env vars so operator settings never leak into replay runs."""
+def build_env(home: Path, base_env: dict[str, str] | None = None, data: Path | None = None) -> dict[str, str]:
+    """Isolate anomaly home, host, session, and data env vars so operator settings never leak into replay runs.
+    `data` sets `ANOMALY_DATA` to the run's own data folder."""
     env = dict(os.environ if base_env is None else base_env)
     home_text = str(home)
     env[paths.HOME_ENV] = home_text
@@ -47,6 +48,8 @@ def build_env(home: Path, base_env: dict[str, str] | None = None) -> dict[str, s
         env.pop(env_name, None)
     env.pop(paths.ANOMALY_DATA_ENV, None)
     env.pop(paths.DATA_ENV, None)
+    if data is not None:
+        env[paths.ANOMALY_DATA_ENV] = str(data)
     return env
 
 
@@ -57,7 +60,7 @@ class ClaudeReplayRunner:
         self,
         *,
         scratch: Path,
-        snapshot: Path,
+        snapshot: Path | None,
         home: Path,
         prompt: str,
         max_budget_usd: str,
@@ -67,11 +70,16 @@ class ClaudeReplayRunner:
         plugin_off: bool = False,
         model: str | None = None,
         effort: str | None = None,
+        setting_sources: str | None = None,
+        session_id: str | None = None,
+        data: Path | None = None,
     ) -> dict[str, Any]:
-        """Run `claude -p` once in `scratch` and return pure result metadata without stdout/exit. `agent` adds
-        `--agent`, `model` adds `--model`, `effort` adds `--effort`, and `plugin_off` adds `--settings` that turns
-        the installed plugin off (`INSTALLED_PLUGINS`); with none of them the command is the one `bench replay`
-        has always built."""
+        """Run `claude -p` once in `scratch` and return pure result metadata without stdout/exit. `snapshot` adds
+        `--plugin-dir` (None leaves it out), `agent` adds `--agent`, `model` adds `--model`, `effort` adds
+        `--effort`, `plugin_off` adds `--settings` that turns the installed plugin off (`INSTALLED_PLUGINS`),
+        `setting_sources` adds `--setting-sources` and `session_id` adds `--session-id`; with a `snapshot` and none
+        of the other options that add to the command, it is the one `bench replay` has always built. `data` is the
+        run's `ANOMALY_DATA`. The returned session id is `session_id` when the answer has none."""
         if run_limited is None:
             from ...bench import run_limited as default_run_limited
             run_limited = default_run_limited
@@ -80,8 +88,7 @@ class ClaudeReplayRunner:
             '-p',
             '--output-format',
             'json',
-            '--plugin-dir',
-            str(snapshot),
+            *([] if snapshot is None else ['--plugin-dir', str(snapshot)]),
             '--permission-mode',
             PERMISSION_MODE,
             '--max-budget-usd',
@@ -95,7 +102,11 @@ class ClaudeReplayRunner:
             command += ['--effort', effort]
         if plugin_off:
             command += ['--settings', json.dumps({'enabledPlugins': {name: False for name in INSTALLED_PLUGINS}})]
-        env = build_env(home)
+        if setting_sources is not None:
+            command += ['--setting-sources', setting_sources]
+        if session_id is not None:
+            command += ['--session-id', session_id]
+        env = build_env(home, data=data)
         start = clock()
         try:
             done, timed_out = run_limited(command, scratch, timeout, env, prompt)
@@ -110,7 +121,7 @@ class ClaudeReplayRunner:
             'exit_code': None if timed_out else done.returncode,
             'timed_out': timed_out,
             'capped': hit_cap(answer, timed_out),
-            'session_id': answer.get('session_id'),
+            'session_id': answer.get('session_id') or session_id,
             'result_text': result_text if isinstance(result_text, str) else '',
             'answer': answer,
         }

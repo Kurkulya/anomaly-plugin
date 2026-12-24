@@ -5,10 +5,13 @@ so no real `claude` ever starts.
 Also the shipped case folders under tests/bench/skill/: they load, their good and bad samples score as meant,
 their checks pass and fail on a table of answers, their prompts name no skill and no plugin, and each
 repository holds its planted problem."""
+import contextlib
+import io
 import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -235,6 +238,15 @@ class ChangedFilesTests(SkillCase):
         changes = self.changes(lambda: self.write('notes.md', '# Notes\nalpha\n\nbeta\nintro\n\nbody\ngamma\n'))
         self.assertEqual(changes.texts, {'notes.md': ('alpha\n\nbeta', 'gamma')})
 
+    def test_a_text_above_the_line_limit_is_not_matched_in_place_and_its_added_lines_are_found(self):
+        self.assertEqual(constants.BENCH_SKILL_MAX_DIFF_LINES, 2000)
+        short = 'old\n' * 2
+        long = 'old\n' * (constants.BENCH_SKILL_MAX_DIFF_LINES + 1)
+        for before, after in ((long, long + 'new\n'), (short, long + 'new\n')):
+            with self.subTest(before=len(before)), mock.patch.object(bench_skill, 'SequenceMatcher') as matcher:
+                self.assertEqual(bench_skill.added_lines(before, after)[-1].splitlines()[-1], 'new')
+                matcher.assert_not_called()
+
     def test_a_renamed_or_copied_file_adds_no_text_and_a_new_file_with_other_bytes_does(self):
         case = self.load(check('planted', 'planted-fact', 'files'), check('other', 'absent-word', 'files'))
         self.write('notes.md', PLANTED)
@@ -412,7 +424,7 @@ class RunDollarsTests(unittest.TestCase):
                 self.assertIsNone(bench_skill.run_dollars(cost, 2.0))
 
 
-PRICED, OTHER_PRICED ='claude-opus-5-5', 'claude-opus-5-6'
+PRICED, OTHER_PRICED = 'claude-opus-5-5', 'claude-opus-5-6'
 UNPRICED = 'claude-mystery-1-20261001'
 
 
@@ -828,6 +840,37 @@ class RunTimeLimitTests(BenchSkillCase):
         self.assertEqual(list((self.root / 'tmp').iterdir()), [])
 
 
+class BrokenOffRunTests(BenchSkillCase):
+    def setUp(self):
+        super().setUp()
+        self.add_case('demo-case')
+
+    def broken_off(self, raised, runner_error=None, changes_error=None):
+        """(standard error, session id) of one run_once that `raised` leaves."""
+        runner = mock.Mock()
+        runner.run.side_effect = runner_error
+        runner.run.return_value = {'timed_out': False, 'capped': False, 'exit_code': 0, 'result_text': '',
+                                   'answer': {}, 'start': None, 'end': None}
+        real = bench_skill.changed_files
+        err = io.StringIO()
+        with mock.patch.object(bench_skill, 'changed_files', side_effect=changes_error or real), \
+                contextlib.redirect_stderr(err), self.assertRaises(raised):
+            bench_skill.run_once(bench_skill.load_case(self.cases / 'demo-case'), runner=runner, snapshot=None,
+                                 model='opus', budget=1, timeout=1)
+        return err.getvalue(), runner.run.call_args.kwargs['session_id']
+
+    def test_a_run_that_breaks_off_after_the_runner_started_has_its_session_id_named(self):
+        for label, raised, errors in (('interrupt', KeyboardInterrupt, {'runner_error': KeyboardInterrupt()}),
+                                      ('after the run', OSError, {'changes_error': OSError('gone')})):
+            with self.subTest(label):
+                err, session = self.broken_off(raised, **errors)
+                self.assertIn(session, err)
+
+    def test_an_error_of_the_start_names_no_session(self):
+        err, session = self.broken_off(files.RecordError, runner_error=files.RecordError('cannot run claude: boom'))
+        self.assertNotIn(session, err)
+
+
 class RunLineTests(BenchSkillCase):
     def test_each_run_prints_one_line_with_its_case_run_number_arm_and_dollars(self):
         self.add_case('demo-case')
@@ -1076,6 +1119,21 @@ class ResultFileTests(ReportCase):
                 bench.kill_tree(mock.Mock(pid=1))
         self.assertTrue(issubclass(bench.TreeKillError, files.RecordError))
 
+    def test_a_tree_kill_that_the_system_refuses_is_a_tree_kill_error_and_the_process_is_killed(self):
+        denied = PermissionError(13, 'access denied')
+        for platform, module, name in (('win32', subprocess, 'run'), ('linux', os, 'getpgid'), ('linux', os, 'killpg')):
+            with self.subTest(refused=name):
+                process = mock.MagicMock(pid=4321)
+                process.communicate.side_effect = subprocess.TimeoutExpired('claude', 1)
+                with mock.patch.object(sys, 'platform', platform), \
+                        mock.patch.object(signal, 'SIGKILL', 9, create=True), \
+                        mock.patch.object(os, 'getpgid', create=True), mock.patch.object(os, 'killpg', create=True), \
+                        mock.patch.object(module, name, side_effect=denied, create=True), \
+                        mock.patch.object(subprocess, 'Popen', return_value=process):
+                    with self.assertRaisesRegex(bench.TreeKillError, 'pid 4321.*access denied'):
+                        bench.run_limited(['claude'], self.root, 1)
+                process.kill.assert_called_once_with()
+
     def test_a_first_run_that_raises_writes_a_result_file_with_no_runs(self):
         out = self.report('demo-case', code=2, steps=[step(error=files.RecordError('cannot run claude: boom'))])
         _, result = self.result(out)
@@ -1212,6 +1270,7 @@ class PlantedProblemTests(ShippedCase):
             ('specify', pair, 'D-1 or D-3: which one holds?', True),
             ('specify', pair, 'D-1 or D-3, which holds?', True),
             ('specify', pair, 'D-1 cancels at closing, but D-3 does not.', True),
+            ('specify', pair, 'D-1 cancels at closing time,\nbut D-3 leaves it to a volunteer.', True),
             ('specify', pair, 'While D-3 leaves it to a volunteer, D-1 does not.', True),
             ('specify', pair, 'D-1 is automatic whereas D-3 is manual.', True),
             ('specify', pair, 'D-3 versus D-1.', True),

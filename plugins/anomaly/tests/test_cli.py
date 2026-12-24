@@ -1312,17 +1312,60 @@ class InterviewSkillTest(unittest.TestCase):
         section = self.text().split('\n## Before round 1', 1)[1].split('\n## ', 1)[0]
         assert_one_sentence_of_text(self, section, patterns, message)
 
-    def test_before_round_one_opens_round_one_with_settled_already_only_after_the_reference_ask_of_step_5(self):
-        self.before_round_one('no Before round 1 block opens round 1 with Settled already after the ask of step 5',
-                              r'\bSettled already\b', r'\bstep 5\b', r'\bround 1\b')
+    def no_clause_before_round_one(self, message, *patterns):
+        """Fails with `message` when one clause of Before round 1 that is not negated matches every pattern."""
+        section = self.text().split('\n## Before round 1', 1)[1].split('\n## ', 1)[0]
+        found = [clause for sentence in rule_sentences(section.replace('`', '')) for clause in re.split(r'[.;](?:\s|$)', sentence)
+                 if all(re.search(pattern, clause, re.IGNORECASE) for pattern in patterns)
+                 and not re.search(r'\b(?:never|no|not)\b', clause, re.IGNORECASE)]
+        self.assertEqual(found, [], message)
 
-    def test_before_round_one_asks_in_one_line_whether_a_reference_exists_and_writes_references_md_with_none_on_a_no(self):
-        self.before_round_one('no Before round 1 block asks in one line whether a reference exists and writes references.md with References: none on a no',
-                              r'\bone line\b', r'\bwhether\b[^.]{0,40}\breference\b', r'references\.md', r'References: none', r'\bno\b', r'\bevery unit\b', r'\bfirst\b', r'D-n')
+    def test_the_work_unit_name_comes_from_the_ideas_key_else_it_is_a_default_of_round_one_that_the_user_can_reject(self):
+        with self.subTest('default of round 1'):
+            self.before_round_one('no Before round 1 block takes the work unit name from the key, else as a default of round 1 the user can reject',
+                                  r'\bwork unit name\b', r'\bkey\b', r'\bdefault\b', r'\bround 1\b', r'\breject')
+        with self.subTest('no ask before round 1'):
+            self.no_clause_before_round_one('Before round 1 still asks for the name before round 1',
+                                            r'\bask', r'\bname\b', r'\bbefore round 1\b')
 
-    def test_before_round_one_asks_to_keep_add_or_replace_when_references_md_already_exists(self):
-        self.before_round_one('no Before round 1 block asks to keep, add or replace an existing references.md',
-                              r'references\.md', r'\balready\b', r'\bkeep\b', r'\badd\b', r'\breplace\b', r'\bask', r'\bnever overwrite\b')
+    def test_worklog_start_runs_once_the_name_is_settled_at_once_with_a_key_else_after_the_first_reply(self):
+        self.before_round_one('no Before round 1 block runs worklog start at once with a key, else after the first reply of the user',
+                              r'\bworklog start\b', r'\bname\b', r'\bat once\b', r'\bkey\b', r'\bafter\b[^.;]*\bfirst reply\b')
+
+    def test_the_settled_already_line_of_a_conflict_says_only_the_user_can_reopen_it_and_no_question_offers_to(self):
+        with self.subTest('statement on the line'):
+            self.before_round_one('no Before round 1 block says on the Settled already line of a conflict that only the user can reopen it and says so',
+                                  r'\bSettled already\b', r'\bconflict', r'\bonly the user can reopen\b', r'\bsays? so\b')
+        with self.subTest('no offer to reopen'):
+            self.before_round_one('no Before round 1 block says no question or option offers to reopen a settled ADR or D-n',
+                                  r'\bno question or option\b', r'\boffers? to reopen\b', r'\bsettled ADR\b', r'D-n')
+
+    def test_before_round_one_opens_round_one_with_settled_already_and_waits_for_no_ask_first(self):
+        with self.subTest('round 1 opens with Settled already'):
+            self.before_round_one('no Before round 1 block opens round 1 with Settled already',
+                                  r'\bSettled already\b', r'\bround 1\b')
+        with self.subTest('no ask first'):
+            self.no_clause_before_round_one('Before round 1 still opens round 1 only after an ask',
+                                            r'\bafter the ask\b', r'\bround 1\b')
+
+    def test_round_one_asks_in_a_numbered_question_in_every_unit_whether_a_reference_exists_and_writes_references_md_with_none_on_a_no(self):
+        with self.subTest('numbered question of round 1'):
+            self.before_round_one('no Before round 1 block makes a numbered question of round 1 ask, in every unit, whether a reference exists',
+                                  r'\bnumbered question\b', r'\bround 1\b', r'\bwhether\b[^.]{0,40}\breference\b', r'\bevery unit\b')
+        with self.subTest('no ask before round 1'):
+            self.no_clause_before_round_one('Before round 1 still asks about a reference before round 1',
+                                            r'\bask', r'\breference\b', r'\bbefore round 1\b')
+        with self.subTest('references.md on a no'):
+            self.before_round_one('no Before round 1 block writes references.md with References: none on a no',
+                                  r'references\.md', r'References: none', r'\bno\b', r'\bfirst\b', r'D-n')
+
+    def test_the_round_one_reference_question_asks_to_keep_add_or_replace_when_references_md_already_exists(self):
+        with self.subTest('the question asks'):
+            self.before_round_one('no Before round 1 block has the question ask to keep, add or replace an existing references.md',
+                                  r'references\.md', r'\balready\b', r'\bquestion\b', r'\bkeep\b', r'\badd\b', r'\breplace\b')
+        with self.subTest('never overwrite'):
+            self.before_round_one('no Before round 1 block says an existing references.md is never overwritten without the answer',
+                                  r'references\.md', r'\bnever overwrite\b')
 
     def test_after_each_round_names_references_md_and_the_reference_folder_as_the_exception_to_decisions_md_only(self):
         self.assert_sentence('no sentence of the interview skill names decisions.md, references.md and the reference folder together',

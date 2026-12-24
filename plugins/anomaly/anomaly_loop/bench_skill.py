@@ -3,7 +3,9 @@ those files against the case's checks, take the mean of an arm, and run `bench s
 
 `bench skill` runs a case through the host's headless runner once with the plugin and once without it, in that
 order, each run in its own scratch repository with its own empty anomaly home and data folder, all deleted after
-it. It prints the dollars of each run and keeps the whole call under `--max-total-usd`; it does not score the runs.
+it. It keeps the whole call under `--max-total-usd`, prints the dollars of each run and scores each run that ended
+well; a failed run has no score. After the last run it prints both arm scores and the plugin delta of each case,
+with in how many with-arm runs the skill started, then the mean delta, the cost and the models.
 
 A case folder holds `case.json`, `repo/`, the scratch repository a run starts from, and `samples/`, which the
 loader does not read. `case.json` is
@@ -25,8 +27,9 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-from . import files, flags, gitrepo, paths, ports, profile
-from .bench import SCRATCH_BRANCH, SCRATCH_MESSAGE, known_mean, run_limited, scratch_commit, session_cost
+from . import files, flags, gitrepo, metrics, paths, ports, profile
+from .bench import (SCRATCH_BRANCH, SCRATCH_MESSAGE, known_mean, percent, run_limited, scratch_commit, session_cost,
+                    whole_run_minutes)
 from .bench_run import BENCH_FOLDER, remove_tree
 from .constants import (BENCH_MAX_RUNS, BENCH_SKILL_MAX_FILE_BYTES, BENCH_SKILL_MAX_FILES, BENCH_SKILL_MIN_CHECKS,
                         BENCH_SKILL_WHERE)
@@ -73,6 +76,31 @@ class Changes:
 class Score:
     passed: dict    # check name -> whether it passed
     score: float    # the percent of the checks that passed
+
+
+@dataclass(frozen=True)
+class Outcome:
+    """What one run leaves to report, taken before its folders are deleted."""
+    session: str
+    end_reason: str             # `ok`, or why the run failed
+    answer: str
+    changes: Changes
+    minutes: float | None
+
+
+@dataclass(frozen=True)
+class RunResult:
+    case: str
+    run: int
+    arm: str                    # `with` or `without` the plugin
+    score: float | None         # None: the run failed
+    checks: dict | None         # check name -> whether it passed; None: the run failed
+    usd: float | None           # None: unknown
+    minutes: float | None
+    end_reason: str
+    skipped: int                # see Changes
+    model_ids: tuple
+    skill_started: bool | None  # None: a without-arm run, or no transcript to tell by
 
 
 def text_field(source, where, data, key):
@@ -245,9 +273,21 @@ def job_plan(cases, runs, plugin):
             for snapshot in (plugin, None)]
 
 
+def end_reason(run):
+    """Why a run of the host's runner ended, `ok` when it ended well. A run that hit a limit has that limit as its
+    reason, whatever its exit code and answer say."""
+    if run['timed_out']:
+        return 'time limit'
+    if run['capped']:
+        return 'money limit'
+    if run['exit_code']:
+        return f'exit code {run["exit_code"]}'
+    return 'error answer' if run['answer'].get('is_error') else 'ok'
+
+
 def run_once(case, *, runner, snapshot, model, budget, timeout):
     """Run `case` once in a new scratch repository with a new empty anomaly home and data folder, all deleted
-    afterwards, also when the run fails; returns the session id the run was given."""
+    afterwards, also when the run fails; returns its Outcome, with the session id the run was given."""
     session = str(uuid.uuid4())
     holder = Path(tempfile.mkdtemp(prefix='anomaly-bench-skill-'))
     try:
@@ -257,42 +297,137 @@ def run_once(case, *, runner, snapshot, model, budget, timeout):
         data.mkdir()
         gitrepo.run(repo, 'init', '-q', '-b', SCRATCH_BRANCH)
         scratch_commit(repo, SCRATCH_MESSAGE)
-        runner.run(scratch=repo, snapshot=snapshot, home=home, data=data, prompt=case.prompt, model=model,
-                   max_budget_usd=str(budget), timeout=timeout, run_limited=run_limited,
-                   setting_sources=SETTING_SOURCES, session_id=session)
+        before = take_snapshot(repo)
+        run = runner.run(scratch=repo, snapshot=snapshot, home=home, data=data, prompt=case.prompt, model=model,
+                         max_budget_usd=str(budget), timeout=timeout, run_limited=run_limited,
+                         setting_sources=SETTING_SOURCES, session_id=session)
+        return Outcome(session, end_reason(run), run['result_text'], changed_files(before, repo),
+                       whole_run_minutes(run))
     finally:
         remove_tree(holder)
-    return session
 
 
-def run_dollars(session, projects, ticket_key):
-    """The dollars of the run with `session`, or None when unknown: no transcript of it, or a call with no price."""
-    cost = session_cost(session, projects, ticket_key)
+def run_dollars(cost):
+    """The dollars of a run with the session_cost `cost`, or None when unknown: no transcript of it, or a call with
+    no price."""
     return None if cost is None or cost['unpriced_calls_by_model'] else cost['total']
 
 
-def run_jobs(jobs, *, total_usd, projects, ticket_key, **options):
-    """Run the jobs of job_plan in order and print one line for each; `options` go to run_once. Each run may spend
-    at most what is left of `total_usd`. The call stops, says why and returns 1 when nothing is left before a run,
-    or when the cost of a run is unknown; else 0."""
+def run_models(cost):
+    """The exact model ids of a run with the session_cost `cost`, priced or not; none when it is None."""
+    return () if cost is None else tuple({*cost['by_model'], *cost['unpriced_calls_by_model']})
+
+
+def skill_started(skill, session, projects, ticket_key):
+    """Whether a Skill tool call in the transcripts of `session` names `skill`, with or without a plugin prefix, or
+    None when there is no transcript to tell by."""
+    main = next(iter(sorted(projects.glob(f'*/{session}.jsonl'))), None)
+    if main is None:
+        return None
+    row, _ = metrics.summarize_session(session, main.parent.name, main, metrics.subagent_files(main), ticket_key)
+    if row is None:
+        return None
+    return any(skill in names for names in metrics.skills_used_each({'skills_invoked': row['skills_invoked']}))
+
+
+def run_job(case, number, snapshot, *, projects, ticket_key, **options):
+    """The RunResult of one job of job_plan; `options` go to run_once."""
+    outcome = run_once(case, snapshot=snapshot, **options)
+    cost = session_cost(outcome.session, projects, ticket_key)
+    score = score_run(case, outcome.answer, outcome.changes) if outcome.end_reason == 'ok' else None
+    started = None if snapshot is None else skill_started(case.skill, outcome.session, projects, ticket_key)
+    return RunResult(case.name, number, 'without' if snapshot is None else 'with',
+                     None if score is None else score.score, None if score is None else score.passed,
+                     run_dollars(cost), outcome.minutes, outcome.end_reason, outcome.changes.skipped,
+                     run_models(cost), started)
+
+
+def run_jobs(jobs, results, *, total_usd, **options):
+    """Run the jobs of job_plan in order, add the RunResult of each to `results` and print its dollars; `options` go
+    to run_job. Each run may spend at most what is left of `total_usd`. The call stops, says why and returns 1 when
+    nothing is left before a run, or when the cost of a run is unknown; else 0."""
     left = total_usd
     for started, (case, number, snapshot) in enumerate(jobs):
         if left <= 0:
             return stop('the money limit is used up', len(jobs) - started)
-        session = run_once(case, snapshot=snapshot, budget=left, **options)
-        dollars = run_dollars(session, projects, ticket_key)
-        arm = 'without' if snapshot is None else 'with'
-        cost = 'cost unknown' if dollars is None else f'${dollars:.2f}'
-        print(f'{case.name} run {number} {arm}: {cost}')
-        if dollars is None:
+        result = run_job(case, number, snapshot, budget=left, **options)
+        results.append(result)
+        cost = 'cost unknown' if result.usd is None else f'${result.usd:.2f}'
+        print(f'{case.name} run {number} {result.arm}: {cost}')
+        if result.usd is None:
             return stop('the cost of a run is unknown', len(jobs) - started - 1)
-        left = round(left - dollars, 6)   # the recorded cost has 6 decimals; a float residue would start a run
+        left = round(left - result.usd, 6)   # the recorded cost has 6 decimals; a float residue would start a run
     return 0
 
 
 def stop(reason, not_started):
     print(f'stopped: {reason}; {flags.plural(not_started, "run")} not started', file=sys.stderr)
     return 1
+
+
+def shown_arm(results):
+    """One arm of a case line: its score, then the score of every run of it, `-` for a failed one."""
+    if not results:
+        return 'n/a (none)'
+    mean = arm_score([result.score for result in results])
+    each = ', '.join('-' if result.score is None else str(percent(result.score)) for result in results)
+    return f'{"n/a" if mean is None else f"{percent(mean)}%"} ({each})'
+
+
+def plugin_delta(with_arm, without_arm):
+    """The with-arm score minus the without-arm score, or None when an arm has no scored run."""
+    scores = [arm_score([result.score for result in arm]) for arm in (with_arm, without_arm)]
+    return None if None in scores else scores[0] - scores[1]
+
+
+def signed(delta):
+    return 'n/a' if delta is None else f'{percent(delta):+d}'
+
+
+def case_lines(name, with_arm, without_arm):
+    """The line of one case, then one line for each of its runs with no score."""
+    if not (with_arm or without_arm):
+        return [f'{name}: not started']
+    starts = [result.skill_started for result in with_arm]
+    unknown = starts.count(None)
+    line = (f'{name}: with {shown_arm(with_arm)} | without {shown_arm(without_arm)} '
+            f'| plugin delta {signed(plugin_delta(with_arm, without_arm))} '
+            f'| skill started {starts.count(True)} of {len(starts)}' + (f' ({unknown} unknown)' if unknown else ''))
+    failed = [f'{name}: run {result.run} {result.arm}: no score ({result.end_reason})'
+              for result in (*with_arm, *without_arm) if result.score is None]
+    return [line, *failed]
+
+
+def model_ids(results):
+    """The exact model ids of all the runs, sorted."""
+    return sorted({model for result in results for model in result.model_ids})
+
+
+def cost_line(results):
+    """The dollars of the runs with a known cost, their mean, how many runs have none, and the models."""
+    known = [result.usd for result in results if result.usd is not None]
+    unknown = len(results) - len(known)
+    mean = known_mean(known)
+    total = f'${sum(known):.2f} total'
+    per_run = f'{"n/a" if mean is None else f"${mean:.2f}"} per run'
+    models = f'models: {", ".join(model_ids(results)) or "unknown"}'
+    if not unknown:
+        return f'cost: {total}, {per_run}; {models}'
+    return f'cost: at least {total}, {per_run} with a known cost; {flags.plural(unknown, "run")} with unknown cost; {models}'
+
+
+def report_lines(cases, results):
+    """The report of one call: the lines of each case, the mean of the deltas there are, and the cost."""
+    lines, deltas = [], []
+    for case in cases:
+        with_arm, without_arm = ([result for result in results if (result.case, result.arm) == (case.name, arm)]
+                                 for arm in ('with', 'without'))
+        lines += case_lines(case.name, with_arm, without_arm)
+        deltas.append(plugin_delta(with_arm, without_arm))
+    counted = sum(delta is not None for delta in deltas)
+    lines.append(f'mean plugin delta: {signed(known_mean(deltas))} ({counted} of {len(cases)} cases)')
+    lines.append(cost_line(results))
+    return lines
 
 
 def run_command(args, environ):
@@ -320,7 +455,11 @@ def run_command(args, environ):
     if resolution.host.replay is None:
         raise RecordError(f'bench skill: no headless runner for host {resolution.host_name}')
     cases = [load_case(folder / name) for name in ([args.case] if args.case else names)]
-    return run_jobs(job_plan(cases, args.runs, plugin), total_usd=args.max_total_usd,
-                    projects=paths.resolve_projects(None, environ),
-                    ticket_key=profile.ticket_key_pattern(profile.load_profile(resolution.home)),
-                    runner=resolution.host.replay, model=args.model, timeout=args.max_minutes * 60)
+    results = []
+    stopped = run_jobs(job_plan(cases, args.runs, plugin), results, total_usd=args.max_total_usd,
+                       projects=paths.resolve_projects(None, environ),
+                       ticket_key=profile.ticket_key_pattern(profile.load_profile(resolution.home)),
+                       runner=resolution.host.replay, model=args.model, timeout=args.max_minutes * 60)
+    for line in report_lines(cases, results):
+        print(line)
+    return 1 if stopped or any(result.score is None for result in results) else 0

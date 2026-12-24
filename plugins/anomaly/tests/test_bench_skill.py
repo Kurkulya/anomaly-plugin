@@ -1,16 +1,23 @@
 """The skill eval cases: reading a case folder, finding the files a run added or changed, scoring the answer and
-those files against the checks, and the mean of an arm; over case folders and scratch repositories written here."""
+those files against the checks, and the mean of an arm; over case folders and scratch repositories written here.
+`bench skill` runs through the CLI over a temporary plugin folder, with a fake runner or a fake `claude` process,
+so no real `claude` ever starts."""
 import json
 import os
+import re
+import subprocess
 import tempfile
 import unittest
+import uuid
 from pathlib import Path
 from unittest import mock
 
 import anomaly_loop.bench_skill as bench_skill
-from anomaly_loop import constants, files
-from tests.fixtures import write_text
+from anomaly_loop import bench, constants, files, paths
+from anomaly_loop.hosts.claude.replay import ClaudeReplayRunner
+from tests.fixtures import TICKET_KEY, assistant, run_cli, ts, write_jsonl, write_text
 from tests.test_bench import make_link
+from tests.test_bench_run import REAL_POPEN, FakeRunner
 
 PLANTED = '# Notes\n\nThe planted-fact stands here.\nStatus: proposed\n'
 
@@ -342,6 +349,398 @@ class ArmScoreTests(unittest.TestCase):
         self.assertEqual(bench_skill.arm_score([0, None]), 0)
         self.assertIsNone(bench_skill.arm_score([None, None]))
         self.assertIsNone(bench_skill.arm_score([]))
+
+
+PRICED = 'claude-opus-5-5'
+UNPRICED = 'claude-mystery-1-20261001'
+
+
+class SkillRunner(FakeRunner):
+    """FakeRunner that leaves a transcript under the session id it is given and records what each run was given.
+    `models` holds the models of the calls in each run's transcript, by run; an empty entry leaves no transcript."""
+
+    def __init__(self, projects, models=(), **changes):
+        super().__init__(**changes)
+        self.projects, self.models = projects, list(models)
+
+    def run(self, **kwargs):
+        number = len(self.calls)
+        scratch = Path(kwargs['scratch'])
+        seen = {'home_held': list(Path(kwargs['home']).iterdir()), 'data_held': list(Path(kwargs['data']).iterdir()),
+                'is_repo': (scratch / '.git').is_dir(), 'has_notes': (scratch / 'notes.md').is_file()}
+        try:
+            run = super().run(**kwargs)
+        finally:
+            self.calls[-1].update(seen)
+        session = kwargs['session_id']
+        models = self.models[number] if number < len(self.models) else (PRICED,)
+        if models:
+            write_transcript(self.projects, session, *models)
+        return {**run, 'session_id': session}
+
+
+def write_transcript(projects, session, *models):
+    write_jsonl(projects / 'project' / f'{session}.jsonl',
+                [assistant(ts(number), f'{session}-{number}', model=model, inp=1000, out=100_000)
+                 for number, model in enumerate(models, start=1)])
+
+
+class BenchSkillCase(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        (self.root / 'tmp').mkdir()
+        self.home, self.projects = self.root / 'home', self.root / 'projects'
+        write_text(self.home / 'profile.md', '---\n---\n')
+        self.plugin = self.plugin_folder('cli-plugin')
+        self.cases = self.plugin / 'tests' / 'bench' / 'skill'
+        self.environ = {paths.HOST_ENV: 'claude', paths.ANOMALY_HOME_ENV: str(self.home),
+                        paths.ANOMALY_DATA_ENV: str(self.root / 'data'), paths.PROJECTS_ENV: str(self.projects)}
+        self.runner = SkillRunner(self.projects)
+        for patch in (mock.patch.object(tempfile, 'tempdir', str(self.root / 'tmp')),
+                      mock.patch.object(paths, 'DEFAULT_PLUGIN_ROOT', self.plugin),
+                      mock.patch('subprocess.Popen', self.popen)):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.fake_runner = mock.patch.object(ClaudeReplayRunner, 'run', lambda _, **kwargs: self.runner.run(**kwargs))
+        self.fake_runner.start()
+        self.addCleanup(self.fake_runner.stop)
+
+    def popen(self, command, *args, **kwargs):
+        if Path(str(command[0])).stem.lower() == 'claude':
+            return self.claude(command, **kwargs)
+        return REAL_POPEN(command, *args, **kwargs)
+
+    def claude(self, command, **kwargs):
+        raise AssertionError(f'a test must not start claude: {command}')
+
+    def plugin_folder(self, name):
+        folder = self.root / name
+        write_text(folder / '.claude-plugin' / 'plugin.json', '{"name": "anomaly"}\n')
+        return folder
+
+    def add_case(self, name, cases=None, prompt=None):
+        folder = (cases or self.cases) / name
+        write_text(folder / 'repo' / 'notes.md', 'notes\n')
+        checks = [{'name': word, 'pattern': word, 'where': 'answer'} for word in ('alpha', 'beta')]
+        write_text(folder / 'case.json', json.dumps({'skill': 'interview', 'prompt': prompt or f'Plan the {name}.',
+                                                     'checks': checks}))
+
+    def skill(self, *argv):
+        return run_cli('bench', 'skill', *argv, environ=self.environ)
+
+    def ran(self, *argv):
+        """A call with a high money limit that must finish; returns its output."""
+        code, out, err = self.skill(*argv, '--max-total-usd', '1000')
+        self.assertEqual(code, 0, err)
+        return out
+
+    def run_cost(self):
+        """The dollars of one run whose transcript holds one priced call."""
+        session = 'cost-probe'
+        write_transcript(self.root / 'probe', session, PRICED)
+        cost = bench.session_dollars(session, self.root / 'probe', TICKET_KEY)
+        self.assertGreater(cost, 0)
+        return cost
+
+    def arms(self):
+        """The plugin folder of each run so far, in order; None for a run without a plugin."""
+        return [None if call['snapshot'] is None else Path(call['snapshot']) for call in self.runner.calls]
+
+    def stop_lines(self, out, err):
+        return [line for line in (out + err).splitlines() if line.startswith('stopped:')]
+
+    def assert_folders_gone(self):
+        for call in self.runner.calls:
+            for key in ('scratch', 'home', 'data'):
+                self.assertFalse(Path(call[key]).exists(), key)
+
+
+class SkillCaseListTests(BenchSkillCase):
+    def test_with_no_case_and_no_all_the_case_names_are_printed_and_nothing_runs(self):
+        for name in ('first-case', 'second-case'):
+            self.add_case(name)
+        code, out, err = self.skill()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(sorted(out.split()), ['first-case', 'second-case'])
+        self.assertEqual(self.runner.calls, [])
+
+    def test_a_missing_or_empty_case_folder_is_said_so_with_exit_0(self):
+        for state in ('missing', 'empty'):
+            with self.subTest(state):
+                if state == 'empty':
+                    self.cases.mkdir(parents=True)
+                code, out, err = self.skill()
+                self.assertEqual(code, 0, err)
+                self.assertEqual(out.splitlines(), [f'no cases in {self.cases}'])
+        self.assertEqual(self.runner.calls, [])
+
+
+class BothArmsTests(BenchSkillCase):
+    def setUp(self):
+        super().setUp()
+        self.add_case('demo-case')
+
+    def assert_with_arm_first(self, plugin, pairs):
+        self.assertEqual(self.arms(), [plugin, None] * pairs)
+
+    def test_a_case_runs_once_per_arm_with_one_prompt_one_model_and_only_project_settings(self):
+        self.ran('demo-case')
+        self.assert_with_arm_first(self.plugin, 1)
+        for call in self.runner.calls:
+            self.assertEqual(call['prompt'], self.runner.calls[0]['prompt'])
+            self.assertIn('Plan the demo-case.', call['prompt'])
+            self.assertEqual((call['model'], call['setting_sources']), ('opus', 'project'))
+            self.assertIsNone(call.get('agent'))
+
+    def test_runs_repeats_both_arms_and_the_arms_alternate(self):
+        for runs in (2, 3):
+            with self.subTest(runs=runs):
+                self.runner.calls.clear()
+                self.ran('demo-case', '--runs', str(runs))
+                self.assert_with_arm_first(self.plugin, runs)
+
+    def test_the_model_option_sets_the_model_of_both_arms(self):
+        self.ran('demo-case', '--model', 'model-x')
+        self.assertEqual([call['model'] for call in self.runner.calls], ['model-x', 'model-x'])
+
+    def test_the_plugin_option_changes_the_folder_the_with_arm_loads_and_not_the_cases(self):
+        other = self.plugin_folder('other-plugin')
+        self.add_case('demo-case', cases=other / 'tests' / 'bench' / 'skill', prompt='Another prompt.')
+        self.ran('demo-case', '--plugin', str(other))
+        self.assert_with_arm_first(other, 1)
+        for call in self.runner.calls:
+            self.assertIn('Plan the demo-case.', call['prompt'])
+
+    def test_all_runs_every_case_in_both_arms(self):
+        self.add_case('other-case')
+        self.ran('--all')
+        prompts = [call['prompt'] for call in self.runner.calls]
+        self.assert_with_arm_first(self.plugin, 2)
+        for name in ('demo-case', 'other-case'):
+            arms = [arm for arm, prompt in zip(self.arms(), prompts) if f'Plan the {name}.' in prompt]
+            self.assertEqual(arms, [self.plugin, None])
+
+
+class RunFolderTests(BenchSkillCase):
+    def setUp(self):
+        super().setUp()
+        self.add_case('demo-case')
+
+    def home_files(self):
+        return {path.relative_to(self.home).as_posix(): (path.read_bytes(), path.stat().st_mtime_ns)
+                for path in self.home.rglob('*') if path.is_file()}
+
+    def test_each_run_gets_a_new_repository_home_data_folder_and_session_id_and_they_are_deleted(self):
+        before = self.home_files()
+        self.ran('demo-case', '--runs', '2')
+        calls = self.runner.calls
+        self.assertEqual(len(calls), 4)
+        for key in ('scratch', 'home', 'data', 'session_id'):
+            self.assertEqual(len({str(call[key]) for call in calls}), 4, key)
+        for call in calls:
+            self.assertTrue(call['is_repo'] and call['has_notes'])
+            self.assertEqual((call['home_held'], call['data_held']), ([], []))
+            self.assertNotIn(Path(call['home']), (self.home, Path(call['data'])))
+            self.assertEqual(str(uuid.UUID(call['session_id'])), call['session_id'])
+        self.assert_folders_gone()
+        self.assertEqual(self.home_files(), before)
+
+    def test_the_folders_of_a_failed_run_are_deleted_and_the_real_home_stays(self):
+        before = self.home_files()
+        self.runner = SkillRunner(self.projects, error=files.RecordError('cannot run claude: boom'))
+        code, _, err = self.skill('demo-case', '--max-total-usd', '1000')
+        self.assertEqual(code, 2)
+        self.assertIn('cannot run claude: boom', err)
+        self.assertEqual(len(self.runner.calls), 1)
+        self.assert_folders_gone()
+        self.assertEqual(self.home_files(), before)
+
+
+class SkillRefusalTests(BenchSkillCase):
+    def setUp(self):
+        super().setUp()
+        self.add_case('demo-case')
+
+    def refused(self, fragment, *argv):
+        code, _, err = self.skill(*argv)
+        self.assertEqual(code, 2, err)
+        self.assertIn(fragment, err)
+        self.assertEqual(self.runner.calls, [])
+
+    def test_a_call_that_cannot_run_is_refused_before_any_run(self):
+        money = ('--max-total-usd', '5')
+        refused = {   # reason -> (what the refusal names, the arguments)
+            'unknown case': ('nope', ('nope', *money)),
+            'a case with --all': ('--all', ('demo-case', '--all', *money)),
+            '0 runs': ('runs', ('demo-case', '--runs', '0', *money)),
+            '4 runs': ('runs', ('demo-case', '--runs', '4', *money)),
+            'missing plugin folder': ('no-such-plugin', ('demo-case', '--plugin', str(self.root / 'no-such-plugin'),
+                                                         *money)),
+            'money limit 0': ('--max-total-usd', ('demo-case', '--max-total-usd', '0')),
+            'money limit below 0': ('--max-total-usd', ('demo-case', '--max-total-usd', '-1')),
+            'time limit 0': ('--max-minutes', ('demo-case', '--max-minutes', '0', *money)),
+            'time limit below 0': ('--max-minutes', ('demo-case', '--max-minutes', '-1', *money)),
+            'no money limit': ('--max-total-usd', ('demo-case',)),
+            'no money limit with --all': ('--max-total-usd', ('--all',)),
+            'host without a runner': ('codex', ('demo-case', '--host', 'codex', *money)),
+        }
+        for reason, (fragment, argv) in refused.items():
+            with self.subTest(reason):
+                self.refused(fragment, *argv)
+
+
+class MoneyLimitTests(BenchSkillCase):
+    def setUp(self):
+        super().setUp()
+        self.add_case('demo-case')
+
+    def stopped(self, reason, not_started, started, *argv, total):
+        code, out, err = self.skill(*argv, '--max-total-usd', str(total))
+        self.assertEqual(code, 1, err)
+        self.assertEqual(self.stop_lines(out, err), [f'stopped: {reason}; {not_started} not started'])
+        self.assertEqual(len(self.runner.calls), started)
+        self.assert_folders_gone()
+
+    def budgets(self):
+        return [float(call['max_budget_usd']) for call in self.runner.calls]
+
+    def assert_budgets(self, total, cost):
+        for number, budget in enumerate(self.budgets()):
+            self.assertAlmostEqual(budget, total - number * cost)
+
+    def test_each_run_may_spend_what_the_runs_before_it_left_across_all_cases(self):
+        self.add_case('other-case')
+        cost = self.run_cost()
+        self.ran('--all')
+        self.assertEqual(len(self.runner.calls), 4)
+        self.assert_budgets(1000, cost)
+
+    def test_no_run_starts_once_nothing_is_left(self):
+        cost = self.run_cost()
+        for argv, total, not_started, started in (
+                (('demo-case',), cost, '1 run', 1),                      # exactly used up
+                (('demo-case', '--runs', '2'), cost / 2, '3 runs', 1),   # overspent
+                (('--all',), cost * 1.5, '2 runs', 2)):
+            with self.subTest(argv=argv, total=total):
+                self.runner.calls.clear()
+                if argv == ('--all',):
+                    self.add_case('other-case')
+                self.stopped('the money limit is used up', not_started, started, *argv, total=total)
+
+    def test_a_limit_used_up_by_the_last_run_prints_no_stop_line_and_exits_0(self):
+        cost = self.run_cost()
+        code, out, err = self.skill('demo-case', '--max-total-usd', str(cost * 1.5))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(self.runner.calls), 2, err)
+        self.assertEqual(self.stop_lines(out, err), [])
+
+    def test_a_run_of_unknown_cost_stops_the_call(self):
+        for reason, models in (('no transcript', ()), ('a call with no price', (UNPRICED,)),
+                               ('partly priced', (PRICED, UNPRICED))):
+            for argv, not_started in ((('demo-case',), '1 run'), (('demo-case', '--runs', '2'), '3 runs')):
+                with self.subTest(reason, argv=argv):
+                    self.runner = SkillRunner(self.projects, models=[models])
+                    self.stopped('the cost of a run is unknown', not_started, 1, *argv, total=1000)
+
+    def test_an_unknown_cost_of_the_last_run_still_exits_1(self):
+        self.runner = SkillRunner(self.projects, models=[(PRICED,), ()])
+        self.stopped('the cost of a run is unknown', '0 runs', 2, 'demo-case', total=1000)
+
+
+class RunTimeLimitTests(BenchSkillCase):
+    def setUp(self):
+        super().setUp()
+        self.add_case('demo-case')
+
+    def test_each_run_gets_the_minutes_of_the_option_and_15_without_it(self):
+        for argv, seconds in ((('demo-case',), 900), (('demo-case', '--max-minutes', '2'), 120)):
+            with self.subTest(argv=argv):
+                self.runner.calls.clear()
+                self.ran(*argv)
+                self.assertEqual([call['timeout'] for call in self.runner.calls], [seconds, seconds])
+
+    def test_a_run_that_hits_its_time_limit_has_its_process_tree_killed_and_its_cost_counted(self):
+        self.fake_runner.stop()
+        cost = self.run_cost()
+        projects, processes, killed = self.projects, [], []
+
+        class TimedOutClaude:
+            returncode = 1
+
+            def __init__(self, command, cwd, env):
+                self.args, self.cwd, self.env, self.timeouts = command, Path(cwd), env, []
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def option(self, name):
+                return self.args[self.args.index(name) + 1]
+
+            def communicate(self, text=None, timeout=None):
+                self.timeouts.append(timeout)
+                if len(self.timeouts) == 1:
+                    write_transcript(projects, self.option('--session-id'), PRICED)
+                    raise subprocess.TimeoutExpired(self.args, timeout)
+                return '', ''
+
+        def claude(command, cwd=None, env=None, **kwargs):
+            processes.append(TimedOutClaude(command, cwd, env))
+            return processes[-1]
+
+        self.claude = claude
+        with mock.patch.object(bench, 'kill_tree', killed.append):
+            code, out, err = self.skill('demo-case', '--max-total-usd', '1000')
+        self.assertEqual(len(processes), 2, err)
+        self.assertEqual(killed, processes)
+        self.assertEqual(self.stop_lines(out, err), [])
+        self.assertEqual(['--plugin-dir' in process.args for process in processes], [True, False])
+        for number, process in enumerate(processes):
+            self.assertEqual(process.timeouts[0], 900)
+            self.assertAlmostEqual(float(process.option('--max-budget-usd')), 1000 - number * cost)
+            self.assertEqual((process.option('--model'), process.option('--setting-sources')), ('opus', 'project'))
+            self.assertNotIn('--agent', process.args)
+            if '--plugin-dir' in process.args:
+                self.assertEqual(Path(process.option('--plugin-dir')), self.plugin)
+            for folder in (process.cwd, Path(process.env[paths.ANOMALY_HOME_ENV]),
+                           Path(process.env[paths.ANOMALY_DATA_ENV])):
+                self.assertNotIn(folder, (self.home, self.root / 'data'))
+                self.assertFalse(folder.exists(), folder)
+
+    def test_a_missing_claude_program_stops_the_call_with_exit_2_and_leaves_no_folder(self):
+        self.fake_runner.stop()
+
+        def claude(command, **kwargs):
+            raise FileNotFoundError(2, 'no such program', command[0])
+
+        self.claude = claude
+        code, _, err = self.skill('demo-case', '--max-total-usd', '5')
+        self.assertEqual(code, 2)
+        self.assertIn('cannot run claude', err)
+        self.assertEqual(list((self.root / 'tmp').iterdir()), [])
+
+
+class RunLineTests(BenchSkillCase):
+    def test_each_run_prints_one_line_with_its_case_run_number_arm_and_dollars(self):
+        self.add_case('demo-case')
+        cost = self.run_cost()
+        lines = [line for line in self.ran('demo-case', '--runs', '2').splitlines() if 'demo-case' in line]
+        self.assertEqual(len(lines), 4, lines)
+        self.assertEqual(self.arms(), [self.plugin, None] * 2)
+        named = []
+        for line, plugin in zip(lines, self.arms()):
+            self.assertEqual('without' in line, plugin is None, line)
+            self.assertIn('with', line)
+            dollars = next((word for word in re.findall(r'\d+(?:\.\d+)?', line) if abs(float(word) - cost) < 0.01),
+                           None)
+            self.assertIsNotNone(dollars, line)
+            rest = line.replace(dollars, '', 1)
+            named.append(([number for number in ('1', '2') if re.search(rf'\b{number}\b', rest)], plugin is None))
+        self.assertEqual(named, [(['1'], False), (['1'], True), (['2'], False), (['2'], True)])
 
 
 if __name__ == '__main__':

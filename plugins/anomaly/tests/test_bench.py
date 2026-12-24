@@ -89,11 +89,11 @@ class ScoreCase(unittest.TestCase):
 
 
 class RegistryTest(ScoreCase):
-    def test_bench_is_registered_with_the_score_facts_replay_and_run_actions(self):
+    def test_bench_is_registered_with_the_score_facts_replay_run_and_skill_actions(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
             cli.main(['bench', '--help'], environ={})
-        self.assertEqual(sorted(re.findall(r'^ {4}([a-z-]+)\s{2,}\S', out.getvalue(), re.M)), ['facts', 'replay', 'run', 'score'])
+        self.assertEqual(sorted(re.findall(r'^ {4}([a-z-]+)\s{2,}\S', out.getvalue(), re.M)), ['facts', 'replay', 'run', 'score', 'skill'])
 
 
 class FoundTest(ScoreCase):

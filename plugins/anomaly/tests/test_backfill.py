@@ -94,10 +94,10 @@ class RebuildTest(BackfillCase):
         doc_bytes. The `python "<root>/scripts/anomaly.py"` form is matched like `anomaly` (D-24)."""
         self.session([
             call(ts(1), 'c-add', 'python "/p/scripts/anomaly.py" worklog add --feature demo --stage review '
-                 f'--session {OTHER_SID} --ticket 04 --mode delta'),
+                 f'--session {OTHER_SID} --ticket 04 --mode delta --fix-rounds 2 --changed-lines=140'),
             denied(ts(2), 'c-add'),
             call(ts(3), 'c-build', 'anomaly build close tickets/05-x.md --feature demo --session '
-                 f'{OTHER_SID} --branch feat/x --ticket 05'),
+                 f'{OTHER_SID} --branch feat/x --ticket 05 --fix-rounds 0'),
             denied(ts(4), 'c-build', stopped('build close', 'lens tally add',
                                              "anomaly: [Errno 13] Permission denied: '/h/lens-tally.jsonl'")),
             call(ts(5, hour=23), 'c-review', 'anomaly review close --feature demo --session '
@@ -112,10 +112,10 @@ class RebuildTest(BackfillCase):
         self.assertEqual(sorted(by_call), ['c-add', 'c-build', 'c-review'])
         self.assertEqual(by_call['c-add'], {'feature': 'demo', 'stage': 'review', 'session': OTHER_SID, 'date': day,
                                             'ended': local(1)[1], 'ticket': '04', 'mode': 'delta',
-                                            'call': 'c-add'})
+                                            'fix_rounds': 2, 'changed_lines': 140, 'call': 'c-add'})
         self.assertEqual(by_call['c-build'], {'feature': 'demo', 'stage': 'build', 'session': OTHER_SID,
                                               'date': build_day, 'ended': build_ended, 'ticket': '05',
-                                              'call': 'c-build'})
+                                              'fix_rounds': 0, 'call': 'c-build'})
         self.assertEqual(by_call['c-review'], {'feature': 'demo', 'stage': 'review', 'session': OTHER_SID,
                                                'date': review_day, 'ended': review_ended, 'ticket': '06',
                                                'mode': 'ticket', 'call': 'c-review'})
@@ -132,6 +132,12 @@ class RebuildTest(BackfillCase):
                       denied(ts(2), 'c-1')])
         self.run_ok()
         self.assertEqual([row.get('lenses') for row in self.rows()], ['security=org-sec'])
+
+    def test_a_denied_call_with_a_count_the_cli_refuses_gives_no_row(self):
+        self.session([call(ts(1), 'c-1', worklog_add(ticket='01') + ' --fix-rounds two'), denied(ts(2), 'c-1'),
+                      call(ts(3), 'c-2', worklog_add(ticket='02') + ' --changed-lines=-1'), denied(ts(4), 'c-2')])
+        self.run_ok()
+        self.assertEqual(self.rows(), [])
 
     def test_each_denied_errno_of_the_set_1_13_30_is_rebuilt(self):
         """D-10 Amended."""

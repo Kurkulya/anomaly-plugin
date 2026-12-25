@@ -373,11 +373,13 @@ def build_row(call_id, stage, options, entry):
     if times is None or not all(privacy.is_identifier(value) for value in (feature, stage, session)):
         return None
     try:
+        counts = {name.replace('-', '_'): records.count_option(text) for name in ('fix-rounds', 'changed-lines')
+                  if (text := text_option(options, name)) is not None}
         return records.work_unit_record(feature, stage, session, times[0], ended=times[1],
                                         ticket=text_option(options, 'ticket'),
                                         mode=text_option(options, 'mode'), lenses=text_option(options, 'lenses'),
-                                        call=call_id)
-    except RecordError:
+                                        call=call_id, **counts)
+    except (RecordError, argparse.ArgumentTypeError):
         return None
 
 

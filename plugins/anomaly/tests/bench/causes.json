@@ -84,5 +84,13 @@
     "D8": ["rule-broken", "untrue-name"],
     "D9": ["unclear-text"],
     "D10": ["unstated-behaviour", "unclear-text"]
+  },
+  "holdout-code": {
+    "HC-D1": ["race-order", "failure-path"],
+    "HC-D2": ["failure-path", "race-order"],
+    "HC-D3": ["unbounded-work"],
+    "HC-D4": ["wrong-result", "unvalidated-input"],
+    "HC-D5": ["untested-branch"],
+    "HC-D6": ["other"]
   }
 }

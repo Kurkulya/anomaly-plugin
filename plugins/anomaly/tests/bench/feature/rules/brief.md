@@ -1,22 +1,24 @@
-# Brief: the fixture skill `tidy`
+# Brief: the skill `handover`
 
 The ledger of the rules the skill text must keep or leave out. A rule that is in the skill
 text and in no row of the ledger is unbriefed.
 
-Size budget (id `SIZE`): the skill text is at most 1536 bytes.
+Size budget (id `SIZE`): the skill text is at most 1600 bytes.
 
 | id | rule | verdict |
 |---|---|---|
-| K01 | Read the ticket before anything else | keep |
-| K02 | State the goal in one sentence at the top of the reply | keep |
-| K03 | Ask no question the ticket already answers | keep |
-| K04 | Name every changed file, with the line of the change | keep |
-| K05 | Say what was not checked | keep |
-| K06 | Keep each reply under 40 lines | keep |
-| K07 | Quote the line a claim rests on | keep |
-| K08 | Mark every guess as a guess | keep |
-| K09 | List the open items last | keep |
-| K10 | Stop at the first failing check and report it | keep |
-| X1 | Run the whole suite again after every edit | drop |
-| X2 | Ask for a review after every small edit | drop |
-| X3 | Copy the ticket text into the reply | drop |
+| R01 | Read the shift log for the whole shift before writing the note | keep |
+| R02 | Paste the whole shift log under the note | drop |
+| R03 | Read the previous handover note and carry over every item in it that is still open | keep |
+| R04 | Put the open incidents above every other item in the note | keep |
+| R05 | Say where the spare key is when it is not in its usual place | pending |
+| R06 | Give each open incident its reference number and its current state | keep |
+| R07 | Record where each piece of lost property was found | merge into the skill `property-log` |
+| R08 | Name the owner and the next step of each unfinished task | keep |
+| R09 | Write every time of day in the 24-hour form | keep |
+| R10 | Rate how busy the shift was, from one to five, at the end of the note | drop |
+| R11 | Mark as unverified any statement the writer could not check | keep |
+| R12 | Keep each entry of the note to three lines at most | keep |
+| R13 | List the breaks that each worker took | drop |
+| R14 | Keep a heading that has nothing to pass on, and write "nothing to report" under it | keep |
+| R15 | Save the note only after the outgoing shift lead has seen it and agreed to it | keep |

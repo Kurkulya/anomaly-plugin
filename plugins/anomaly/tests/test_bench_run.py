@@ -366,6 +366,17 @@ class ScoreTest(RunCase):
         self.assertEqual(list(lines)[:-1], self.score_lines(text))
         self.assertIn('causes: 1 of 1 match (100%)', lines)
 
+    def test_the_answers_of_a_holdout_list_are_found_through_its_row_of_the_holdout_table(self):
+        sets = self.plugin / 'tests' / 'bench'
+        (sets / 'holdout').mkdir(parents=True)
+        shutil.move(self.own_set(holdout=True), sets / 'holdout' / 'code')
+        answers = {'D1': ['rule-broken'], 'D2': ['weak-test']}
+        (sets / 'causes.json').write_text(json.dumps({'holdout-code': answers}), encoding='utf-8')
+        source = sets / 'holdout' / 'code' / 'defects.json'
+        with mock.patch.object(paths, 'DEFAULT_PLUGIN_ROOT', self.plugin):
+            self.assertEqual(bench_run().load_answers(source, bench.load_fixture(source)), answers)
+        self.assertEqual(bench_run().HOLDOUT_SETS.get('holdout-code'), ('holdout/code', 'code'))
+
     def test_a_user_fixture_prints_no_causes_line_even_when_it_is_a_copy_of_a_plugin_set(self):
         own = self.root / 'own-fixture'
         shutil.copytree(BENCH / 'code', own)

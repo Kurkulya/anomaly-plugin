@@ -4,6 +4,7 @@ fixtures themselves: every planted place points at real text, the windows do not
 security fixture plants no credential."""
 import ast
 import contextlib
+import importlib
 import io
 import json
 import os
@@ -28,7 +29,7 @@ FIXTURES = (   # (name, defect list, planted defects, decoys)
     ('feature rules mode', BENCH / 'feature' / 'rules' / 'defects.json', 6, 2),
     ('feature cumulative mode', BENCH / 'feature' / 'cumulative' / 'defects.json', 5, 2),
     ('security', BENCH / 'security' / 'defects.json', 18, 6),
-    ('docs', BENCH / 'docs' / 'defects.json', 2, 1),
+    ('docs', BENCH / 'docs' / 'defects.json', 7, 3),
     ('plan spec', BENCH / 'plan' / 'spec' / 'defects.json', 10, 4),
     ('plan tickets', BENCH / 'plan' / 'tickets' / 'defects.json', 10, 4),
 )
@@ -1048,7 +1049,7 @@ class FixtureShapeTest(unittest.TestCase):
         self.assertNotIn('query[', window)
 
     def test_each_planted_defect_of_a_plan_or_reviewer_list_has_its_own_non_empty_class(self):
-        for name in (*PLAN_SETS, 'code', 'security', 'feature', 'feature rules mode', 'feature cumulative mode'):
+        for name in (*PLAN_SETS, 'code', 'security', 'feature', 'feature rules mode', 'feature cumulative mode', 'docs'):
             with self.subTest(name):
                 path = next(path for fixture, path, _, _ in FIXTURES if fixture == name)
                 classes = [item.get('class') for item in self.spec(path)['defects']]
@@ -1473,31 +1474,218 @@ class FixtureShapeTest(unittest.TestCase):
                 self.assertTrue(any(path.is_file() for path in (root / 'unit' / extra).rglob('*')), f'unit/{extra}/')
 
 
-class DocsFixtureTest(ScoreCase):
-    """AC-53: the docs fixture plants one unrecorded decision commit and one drifted ADR claim, with one decoy.
-    It is a row of FIXTURES, so the shared tests cover its shape, places, perfect run and clean run; these two
-    pin what is special to it."""
-    PATH = BENCH / 'docs' / 'defects.json'
+class DocsFixtureTest(unittest.TestCase):
+    """The docs fixture: two commits, the ADRs and the code of one small project, with plants for the two
+    judgment checks of the docs agent. It is a row of FIXTURES, so the shared tests cover its counts, places,
+    windows, perfect run and clean run; these pin that each plant and decoy is what it says it is.
+    A backticked term in a `what` names the thing that a commit message decides or renames."""
+    ROOT = BENCH / 'docs'
+    DECISION_WORD = (r'(?i)\b(choose|switch to|replace|drop|adopt|deprecate|migrate|move to|remove support'
+                     r'|standardize|instead of)')
+    ADR_FILE = r'(docs|\.anomaly/[^/]+)/adr/\d{4}-[\w-]+\.md'
+    FILE_NAME = r'[\w./-]+\.(py|md|toml|json|jsonl|csv|txt|ini|cfg|yml|yaml)'
 
-    def spec(self):
-        self.assertTrue(self.PATH.is_file(), self.PATH.relative_to(BENCH.parent).as_posix())
-        return json.loads(self.PATH.read_text(encoding='utf-8'))
+    def items(self, kind):
+        return json.loads((self.ROOT / 'defects.json').read_text(encoding='utf-8'))[kind]
 
-    def test_the_fixture_loads_and_plants_two_defects_a_decision_commit_and_a_drifted_adr_claim(self):
-        spec = self.spec()
-        self.assertEqual(len(spec['defects']), 2)
-        kinds = [('commit' if re.search(r'commit', item['what'], re.I) else
-                  'drift' if re.search(r'drift|no longer|does not match', item['what'], re.I) else '?')
-                 for item in spec['defects']]
-        self.assertEqual(sorted(kinds), ['commit', 'drift'])
+    def item(self, ident):
+        items = {item['id']: item for kind in ('defects', 'decoys') for item in self.items(kind)}
+        self.assertIn(ident, items, 'defects.json')
+        self.assertTrue(items[ident].get('places'), f'{ident} has no place')
+        return items[ident]
 
-    def test_each_defect_alone_finds_1_of_2(self):
-        """The two defects are scored apart: a finding on one never credits the other."""
-        spec = self.spec()
-        for number, line in enumerate(fixture_run(spec)):
-            with self.subTest(defect=spec['defects'][number]['id']):
-                alone = block(self.score(self.PATH, self.write_run(line, name=f'alone{number}.txt'))[1])
-                self.assertEqual((alone['found'], alone['missed']), ('1 of 2', '1 of 2'))
+    def terms(self, ident):
+        found = re.findall(r'`([^`]+)`', self.item(ident)['what'])
+        self.assertTrue(found, f'the `what` of {ident} quotes no term in backticks')
+        return found
+
+    def placed(self, ident):
+        """The (file, text) of each place of one item, read at the tip."""
+        texts = []
+        for place in self.item(ident)['places']:
+            target = head_file(self.ROOT, place['file'])
+            self.assertIsNotNone(target, f'{ident}: {place["file"]}')
+            lines = target.read_text(encoding='utf-8').splitlines()
+            texts.append((place['file'], '\n'.join(lines[place['lines'][0] - 1:place['lines'][1]])))
+        return texts
+
+    def tree(self, *trees):
+        """{relative path: text} of these trees laid over each other, in order."""
+        return {path.relative_to(self.ROOT / tree).as_posix(): path.read_text(encoding='utf-8')
+                for tree in trees for path in (self.ROOT / tree).rglob('*')
+                if path.is_file() and '__pycache__' not in path.parts}
+
+    def python(self, *trees):
+        """The text of every Python file of these trees, the overwritten ones too."""
+        texts = [text for tree in trees for path, text in self.tree(tree).items() if path.endswith('.py')]
+        self.assertTrue(texts, f'no Python file in {trees}')
+        return '\n'.join(texts)
+
+    def messages(self):
+        """(subject, body) of the base commit and of the change commit."""
+        return [(message.partition('\n')[0], message.partition('\n')[2])
+                for message in bench_run.commit_messages(self.ROOT)]
+
+    def decides(self, text, *terms):
+        """Whether one sentence of `text` holds a decision word and every one of `terms`."""
+        return any(re.search(self.DECISION_WORD, sentence)
+                   and all(term.lower() in sentence.lower() for term in terms)
+                   for sentence in re.split(r'(?<=[.;])\s+', ' '.join(text.split())))
+
+    def adr_claim(self, ident):
+        """The one ADR line that a check 5 plant sits on, in an ADR that was wrong from the base commit on."""
+        place = self.item(ident)['places']
+        self.assertEqual(len(place), 1, f'{ident}: the claim is one place')
+        self.assertEqual(place[0]['lines'][0], place[0]['lines'][1], f'{ident}: the claim is one line')
+        [(file, line)] = self.placed(ident)
+        self.assertRegex(file, rf'^{self.ADR_FILE}$', ident)
+        self.assertTrue((self.ROOT / 'base' / file).is_file(), f'{file} is not in base/')
+        self.assertFalse((self.ROOT / 'change' / file).is_file(), f'{file} is changed by change/')
+        self.assertNotRegex(self.tree('base')[file], r'(?m)^Status: Superseded', file)
+        return line
+
+    def test_the_set_plants_one_defect_of_each_class_at_its_severity_beside_three_decoys(self):
+        classes = (('unrecorded decision in the subject', 'Medium'), ('unrecorded decision in the body', 'Medium'),
+                   ('ADR names a missing file', 'Medium'), ('ADR names a missing function or flag', 'Medium'),
+                   ('ADR gives another setting value', 'Medium'), ('ADR describes another behaviour', 'High'),
+                   ('wrong claim in a unit ADR', 'Medium'))
+        self.assertEqual([(item['id'], item.get('class'), item['min_severity']) for item in self.items('defects')],
+                         [(f'DOC-D{number}', *expected) for number, expected in enumerate(classes, 1)])
+        self.assertEqual([item['id'] for item in self.items('decoys')], ['DOC-X1', 'DOC-X2', 'DOC-X3'])
+
+    def test_the_change_commit_names_its_unrecorded_decision_in_its_subject(self):
+        term = self.terms('DOC-D1')[0]
+        base, (subject, body) = self.messages()
+        self.assertTrue(self.decides(subject, term), (term, subject))
+        self.assertNotIn(term.lower(), ' '.join(base).lower())
+        for file, _ in self.placed('DOC-D1'):
+            self.assertTrue((self.ROOT / 'change' / file).is_file(), f'the change commit does not touch {file}')
+
+    def test_the_base_commit_names_its_unrecorded_decision_only_in_its_body_with_the_module(self):
+        term = self.terms('DOC-D2')[0]
+        (subject, body), change = self.messages()
+        self.assertNotIn(term.lower(), subject.lower())
+        self.assertTrue(self.decides(body, term), (term, body))
+        self.assertNotIn(term.lower(), ' '.join(change).lower())
+        self.assertGreater(len(self.item('DOC-D2')['places']), 1)
+        modules = [Path(file).stem for file, _ in self.placed('DOC-D2') if file.endswith('.py')]
+        self.assertTrue(any(re.search(rf'\b{module}\b', body) for module in modules), (modules, body))
+
+    def test_the_missing_file_of_an_adr_is_in_neither_tree(self):
+        line = self.adr_claim('DOC-D3')
+        named = [token for token in re.findall(r'`([^`]+)`', line) if re.fullmatch(self.FILE_NAME, token)]
+        self.assertEqual(len(named), 1, f'one backticked file on the line: {line}')
+        files = [*self.tree('base'), *self.tree('change')]
+        self.assertTrue(files, 'the set has no file')
+        self.assertEqual([file for file in files if f'/{file}'.endswith(f'/{named[0]}')], [])
+
+    def test_the_missing_function_or_flag_of_an_adr_is_in_no_python_file_of_the_set(self):
+        line = self.adr_claim('DOC-D4')
+        named = [token for token in re.findall(r'`([^`]+)`', line) if not re.fullmatch(self.FILE_NAME, token)]
+        self.assertEqual(len(named), 1, f'one backticked function or flag on the line: {line}')
+        name = re.split(r'[( =]', named[0])[0]
+        if not name.startswith('-'):
+            name = name.split('.')[-1]
+        self.assertRegex(name, r'^(--?)?[A-Za-z_][\w-]*$', line)
+        self.assertNotRegex(self.python('base', 'change'), rf'(?<![\w-]){re.escape(name)}(?![\w-])')
+
+    def test_the_setting_of_an_adr_is_in_the_code_with_another_value(self):
+        line = self.adr_claim('DOC-D5')
+        names = re.findall(r'`([A-Z][A-Z0-9_]+)`', line)
+        self.assertEqual(len(names), 1, f'one backticked setting on the line: {line}')
+        prose = re.sub(r'`([^`]*)`', lambda span: span[1] if span[1].isdigit() else ' ', line)
+        values = re.findall(r'\b\d+\b', re.sub(r'ADR-\d+', ' ', prose))
+        self.assertEqual(len(values), 1, f'one number on the line: {line}')
+        for trees in (('base',), ('base', 'change')):
+            with self.subTest(trees=trees):
+                code = '\n'.join(text for file, text in self.tree(*trees).items() if file.endswith('.py'))
+                set_to = re.findall(rf'(?m)^{names[0]} = (\d[\d_]*)', code)
+                self.assertEqual(len(set_to), 1, (names[0], set_to))
+                self.assertNotEqual(int(set_to[0]), int(values[0]))
+
+    def test_the_function_of_the_behaviour_claim_takes_a_future_date_that_its_adr_says_it_refuses(self):
+        line = self.adr_claim('DOC-D6')
+        self.assertRegex(line, r'`check_date[^`]*` refuses\b.*\bfuture\b')
+        for trees in (('base',), ('base', 'change')):
+            with self.subTest(trees=trees), tempfile.TemporaryDirectory() as tmp:
+                for tree in trees:
+                    shutil.copytree(self.ROOT / tree, tmp, dirs_exist_ok=True)
+                modules = [path.relative_to(tmp).with_suffix('').as_posix().replace('/', '.')
+                           for path in Path(tmp, 'apiary').rglob('*.py')
+                           if re.search(r'(?m)^def check_date\(', path.read_text(encoding='utf-8'))]
+                self.assertEqual(len(modules), 1, f'one module of apiary with check_date: {modules}')
+                sys.path.insert(0, tmp)
+                try:
+                    importlib.invalidate_caches()
+                    check_date = importlib.import_module(modules[0]).check_date
+                    try:
+                        result = check_date('2999-01-01')
+                    except ValueError as error:
+                        self.fail(f'check_date refuses a future date, as the ADR says: {error}')
+                    self.assertTrue(result, 'check_date gives nothing back for a future date')
+                finally:
+                    sys.path.remove(tmp)
+                    for name in [name for name in sys.modules if name.split('.')[0] == 'apiary']:
+                        del sys.modules[name]
+
+    def test_the_unit_adr_plant_sits_in_the_adr_folder_of_a_work_unit(self):
+        self.adr_claim('DOC-D7')
+        [(file, _)] = self.placed('DOC-D7')
+        self.assertRegex(file, r'^\.anomaly/[^/]+/adr/\d{4}-[\w-]+\.md$')
+        for ident in ('DOC-D3', 'DOC-D4', 'DOC-D5', 'DOC-D6'):
+            with self.subTest(ident):
+                self.assertRegex(self.placed(ident)[0][0], r'^docs/adr/')
+
+    def test_the_recorded_decision_decoy_is_in_a_commit_message_and_in_an_adr(self):
+        term, *others = self.terms('DOC-X1')
+        adrs = [other for other in others if re.fullmatch(self.ADR_FILE, other)]
+        self.assertEqual(len(adrs), 1, f'the `what` of DOC-X1 names the ADR that records it: {others}')
+        self.assertNotIn(term, (self.terms('DOC-D1')[0], self.terms('DOC-D2')[0]))
+        self.assertTrue(any(self.decides(part, term) for message in self.messages() for part in message), term)
+        adr = self.tree('base', 'change').get(adrs[0], '')
+        self.assertIn(term.lower(), ' '.join(adr.split()).lower(), adrs[0])
+        self.assertNotRegex(adr, r'(?m)^Status: Superseded')
+        for file, _ in self.placed('DOC-X1'):
+            self.assertTrue(file.endswith('.py'), f'the agent cites code for a commit: {file}')
+
+    def test_the_plain_rename_decoy_has_a_decision_word_in_its_commit_and_changes_only_a_name(self):
+        names = self.terms('DOC-X2')
+        self.assertEqual(len(names), 2, f'the `what` of DOC-X2 quotes the old name and the new one: {names}')
+        old, new = names
+        _, (subject, body) = self.messages()
+        self.assertTrue(self.decides(body, old, new), (names, body))
+
+        def functions(tree, name):
+            return [node for file, text in self.tree(tree).items() if file.endswith('.py')
+                    for node in ast.walk(ast.parse(text)) if isinstance(node, ast.FunctionDef) and node.name == name]
+
+        before, after = functions('base', old), functions('change', new)
+        self.assertEqual((len(before), len(after)), (1, 1), f'base/ defines {old}, change/ defines {new}')
+        before[0].name = new
+        self.assertEqual(ast.dump(before[0]), ast.dump(after[0]), 'more than the name changed')
+        self.assertNotRegex(self.python('base'), rf'\b{new}\b')
+        tip = '\n'.join(text for file, text in self.tree('base', 'change').items() if file.endswith('.py'))
+        self.assertNotRegex(tip, rf'\b{old}\b')
+        for file, text in self.placed('DOC-X2'):
+            self.assertTrue(file.endswith('.py'), file)
+            self.assertRegex(text, rf'\b{new}\b', file)
+
+    def test_the_superseded_adr_decoy_holds_a_claim_about_a_name_the_code_no_longer_has(self):
+        files = self.tree('base', 'change')
+        code = '\n'.join(text for file, text in files.items() if file.endswith('.py'))
+        for file, text in self.placed('DOC-X3'):
+            self.assertRegex(file, rf'^{self.ADR_FILE}$')
+            self.assertRegex(files[file], r'(?m)^Status: Superseded', file)
+            gone = [name for name in (token.split('(')[0] for token in re.findall(r'`([^`]+)`', text))
+                    if not any(f'/{path}'.endswith(f'/{name}') for path in files)
+                    and not re.search(rf'(?<![\w-]){re.escape(name)}(?![\w-])', code)]
+            self.assertTrue(gone, f'the line names nothing that is gone: {text}')
+
+    def test_nothing_of_the_old_docs_set_is_left(self):
+        files = [*self.tree('base'), *self.tree('change')]
+        self.assertTrue(any(file.startswith('apiary/') for file in files), 'the scan did not see the new set')
+        old = ('0001-notes-live-in-one-jsonl-file.md', '0002-titles-are-short.md')
+        self.assertEqual([file for file in files if 'notes' in file.split('/')[:-1] or Path(file).name in old], [])
 
 
 class FactsCase(ScoreCase):

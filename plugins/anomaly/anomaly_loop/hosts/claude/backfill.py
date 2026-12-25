@@ -324,8 +324,9 @@ def saved_row(call_id, payload, stage, options, entry):
         return None
     try:
         return records.work_unit_record(*names, data.get('date'), started=data.get('started'), ended=data.get('ended'),
-                                        doc_bytes=data.get('doc_bytes'), ticket=data.get('ticket'),
-                                        mode=data.get('mode'), lenses=data.get('lenses'), call=call_id)
+                                        doc_bytes=data.get('doc_bytes'), ticket=data.get('ticket'), call=call_id,
+                                        mode=data.get('mode'), lenses=data.get('lenses'),
+                                        fix_rounds=data.get('fix_rounds'), changed_lines=data.get('changed_lines'))
     except RecordError:
         return None
 

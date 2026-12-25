@@ -29,7 +29,7 @@ from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from . import addenda, denied, ideas, observe, paths, privacy, profile, records, verdict
-from .constants import (ASSESS_DEFAULT_IMPACT, ASSESS_DEFAULT_SCOPE, COMMIT_SCOPE, GUARD_HELP, LINK_DIGEST_LENGTH,
+from .constants import (ASSESS_DEFAULT_SCOPE, COMMIT_SCOPE, EFFORTS, GUARD_HELP, LINK_DIGEST_LENGTH,
                         LINK_TRACKING_PARAMS, LINK_TRACKING_PREFIXES, NUDGE_MIN_SCORE, PARAGRAPH_MAX_CHARS,
                         SIGHTING_MAX_CHARS, TEXT_KEY_LENGTH, TEXT_KEY_PREFIX, UNKNOWN_REPO)
 from .files import read_input
@@ -40,7 +40,7 @@ STORED_LINK_MARKS = re.compile(rf'q=[0-9a-f]{{{LINK_DIGEST_LENGTH}}}(?:&f=[0-9a-
                                rf'|f=[0-9a-f]{{{LINK_DIGEST_LENGTH}}}')
 STORED_TEXT_KEY = re.compile(re.escape(TEXT_KEY_PREFIX) + rf'[0-9a-f]{{{TEXT_KEY_LENGTH}}}')
 DEFAULT_PORTS = (None, 80, 443)
-DESCRIBING_OPTIONS = ('category', 'target', 'scope', 'impact', 'summary', 'fix')
+DESCRIBING_OPTIONS = ('category', 'target', 'scope', 'impact', 'effort', 'summary', 'fix')
 EXPERIMENT_OPTIONS = ('expect', 'metric', 'guard')
 ADOPTED_SIGHTING = 'raised by an idea that was assessed and adopted'
 # The first sighting of an anomaly that an adopted idea creates: no repository (UNKNOWN_REPO) and the
@@ -189,13 +189,14 @@ def adopted(args, anomalies, today):
             raise RecordError(f'anomaly {args.signature} already has an experiment')
         existing.experiment = experiment
         return existing
-    missing = [name for name in ('category', 'summary', 'fix') if not (getattr(args, name) or '').strip()]
+    missing = [name for name in ('category', 'summary', 'fix', 'impact', 'effort')
+               if getattr(args, name) is None or not str(getattr(args, name)).strip()]
     if missing:
         raise RecordError('a new anomaly needs ' + ', '.join(f'--{n}' for n in missing))
     today_text = today.isoformat()
     return records.Anomaly(
         signature=args.signature, kind='problem', category=args.category, target=args.target or '',
-        scope=args.scope or ASSESS_DEFAULT_SCOPE, impact=ASSESS_DEFAULT_IMPACT if args.impact is None else args.impact, occurrences=1,
+        scope=args.scope or ASSESS_DEFAULT_SCOPE, impact=args.impact, effort=args.effort, occurrences=1,
         status='open', first_seen=today_text, last_seen=today_text, summary=args.summary.strip(),
         proposed_fix=args.fix.strip(), experiment=experiment,
         sightings=[records.sighting_line(today_text, UNKNOWN_REPO, args.slug, ADOPTED_SIGHTING)])
@@ -315,12 +316,14 @@ def register(commands, common):
                         help='verdict adopt for lessons that are already built into the plugin: '
                              'writes the idea and drafts no experiment')
     adopt = record.add_argument_group('adopt', 'a drafted experiment: on a new anomaly (describe it with '
-                                               'category, summary and fix), or on an open one that has none')
+                                               'category, summary, fix, impact and effort), or on an open one '
+                                               'that has none')
     adopt.add_argument('--signature', help='the new anomaly, or an existing open one')
     adopt.add_argument('--category')
     adopt.add_argument('--target')
     adopt.add_argument('--scope', help=f'default {ASSESS_DEFAULT_SCOPE}')
-    adopt.add_argument('--impact', type=int, help=f'1 to 3; default {ASSESS_DEFAULT_IMPACT}')
+    adopt.add_argument('--impact', type=int, help='1 to 3')
+    adopt.add_argument('--effort', help=', '.join(EFFORTS))
     adopt.add_argument('--summary', help='what is wrong today, one paragraph')
     adopt.add_argument('--fix', help='the proposed fix')
     adopt.add_argument('--expect', help='the expected effect')

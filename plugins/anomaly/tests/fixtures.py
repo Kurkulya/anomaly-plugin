@@ -207,6 +207,8 @@ def observed(signature='slow-check', **changes):
                   scope='repo:demo', impact=2, summary='The check runs every test twice.',
                   fix='Run the fast suite first.', text='the check took long again', repo='demo', session=SID)
     values.update(changes)
+    if values['kind'] == 'problem':
+        values.setdefault('effort', 'M')
     return values
 
 

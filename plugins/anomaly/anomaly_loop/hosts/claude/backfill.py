@@ -40,8 +40,8 @@ a key tally_runs refuses drops every key of the call; a call with no `--severity
 
 A denied `observe apply` is rebuilt from the `content` of the last Write before it to its `--file` path:
 observe.parse_batch and observe.apply_batch take it (each batch makes its own commit; a sighting already
-recorded for its session is skipped). A refused batch, or one with no earlier Write, writes nothing and counts
-as not rebuilt (D-11).
+recorded for its session is skipped; a new problem without effort is recorded with a blank one). A refused
+batch, or one with no earlier Write, writes nothing and counts as not rebuilt (D-11).
 
 A calm command that met a denied write prints `saved later: <kind> <payload>` lines (denied.SAVED_LATER) and exits 0, so
 its result may have is_error true or false. Such a line is rebuilt, next to the `anomaly: [Errno N]` rule above (which
@@ -678,11 +678,11 @@ def apply_new(home, batch, today, failures=None, uncommitted_paths=None, lines=N
     """Apply `batch` through observe.apply_batch (it makes its own commit) when it would record something new, and
     return True; return False when it records nothing. A failed commit line goes to `lines` as an `err` line and to
     the list `failures`, its paths (relative to home) to `uncommitted_paths`.
-    A refused batch raises RecordError as in apply_batch."""
-    checked = observe.check_batch(home, batch, today)
+    A new problem without effort is accepted here; a refused batch raises RecordError as in apply_batch."""
+    checked = observe.check_batch(home, batch, today, require_effort=False)
     if not records_something(checked):
         return False
-    for line in observe.apply_batch(home, batch, today):
+    for line in observe.apply_batch(home, batch, today, require_effort=False):
         if line.startswith('commit: failed'):
             note(lines, 'err', line)
             if failures is not None:

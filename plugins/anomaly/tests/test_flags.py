@@ -11,7 +11,8 @@ from anomaly_loop import constants, digest, flags, gitrepo, hosts, metrics, reco
 from anomaly_loop.hosts.base import PackagingSpec
 from tests import test_metrics
 from tests.fixtures import (GitFixture, SharedRepoMixin, assistant, context, metrics_row, run_cli, ts,
-                            write_anomaly_with, write_experiment_anomaly, write_metrics_rows, write_text)
+                            write_anomaly_text, write_anomaly_with, write_experiment_anomaly, write_metrics_rows,
+                            write_text)
 
 LONG_AGO = '2026-07-01'
 
@@ -319,6 +320,11 @@ class StaleTest(FlagsCase):
         self.assertEqual(flags.stale(self.context)[1:],
                          ['- reverted-1: seen once, last on 2026-06-01 (125 days ago); offer stale',
                           '- reverted-3: seen 3 times, last on 2026-06-01 (125 days ago); offer stale'])
+
+    def test_a_problem_without_a_usable_occurrence_count_is_never_stale(self):
+        write_anomaly_text(self.home, 'many-times', 1, 'many', last_seen='2026-06-01')
+        write_anomaly_text(self.home, 'no-times', 1, 0, last_seen='2026-06-01')
+        self.assertEqual(flags.stale(self.context), [])
 
 
 class NearDuplicatesTest(FlagsCase):

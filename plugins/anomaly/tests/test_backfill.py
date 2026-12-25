@@ -1379,6 +1379,13 @@ class SavedLaterTest(BackfillCase):
         self.run_ok()
         self.assertEqual(self.rows(), [{**record, 'call': 'c-1'}])
 
+    def test_a_work_unit_line_with_fix_rounds_and_changed_lines_rebuilds_its_row_with_both(self):
+        record = {**unit_record(), 'fix_rounds': 0, 'changed_lines': 140}
+        command = f'anomaly build close tickets/05-x.md --feature demo --session {OTHER_SID} --ticket 05'
+        self.session([call(ts(1), 'c-1', command), result(ts(2), 'c-1', saved('work unit', record))])
+        self.run_ok()
+        self.assertEqual(self.rows(), [{**record, 'call': 'c-1'}])
+
     def test_each_lens_tally_line_gives_a_tally_line_with_the_call_id_and_the_session_is_summed(self):
         """AC-10: one `saved later: lens tally` line per lens, with is_error true or false."""
         for is_error in (False, True):

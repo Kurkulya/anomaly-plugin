@@ -548,7 +548,7 @@ def run_command(args, environ):
     if args.fixture and not args.agent:
         raise RecordError('bench run: --fixture needs --agent')
     if args.before is not None and not (args.set or args.all or args.fixture):
-        raise RecordError('bench run: --before needs a set name, --all or --fixture')
+        raise RecordError('bench run: --before needs a set name or --fixture')
     if not (args.set or args.all or args.fixture):
         for name in SETS:
             print(name)

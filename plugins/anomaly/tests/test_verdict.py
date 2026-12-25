@@ -7,7 +7,7 @@ from unittest import mock
 
 from anomaly_loop import constants, permutation, records, trends, verdict
 from tests.fixtures import context, metrics_row, write_anomaly_with, write_text, write_experiment_anomaly, write_metrics_rows
-from tests.test_calibrate import FIX, CalibrateCase, spread
+from tests.test_calibrate import FIX, CalibrateCase, build_lines, spread, units
 
 RULE = '; permutation test, ADR-0009'   # every verdict reason ends with the rule that produced it
 RARE_RULE = '; rare-event rule, ADR-0009'   # ... and a rare-event primary's with its own rule
@@ -47,8 +47,11 @@ class RegistryTest(unittest.TestCase):
 
     def test_the_metric_list_is_exactly_the_current_names_so_a_new_name_fails_it(self):
         """AC-14: the calibrate experiment metrics gain no name for dollars or elapsed minutes (D-7)."""
+        names = list(verdict.METRIC_NAMES)
+        self.assertIn('fix rounds per ticket', names)
+        names.remove('fix rounds per ticket')   # its place in the list is free
         self.assertEqual(
-            list(verdict.METRIC_NAMES),
+            names,
             ['weighted tokens', 'active minutes', 'interrupts', 'denials', 'weighted tokens without security',
              'active minutes per merged ticket', 'sightings since the fix',
              *(f'{category} sightings' for category in constants.CATEGORIES),
@@ -937,6 +940,155 @@ class HostPartitionAndUnobservedVerdictTest(VerdictCase):
                 self.assertEqual(verdict.compare(reading), 'unknown')
                 self.assertEqual(found.result, 'inconclusive')
                 self.assertIn(f'fewer than {constants.VERDICT_MIN_SAMPLES}', found.reason)
+
+
+FIX_ROUNDS = '- fix rounds per ticket (primary): '
+UNDER = 'fewer than 20 tickets or 5 units on a side'
+BEFORE, AFTER = '2026-09-10', '2026-09-25'   # a day on each side of FIX
+
+
+class FixRoundsPerTicketTest(VerdictCase):
+    def setUp(self):
+        super().setUp()
+        self.before, self.after = self.baseline_and_after()   # the sessions of the guard
+        self.experiment(metric='fix rounds per ticket')
+
+    def read(self, *lines):
+        """(the Verdict, its reading lines) with `lines` as the work-unit lines."""
+        self.work_units(*lines)
+        found = self.judged()
+        return found, verdict.reading_lines(found)
+
+    def test_a_real_change_down_keeps_and_up_reverts_with_the_two_lines_of_the_metric(self):
+        cases = ((2, 1, 'keep', 'made a real change for the better and the guard held',
+                  '2.0 (n=20) before, 1.0 (n=20) since, -50%', '100% before, 0% since'),
+                 (1, 2, 'revert', 'got worse', '1.0 (n=20) before, 2.0 (n=20) since, +100%', '0% before, 100% since'))
+        for then, since, result, words, values, shares in cases:
+            with self.subTest(result):
+                found, lines = self.read(*units(BEFORE, *[[then] * 4] * 5, changed=140),
+                                         *units(AFTER, *[[since] * 4] * 5, changed=155))
+                self.assertEqual(found[:2], (result, f'fix rounds per ticket {words}{RULE}'))
+                self.assertEqual(lines[:2], [
+                    f'{FIX_ROUNDS}{values}; 1% of random splits change this much → real change',
+                    f'- tickets: 2+ fix rounds {shares}; median changed lines 140 before, 155 since'])
+                self.assertEqual(len(lines), 3)
+                self.assertTrue(lines[2].startswith('- interrupts (guard): '), lines[2])
+
+    def test_the_mean_is_over_tickets_and_chance_alone_moves_whole_units(self):
+        """Moved one by one, the sixteen tickets of the large unit would make this a real change; moved as
+        one unit, every split of the ten units differs at least as much as the real one."""
+        self.backlog_started('2026-09-15')   # a backlog that does not cover the baseline is no reason here
+        found, lines = self.read(*units(BEFORE, [3] * 16, *[[1] * 5] * 4), *units(AFTER, *[[1] * 4] * 5))
+        self.assertEqual(lines[0], f'{FIX_ROUNDS}1.9 (n=36) before, 1.0 (n=20) since, -47%; '
+                                   '100% of random splits change this much → within noise')
+        self.assertEqual(found[:2], ('inconclusive', f'fix rounds per ticket is within noise{RULE}'))
+
+    def test_the_same_data_gives_the_same_line_with_more_splits_than_are_all_counted(self):
+        lines = [*units(BEFORE, *[[n % 4, n * 3 % 5] for n in range(10)]),
+                 *units(AFTER, *[[n % 3, n * 3 % 4] for n in range(10)])]
+        first, second = self.read(*lines)[1][0], self.read(*lines)[1][0]
+        self.assertIn('% of random splits change this much', first)
+        self.assertEqual(first, second)
+
+    def test_twenty_counted_tickets_and_five_units_are_needed_on_each_side(self):
+        def full(rounds):
+            return [[rounds] * 4] * 5
+
+        def short(rounds):
+            return [[rounds] * 4] * 4 + [[rounds] * 3]
+        cases = (('19 tickets before', short(2), full(1), '2.0 (n=19) before, 1.0 (n=20) since'),
+                 ('19 tickets since', full(2), short(1), '2.0 (n=20) before, 1.0 (n=19) since'),
+                 ('4 units before', [[2] * 5] * 4, full(1), '2.0 (n=20) before, 1.0 (n=20) since'),
+                 ('4 units since', full(2), [[1] * 5] * 4, '2.0 (n=20) before, 1.0 (n=20) since'),
+                 ('a fifth unit without a counted ticket', [[2] * 5] * 4 + [[None]], full(1),
+                  '2.0 (n=20) before, 1.0 (n=20) since'))
+        for name, then, since, values in cases:
+            with self.subTest(name):
+                found, lines = self.read(*units(BEFORE, *then), *units(AFTER, *since))
+                self.assertEqual(found.result, 'inconclusive')
+                self.assertIn(UNDER, found.reason)
+                self.assertEqual(lines[0], f'{FIX_ROUNDS}{values}; {UNDER}')
+
+    def test_a_worse_guard_decides_first_under_and_over_the_limits(self):
+        self.interrupted(self.before, self.after, self.after[1:4])
+        data = {'under': (*units(BEFORE, [2]), *units(AFTER, [1])),
+                'over': (*units(BEFORE, *[[2] * 4] * 5), *units(AFTER, *[[1] * 4] * 5))}
+        for name, lines in data.items():
+            with self.subTest(name):
+                self.assertEqual(self.read(*lines)[0][:2],
+                                 ('revert', f'the guard interrupts got worse; quality comes first{RULE}'))
+        write_experiment_anomaly(self.home, 'peer-check', guard='rework sightings', kind='build',
+                                 fixed_by=FIX, status='fixed')
+        found = self.read(*data['under'])[0]
+        self.assertEqual(found.result, 'inconclusive')
+        self.assertIn('(peer-check): the rise cannot be blamed on this one', found.reason)
+        self.assertTrue(found.reason.endswith(SHARED_RULE), found.reason)
+
+    def test_the_experiment_kind_filters_the_guard_and_not_the_tickets(self):
+        others = self.rows(['2026-09-23'] * 5, skills=(), prefix='u')
+        self.interrupted(self.before, self.after + others, others)
+        lines = [{**line, 'session': others[0]['session_id']}
+                 for line in (*units(BEFORE, *[[2] * 4] * 5), *units(AFTER, *[[1] * 4] * 5))]
+        for kind, result in (('build', 'keep'), ('', 'revert')):
+            with self.subTest(kind=kind):
+                self.experiment(metric='fix rounds per ticket', kind=kind)
+                found, shown_lines = self.read(*lines)
+                self.assertEqual(found.result, result)
+                self.assertIn('(n=20) before, 1.0 (n=20) since', shown_lines[0])
+
+    def test_a_ticket_is_on_a_side_by_its_merge_date_and_the_first_line_of_its_unit(self):
+        def merged(day, **changes):
+            return [{**line, **changes} for line in build_lines('u', day, [1], changed=140)]
+
+        def interview(day):
+            return {'feature': 'u', 'stage': 'interview', 'session': 's1', 'date': day}
+        later = merged(AFTER, ticket='02')
+        cases = (('the day before the fix day', merged('2026-09-19'), 1, 0),
+                 ('the first day of the baseline', merged('2026-08-23'), 1, 0),
+                 ('a day before the baseline', merged('2026-08-22'), 0, 0),
+                 ('the fix day', merged('2026-09-20'), 0, 0),
+                 ('the day after the fix day', merged('2026-09-21'), 0, 1),
+                 ('today', merged('2026-10-04'), 0, 1),
+                 ('after today', merged('2026-10-05'), 0, 0),
+                 ('a unit that began after the fix day', [interview('2026-09-21'), *merged(AFTER)], 0, 1),
+                 ('a unit that began on the fix day', [interview('2026-09-20'), *merged(AFTER)], 0, 0),
+                 ('a unit that began before it', [*merged('2026-09-19'), *later], 1, 0),
+                 ('a first line with no readable date', [interview('soon'), *merged('2026-09-19'), *later], 1, 0),
+                 ('a bad stored date', [interview('2026-09-21'), *merged(AFTER, date='soon')], 0, 0),
+                 ('no stored date', [interview('2026-09-21'),
+                                     {k: v for k, v in merged(AFTER)[0].items() if k != 'date'}], 0, 0))
+        for name, lines, then, since in cases:
+            with self.subTest(name):
+                values = ['1.0 (n=1)' if n else '- (n=0)' for n in (then, since)]
+                shares = ['0%' if n else '-' for n in (then, since)]
+                medians = ['140' if n else '-' for n in (then, since)]
+                self.assertEqual(self.read(*lines)[1][:2], [
+                    f'{FIX_ROUNDS}{values[0]} before, {values[1]} since; {UNDER}',
+                    f'- tickets: 2+ fix rounds {shares[0]} before, {shares[1]} since; '
+                    f'median changed lines {medians[0]} before, {medians[1]} since'])
+
+    def test_the_last_build_line_of_a_ticket_gives_its_date_and_counts(self):
+        [old] = build_lines('numbered', '2026-08-01', [9], changed=900)
+        [last] = build_lines('numbered', '2026-09-19', [1], changed=50)
+        unnumbered = {key: value for key, value in last.items() if key != 'ticket'} | {'fix_rounds': 9}
+        ad_hoc = [{key: value for key, value in line.items() if key != 'ticket'}
+                  for day, rounds in (('2026-09-21', 9), (AFTER, 3)) for line in build_lines('light', day, [rounds])]
+        self.assertEqual(self.read(old, last, unnumbered, *ad_hoc)[1][:2], [
+            f'{FIX_ROUNDS}1.0 (n=1) before, 3.0 (n=1) since; {UNDER}',
+            '- tickets: 2+ fix rounds 0% before, 100% since; median changed lines 50 before, - since'])
+
+    def test_a_missing_or_bad_count_is_left_out_and_counted_over_both_sides(self):
+        counted = ((2, 100), (2, 200), (2, 300), (1, -5), (1, 1.5), (1, '9'), (1, True), (0, None), (0, None),
+                   (0, None))
+        uncounted = (-1, 1.5, '2', True, None)
+        then = [{**line, 'ticket': f't{n}', 'fix_rounds': rounds, 'changed_lines': changed}
+                for n, (rounds, changed) in enumerate((*counted, *((bad, 9999) for bad in uncounted)))
+                for line in build_lines('then', BEFORE, [0])]
+        self.assertEqual(self.read(*then, *build_lines('since', AFTER, [0, 1, None]),
+                                   *build_lines('fix-day', '2026-09-20', [None]))[1][:2], [
+            f'{FIX_ROUNDS}1.0 (n=10) before, 0.5 (n=2) since; {UNDER}',
+            '- tickets: 2+ fix rounds 30% before, 0% since; median changed lines 200 before, - since; '
+            'left out, no fix-round count: 6'])
 
 
 if __name__ == '__main__':

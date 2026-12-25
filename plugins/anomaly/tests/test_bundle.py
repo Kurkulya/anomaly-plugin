@@ -213,12 +213,13 @@ class BuildCloseTest(BundleCase):
             self.assertIn('warning: --fix-rounds 1 is lower than the 2 delta reviews logged for this ticket', out + err)
             self.assertEqual([row['stage'] for row in self.jsonl(self.home, 'work-units.jsonl')].count('build'), 3)
 
-    def test_fix_rounds_that_is_no_count_is_refused_and_writes_no_line_in_home(self):
-        for bad in ('-1', '1.5'):
-            with self.subTest(bad=bad):
-                code, out, err = self.close(f'--fix-rounds={bad}')
+    def test_a_value_ticket_result_refuses_stops_the_close_and_writes_no_line_in_home(self):
+        """`--suites` never reaches `worklog add`, so only the stop after `ticket result` keeps the line out."""
+        for flag, bad in (('--fix-rounds', '-1'), ('--fix-rounds', '1.5'), ('--suites', '-1')):
+            with self.subTest(flag=flag, bad=bad):
+                code, out, err = self.close(f'{flag}={bad}')
                 self.assertNotEqual(code, 0, (out, err))
-                self.assertIn('--fix-rounds', err)
+                self.assertIn(flag, err)
                 self.assertEqual(self.jsonl(self.home, 'work-units.jsonl'), [])
 
     def test_with_ticket_the_start_and_the_worklog_line_share_it_and_docs_and_open_reach_their_steps(self):

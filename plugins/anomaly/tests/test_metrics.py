@@ -132,6 +132,18 @@ class TokensTest(Base):
         self.assertEqual(row['skipped_entries'], 1)
         self.assertEqual(row['tokens']['main']['claude-opus-4']['output'], 5)
 
+    def test_a_message_id_that_is_not_a_string_falls_back_to_the_entry_uuid(self):
+        for name, bad in (('a list', ['x']), ('an object', {'x': 'y'})):
+            with self.subTest(name):
+                entries = [assistant(ts(n), f'm{n}', out=out) for n, out in enumerate((5, 9, 7, 3))]
+                for entry, uuid in zip(entries, ('u1', 'u1', 'u2', bad)):
+                    entry['message']['id'] = bad
+                    entry['uuid'] = uuid
+                self.session(entries)
+                row, _ = self.summarize()
+                self.assertEqual(row['tokens']['main']['claude-opus-4']['output'], 19)   # 9 for u1, 7, 3
+                self.assertEqual(row['skipped_entries'], 0)
+
 
 class ModelWeightedTest(Base):
     """`model_weighted_by_agent`: per agent (the key of `tokens_by_agent`), the weighted tokens of each
@@ -765,6 +777,27 @@ class ToolsTest(Base):
         self.assertEqual(row['skills_invoked'], {'interview': 2, 'build': 1})
         self.assertEqual(row['ask_user_questions'], 1)
 
+    def test_a_tool_call_without_a_string_id_counts_as_its_own_call(self):
+        for name, ids in (('a list', {'id': ['x']}), ('an object', {'id': {'x': 'y'}}),
+                          ('a number', {'id': 7}), ('no id', {})):
+            with self.subTest(name):
+                good = assistant(ts(0), 'm1', tools=[('t1', 'Read', {})])
+                bad = assistant(ts(1), 'm2', tools=[('', 'Bash', {}), ('', 'Edit', {})])
+                for block in bad['message']['content']:
+                    del block['id']
+                    block.update(ids)
+                self.session([good, good, bad])
+                row, _ = self.summarize()
+                self.assertEqual(row['tools'], {'Read': 1, 'Bash': 1, 'Edit': 1})
+                self.assertEqual(row['tool_trigrams'], {'Read>Bash>Edit': 1})
+
+    def test_a_tool_name_that_is_not_a_string_counts_as_unknown(self):
+        for name, bad in (('a list', ['x']), ('an object', {'x': 'y'})):
+            with self.subTest(name):
+                self.session([assistant(ts(0), 'm1', tools=[('t1', bad, {})])])
+                row, _ = self.summarize()
+                self.assertEqual(row['tools'], {'unknown': 1})
+
     def test_bash_shapes_ranked_and_capped(self):
         cmds = ['git status'] * 3 + ['git log -n 5'] * 2 + [f'tool{i} run' for i in range(20)]
         entries = [assistant(ts(i), f'm{i}', tools=[(f't{i}', 'Bash', {'command': c})])
@@ -861,6 +894,24 @@ class FrictionTest(Base):
         self.assertEqual(f['denials']['by_kind'], {'permission-rule': 2, 'user-rejected': 1})
         self.assertEqual(f['denials']['by_tool'], {'Bash': 1, 'Edit': 1, 'unknown': 1})
         self.assertEqual(f['denials']['by_kind_tool']['permission-rule:Bash'], 1)
+
+    def test_a_denied_result_without_a_string_id_is_a_denial_of_an_unknown_tool(self):
+        for name, bad in (('a list', ['x']), ('an object', {'x': 'y'})):
+            with self.subTest(name):
+                self.session([assistant(ts(0), 'm1', tools=[('t1', 'Bash', {'command': 'x'})]),
+                              result(ts(1), bad, 'no', is_error=True, toolDenialKind='user-rejected')])
+                row, _ = self.summarize()
+                self.assertEqual(row['friction']['denials']['by_kind_tool'], {'user-rejected:unknown': 1})
+
+    def test_a_denial_kind_that_is_not_a_string_counts_as_unknown(self):
+        for name, bad in (('a list', ['x']), ('an object', {'x': 'y'})):
+            with self.subTest(name):
+                self.session([assistant(ts(0), 'm1', tools=[('t1', 'Bash', {'command': 'x'})]),
+                              result(ts(1), 't1', 'no', is_error=True, toolDenialKind=bad)])
+                row, _ = self.summarize()
+                self.assertEqual(row['friction']['denials'],
+                                 {'total': 1, 'by_kind': {'unknown': 1}, 'by_tool': {'Bash': 1},
+                                  'by_kind_tool': {'unknown:Bash': 1}})
 
     def test_clean_session_has_zero_friction(self):
         self.session([user(ts(0), 'hi'), assistant(ts(1), 'm1')])

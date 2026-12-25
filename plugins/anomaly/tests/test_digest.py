@@ -318,14 +318,19 @@ class ElapsedAndDollarsSectionTest(DigestCase):
             with self.subTest(now=now):
                 self.assertEqual(self.fix_rounds_line(rows), f'- fix rounds {now} vs {before}')
 
-    def test_a_ticket_closed_twice_takes_the_fix_rounds_of_its_last_build_line_in_the_file(self):
-        """The later line of ticket 01 ended first; the later line of ticket 02 has no count."""
+    def test_a_ticket_closed_twice_takes_the_fix_rounds_of_the_build_line_that_ended_last(self):
+        """Ticket 01 has an older line at the end of the file, ticket 02 a later line with no readable end, ticket
+        03 two lines with the same end; the line of ticket 04 that ended last has no count."""
         self.assertEqual(self.fix_rounds_line([
-            self.closed('alpha', '01', '2026-10-02 10:00', fix_rounds=4),
-            self.closed('alpha', '02', '2026-10-01 09:00', fix_rounds=3),
-            self.closed('alpha', '01', '2026-10-01 10:00', fix_rounds=1),
-            self.closed('alpha', '02', '2026-10-01 11:00'),
-        ]), '- fix rounds 1.0 (n=1; 2+ rounds 0%; 1 ticket without a count left out) vs -')
+            self.closed('alpha', '01', '2026-10-02 10:00', fix_rounds=1),
+            self.closed('alpha', '02', '2026-10-01 09:00', fix_rounds=0),
+            self.closed('alpha', '03', '2026-10-01 10:00', fix_rounds=4),
+            self.closed('alpha', '04', '2026-10-01 09:00', fix_rounds=3),
+            self.closed('alpha', '04', '2026-10-01 11:00'),
+            self.closed('alpha', '02', '2026-10-01 10:00', fix_rounds=5) | {'ended': 'soon'},
+            self.closed('alpha', '03', '2026-10-01 10:00', fix_rounds=2),
+            self.closed('alpha', '01', '2026-09-30 10:00', fix_rounds=4),
+        ]), '- fix rounds 1.0 (n=3; 2+ rounds 33%; 1 ticket without a count left out) vs -')
 
     def test_a_unit_with_no_ticket_numbers_is_one_ticket_for_fix_rounds(self):
         self.assertEqual(self.fix_rounds_line([

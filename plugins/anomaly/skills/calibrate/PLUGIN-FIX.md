@@ -18,4 +18,5 @@ or the one from before the change (without it, the plugin folder of the CLI runs
 with its last scored run from before the change. More than 1 planted defect lost in a set blocks the
 merge; so does a set that was capped or refused, until it is run again. A set with no scored run
 from before the change is first run on the plugin from before the change. A set with no uncapped
-priced row in home needs `--max-usd` and `--max-minutes`.
+priced row in home for the same agent and model needs `--max-usd` and `--max-minutes`. With `--all`,
+every set is planned first, so one such set stops the whole call unless both are given.

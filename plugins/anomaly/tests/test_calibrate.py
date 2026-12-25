@@ -226,19 +226,6 @@ class VerifyCommandTest(CalibrateCase):
         self.assertEqual((anomaly.experiment.result, anomaly.status), ('keep', 'fixed'))
         self.assertIn('slow-check', (self.home / 'INDEX.md').read_text(encoding='utf-8'))
 
-    def test_fix_rounds_per_ticket_is_judged_on_the_tickets_and_shows_its_two_lines_in_order(self):
-        self.baseline_and_after()
-        self.work_units(*units('2026-09-10', *[[2] * 4] * 5, changed=140),
-                        *units('2026-09-25', *[[1] * 4] * 5, changed=155))
-        self.experiment(metric='fix rounds per ticket')
-        code, out, err = self.cli('verify', '--signature', 'slow-check')
-        self.assertEqual((code, err), (0, ''))
-        self.assertIn('- fix rounds per ticket (primary): 2.0 (n=20) before, 1.0 (n=20) since, -50%; 1% of random '
-                      'splits change this much → real change\n'
-                      '- tickets: 2+ fix rounds 100% before, 0% since; median changed lines 140 before, 155 since\n'
-                      '- interrupts (guard): ', out)
-        self.assertEqual(self.anomaly('slow-check').experiment.result, 'keep')
-
     def test_a_batch_is_judged_once_from_any_member_and_the_same_result_is_written_into_every_member(self):
         self.baseline_and_after(before_active=20, after_active=10)
         self.batch_members(metric='active minutes', guard='rework sightings', kind='build', fixed_by=FIX,

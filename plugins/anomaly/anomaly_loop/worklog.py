@@ -65,7 +65,7 @@ The digest also shows the user's minutes, prompts and approvals per merged ticke
 `approvals` of the rows, ADR-0113; display only). Each pools apart: a unit with a session that has no metrics row or
 lacks that number is left out of that number only, and a session adds it once per window.
 The digest's last line of the section gives the fix rounds per merged ticket and the share of tickets with 2 or
-more, from the `fix_rounds` of each ticket's last `build` line in the file (merged_counts; display only); a ticket
+more, from the `fix_rounds` of the `build` line of each ticket that ended last (merged_counts; display only); a ticket
 without a count is left out of both numbers, and the line says how many were left out.
 """
 from datetime import date, datetime
@@ -356,8 +356,9 @@ def merged_tickets(rows, adhoc):
 
 
 class MergedTicket(NamedTuple):
-    """One merged ticket of a work unit, as its last `build` line has it: the ticket number (None for an ad-hoc
-    unit), the date of that line, and its counts. A value the line lacks or stores badly is None."""
+    """One merged ticket of a work unit, as the `build` line that counts for it (merged_counts) has it: the ticket
+    number (None for an ad-hoc unit), the date of that line, and its counts. A value the line lacks or stores badly
+    is None."""
     ticket: str | None
     day: date | None
     fix_rounds: int | None
@@ -365,9 +366,15 @@ class MergedTicket(NamedTuple):
 
 
 def merged_counts(rows):
-    """A MergedTicket for each merged ticket (merged_tickets) among the lines `rows` of one work unit; of several
-    `build` lines of a ticket the last in file order counts."""
-    last = {row.get('ticket'): row for row in rows if row.get('stage') == WORKLOG_BUILD_STAGE}
+    """A MergedTicket for each merged ticket (merged_tickets) among the lines `rows` of one work unit. Of several
+    `build` lines of a ticket the one with the latest `ended` counts: a line with no readable `ended`
+    (records.is_ticket_time) ranks before every other, and of equal ones the later in the file counts."""
+    def end(row):
+        value = row.get('ended')
+        return datetime.strptime(value, TICKET_TIME_FORMAT) if records.is_ticket_time(value) else datetime.min
+
+    builds = sorted((row for row in rows if row.get('stage') == WORKLOG_BUILD_STAGE), key=end)   # backfill appends late
+    last = {row.get('ticket'): row for row in builds}
     merged = merged_tickets(rows, is_adhoc(rows))
 
     def count(row, field):
@@ -376,6 +383,14 @@ def merged_counts(rows):
     return [MergedTicket(ticket, date.fromisoformat(row['date']) if records.is_date(row.get('date')) else None,
                          count(row, 'fix_rounds'), count(row, 'changed_lines'))
             for ticket, row in last.items() if ticket in merged]
+
+
+def lines_by_unit(home):
+    """Work unit (feature) -> its work-unit lines in home, in file order."""
+    units = {}
+    for line in records.load_work_units(home):
+        units.setdefault(line.get('feature'), []).append(line)
+    return units
 
 
 def read_report(home, unit, host=None):
@@ -485,15 +500,12 @@ def per_ticket_section(context):
     the TREND_WINDOW_DAYS before (display only, ADR-0039 and ADR-0113)."""
     recent_start, previous_start = trends.window_starts(context.today)
     measured = {row.get('session_id'): row for row in context.metrics_rows}
-    units = {}
-    for row in records.load_work_units(context.home):
-        units.setdefault(row.get('feature'), []).append(row)
     # recent or not: all merged tickets, their elapsed minutes and MergedTicket records, then one pool (empty_pool)
     # for the dollars and one for each of the user's numbers, by row field
     pooled = {recent: {'merged': 0, 'elapsed': 0.0, 'tickets': [], 'dollars': empty_pool(),
                        **{field: empty_pool() for _, field in USER_NUMBERS}}
               for recent in (True, False)}
-    for unit, rows in units.items():
+    for unit, rows in lines_by_unit(context.home).items():
         ends = [row['ended'] for row in rows
                 if row.get('stage') == WORKLOG_BUILD_STAGE and records.is_ticket_time(row.get('ended'))]
         day = max(datetime.strptime(end, TICKET_TIME_FORMAT) for end in ends).date() if ends else None
@@ -525,6 +537,11 @@ def per_ticket_section(context):
     return lines
 
 
+def share_of_two_or_more(counts):
+    """The share of the fix-round counts `counts`, at least one, that are 2 or more."""
+    return sum(count >= 2 for count in counts) / len(counts)
+
+
 def fix_rounds_text(tickets):
     """One window of the digest's fix rounds line from its MergedTicket records: the mean, the tickets with a count
     as n and the share of them with 2 or more, then the tickets left out for lack of a count; `none` when none has
@@ -535,7 +552,7 @@ def fix_rounds_text(tickets):
     text, parts = 'none', [f'n={len(counts)}']
     if counts:
         text = f'{sum(counts) / len(counts):.1f}'
-        parts.append(f'2+ rounds {sum(count >= 2 for count in counts) / len(counts):.0%}')
+        parts.append(f'2+ rounds {share_of_two_or_more(counts):.0%}')
     left_out = len(tickets) - len(counts)
     if left_out:
         parts.append(f"{flags.plural(left_out, 'ticket')} without a count left out")

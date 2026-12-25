@@ -52,9 +52,11 @@ class DoctorTest(unittest.TestCase):
         write_text(self.home / 'profile.md', '\n'.join(['---', *lines, '---', '']))
 
     def doctor(self, *argv, path=None, **env):
-        """Run `doctor`; PATH has the stub folder first (or is `path`), HOME is `user`. Returns (code, lines, err)."""
+        """Run `doctor`; PATH has the stub folder first (or is `path`), HOME and USERPROFILE are `user`. Returns
+        (code, lines, err)."""
         search = path if path is not None else f'{self.stubs}{os.pathsep}{os.environ["PATH"]}'
-        environ = {'PATH': str(search), 'HOME': str(self.root / 'user'), **env}
+        user = str(self.root / 'user')   # Windows reads the home folder from USERPROFILE
+        environ = {'PATH': str(search), 'HOME': user, 'USERPROFILE': user, **env}
         with mock.patch.dict(os.environ, environ):
             code, out, err = run_cli('doctor', *argv, environ=environ)
         return code, out.splitlines(), err

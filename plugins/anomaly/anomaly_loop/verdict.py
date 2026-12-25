@@ -15,7 +15,7 @@ METRIC_NAMES (case and outer spaces do not matter; anything else is refused):
     statistic of active minutes. A session with no merged ticket has no value: it is left out, never
     read as 0. Registered here only, not a digest trend;
   - `fix rounds per ticket`: the mean `fix_rounds` of the merged tickets of the work-unit `build` lines
-    (worklog.merged_counts: the last line of a ticket counts). Its sides hold tickets, not sessions (see
+    (worklog.merged_counts: of a ticket, the line that ended last counts). Its sides hold tickets, not sessions (see
     Ticket sides); a ticket without a count is left out, never read as 0. Registered here only, not a digest trend;
   - `model-weighted tokens per dispatch <agent>`, for any agent name (kept in its case): the agent's
     `model_weighted_by_agent` (each API call's weighted tokens times its model's factor,
@@ -180,19 +180,11 @@ def weighted_without_security(row, agent=SECURITY_REVIEWER):
     return total - security
 
 
-def lines_by_unit(home):
-    """Work unit (feature) -> its work-unit lines in home, in file order."""
-    units = {}
-    for line in records.load_work_units(home):
-        units.setdefault(line.get('feature'), []).append(line)
-    return units
-
-
 def merged_by_session(home):
     """Session id -> how many distinct merged tickets the work-unit lines in home give the session: per
     unit (feature), worklog.merged_tickets of the session's lines, with the unit ad-hoc by all its lines."""
     counts = Counter()
-    for lines in lines_by_unit(home).values():
+    for lines in worklog.lines_by_unit(home).values():
         adhoc, sessions = worklog.is_adhoc(lines), {}
         for line in lines:
             sessions.setdefault(line.get('session'), []).append(line)
@@ -217,7 +209,7 @@ def ticket_sides(home, fix_day, today):
     (Ticket sides in the module doc)."""
     (first, last), (start, end) = trends.fix_window_days(fix_day, today)
     before, since = [], []
-    for lines in lines_by_unit(home).values():
+    for lines in worklog.lines_by_unit(home).values():
         days = (line.get('date') for line in lines)   # every line: a recovered one can be appended at the end
         new = all(records.is_date(day) and date.fromisoformat(day) > fix_day for day in days)
         tickets = worklog.merged_counts(lines)
@@ -242,7 +234,7 @@ def ticket_samples(side):
 def ticket_facts(sides):
     """The TicketFacts of the two sides of ticket_sides."""
     counted = [[t for unit in side for t in unit if t.fix_rounds is not None] for side in sides]
-    shares = [sum(t.fix_rounds >= 2 for t in side) / len(side) if side else None for side in counted]
+    shares = [worklog.share_of_two_or_more([t.fix_rounds for t in side]) if side else None for side in counted]
     changed = [[t.changed_lines for t in side if t.changed_lines is not None] for side in counted]
     left_out = sum(t.fix_rounds is None for side in sides for unit in side for t in unit)
     return TicketFacts(shares, [median(values) if values else None for values in changed], left_out)

@@ -88,6 +88,21 @@ class FakeRunner:
                 'answer': {'result': self.result_text, 'is_error': self.is_error}}
 
 
+class StepRunner(FakeRunner):
+    """A fake runner whose Nth call takes the Nth step: the attributes that differ from a clean run. A `start` is
+    the start time every run reports."""
+
+    def __init__(self, *steps, start=None):
+        super().__init__()
+        self.steps, self.start = steps, start
+
+    def run(self, **kwargs):
+        clean = {'result_text': FINDING, 'capped': False, 'error': None, 'exit_code': 0}
+        vars(self).update({**clean, **self.steps[len(self.calls)]})
+        result = super().run(**kwargs)
+        return {**result, 'start': self.start} if self.start else result
+
+
 class RunCase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -114,7 +129,7 @@ class RunCase(unittest.TestCase):
         from anomaly_loop import ports
         args = {'set': None, 'all': False, 'runs': 1, 'agent': None, 'fixture': None, 'max_usd': 1.0,
                 'max_minutes': 1.0, 'model': None, 'plugin': str(self.plugin), 'mode': None, 'home': str(self.home),
-                'host': 'claude', 'data': str(self.data)}
+                'host': 'claude', 'data': str(self.data), 'before': None}
         args.update(changes)
         resolution = types.SimpleNamespace(
             home=self.home, host_name='claude', host=types.SimpleNamespace(replay=runner))
@@ -146,6 +161,30 @@ class RunCase(unittest.TestCase):
         (folder / 'defects.json').write_text(
             json.dumps({'fixture': 'own set', 'defects': items[:2], 'decoys': items[2:], **extra}), encoding='utf-8')
         return str(folder)
+
+    def old_plugin(self):
+        """A plugin folder whose agent files differ from the ones of the plugin under run."""
+        folder = self.root / 'old-plugin'
+        (folder / 'agents').mkdir(parents=True, exist_ok=True)
+        for name in AGENTS:
+            (folder / 'agents' / f'{name}.md').write_text(f'# {name} before\n', encoding='utf-8')
+        return folder
+
+    def holdout_call(self, fixture_dir, call, *steps, **changes):
+        """One `run_set` call on a user's set at the time `call`, one run for each step (one clean run with none)."""
+        runner = StepRunner(*(steps or ({},)), start=call)
+        return list(self.run_set(fixture_dir, runner, agent='mine', fixture_dir=fixture_dir, call=call,
+                                 runs=len(steps) or 1, **changes))
+
+    def history_rows(self):
+        history = self.home / 'bench-runs.jsonl'
+        if not history.exists():
+            return []
+        return [json.loads(line) for line in history.read_text(encoding='utf-8').splitlines()]
+
+    def edit_call(self, call, **changes):
+        write_jsonl(self.home / 'bench-runs.jsonl',
+                    [{**row, **changes} if row['call'] == call else row for row in self.history_rows()])
 
     def refused(self, name, runner, *fragments, **changes):
         with self.assertRaises(RecordError) as caught:
@@ -700,7 +739,7 @@ class HoldoutOutputTest(RunCase):
     def test_bench_run_on_a_holdout_fixture_prints_totals_only(self):
         code, lines = self.command(FakeRunner(self.ANSWER), agent='mine', fixture=self.own_set(holdout=True))
         self.assertEqual(code, 0)
-        self.assertEqual(lines[:-1], [
+        self.assertEqual(lines[:-2], [
             'fixture own set: 2 planted defects, 1 decoy',
             'run 1: found 1, found at min severity 1, missed 1, false High 2, recall 50%, '
             'precision 33% (1 of 3 findings)',
@@ -713,8 +752,127 @@ class HoldoutOutputTest(RunCase):
             with self.subTest(call=call):
                 lines = list(self.run_set(fixture_dir, FakeRunner(self.ANSWER), agent='mine',
                                           fixture_dir=fixture_dir, call=call))
-                self.assertEqual(lines[-1], 'vs before: none (no --before given)')
+                self.assertEqual(lines[-2], 'vs before: none (no --before given)')
+                self.assertTrue(lines[-1].startswith('holdout looks: '), lines)
                 self.assertEqual([line for line in lines if line.startswith('vs last')], [])
+
+    ONE = {'result_text': '- [High] a.py:1 — a problem — fix: a fix — observed'}
+    BOTH = {'result_text': ONE['result_text'] + '\n- [High] b.py:1 — a problem — fix: a fix — observed'}
+    NONE = {'result_text': 'no findings'}
+
+    def test_the_last_line_counts_the_calls_with_a_scored_row_on_this_set_and_fixture_since_the_first(self):
+        fixture_dir = self.own_set(holdout=True)
+        capped, crash = {'capped': True}, {'error': RuntimeError('boom')}
+        self.holdout_call(fixture_dir, '2026-11-20T10:00:00+00:00', capped)
+        first = self.holdout_call(fixture_dir, '2026-12-01T10:00:00+00:00', {}, {})
+        self.assertEqual(first[-1], 'holdout looks: 1 since 2026-12-01')
+        self.holdout_call(fixture_dir, '2026-12-02T10:00:00+00:00', {}, capped)
+        with self.assertRaises(RuntimeError):
+            self.holdout_call(fixture_dir, '2026-12-03T10:00:00+00:00', {}, crash)
+        rows = self.history_rows()
+        other = {**rows[1], 'set': 'another set', 'call': '2026-11-10T10:00:00+00:00'}
+        write_jsonl(self.home / 'bench-runs.jsonl', [other, *rows])
+        lines = self.holdout_call(fixture_dir, '2026-12-05T10:00:00+00:00')
+        self.assertEqual(lines[-1], 'holdout looks: 4 since 2026-12-01')
+
+        (Path(fixture_dir) / 'change' / 'new.py').write_text('y = 1\n', encoding='utf-8')
+        changed = self.holdout_call(fixture_dir, '2026-12-08T10:00:00+00:00')
+        self.assertEqual(changed[-1], 'holdout looks: 1 since 2026-12-08')
+
+        dev = list(self.run_set('code', FakeRunner()))
+        answer = self.root / 'answer.txt'
+        answer.write_text(FINDING, encoding='utf-8')
+        code, out, err = run_cli('bench', 'score', str(Path(fixture_dir) / 'defects.json'), str(answer))
+        self.assertEqual(code, 0, err)
+        self.assertEqual([line for line in [*dev, *out.splitlines()] if line.startswith('holdout looks')], [])
+
+    def test_before_compares_with_the_latest_clean_call_of_the_old_agent_file(self):
+        fixture_dir, old = self.own_set(holdout=True), self.old_plugin()
+        self.holdout_call(fixture_dir, '2026-12-01T10:00:00+00:00', self.BOTH, plugin=old)
+        self.holdout_call(fixture_dir, '2026-12-03T10:00:00+00:00', self.ONE, plugin=old)
+        self.holdout_call(fixture_dir, '2026-12-05T10:00:00+00:00', self.BOTH, {'capped': True}, plugin=old)
+        with self.assertRaises(RuntimeError):
+            self.holdout_call(fixture_dir, '2026-12-07T10:00:00+00:00', self.BOTH, {'error': RuntimeError('boom')},
+                              plugin=old)
+        self.holdout_call(fixture_dir, '2026-12-09T10:00:00+00:00', self.NONE)
+        for day, key in enumerate(('set', 'agent', 'mode', 'fixture_sha', 'prompt_sha'), 10):
+            call = f'2026-12-{day}T10:00:00+00:00'
+            self.holdout_call(fixture_dir, call, self.NONE, plugin=old)
+            self.edit_call(call, **{key: 'other'})
+        code, lines = self.command(StepRunner(self.BOTH), agent='mine', fixture=fixture_dir, before=str(old))
+        self.assertEqual(code, 0)
+        self.assertEqual(lines[-2], 'vs before 2026-12-03 no-git: lost 0, gained 1')
+
+    def test_the_before_line_counts_lost_and_gained_and_names_the_sha_and_an_old_model_that_differs(self):
+        fixture_dir, old = self.own_set(holdout=True), self.old_plugin()
+        sha = {'sha': '1a2b3c4d5e6f7a8b'}
+        head = 'vs before 2026-12-01 1a2b3c4d: '
+        cases = [(self.BOTH, self.BOTH, sha, head + 'lost 0, gained 0'),
+                 (self.BOTH, self.ONE, sha, head + 'lost 1, gained 0 (within noise)'),
+                 (self.BOTH, self.NONE, sha, head + 'lost 2, gained 0 — regression'),
+                 (self.NONE, self.BOTH, sha, head + 'lost 0, gained 2'),
+                 (self.ONE, self.ONE, {'model': 'sonnet'},
+                  'vs before 2026-12-01 no-git (sonnet): lost 0, gained 0')]
+        for base, new, changes, expected in cases:
+            with self.subTest(expected=expected):
+                (self.home / 'bench-runs.jsonl').unlink(missing_ok=True)
+                self.holdout_call(fixture_dir, '2026-12-01T10:00:00+00:00', base, plugin=old)
+                self.edit_call('2026-12-01T10:00:00+00:00', **changes)
+                code, lines = self.command(StepRunner(new), agent='mine', fixture=fixture_dir, before=str(old))
+                self.assertEqual(code, 0)
+                self.assertEqual(lines[-2:], [expected, 'holdout looks: 2 since 2026-12-01'])
+
+    def test_before_with_no_clean_call_of_the_old_agent_file_is_refused_before_any_run(self):
+        fixture_dir, old = self.own_set(holdout=True), self.old_plugin()
+
+        def refused():
+            rows, runner = self.history_rows(), FakeRunner()
+            with self.assertRaises(RecordError) as caught:
+                self.command(runner, agent='mine', fixture=fixture_dir, before=str(old))
+            self.assertIn('--holdout --plugin ', str(caught.exception))
+            self.assertEqual(runner.calls, [])
+            self.assertEqual(self.history_rows(), rows)
+
+        with self.subTest(history='empty'):
+            refused()
+        self.holdout_call(fixture_dir, '2026-12-01T10:00:00+00:00')
+        self.holdout_call(fixture_dir, '2026-12-03T10:00:00+00:00', {}, {'capped': True}, plugin=old)
+        with self.subTest(history='only another agent file and a capped call'):
+            refused()
+
+    def test_with_before_a_capped_or_refused_run_keeps_its_lines_and_exits_1(self):
+        fixture_dir, old = self.own_set(holdout=True), self.old_plugin()
+        self.holdout_call(fixture_dir, '2026-12-01T10:00:00+00:00', self.ONE, plugin=old)
+        failed = {'exit_code': 1, 'result_text': 'failed'}
+
+        def call(*steps):
+            seen = files_of(self.data)
+            code, lines = self.command(StepRunner(*steps), agent='mine', fixture=fixture_dir, before=str(old),
+                                       runs=len(steps))
+            raws = [self.data / path for path in files_of(self.data) - seen]
+            refused = [f'bench run: own set run {number} refused: claude exit code 1; raw answer {raw}'
+                       for number, step in enumerate(steps, 1) if step is failed
+                       for raw in raws if raw.read_text(encoding='utf-8') == 'failed']
+            return code, lines, refused
+
+        with self.subTest('capped, with one run refused'):
+            code, lines, refused = call(failed, {'capped': True}, self.ONE)
+            self.assertEqual(len(refused), 1)
+            self.assertEqual((code, lines), (1, [*refused, 'own set: capped at $1 / 1 min — no score, no compare']))
+        with self.subTest('all runs refused'):
+            code, lines, refused = call(failed)
+            self.assertEqual(len(refused), 1)
+            self.assertEqual((code, lines), (1, refused))
+        with self.subTest('some runs refused'):
+            (self.home / 'bench-runs.jsonl').unlink()
+            self.holdout_call(fixture_dir, '2026-12-01T10:00:00+00:00', self.ONE, plugin=old)
+            code, lines, refused = call(failed, self.ONE)
+            fixture = bench.load_fixture(str(Path(fixture_dir) / 'defects.json'))
+            scored = bench.score_run(fixture, bench.parse_findings(self.ONE['result_text'], 'run'))
+            self.assertEqual(len(refused), 1)
+            self.assertEqual((code, lines), (1, [*refused, *bench.render(fixture, [scored], None),
+                                                 'vs before 2026-12-01 no-git: lost 0, gained 0',
+                                                 'holdout looks: 2 since 2026-12-01']))
 
 
 class CapTest(RunCase):
@@ -1219,6 +1377,29 @@ class ChooseSetsTest(RunCase):
             self.assertEqual(len(runner.calls), 8)
             self.assertTrue(all(call['agent'] in ('mine', 'anomaly:mine') for call in runner.calls))
 
+    def test_before_is_refused_and_nothing_runs_when_it_cannot_work(self):
+        old = self.old_plugin()
+        empty = self.root / 'empty-plugin'
+        (empty / 'agents').mkdir(parents=True)
+        same = self.root / 'same-plugin'
+        shutil.copytree(self.plugin, same)
+        self.holdout_call(self.own_set(holdout=True), '2026-12-01T10:00:00+00:00')
+        cases = [('no set named', None, old, {}),
+                 ('a dev set name', None, old, {'set': 'code'}),
+                 ('all sets', None, old, {'all': True}),
+                 ('a fixture without the mark', False, old, {'agent': 'mine'}),
+                 ('no agent file in the folder', True, empty, {'agent': 'mine'}),
+                 ('the same agent file', True, same, {'agent': 'mine'})]
+        for case, holdout, before, changes in cases:
+            with self.subTest(case):
+                if holdout is not None:
+                    changes['fixture'] = self.own_set(holdout=holdout)
+                runner = FakeRunner()
+                with self.assertRaises(RecordError) as caught:
+                    self.command(runner, before=str(before), **changes)
+                self.assertNotIn('--holdout --plugin', str(caught.exception))
+                self.assertEqual(runner.calls, [])
+
     def test_flags_that_conflict_are_refused_naming_both_and_nothing_runs(self):
         cases = [({'all': True, 'set': 'code'}, '--all and a set name'),
                  ({'all': True, 'fixture': 'f', 'agent': 'mine'}, '--all and --fixture'),
@@ -1248,6 +1429,22 @@ class ListSetsCliTest(unittest.TestCase):
             self.assertEqual(code, 0, err)
             for name in SETS:
                 self.assertIn(name, out)
+            self.assertFalse((Path(tmp) / 'data').exists())
+
+    def test_bench_run_with_before_and_no_set_exits_2_without_starting_claude(self):
+        def popen(command, *args, **kwargs):
+            if Path(str(command[0])).stem.lower() == 'claude':
+                raise AssertionError('claude must not start')
+            return REAL_POPEN(command, *args, **kwargs)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            environ = {paths.HOST_ENV: 'claude', paths.ANOMALY_HOME_ENV: str(Path(tmp) / 'home'),
+                       paths.ANOMALY_DATA_ENV: str(Path(tmp) / 'data')}
+            with mock.patch('subprocess.Popen', popen):
+                code, out, err = run_cli('bench', 'run', '--before', tmp, environ=environ)
+            self.assertEqual(code, 2, err)
+            self.assertNotIn('unrecognized arguments', err)
+            self.assertEqual(out, '')
             self.assertFalse((Path(tmp) / 'data').exists())
 
 

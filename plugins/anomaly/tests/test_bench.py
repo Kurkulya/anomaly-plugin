@@ -981,7 +981,7 @@ class FixtureShapeTest(unittest.TestCase):
             self.assertEqual(verdict, 'keep')
             self.assertIn('unfinished task', rule)
             self.assertNotIn('unfinished task', text)
-            self.assertIn('still in progress', text)
+            self.assertIn('still in progress', ' '.join(self.rules_placed_lines('Z1')).lower())
         with self.subTest('Z2: an absent rule that merges into another skill'):
             rule, verdict = ledger.get(items['Z2'].get('rule'), ('', ''))
             target = re.fullmatch(r'merge into the skill `([\w-]+)`', verdict)

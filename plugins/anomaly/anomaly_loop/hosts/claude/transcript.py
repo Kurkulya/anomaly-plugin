@@ -13,6 +13,15 @@ Tool trigrams (`tool_trigrams`: the top MAX_TRIGRAMS runs of three consecutive
 tool uses, written `A>B>C`) are counted per transcript, in the order the tools
 were first used, and added up over the main file and its subagents: a trigram
 never spans two files.
+
+`reply_min` estimates the minutes the user spent replying, from the main file
+only. A wait runs from a stop (the last assistant, tool-result or interrupt entry)
+to the first typed message after it; an answered question dialog adds the wait
+from its tool call to its result. Each wait counts at most REPLY_WAIT_SECONDS.
+
+`approvals` counts, over the main file and its subagents, the tool calls whose
+result records a click of the user in `permissionDecision`, each once per session.
+It is None when there are tool results and none records a decision.
 """
 from collections import Counter
 from collections.abc import Iterable, Sequence
@@ -24,7 +33,7 @@ from typing import Any
 
 from ...constants import (ACTIVE_GAP_SECONDS, LATE_RESUME_SECONDS, LONG_PROMPT_FACTORS,
                           LONG_PROMPT_PRICES, LONG_PROMPT_TOKENS, MODEL_FACTORS, PRICE_PARTS, PRICES,
-                          SKILL_AGENTS)
+                          REPLY_WAIT_SECONDS, SKILL_AGENTS)
 
 # Relative price ratios per token kind (input = 1); only the ratios matter here.
 # TODO(VK, revisit 2027-02-28): re-check the weights against current list prices — see ADR-0002
@@ -44,6 +53,8 @@ HANDBACK_TOOL = 'SubagentHandback'
 
 COMMAND_NAME = re.compile(r'<command-name>\s*/?([^<\s]+)\s*</command-name>')
 INTERRUPT_PREFIX = '[Request interrupted by user'
+# The `permissionDecision.source` values of a click of the user; a `reasonType` of `rule` is a saved rule, not a click.
+CLICK_SOURCES = ('user_temporary', 'user_permanent', 'user_reject')
 NOT_PROMPT_PREFIXES = ('<local-command-', '<bash-', '<system-reminder>')
 
 
@@ -239,6 +250,15 @@ class Accumulator:
         self.dollars_by_agent_part = {}
         self.late_resumes, self.unknown_spawns = Counter(), Counter()
         self.unsplit_write_calls, self.unpriced_calls = 0, Counter()
+        self.reply_seconds = 0
+        self.stop = None      # the time of the main file's last stop with no typed reply yet
+        self.called = {}      # main file: tool call id -> the time of its call, None once it gave a wait
+        self.approved = set()
+        self.has_results = self.has_decision = False
+
+    def add_wait(self, start, end):
+        if start is not None and end is not None and end >= start:
+            self.reply_seconds += min(end - start, REPLY_WAIT_SECONDS)
 
     def add_ts(self, value):
         epoch = _parse_ts(value)
@@ -362,7 +382,41 @@ def read_tool_uses(acc, message, is_main, tool_names):
             acc.questions += 1
 
 
+def dialog_answered(entry):
+    value = entry.get('toolUseResult')
+    return isinstance(value, dict) and bool(value.get('answers'))
+
+
+def read_approvals(acc, entry, results, tool_names):
+    decision = entry.get('permissionDecision')
+    for block in results:
+        acc.has_results = True
+        if not isinstance(decision, dict):
+            continue
+        acc.has_decision = True
+        call_id = block.get('tool_use_id')
+        if (decision.get('source') in CLICK_SOURCES and decision.get('reasonType') != 'rule'
+                and (tool_names.get(call_id) != 'AskUserQuestion' or dialog_answered(entry))):
+            acc.approved.add(call_id)
+
+
+def read_waits(acc, entry, results, interrupted, typed, tool_names):
+    """The waits of one `user` entry of the main file: an answered dialog's own, or a typed reply's to the stop."""
+    epoch = _parse_ts(entry.get('timestamp'))
+    for block in results:
+        call_id = block.get('tool_use_id')
+        if tool_names.get(call_id) == 'AskUserQuestion' and dialog_answered(entry):
+            acc.add_wait(acc.called.get(call_id), epoch)
+            acc.called[call_id] = None
+    if results or interrupted:
+        acc.stop = epoch
+    elif typed:
+        acc.add_wait(acc.stop, epoch)
+        acc.stop = None
+
+
 def read_results(acc, entry, results, tool_names):
+    read_approvals(acc, entry, results, tool_names)
     kind = entry.get('toolDenialKind')
     if kind:
         for block in results or [{}]:
@@ -394,10 +448,14 @@ def human_prompt_text(entry, blocks):
 def read_user(acc, entry, is_main, tool_names, prompts, session_id, prompt_excerpts=None):
     blocks = content_blocks(entry.get('message'))
     results = [b for b in blocks if b.get('type') == 'tool_result']
-    if any(b.get('type') == 'text' and str(b.get('text', '')).startswith(INTERRUPT_PREFIX) for b in blocks):
-        acc.interrupts += 1
+    interrupted = any(b.get('type') == 'text' and str(b.get('text', '')).startswith(INTERRUPT_PREFIX)
+                      for b in blocks)
+    acc.interrupts += interrupted
     read_results(acc, entry, results, tool_names)
     text = human_prompt_text(entry, blocks) if is_main else None
+    if is_main:
+        typed = text is not None and entry.get('hostSaysNotTyped') is not True
+        read_waits(acc, entry, results, interrupted, typed, tool_names)
     if text is None:
         return
     acc.prompts += 1
@@ -435,6 +493,11 @@ def scan_file(acc, path, is_main, session_id, prompts, prompt_excerpts=None):
                 message = entry.get('message') if isinstance(entry.get('message'), dict) else {}
                 acc.skipped_entries += read_call(entry, message, calls)
                 read_tool_uses(acc, message, is_main, tool_names)
+                if is_main:
+                    acc.stop = _parse_ts(entry.get('timestamp'))
+                    for block in content_blocks(message):
+                        if block.get('type') == 'tool_use':
+                            acc.called.setdefault(block.get('id'), acc.stop)
             elif kind == 'user':
                 read_user(acc, entry, is_main, tool_names, prompts, session_id, prompt_excerpts)
             elif kind == 'system' and entry.get('subtype') == 'compact_boundary':
@@ -547,6 +610,8 @@ def build_row(acc, session_id, project_dir, ticket_key):
         },
         'ask_user_questions': acc.questions,
         'human_prompts': acc.prompts,
+        'reply_min': round(acc.reply_seconds / 60, 1),
+        'approvals': None if acc.has_results and not acc.has_decision else len(acc.approved),
     }
 
 

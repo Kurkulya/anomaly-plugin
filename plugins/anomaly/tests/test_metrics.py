@@ -910,6 +910,152 @@ class PromptTest(Base):
         self.assertEqual(len(prompts[0]['text']), 200)
 
 
+def dialog(when, tool_use_id, questions=1):
+    asked = [{'question': f'q{n}'} for n in range(questions)]
+    return assistant(when, 'm-' + tool_use_id, tools=[(tool_use_id, 'AskUserQuestion', {'questions': asked})])
+
+
+def answered(when, tool_use_id, **extra):
+    return result(when, tool_use_id, 'answered', toolUseResult={'questions': [], 'answers': {'q0': 'a'}}, **extra)
+
+
+def decided(source, **fields):
+    return {'permissionDecision': {'decision': 'accept', 'source': source, **fields}}
+
+
+class UserCostTest(Base):
+    def row_of(self, entries):
+        self.session(entries)
+        row, _ = self.summarize()
+        return row
+
+    def test_reply_minutes_add_the_waits_from_the_last_stop_to_each_typed_reply(self):
+        self.subagent('agent-1', [dialog(ts(1), 's1'), answered(ts(3), 's1')])
+        row = self.row_of([
+            assistant(ts(0), 'm1', tools=[('t1', 'Read', {})]),
+            result(ts(0, 20), 't1', 'out'),
+            user(ts(2), 'first reply'),                        # 100 s from the tool result
+            assistant(ts(3), 'm2'),
+            user(ts(3, 40), '<command-name>/tidy</command-name>'),   # 40 s
+            assistant(ts(4), 'm3'),
+            user(ts(8), '[Request interrupted by user]'),
+            user(ts(9), 'after the interrupt'),                # 60 s from the interrupt
+        ])
+        self.assertEqual(row['reply_min'], 3.3)                # 200 s, rounded once
+
+    def test_a_wait_over_five_minutes_adds_five_whatever_the_active_gap_is(self):
+        self.session([assistant(ts(0), 'm1'), user(ts(2), 'soon'),
+                      assistant(ts(10), 'm2'), user(ts(40), 'late')])
+        for gap in (constants.ACTIVE_GAP_SECONDS, 60, 3600):
+            with self.subTest(active_gap=gap), \
+                    mock.patch('anomaly_loop.constants.ACTIVE_GAP_SECONDS', gap), \
+                    mock.patch('anomaly_loop.hosts.claude.transcript.ACTIVE_GAP_SECONDS', gap):
+                row, _ = self.summarize()
+                self.assertEqual(row['reply_min'], 7.0)
+
+    def test_an_answered_dialog_adds_its_wait_and_a_dialog_result_is_a_stop(self):
+        closed = {'questions': []}
+        cases = [
+            ('answered, then a typed reply', [answered(ts(3), 'd1'), user(ts(4), 'more')], 3.0),
+            ('answered after the limit', [answered(ts(30), 'd1')], 5.0),
+            ('closed', [result(ts(3), 'd1', 'closed', is_error=True, toolUseResult=closed)], 0.0),
+            ('empty answers', [result(ts(3), 'd1', 'x', toolUseResult={**closed, 'answers': {}})], 0.0),
+            ('closed, then a typed reply',
+             [result(ts(3), 'd1', 'closed', is_error=True, toolUseResult=closed), user(ts(4), 'more')], 1.0),
+        ]
+        for name, after, minutes in cases:
+            with self.subTest(name):
+                row = self.row_of([assistant(ts(0), 'm1'), dialog(ts(1), 'd1'), *after])
+                self.assertEqual(row['reply_min'], minutes)
+        with self.subTest('another result between the call and the answer'):
+            both = assistant(ts(1), 'm1', tools=[('d1', 'AskUserQuestion', {'questions': []}), ('t1', 'Read', {})])
+            row = self.row_of([both, result(ts(2), 't1', 'out'), answered(ts(3), 'd1')])
+            self.assertEqual(row['reply_min'], 2.0)
+
+    def test_these_add_no_wait(self):
+        stop = assistant(ts(0), 'm1')
+        queued = {'type': 'attachment', 'timestamp': ts(2),
+                  'attachment': {'type': 'queued_command', 'prompt': 'while you work'}}
+        notice = user(ts(2), 'bg done', origin={'kind': 'task-notification'})
+        relayed = user(ts(2), 'from another session', hostSaysNotTyped=True)
+        prompted = [assistant(ts(0), 'm1', tools=[('t1', 'Bash', {'command': 'x'})]),
+                    result(ts(4), 't1', 'out', **decided('user_temporary'))]
+        cases = [
+            ('no stop before the message', [user(ts(0), 'start'), assistant(ts(1), 'm1'), user(ts(2), 'go')], 1.0),
+            ('a second message after one stop', [stop, user(ts(1), 'one'), user(ts(4), 'two')], 1.0),
+            ('a queued command', [stop, queued], 0.0),
+            ('a queued command leaves the stop', [stop, queued, user(ts(3), 'go')], 3.0),
+            ('a task notification', [stop, notice], 0.0),
+            ('a task notification leaves the stop', [stop, notice, user(ts(3), 'go')], 3.0),
+            ('a message that was not typed', [stop, relayed], 0.0),
+            ('a message that was not typed leaves the stop', [stop, relayed, user(ts(3), 'go')], 3.0),
+            ('a permission prompt', prompted, 0.0),
+            ('an unreadable stop time', [stop, assistant('not a time', 'm2'), user(ts(3), 'go')], 0.0),
+            ('an unreadable reply time', [stop, user('not a time', 'go')], 0.0),
+            ('a reply earlier than its stop', [assistant(ts(5), 'm1'), user(ts(3), 'go')], 0.0),
+        ]
+        for name, entries, minutes in cases:
+            with self.subTest(name):
+                self.assertEqual(self.row_of(entries)['reply_min'], minutes)
+
+    def test_an_approval_is_a_result_the_user_decided_with_a_click(self):
+        call = assistant(ts(0), 'm1', tools=[('t1', 'Bash', {'command': 'x'})])
+        cases = [(source, call, decided(source), 1)
+                 for source in ('user_temporary', 'user_permanent', 'user_reject')]
+        cases += [(source, call, decided(source), 0) for source in ('user_abort', 'config', 'hook')]
+        cases += [(f'{source} by a saved rule', call, decided(source, reasonType='rule', ruleSource='session'), 0)
+                  for source in ('user_temporary', 'user_permanent')]
+        cases += [(f'a dialog without answers, {source}', dialog(ts(0), 't1'),
+                   {**decided(source), 'toolUseResult': shape}, 0)
+                  for source, shape in (('user_temporary', {'questions': []}),
+                                        ('user_reject', 'closed without an answer'))]
+        for name, asked, extra, count in cases:
+            with self.subTest(name):
+                row = self.row_of([asked, result(ts(1), 't1', 'out', **extra)])
+                self.assertEqual(row['approvals'], count)
+
+    def test_approvals_cover_the_main_transcript_and_subagents_and_each_tool_call_once(self):
+        allowed = result(ts(1), 't1', 'out', **decided('user_temporary'))
+        self.subagent('agent-1', [
+            assistant(ts(3), 's1', tools=[('t3', 'Bash', {'command': 'y'})]),
+            result(ts(4), 't3', 'out', **decided('user_permanent')),
+            allowed,
+        ])
+        row = self.row_of([
+            assistant(ts(0), 'm1', tools=[('t1', 'Bash', {'command': 'x'})]),
+            allowed,
+            allowed,
+            dialog(ts(2), 'd1', questions=4),
+            answered(ts(3), 'd1', **decided('user_temporary')),
+        ])
+        self.assertEqual(row['approvals'], 3)
+
+    def test_approvals_are_null_only_when_no_tool_result_has_a_decision(self):
+        call = assistant(ts(0), 'm1', tools=[('t1', 'Read', {}), ('t2', 'Read', {})])
+        bare, other = result(ts(1), 't1', 'out'), result(ts(2), 't2', 'out')
+        cases = [
+            ('no tool result', [user(ts(0), 'hi')], [], 0),
+            ('results without the field', [call, bare, other], [], None),
+            ('a field that is not an object', [call, result(ts(1), 't1', 'out', permissionDecision='x')], [], None),
+            ('only a subagent result, without the field', [user(ts(0), 'hi')], [bare], None),
+            ('one result with the field', [call, bare, result(ts(2), 't2', 'out', **decided('config'))], [], 0),
+            ('the field only in a subagent', [call, bare],
+             [result(ts(2), 't9', 'out', **decided('user_temporary'))], 1),
+        ]
+        for name, entries, sub_entries, count in cases:
+            with self.subTest(name):
+                self.subagent('agent-1', sub_entries)
+                self.assertEqual(self.row_of(entries)['approvals'], count)
+
+
+class RepeatedDialogResultTest(Base):
+    def test_a_dialog_written_twice_gives_one_wait(self):
+        asked, reply = dialog(ts(1), 'd1'), answered(ts(3), 'd1')
+        self.session([asked, reply, asked, reply])
+        row, _ = self.summarize()
+        self.assertEqual(row['reply_min'], 2.0)
+
+
 class PromptExcerptsOptInTest(unittest.TestCase):
     """AC-19, D-8, D-43: `read_user` keeps a prompt excerpt only when `prompt_excerpts` is `on`. Assumed seam: the
     keyword `prompt_excerpts` of `read_user` carries the profile value (`None` when the key is unset)."""

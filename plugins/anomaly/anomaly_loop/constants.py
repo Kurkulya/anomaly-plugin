@@ -126,7 +126,6 @@ IDEA_QUOTE_MAX_WORDS = 15            # an idea's body holds at most one quote, t
 TEXT_KEY_PREFIX = 'text:'            # idea source for an assessed text or opinion: prefix + digest of its words
 TEXT_KEY_LENGTH = 12                 # hex characters of that digest
 ASSESS_DEFAULT_SCOPE = 'global'      # scope of an anomaly that `assess record` creates for an adopted idea
-ASSESS_DEFAULT_IMPACT = 1            # impact of that anomaly unless given
 LINK_DIGEST_LENGTH = 8               # hex characters of the digest that stands for a link's query or routing fragment
 LINK_TRACKING_PARAMS = ('fbclid', 'gclid', 'ref')   # query parameters that do not make a different page ...
 LINK_TRACKING_PREFIXES = ('utm_',)                  # ... and the prefixes of such parameters

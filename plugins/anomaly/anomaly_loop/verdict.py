@@ -362,8 +362,18 @@ def is_token_metric(name):
     return name in TOKEN_NAMES or per_dispatch_agent(name) is not None
 
 
+def metric_text(name):
+    """A metric name with its outer spaces removed and each inner run of spaces made one."""
+    return ' '.join(str(name or '').split())
+
+
+def is_fix_rounds_metric(name):
+    """True when `name` is FIX_ROUNDS_PER_TICKET, read as resolve_metric reads a name; never raises."""
+    return metric_text(name).lower() == FIX_ROUNDS_PER_TICKET
+
+
 def resolve_metric(name):
-    text = ' '.join(str(name or '').split())
+    text = metric_text(name)
     metric = REGISTRY.get(text.lower())
     agent = text[len(PER_DISPATCH) + 1:]   # an agent name keeps its case; only one name is allowed
     if (metric is None and text.lower().startswith(f'{PER_DISPATCH} ') and ' ' not in agent

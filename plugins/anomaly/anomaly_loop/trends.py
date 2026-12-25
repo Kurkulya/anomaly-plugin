@@ -414,7 +414,7 @@ def experiment_due(context, anomaly):
     if experiment.result or fix_day is None:
         return None
     from . import verdict   # here: verdict imports this module at its top
-    if experiment.metric == verdict.FIX_ROUNDS_PER_TICKET:
+    if verdict.is_fix_rounds_metric(experiment.metric):
         tickets, units = verdict.ticket_samples(verdict.ticket_sides(context.home, fix_day, context.today)[1])
         due = tickets.n >= EXPERIMENT_CHECK_TICKETS and units.n >= VERDICT_MIN_UNITS
         return f'{tickets.n} counted tickets since the fix' if due else None

@@ -640,7 +640,7 @@ def run_fix(args, environ):
                  f'{EXPERIMENT_CHECK_SESSIONS} {experiment.skill} sessions (the check date alone does not make a '
                  'switch-over due)', f'switch-over: {switch_over_text(experiment.kind, experiment.skill)}']
     else:
-        if experiment.metric == verdict.FIX_ROUNDS_PER_TICKET:
+        if verdict.is_fix_rounds_metric(experiment.metric):
             after = f' or after {EXPERIMENT_CHECK_TICKETS} counted tickets of {VERDICT_MIN_UNITS} or more units'
         else:
             after = f' or after {EXPERIMENT_CHECK_SESSIONS} {experiment.kind} sessions' if experiment.kind else ''

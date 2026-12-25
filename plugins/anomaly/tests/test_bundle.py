@@ -212,6 +212,24 @@ class BuildCloseTest(BundleCase):
             self.assertEqual(code, 0, (out, err))
             self.assertIn('warning: --fix-rounds 1 is lower than the 2 delta reviews logged for this ticket', out + err)
             self.assertEqual([row['stage'] for row in self.jsonl(self.home, 'work-units.jsonl')].count('build'), 3)
+        for feature in ('solo', 'solo', 'unit', 'unit'):
+            records.append_work_unit(self.home, records.work_unit_record(feature, 'review', SID, '2026-10-04',
+                                                                         mode='delta'))
+        with self.subTest(case='no ticket, a unit with no ticket number on any line'):
+            code, out, err = self.close('--feature', 'solo', '--fix-rounds', '1')
+            self.assertEqual(code, 0, (out, err))
+            self.assertIn('warning: --fix-rounds 1 is lower than the 2 delta reviews logged for this ticket', out + err)
+        with self.subTest(case='no ticket, a unit with a line that names a ticket'):
+            code, out, err = self.close('--fix-rounds', '1')
+            self.assertEqual(code, 0, (out, err))
+            self.assertNotIn('warning: --fix-rounds', out + err)
+
+    def test_a_home_file_that_is_not_utf_8_skips_the_fix_round_check_and_still_gets_the_line(self):
+        (self.home / 'work-units.jsonl').write_bytes(b'\xff\n')
+        code, out, err = self.close('--ticket', '02', '--fix-rounds', '1')
+        self.assertEqual(code, 0, (out, err))
+        row = json.loads((self.home / 'work-units.jsonl').read_bytes().splitlines()[-1])
+        self.assertEqual((row['stage'], row['ticket'], row['fix_rounds']), ('build', '02', 1))
 
     def test_a_value_ticket_result_refuses_stops_the_close_and_writes_no_line_in_home(self):
         """`--suites` never reaches `worklog add`, so only the stop after `ticket result` keeps the line out."""

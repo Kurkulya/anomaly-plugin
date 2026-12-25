@@ -42,9 +42,10 @@ The measurement fields only add to that line, and no key of an earlier line is r
              `<lens>=<agent>` pairs joined by `,`, such as `code=org-code,security=org-sec`; absent
              otherwise.
   fix_rounds, changed_lines
-             with `--fix-rounds N` and `--changed-lines N` (`build close` passes them): the ticket's counts. With
-             `--ticket`, a `--fix-rounds` below the `delta` review lines of the same feature and ticket is warned
-             about on stdout; the line is still written.
+             with `--fix-rounds N` and `--changed-lines N` (`build close` passes them): the ticket's counts. A
+             `--fix-rounds` below the `delta` review lines of the same feature and ticket is warned about on
+             stdout; without `--ticket`, the lines with no ticket count, and only for an ad-hoc unit (is_adhoc).
+             The line is still written, also when the file is not UTF-8 and the check is skipped.
 
 Matching rule: a start and an `add` belong together when their feature, stage and ticket are equal; a
 start with `--ticket` is read only by an `add` with the same `--ticket`, and a start without one only
@@ -245,13 +246,17 @@ def run_add(args, environ):
                                       started=started, ended=ended, doc_bytes=bytes_total,
                                       ticket=args.ticket, mode=args.mode, lenses=args.lenses,
                                       fix_rounds=args.fix_rounds, changed_lines=args.changed_lines)
-    if args.fix_rounds is not None and args.ticket is not None:
-        wanted = (args.feature, WORKLOG_REVIEW_STAGE, args.ticket, 'delta')
-        deltas = sum((row.get('feature'), row.get('stage'), row.get('ticket'), row.get('mode')) == wanted
-                     for row in records.load_work_units(home))
-        if args.fix_rounds < deltas:
-            print(f'warning: --fix-rounds {args.fix_rounds} is lower than the {flags.plural(deltas, "delta review")} '
-                  'logged for this ticket')
+    if args.fix_rounds is not None:
+        try:
+            rows = [row for row in records.load_work_units(home) if row.get('feature') == args.feature]
+        except RecordError:
+            rows = []   # the warning is advice only: an unreadable file must not lose the line
+        if args.ticket is not None or is_adhoc(rows):
+            wanted = (WORKLOG_REVIEW_STAGE, args.ticket, 'delta')
+            deltas = sum((row.get('stage'), row.get('ticket'), row.get('mode')) == wanted for row in rows)
+            if args.fix_rounds < deltas:
+                print(f'warning: --fix-rounds {args.fix_rounds} is lower than the '
+                      f'{flags.plural(deltas, "delta review")} logged for this ticket')
     try:
         denied.require_writable([records.work_units_path(home)])   # before the marker: a denied home leaves no marker
     except OSError as error:

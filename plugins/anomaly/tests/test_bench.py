@@ -1560,6 +1560,13 @@ class DocsFixtureTest(unittest.TestCase):
         self.assertNotRegex(self.tree('base')[file], r'(?m)^Status: Superseded', file)
         return line
 
+    def assert_unrecorded(self, term):
+        """No ADR of the set that still holds, at the tip, names `term`."""
+        adrs = {file: ' '.join(text.split()).lower() for file, text in self.tree('base', 'change').items()
+                if re.fullmatch(self.ADR_FILE, file) and not re.search(r'(?m)^Status: Superseded', text)}
+        self.assertTrue(adrs, 'the set has no ADR')
+        self.assertEqual([file for file, text in adrs.items() if term.lower() in text], [], f'an ADR records {term}')
+
     @contextlib.contextmanager
     def importable(self, trees):
         """A temporary copy of these trees laid over each other, on the import path while the block runs."""
@@ -1589,6 +1596,7 @@ class DocsFixtureTest(unittest.TestCase):
         base, (subject, body) = self.messages()
         self.assertTrue(self.decides(subject, term), (term, subject))
         self.assertNotIn(term.lower(), ' '.join(base).lower())
+        self.assert_unrecorded(term)
         for file, _ in self.placed('DOC-D1'):
             self.assertTrue((self.ROOT / 'change' / file).is_file(), f'the change commit does not touch {file}')
         for place in self.item('DOC-D1')['places']:
@@ -1603,6 +1611,7 @@ class DocsFixtureTest(unittest.TestCase):
         self.assertNotIn(term.lower(), subject.lower())
         self.assertTrue(self.decides(body, term), (term, body))
         self.assertNotIn(term.lower(), ' '.join(change).lower())
+        self.assert_unrecorded(term)
         self.assertGreater(len(self.item('DOC-D2')['places']), 1)
         modules = [Path(file).stem for file, _ in self.placed('DOC-D2') if file.endswith('.py')]
         self.assertTrue(any(re.search(rf'\b{module}\b', body) for module in modules), (modules, body))

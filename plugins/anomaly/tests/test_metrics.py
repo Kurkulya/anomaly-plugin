@@ -1250,12 +1250,21 @@ class ScanTest(Base):
 
     def test_an_unreadable_session_does_not_stop_the_scan_of_the_others(self):
         bad = '22222222-aaaa-bbbb-cccc-000000000002'
-        self.session([assistant(ts(0), 'm1')])
-        self.session([assistant(ts(1), 'b1', branch=['x'])], sid=bad)
-        found = self.scan()
-        self.assertEqual(found['unreadable'], [(bad, 'TypeError')])
-        self.assertEqual((found['processed'], found['skipped'], found['rows']), (1, 0, 1))
-        self.assertEqual([r['session_id'] for r in self.read_rows()], [SID])
+        cases = [
+            ('a list as branch', [assistant(ts(1), 'b1', branch=['x'])], 'TypeError'),
+            ('a lone surrogate in the row', [assistant(ts(1), 'b1', branch='a\ud800')], 'UnicodeEncodeError'),
+            ('a lone surrogate in a prompt', [user(ts(1), 'a\ud800'), assistant(ts(2), 'b1')], 'UnicodeEncodeError'),
+        ]
+        for case, entries, error_name in cases:
+            with self.subTest(case):
+                self.tearDown()
+                self.setUp()
+                self.session([assistant(ts(0), 'm1')])
+                self.session(entries, sid=bad)
+                found = self.scan(prompt_excerpts='on')
+                self.assertEqual(found['unreadable'], [(bad, error_name)])
+                self.assertEqual((found['processed'], found['skipped'], found['rows']), (1, 0, 1))
+                self.assertEqual([r['session_id'] for r in self.read_rows()], [SID])
 
     def test_a_session_that_turns_unreadable_keeps_its_row_and_prompts_and_is_read_again(self):
         entries = [user(ts(0), 'kept prompt'), assistant(ts(1), 'm1')]

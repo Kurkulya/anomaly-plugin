@@ -167,6 +167,8 @@ def scan(projects, out_path, state_path, cache_path, *, now, ticket_key, full=Fa
             continue
         try:
             row, prompts = importer.summarize(session_id, project_dir, main, subs, ticket_key, prompt_excerpts)
+            for record in (row, *prompts):
+                dump(record).encode('utf-8')   # raises here for a lone surrogate, not at the write of all sessions
         except OSError:
             raise
         except Exception as error:   # broad on purpose: a broken value in one transcript must not stop the others

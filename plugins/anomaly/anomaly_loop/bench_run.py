@@ -172,6 +172,16 @@ def text_sha(text):
     return hashlib.sha256(text.encode('utf-8')).hexdigest()
 
 
+def file_sha(path):
+    """The sha256 of the bytes of the file `path`: the `agent_sha` of a row."""
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def prompt_sha(mode):
+    """The `prompt_sha` of a row: the sha256 of the prompt template of `mode`."""
+    return text_sha(PROMPTS[mode])
+
+
 def has_set_layout(folder):
     """True when `folder` has one of the three set layouts `build_scratch` builds from."""
     return (((folder / 'base').is_dir() and (folder / 'change').is_dir())
@@ -257,7 +267,8 @@ def last_rows(history):
 
 
 class JobPlan(NamedTuple):
-    """What `job_plan` hands `run_set`: the resolved agent, folders, fixture, label, mode, model word, effort, caps and answer list."""
+    """What `job_plan` hands `run_set`: the resolved agent, folders, fixture, label, mode, model word, effort, caps,
+    answer list and, with `--before`, the base call (base_call)."""
     plugin: Path
     agent: str
     agent_file: Path
@@ -270,13 +281,17 @@ class JobPlan(NamedTuple):
     max_usd: float
     max_minutes: float
     answers: dict | None
+    base: tuple | None
 
 
 def job_plan(name, *, host, runner, plugin=None, home, models, mode=None, model=None, agent=None,
-             max_usd=None, max_minutes=None, bench_dir=None, runs=1, fixture_dir=None):
+             max_usd=None, max_minutes=None, bench_dir=None, runs=1, fixture_dir=None, before=None):
     """Read-only: the refusals of one job in their order, then what the run needs: its label, agent, model word,
     effort, mode, folders, fixture and answer list, and its caps. A missing cap comes from the first uncapped priced row of the
-    same set, agent and model, times REPLAY_CAP_FACTOR; with none, the job is refused."""
+    same set, agent and model, times REPLAY_CAP_FACTOR; with none, the job is refused.
+    With `before`, the plugin folder from before a change, the job is refused unless the set is a holdout set,
+    `before` has a file for the agent that differs from the one that would run, and the history has a base call
+    (base_call) of that file."""
     if runner is None:
         raise RecordError(f'bench run: no headless runner for host {host}; run the set by hand (docs/reference.md)')
     if fixture_dir is None and name not in SETS:
@@ -309,6 +324,22 @@ def job_plan(name, *, host, runner, plugin=None, home, models, mode=None, model=
     if len(value.split()) > 2:
         raise RecordError(f'bench run: model {value} has more than two words')
     model, effort = model_words(value, models, agent)
+    base = None
+    if before is not None:
+        if not fixture.holdout:
+            raise RecordError(f'bench run: --before needs a holdout set, and {label} is not one')
+        old_file = Path(before) / 'agents' / f'{agent}.md'
+        if not old_file.is_file():
+            raise RecordError(f'bench run: --before: no agent file {old_file}')
+        old_sha = file_sha(old_file)
+        if old_sha == file_sha(agent_file):
+            raise RecordError(f'bench run: --before: {old_file} is the same as {agent_file}')
+        base = base_call(files.load_lines(Path(home) / BENCH_RUNS_FILE),
+                         {'set': label, 'agent': agent, 'mode': mode, 'fixture_sha': folder_sha(folder),
+                          'prompt_sha': prompt_sha(mode), 'agent_sha': old_sha})
+        if base is None:
+            raise RecordError(f'bench run: --before: no clean call of {label} with the agent file in {before}; '
+                              f'run --holdout --plugin {before} first')
     if max_usd is None or max_minutes is None:
         past = next((row for row in files.load_lines(Path(home) / BENCH_RUNS_FILE)
                      if row.get('set') == label and row.get('agent') == agent and row.get('model') == model
@@ -321,13 +352,58 @@ def job_plan(name, *, host, runner, plugin=None, home, models, mode=None, model=
     if max_usd is None or max_minutes is None:
         raise RecordError(f'bench run: a run of {label} needs --max-usd and --max-minutes')
     return JobPlan(plugin, agent, agent_file, folder, fixture, label, mode, model, effort, max_usd, max_minutes,
-                   answers)
+                   answers, base)
 
 
 def call_ids(fixture, rows):
     """The planted ids, in defects.json order, found in at least half of `rows` (a tie counts)."""
     return [defect.id for defect in fixture.defects
             if 2 * sum(defect.id in (row.get('found_ids') or []) for row in rows) >= len(rows)]
+
+
+def changed_ids(fixture, base_rows, rows):
+    """(lost ids, gained ids): the call_ids of `rows` against those of `base_rows`."""
+    old, new = call_ids(fixture, base_rows), call_ids(fixture, rows)
+    return [found for found in old if found not in new], [found for found in new if found not in old]
+
+
+def base_words(call, row, model):
+    """The words of a compare line that name its base call: the day, the sha of `row` (a row of that call) and its
+    model when it is not `model`."""
+    old_model = f' ({row["model"]})' if row.get('model') != model else ''
+    return f'{call[:10]} {(row.get("sha") or "no-git")[:8]}{old_model}'
+
+
+def verdict_words(lost):
+    """The end of a compare line, by the count of `lost` ids."""
+    return '' if len(lost) == 0 else ' (within noise)' if len(lost) == 1 else ' — regression'
+
+
+def base_call(history, wanted):
+    """(call key, rows) of the latest clean call (clean_calls) whose rows have the values of `wanted`, or None."""
+    calls = clean_calls(past for past in history if all(past.get(key) == value for key, value in wanted.items()))
+    if not calls:
+        return None
+    latest = max(calls, key=call_time)
+    return latest, calls[latest]
+
+
+def compare_with_before(fixture, base, stamp, rows):
+    """The `vs before` line of the written `rows` of this call against `base` (base_call): counts, no ids."""
+    call, base_rows = base
+    lost, gained = changed_ids(fixture, base_rows, rows)
+    return (f'vs before {base_words(call, base_rows[0], stamp["model"])}: lost {len(lost)}, '
+            f'gained {len(gained)}{verdict_words(lost)}')
+
+
+def looks_line(history, stamp):
+    """The `holdout looks` line: how many calls in `history`, of any agent, have a scored row of a holdout run on the
+    set and fixture of `stamp`, and the day of the first of them. A row with no call time (call_time) is skipped."""
+    calls = {row['call'] for row in history
+             if row.get('holdout') and row.get('set') == stamp['set']
+             and row.get('fixture_sha') == stamp['fixture_sha'] and row.get('found_ids') is not None
+             and call_time(row.get('call')) is not None}
+    return f'holdout looks: {len(calls)} since {min(calls, key=call_time)[:10]}'
 
 
 def compare_with_last(fixture, history, stamp, rows):
@@ -344,14 +420,9 @@ def compare_with_last(fixture, history, stamp, rows):
         word = 'fixture' if uncapped[latest][0].get('fixture_sha') != stamp['fixture_sha'] else 'prompt'
         return f'vs last: none ({word} changed since {latest[:10]}; no compare)', None
     base = max(same, key=call_time)
-    old, new = call_ids(fixture, uncapped[base]), call_ids(fixture, rows)
-    lost = [found for found in old if found not in new]
-    gained = [found for found in new if found not in old]
-    first = uncapped[base][0]
-    model = f' ({first["model"]})' if first.get('model') != stamp['model'] else ''
-    verdict = '' if len(lost) == 0 else ' (within noise)' if len(lost) == 1 else ' — regression'
-    return (f'vs last {base[:10]} {(first.get("sha") or "no-git")[:8]}{model}: lost {" ".join(lost) or "none"}, '
-            f'gained {" ".join(gained) or "none"}{verdict}'), lost
+    lost, gained = changed_ids(fixture, uncapped[base], rows)
+    return (f'vs last {base_words(base, uncapped[base][0], stamp["model"])}: lost {" ".join(lost) or "none"}, '
+            f'gained {" ".join(gained) or "none"}{verdict_words(lost)}'), lost
 
 
 def check_run(run):
@@ -365,13 +436,15 @@ def check_run(run):
 
 def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, model=None, agent=None,
             max_usd=None, max_minutes=None, bench_dir=None, run_limited=None, runs=1, fixture_dir=None,
-            call=None, refused=None, capped=None, environ=None):
+            call=None, refused=None, capped=None, environ=None, before=None):
     """Run the plugin set `name` `runs` times, append one row of each run to the home's `bench-runs.jsonl` and
     return the `bench score` lines of the median of the runs that scored (none for a call with no scored run), or
-    one capped line when any run was capped. Unless capped, the last returned line is the `vs last` line of
-    `compare_with_last` (none when every run was refused); a capped call appends its capped line to `capped` (a list)
-    and makes no compare. For a holdout set the score lines are totals only, no compare is made, the last line is
-    `vs before: none (no --before given)` instead, and every row has `holdout` True and `lost` None.
+    one capped line when any run was capped. For a dev set, unless capped, the last returned line is the `vs last` line
+    of `compare_with_last` (none when every run was refused); a capped call appends its capped line to `capped` (a list)
+    and makes no compare. For a holdout set the score lines are totals only, every row has `holdout` True and `lost`
+    None, and no `vs last` compare is made: in its place comes the line of `compare_with_before` against the base call
+    of the `before` folder, or `vs before: none (no --before given)`, and then the last line is that of `looks_line`
+    (both none for a capped call or when every run was refused).
     When a run raises, the rows of the runs that finished are still written, with `lost` None
     and `crashed` True, and the error is raised again; every other row has `crashed` False, and a call with a
     crashed row is never the base of a later compare.
@@ -382,8 +455,8 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
     deleted whatever the run did."""
     plan = job_plan(name, host=host, runner=runner, plugin=plugin, home=home, models=models, mode=mode, model=model,
                     agent=agent, max_usd=max_usd, max_minutes=max_minutes, bench_dir=bench_dir, runs=runs,
-                    fixture_dir=fixture_dir)
-    plugin, agent, agent_file, folder, fixture, label, mode, model, effort, max_usd, max_minutes, answers = plan
+                    fixture_dir=fixture_dir, before=before)
+    plugin, agent, agent_file, folder, fixture, label, mode, model, effort, max_usd, max_minutes, answers, base = plan
     refused = [] if refused is None else refused
     capped = [] if capped is None else capped
     call = call or datetime.now().astimezone().isoformat(timespec='seconds')
@@ -392,7 +465,7 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
     projects = paths.resolve_projects(None, os.environ if environ is None else environ)
     stamp = {'call': call, 'host': host, 'set': label, 'agent': agent, 'model': model, 'effort': effort,
              'plugin': VERSION, 'sha': sha, 'dirty': dirty, 'fixture_sha': folder_sha(folder), 'runs': runs,
-             'mode': mode, 'prompt_sha': text_sha(PROMPTS[mode]), 'agent_sha': hashlib.sha256(agent_file.read_bytes()).hexdigest()}
+             'mode': mode, 'prompt_sha': prompt_sha(mode), 'agent_sha': file_sha(agent_file)}
     if fixture.holdout:
         stamp['holdout'] = True
     scored = []
@@ -445,15 +518,21 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
     if any_capped:
         line = f'{label}: capped at ${max_usd:g} / {max_minutes:g} min — no score, no compare'
         capped.append(line)
-    elif fixture.holdout:
-        line = 'vs before: none (no --before given)'
-    elif rows:
+    elif rows and not fixture.holdout:
         line, lost = compare_with_last(fixture, files.load_lines(Path(home) / BENCH_RUNS_FILE), stamp, rows)
+    elif rows:
+        line = ('vs before: none (no --before given)' if base is None
+                else compare_with_before(fixture, base, stamp, rows))
     for row in rows:
         files.append_line(Path(home) / BENCH_RUNS_FILE, {**row, 'lost': lost, 'crashed': False})
     if any_capped:
         return [line]
-    return [*bench.render(fixture, scored, answers), line] if rows else []
+    if not rows:
+        return []
+    lines = [*bench.render(fixture, scored, answers), line]
+    if fixture.holdout:
+        lines.append(looks_line(files.load_lines(Path(home) / BENCH_RUNS_FILE), stamp))
+    return lines
 
 
 def run_command(args, environ):
@@ -468,6 +547,8 @@ def run_command(args, environ):
         raise RecordError('bench run: --agent needs a set name, --all or --fixture')
     if args.fixture and not args.agent:
         raise RecordError('bench run: --fixture needs --agent')
+    if args.before is not None and not (args.set or args.all or args.fixture):
+        raise RecordError('bench run: --before needs a set name, --all or --fixture')
     if not (args.set or args.all or args.fixture):
         for name in SETS:
             print(name)
@@ -481,7 +562,7 @@ def run_command(args, environ):
     options = {'host': resolution.host_name, 'runner': resolution.host.replay, 'plugin': args.plugin, 'home': home,
                'models': ports.profile_models(home, resolution.host_name), 'mode': args.mode,
                'model': args.model, 'agent': args.agent, 'max_usd': args.max_usd, 'max_minutes': args.max_minutes,
-               'runs': args.runs}
+               'runs': args.runs, 'before': args.before}
     for name, fixture_dir in jobs:
         job_plan(name, fixture_dir=fixture_dir, **options)
     for name, fixture_dir in jobs:

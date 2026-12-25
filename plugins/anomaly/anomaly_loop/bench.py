@@ -1114,6 +1114,8 @@ def register(commands, common):
     run.add_argument('--model', help="the run's model (default: the model role of the agent)")
     run.add_argument('--plugin', help='the plugin folder to run (default: the one the CLI runs from)')
     run.add_argument('--mode', choices=bench_run.MODES, help="the prompt mode (default: the set's folder gives it)")
+    run.add_argument('--before', help='the plugin folder from before a change: a holdout run is compared with the '
+                                      'latest clean call of its agent file')
     run.set_defaults(handler=bench_run.run_command)
     from . import bench_skill   # here, not at the top: bench_skill imports this module
     skill = actions.add_parser('skill', parents=[common],

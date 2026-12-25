@@ -397,7 +397,8 @@ def experiment_due(context, anomaly):
         EXPERIMENT_CHECK_SESSIONS sessions of the experiment's kind came after the fix day (this
         needs a kind and a date-first `fixed_by`, records.fix_date); for the metric
         verdict.FIX_ROUNDS_PER_TICKET, in place of sessions, EXPERIMENT_CHECK_TICKETS counted tickets
-        of VERDICT_MIN_UNITS work units or more were merged after the fix day, whatever the kind; or
+        of VERDICT_MIN_UNITS work units or more that began after the fix day (verdict.ticket_sides),
+        whatever the kind; or
       - the result is `inconclusive` and its moved check date has come (DUE_FOR_DECISION).
     A switch-over (an experiment with a `skill`, ADR-0013) is due by sessions only: the check date
     alone never makes it due, and only the after side of fix_windows, the sessions that ran the

@@ -1441,8 +1441,8 @@ either its `check_by` date has come or 20 sessions of its kind started after the
 needs a `kind` and a dated `fixed_by`; with only 5 sessions after the fix, even a real -50% is
 almost never seen). For `fix rounds per ticket`, tickets take the place of the sessions: it is due
 at `EXPERIMENT_CHECK_TICKETS` (40) counted tickets of `VERDICT_MIN_UNITS` (5) or more units on its
-after side (see Verdict) or at its `check_by` date, whichever is first. This holds with or without
-a `kind` and still needs a dated `fixed_by`. Experiments due then says `<n> counted tickets since
+after side (see Verdict) or at its `check_by` date, whichever is first. The ticket count needs no
+`kind`, but it needs a dated `fixed_by`. Experiments due then says `<n> counted tickets since
 the fix`. A switch-over is due only after 20 sessions on its after side, sessions that
 ran the new skill and no other build skill; its check date alone never makes it due. An
 `inconclusive` experiment is due again when its moved

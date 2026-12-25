@@ -17,4 +17,4 @@ Decisions:
 - D-14: An item with no expiry date gets no reminder line. Why: there is nothing to count down. Source: user, 2026-11-03
 - D-5: An item is due for a reminder when it has 3 days or fewer left (`days_left <= 3`). Why: a cook needs time to plan. Source: user, 2026-11-03
 
-Amended 2026-11-03: one reminder line reads `rice: 3 days left`, in the same form for every number — user, 2026-11-03
+Amended 2026-11-03: one reminder line reads `rice: 3 days left`, in the same form for every number, and the lines come in the order of the items — user, 2026-11-03

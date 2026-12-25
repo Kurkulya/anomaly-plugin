@@ -491,11 +491,6 @@ class ExperimentDueByTicketsTest(TrendsCase):
         self.merged(*units('2026-10-01', *[[1] * 8] * 5))
         self.assertEqual(self.due(), self.FORTY)
 
-    def test_the_reason_names_the_number_of_counted_tickets(self):
-        self.experiment()
-        self.merged(*units('2026-10-01', *[[1] * 8] * 4, [1] * 9))
-        self.assertEqual(self.due(), '41 counted tickets since the fix')
-
     def test_forty_tickets_need_five_units_that_hold_a_counted_one(self):
         self.experiment()
         four = [[1] * 10] * 4

@@ -698,7 +698,7 @@ class RealFixtureTest(ScoreCase):
     def test_a_finding_on_the_use_of_the_unrequested_flag_is_the_planted_defect_not_a_false_high(self):
         path = BENCH / 'feature' / 'defects.json'
         result = block(self.score(path, self.write_run(
-            finding('High', 'ferry/cli.py', 53, 'the new flag is used and nobody asked for it')))[1])
+            finding('High', 'ferry/cli.py', 57, 'the new flag is used and nobody asked for it')))[1])
         self.assertEqual((result['found'], result['false High']), ('1 of 10', '0'))
 
     def test_a_clean_report_misses_every_defect(self):

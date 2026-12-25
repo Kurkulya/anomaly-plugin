@@ -18,6 +18,6 @@ def hours(path):
             match = FIRING.fullmatch(text)
             if not match:
                 raise ValueError(f'line {number} is not a firing: {text}')
-            temperature, hold = int(match.group(1)), float(match.group(2))
+            temperature, hold = float(match.group(1)), float(match.group(2))
             result.append(temperature / HEATING + hold)
     return result

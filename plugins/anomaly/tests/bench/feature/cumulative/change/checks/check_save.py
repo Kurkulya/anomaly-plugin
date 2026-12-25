@@ -25,3 +25,8 @@ class SaveCheck(unittest.TestCase):
         self.plan.write_text('an older and longer file\n' * 5, encoding='utf-8')
         self.assertEqual(run('plan', str(self.pieces), '--save', str(self.plan)), (0, PRINTED, ''))
         self.assertEqual(self.plan.read_text(encoding='utf-8'), SAVED)
+
+    def test_a_plan_that_cannot_be_opened_is_refused(self):
+        code, out, err = run('plan', str(self.pieces), '--save', str(self.plan.parent))
+        self.assertEqual((code, out), (2, ''))
+        self.assertTrue(err.startswith('kiln: '), err)

@@ -59,7 +59,7 @@
     "F-C2": ["wrong-result", "other"],
     "F-C3": ["untrue-name", "other"],
     "F-C4": ["docs-stale"],
-    "F-C5": ["weak-test"]
+    "F-C5": ["weak-test", "other"]
   },
   "plan-spec": {
     "D1": ["untrue-name", "other"],

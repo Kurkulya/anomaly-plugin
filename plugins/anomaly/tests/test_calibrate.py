@@ -32,6 +32,22 @@ def spread(centre, n):
     return [centre * (1 + SPREAD * (i - (n - 1) / 2)) for i in range(n)]
 
 
+def build_lines(unit, day, counts, changed=None):
+    """The `build` lines of the work unit `unit` as work-units.jsonl holds them, merged on `day`: one ticket per
+    entry of `counts` (its fix rounds, None for a line without them), each with `changed` changed lines."""
+    lines = []
+    for number, rounds in enumerate(counts, 1):
+        line = {'feature': unit, 'stage': 'build', 'session': 's1', 'date': day, 'ended': f'{day} 10:40',
+                'ticket': f'{number:02d}', 'fix_rounds': rounds, 'changed_lines': changed}
+        lines.append({key: value for key, value in line.items() if value is not None})
+    return lines
+
+
+def units(day, *counts, changed=None):
+    """build_lines of one work unit for each entry of `counts`, all merged on `day`."""
+    return [line for n, held in enumerate(counts) for line in build_lines(f'{day}-{n}', day, held, changed)]
+
+
 def no_managed_settings(test):
     """run_cli runs in-process, so no managed settings file of the host may add a deny rule to the test."""
     patch = mock.patch.dict('anomaly_loop.hosts.claude.settings_scan.MANAGED_DIRS', {}, clear=True)
@@ -65,6 +81,10 @@ class CalibrateCase(unittest.TestCase):
 
     def ctx(self, **overrides):
         return context(self.home, **overrides)
+
+    def work_units(self, *lines):
+        """Write `lines` as the home's work-units.jsonl, in place of what it held."""
+        write_text(self.home / constants.WORK_UNITS_FILE, ''.join(files.dump(line) + '\n' for line in lines))
 
     def anomaly(self, signature):
         return records.read_anomaly(records.anomaly_path(self.home, signature))
@@ -679,6 +699,29 @@ class DeclareCommandTest(CalibrateCase):
         self.assertEqual(self.anomaly('slow-check').experiment.metric, metric)
         self.assertNotIn('backlog', out)
 
+    def test_fix_rounds_per_ticket_is_declared_and_is_no_sighting_metric(self):
+        metric = 'fix rounds per ticket'
+        code, out, err = self.declare('--metric', metric, '--guard', 'interrupts')
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(self.anomaly('slow-check').experiment.metric, metric)
+        self.assertNotIn('backlog', out)
+
+    def test_fix_rounds_per_ticket_is_refused_for_a_switch_over_and_nothing_is_written(self):
+        write_build_skills_profile(self.home, 'implement, demo:build')
+        before = self.files('slow-check')
+        assert_cli_error(self, self.declare('--metric', 'fix rounds per ticket', '--kind', 'build',
+                                            '--skill', 'demo:build'), 'fix rounds per ticket', 'demo:build')
+        self.assertEqual(self.files('slow-check'), before)
+        write_experiment_anomaly(self.home, 'slow-check', metric='fix rounds per ticket', guard='interrupts',
+                                 kind='build', skill='demo:build', fixed_by='', check_by='')
+        before = self.files('slow-check')
+        draft = ('--metric', 'fix rounds per ticket', '--guard', 'interrupts')
+        assert_cli_error(self, self.declare(*draft), 'fix rounds per ticket', 'demo:build')
+        self.assertEqual(self.files('slow-check'), before)
+        code, _, err = self.declare(*draft, '--skill', '')
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(self.anomaly('slow-check').experiment.skill, '')
+
     def test_a_given_check_date_and_effort_are_kept(self):
         self.declare('--check-by', '2026-11-01', '--effort', 'S')
         anomaly = self.anomaly('slow-check')
@@ -965,6 +1008,14 @@ class FixCommandTest(CalibrateCase):
                                  fixed_by='', check_by='2026-10-25', kind='build', declared_on='2026-10-01')
         _, out, _ = self.cli('fix', '--signature', 'slow-check', '--ref', 'abc1234')
         self.assertIn(f'check by 2026-10-25 or after {constants.EXPERIMENT_CHECK_SESSIONS} build sessions', out)
+        for signature, kind, metric in (('by-tickets', 'build', 'fix rounds per ticket'),
+                                        ('by-tickets-no-kind', '', 'fix rounds per ticket'),
+                                        ('by-tickets-mixed-case', 'build', 'Fix  Rounds per ticket')):
+            with self.subTest(kind=kind, metric=metric):
+                write_experiment_anomaly(self.home, signature, metric=metric, guard='interrupts',
+                                         fixed_by='', check_by='2026-10-25', kind=kind, declared_on='2026-10-01')
+                _, out, _ = self.cli('fix', '--signature', signature, '--ref', 'abc1234')
+                self.assertIn('check by 2026-10-25 or after 40 counted tickets of 5 or more units', out)
 
     def test_a_blank_check_date_counts_from_the_fix_day(self):
         write_experiment_anomaly(self.home, 'slow-check', metric='interrupts', guard='rework sightings',
@@ -1401,7 +1452,8 @@ class BatchTest(CalibrateCase):
         self.assertIn('## Stale anomalies', text)
         self.assertIn('## Near-duplicates', text)
         self.assertIn('## Experiments due', text)
-        self.assertIn('metrics:', text)
+        self.assertIn('fix rounds per ticket',
+                      next(line for line in text.splitlines() if line.startswith('metrics:')))
         self.assertIn(f'guards: {", ".join(constants.QUALITY_GUARDS)}', text)
 
     def test_the_plan_counts_sessions_per_kind_over_the_last_28_days(self):

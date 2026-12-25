@@ -10,6 +10,7 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
+from anomaly_loop import records
 from tests.fixtures import SID, GitFixture, denied_writes, run_cli, write_text
 from tests.test_ticket import TICKET_TEXT
 
@@ -159,14 +160,85 @@ class BuildCloseTest(BundleCase):
     def test_denied_home_and_data_writes_run_every_step_print_no_stop_line_and_exit_0(self):
         """AC-5 (D-3): the worklog line and the tally line are denied; each is printed as a saved-later line."""
         with denied_writes(self.home, self.data):
-            code, out, err = self.close('--model-pick-accepted', '1', '--model-pick-rejected', '0')
+            code, out, err = self.close('--model-pick-accepted', '1', '--model-pick-rejected', '0', '--fix-rounds', '2')
         self.assertEqual((code, err), (0, ''), out)
         self.assertNotIn('stopped at', out + err)
         self.assertIn('Status: done', self.read_ticket())
-        self.assertEqual(len([line for line in out.splitlines() if line.startswith('saved later: work unit ')]), 1)
+        saved = [line for line in out.splitlines() if line.startswith('saved later: work unit ')]
+        self.assertEqual(len(saved), 1)
+        record = json.loads(saved[0].removeprefix('saved later: work unit '))
+        self.assertEqual((record.get('fix_rounds'), record.get('changed_lines')), (2, 1))
         self.assertEqual(len([line for line in out.splitlines() if line.startswith('saved later: lens tally ')]), 1)
         self.assertEqual(self.jsonl(self.home, 'work-units.jsonl'), [])
         self.assertEqual(self.jsonl(self.data, 'lens-tally.jsonl'), [])
+
+    def test_the_build_line_holds_the_typed_fix_rounds_and_the_changed_lines_of_the_metrics_line(self):
+        """No `--fix-rounds` leaves the key out and 0 is stored; without `--changed-lines` the count is read from
+        the merge commit."""
+        for case, flags, expected in (('typed', ('--fix-rounds', '2', '--changed-lines', '140'), (2, 140)),
+                                      ('zero', ('--fix-rounds', '0'), (0, 1))):
+            with self.subTest(case=case):
+                code, out, err = self.close(*flags)
+                self.assertEqual((code, err), (0, ''), out)
+                row = self.jsonl(self.home, 'work-units.jsonl')[-1]
+                self.assertEqual((row.get('fix_rounds'), row.get('changed_lines')), expected)
+                self.assertIn(f'changed lines {expected[1]}\n', self.read_ticket())
+        with self.subTest(case='counted from the merge'):
+            self.repo.write('c.txt', 'one\ntwo\nthree\n')
+            third = self.repo.commit(['c.txt'], 'three', date(2026, 10, 3))
+            path = self.write_ticket(STARTED_TEXT)
+            code, out, err = run_cli('build', 'close', path, '--feature', 'unit', '--session', SID, '--branch', 'feat/x',
+                                     '--merge', third, *self.options())
+            self.assertEqual((code, err), (0, ''), out)
+            row = self.jsonl(self.home, 'work-units.jsonl')[-1]
+            self.assertNotIn('fix_rounds', row)
+            self.assertEqual(row.get('changed_lines'), 3)
+            self.assertIn('changed lines 3\n', self.read_ticket())
+
+    def test_warns_only_when_fix_rounds_is_lower_than_the_delta_reviews_logged_for_the_ticket(self):
+        """The seed holds two delta reviews of this ticket and one line each of another work unit, another ticket
+        and another review mode; the line is written and the exit code is 0 either way."""
+        for feature, ticket, mode in (('unit', '02', 'delta'), ('unit', '02', 'delta'), ('other', '02', 'delta'),
+                                      ('unit', '03', 'delta'), ('unit', '02', 'ticket')):
+            records.append_work_unit(self.home, records.work_unit_record(feature, 'review', SID, '2026-10-04',
+                                                                         ticket=ticket, mode=mode))
+        for case, flags in (('equal', ('--fix-rounds', '2')), ('not given', ())):
+            with self.subTest(case=case):
+                code, out, err = self.close('--ticket', '02', *flags)
+                self.assertEqual(code, 0, (out, err))
+                self.assertNotIn('warning: --fix-rounds', out + err)
+        with self.subTest(case='lower'):
+            code, out, err = self.close('--ticket', '02', '--fix-rounds', '1')
+            self.assertEqual(code, 0, (out, err))
+            self.assertIn('warning: --fix-rounds 1 is lower than the 2 delta reviews logged for this ticket', out + err)
+            self.assertEqual([row['stage'] for row in self.jsonl(self.home, 'work-units.jsonl')].count('build'), 3)
+        for feature in ('solo', 'solo', 'unit', 'unit'):
+            records.append_work_unit(self.home, records.work_unit_record(feature, 'review', SID, '2026-10-04',
+                                                                         mode='delta'))
+        with self.subTest(case='no ticket, a unit with no ticket number on any line'):
+            code, out, err = self.close('--feature', 'solo', '--fix-rounds', '1')
+            self.assertEqual(code, 0, (out, err))
+            self.assertIn('warning: --fix-rounds 1 is lower than the 2 delta reviews logged for this ticket', out + err)
+        with self.subTest(case='no ticket, a unit with a line that names a ticket'):
+            code, out, err = self.close('--fix-rounds', '1')
+            self.assertEqual(code, 0, (out, err))
+            self.assertNotIn('warning: --fix-rounds', out + err)
+
+    def test_a_home_file_that_is_not_utf_8_skips_the_fix_round_check_and_still_gets_the_line(self):
+        (self.home / 'work-units.jsonl').write_bytes(b'\xff\n')
+        code, out, err = self.close('--ticket', '02', '--fix-rounds', '1')
+        self.assertEqual(code, 0, (out, err))
+        row = json.loads((self.home / 'work-units.jsonl').read_bytes().splitlines()[-1])
+        self.assertEqual((row['stage'], row['ticket'], row['fix_rounds']), ('build', '02', 1))
+
+    def test_a_value_ticket_result_refuses_stops_the_close_and_writes_no_line_in_home(self):
+        """`--suites` never reaches `worklog add`, so only the stop after `ticket result` keeps the line out."""
+        for flag, bad in (('--fix-rounds', '-1'), ('--fix-rounds', '1.5'), ('--suites', '-1')):
+            with self.subTest(flag=flag, bad=bad):
+                code, out, err = self.close(f'{flag}={bad}')
+                self.assertNotEqual(code, 0, (out, err))
+                self.assertIn(flag, err)
+                self.assertEqual(self.jsonl(self.home, 'work-units.jsonl'), [])
 
     def test_with_ticket_the_start_and_the_worklog_line_share_it_and_docs_and_open_reach_their_steps(self):
         """Decision A (Amended 2026-10-26, user decision A at review): `--ticket` reaches `worklog start` and

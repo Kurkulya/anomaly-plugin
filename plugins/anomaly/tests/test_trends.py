@@ -5,9 +5,10 @@ import unittest
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from anomaly_loop import digest, trends
+from anomaly_loop import digest, trends, verdict
 from tests.fixtures import (anomaly_text, context, metrics_row, run_cli, write_build_skills_profile,
                             write_experiment_anomaly, write_metrics_rows, write_text)
+from tests.test_calibrate import units
 
 TODAY = date(2026, 10, 4)
 
@@ -467,6 +468,90 @@ class ExperimentDueBySessionsTest(TrendsCase):
         self.assertEqual(self.section()[1:],
                          ['- slow · demo-skill · active minutes · check by 2026-10-04 · '
                           'still inconclusive: the user decides'])
+
+
+class ExperimentDueByTicketsTest(TrendsCase):
+    """The ticket half of "due", for the metric `fix rounds per ticket`: 40 counted tickets of 5 work units or
+    more on the days after the fix day, while the check date is still ahead."""
+    FIX = ExperimentDueBySessionsTest.FIX
+    due = ExperimentDueBySessionsTest.due
+    FORTY = '40 counted tickets since the fix'
+
+    def merged(self, *lines):
+        write_text(self.home / 'work-units.jsonl', ''.join(json.dumps(line) + '\n' for line in lines))
+
+    def experiment(self, signature='slow', check_by='2026-10-20', kind='build', fixed_by=FIX,
+                   metric=verdict.FIX_ROUNDS_PER_TICKET, **fields):
+        write_experiment_anomaly(self.home, signature, metric=metric, guard='interrupts',
+                                 check_by=check_by, kind=kind, fixed_by=fixed_by, **fields)
+
+    def test_the_fortieth_counted_ticket_makes_it_due(self):
+        self.experiment()
+        self.merged(*units('2026-10-01', *[[1] * 8] * 4, [1] * 7))
+        self.assertIsNone(self.due())
+        self.merged(*units('2026-10-01', *[[1] * 8] * 5))
+        self.assertEqual(self.due(), self.FORTY)
+
+    def test_forty_tickets_need_five_units_that_hold_a_counted_one(self):
+        self.experiment()
+        four = [[1] * 10] * 4
+        self.merged(*units('2026-10-01', *four, [None]))
+        self.assertIsNone(self.due())
+        self.merged(*units('2026-10-01', *four, [1]))
+        self.assertEqual(self.due(), '41 counted tickets since the fix')
+
+    def test_a_ticket_without_a_whole_fix_round_count_is_not_counted(self):
+        self.experiment()
+        counted = [*[[0] * 8] * 4, [0] * 7]
+        uncounted = [None, -1, '2']
+        self.merged(*units('2026-10-01', *counted, uncounted))
+        self.assertIsNone(self.due())
+        self.merged(*units('2026-10-01', *counted, [*uncounted, 0]))
+        self.assertEqual(self.due(), self.FORTY)
+
+    def test_tickets_merged_on_or_before_the_fix_day_are_not_counted(self):
+        self.experiment()
+        lines = [*units('2026-10-01', *[[1] * 8] * 4, [1] * 7), *units('2026-09-28', [1] * 5),
+                 *units('2026-09-20', [1] * 5)]
+        self.merged(*lines)
+        self.assertIsNone(self.due())
+        self.merged(*lines, *units('2026-10-02', [1]))
+        self.assertEqual(self.due(), self.FORTY)
+
+    def test_sessions_of_the_kind_do_not_make_it_due(self):
+        write_metrics_rows(self.home, [metrics_row(f's{n}', '2026-10-01', skills=['implement']) for n in range(20)])
+        self.experiment()
+        self.merged(*units('2026-10-01', *[[1] * 8] * 4, [1] * 7))
+        self.assertIsNone(self.due())
+
+    def test_it_needs_no_kind(self):
+        self.experiment(kind='')
+        self.merged(*units('2026-10-01', *[[1] * 8] * 5))
+        self.assertEqual(self.due(), self.FORTY)
+
+    def test_case_and_spaces_in_the_metric_name_do_not_matter(self):
+        self.experiment(metric='Fix  Rounds per ticket')
+        self.merged(*units('2026-10-01', *[[1] * 8] * 5))
+        self.assertEqual(self.due(), self.FORTY)
+
+    def test_an_unknown_metric_name_is_not_an_error(self):
+        self.experiment(metric='no such metric', kind='')
+        self.merged(*units('2026-10-01', *[[1] * 8] * 5))
+        self.assertIsNone(self.due())
+
+    def test_the_check_date_makes_it_due_below_forty_tickets(self):
+        self.experiment(check_by='2026-10-04')
+        self.merged(*units('2026-10-01', [1]))
+        self.assertEqual(self.due(), 'check date reached')
+
+    def test_a_judged_experiment_or_an_undated_fix_is_not_due_by_tickets(self):
+        self.experiment()
+        self.experiment('kept', result='keep')
+        self.experiment('old', fixed_by='abc1234')
+        self.merged(*units('2026-10-01', *[[1] * 8] * 5))
+        self.assertIsNone(self.due('kept'))
+        self.assertIsNone(self.due('old'))
+        self.assertEqual(self.due(), self.FORTY)
 
 
 class FixWindowsTest(TrendsCase):

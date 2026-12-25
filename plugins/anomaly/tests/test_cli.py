@@ -3361,6 +3361,27 @@ class CalibrateAlarmSkillTest(unittest.TestCase):
                             re.IGNORECASE)
 
 
+class PluginFixReviewerCheckTest(unittest.TestCase):
+    """The check of a reviewer text change before its merge: one `rule_sentences` block of PLUGIN-FIX.md, backticks
+    removed, key words bound to their own clause."""
+    DOC = PLUGIN / 'skills' / 'calibrate' / 'PLUGIN-FIX.md'
+
+    def test_a_reviewer_text_change_is_benched_before_its_merge_and_a_lost_capped_or_refused_set_blocks_it(self):
+        capped = r'\b(?:capped or refused|refused or capped)\b'
+        assert_one_sentence_of_text(self, self.DOC.read_text(encoding='utf-8'), (
+            r'\breviewer agent file\b',
+            r"\b(?:review skill(?:’s|'s)? text|text of the review skill)\b",
+            rf'\bbefore\b{CLAUSE}\bmerg\w*{CLAUSE}\banomaly bench run --all --runs 3\b',
+            rf'--plugin <dir>{CLAUSE}\bchanged plugin\b{CLAUSE}\bbefore the change\b',
+            rf'\bcompare\b{CLAUSE}\beach set\b{CLAUSE}\blast scored run\b{CLAUSE}\bfrom before the change\b',
+            rf'(?:\bmore than (?:1|one) planted defect lost\b|\blos(?:es?|ing) more than (?:1|one) planted defect\b)'
+            rf'{CLAUSE}\bblocks? the merge\b',
+            rf'(?:(?:\bso does\b|\bblocks?\b){CLAUSE}{capped}|{capped}{CLAUSE}\bblocks?\b){CLAUSE}\buntil\b{CLAUSE}\brun again\b',
+            rf'\bno scored run from before the change\b{CLAUSE}\bfirst\b{CLAUSE}\bplugin from before the change\b'),
+            'no block of PLUGIN-FIX.md says: before the merge of a reviewer text change, bench all sets, compare them with '
+            'the last scored run and block on a lost, capped or refused set')
+
+
 class DecideSkillTest(unittest.TestCase):
     """Decide ticket 02 (AC-1 to AC-8, AC-10 to AC-14; AC-9 and the lens text are ticket 01's). One rule_sentences check per
     step rule, backticks removed, key words only. The all-skills checks (folder set, CLI-call parse, 250-character

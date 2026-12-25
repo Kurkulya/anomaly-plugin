@@ -73,7 +73,8 @@ Work through the `## Housekeeping` part, one kind at a time, and ask before each
 - **Experiments due**: run `verify` once per experiment. The digest lists each anomaly of a batch,
   but they share one verdict: one `verify` with any of their signatures judges the batch and writes
   the result into all of them. Report the numbers in a few words: the
-  metric and the guard before and since, how many sessions, the sightings since the fix, any
+  metric and the guard before and since, how many sessions (for `fix rounds per ticket`, also
+  how many tickets and the `tickets:` line), the sightings since the fix, any
   sessions skipped for a model with no factor and any skipped for a spawn without `.meta.json`, and
   the result. `revert` means the change did not help: the anomaly is reopened. When the fix was an
   addenda line, the script removes that line itself and prints it as `removed:`; otherwise you offer
@@ -160,14 +161,19 @@ for the whole batch (step 2), make every change (step 3) and run `fix` once (ste
    each problem the user agreed to fix. With the user, choose:
    - `--expect`: the effect, in one line;
    - `--metric`: exactly one name from the `metrics:` line of `plan`. When the fix moves no
-     number, use `sightings since the fix`;
+     number, use `sightings since the fix`. `fix rounds per ticket` compares the tickets merged in
+     the 28 days before the fix day with the tickets of units that began after it, needs 20 tickets
+     with a fix-round count and 5 units on each side, and takes no `--skill`;
    - `--guard`: exactly one name from the `guards:` line of `plan` (`rework sightings`,
      `late-catch sightings` or `interrupts`): a quality signal that must not get worse.
      Corrections and review misses are logged as rework and late-catch sightings;
    - `--kind`: the session kind the change affects (`build`, `plan`, `loop`, `research`, `config`,
      `debug`), and the check is due after twenty such sessions. Look
      at the `sessions in the last 28 days:` line of `plan` first: when that kind had fewer than
-     twenty sessions, leave `--kind` out and the check goes by date only;
+     twenty sessions, leave `--kind` out and the check goes by date only. For `fix rounds per
+     ticket` the kind filters only the guard, and the check is due, with or without a kind, on the
+     check date or after 40 tickets with a fix-round count, of 5 or more units that began after
+     the fix day;
    - `--check-by` only when the default does not fit. Without it, `fix` sets the check date to
      the fix day + 21 days.
 
@@ -177,7 +183,8 @@ for the whole batch (step 2), make every change (step 3) and run `fix` once (ste
    and try again. It also refuses any new experiment while too many experiments (a batch counts
    once) are past their check date with no verdict, and names the count and the limit: verify or
    decide those first, then declare. It says how many sessions of the kind ran recently and warns
-   when they are few; then declare again with `--kind ''` unless the user wants that kind. A line
+   when they are few; then declare again with `--kind ''` unless the user wants that kind (for
+   `fix rounds per ticket` only the guard is thin). A line
    starting with `backlog:` means the sighting primary metric cannot be judged before the date it
    names; tell the user, and offer to declare again with a number as the metric and `interrupts`
    as the guard. A line starting with `guard:` means the quality alarm watches the guard; nothing

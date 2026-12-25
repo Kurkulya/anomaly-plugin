@@ -218,7 +218,9 @@ class ElapsedAndDollarsSectionTest(DigestCase):
         ], {'a1': self.user_cost(40.2, 7, 4), 'b1': self.user_cost(36.6, 4, 1), 'q1': self.user_cost(18.6, 5, 3)}), [
             '- your minutes 25.6 (n=3) vs 9.3 (n=2)',
             '- your prompts 3.7 (n=3) vs 2.5 (n=2)',
-            '- your approvals 1.7 (n=3) vs 1.5 (n=2)'])
+            '- your approvals 1.7 (n=3) vs 1.5 (n=2)',
+            '- fix rounds none (n=0; 3 tickets without a count left out) '
+            'vs none (n=0; 2 tickets without a count left out)'])
 
     def test_a_unit_with_a_session_without_a_number_is_left_out_of_that_line_only(self):
         """`nulls` has a session with null approvals; `old` has one without reply_min and approvals, as an older
@@ -242,7 +244,9 @@ class ElapsedAndDollarsSectionTest(DigestCase):
             '- your minutes 12.0 (n=3, 1 unit not measured left out) vs 9.0 (n=1, 1 unit not measured left out)',
             '- your prompts 4.0 (n=4) vs 2.0 (n=1, 1 unit not measured left out)',
             '- your approvals 2.0 (n=1, 2 units not measured left out) '
-            'vs 1.0 (n=1, 1 unit not measured left out)'])
+            'vs 1.0 (n=1, 1 unit not measured left out)',
+            '- fix rounds none (n=0; 4 tickets without a count left out) '
+            'vs none (n=0; 3 tickets without a count left out)'])
 
     def test_a_window_with_none_measured_shows_none_and_one_with_no_merged_ticket_a_dash(self):
         self.assertEqual(self.user_lines([
@@ -251,7 +255,8 @@ class ElapsedAndDollarsSectionTest(DigestCase):
         ], {'o1': {'human_prompts': 5}, 'o2': {'human_prompts': 2}}), [
             '- your minutes none (n=0, 2 units not measured left out) vs - (n=0)',
             '- your prompts 3.5 (n=2) vs - (n=0)',
-            '- your approvals none (n=0, 2 units not measured left out) vs - (n=0)'])
+            '- your approvals none (n=0, 2 units not measured left out) vs - (n=0)',
+            '- fix rounds none (n=0; 2 tickets without a count left out) vs -'])
 
     def test_a_measured_total_of_zero_shows_as_zero(self):
         self.assertEqual(self.user_lines(
@@ -259,7 +264,8 @@ class ElapsedAndDollarsSectionTest(DigestCase):
             {'s1': self.user_cost(0.0, 0, 0)}), [
             '- your minutes 0.0 (n=1) vs - (n=0)',
             '- your prompts 0.0 (n=1) vs - (n=0)',
-            '- your approvals 0.0 (n=1) vs - (n=0)'])
+            '- your approvals 0.0 (n=1) vs - (n=0)',
+            '- fix rounds none (n=0; 1 ticket without a count left out) vs -'])
 
     def test_a_session_of_two_units_of_a_window_adds_your_numbers_once(self):
         """s1 holds a build line of `alpha` and one of `beta`; `alpha` is left out of the approvals, so s1's
@@ -272,7 +278,84 @@ class ElapsedAndDollarsSectionTest(DigestCase):
         ], {'s1': self.user_cost(4.5, 3, 4), 's2': self.user_cost(1.5, 1, 1), 's3': self.user_cost(3.0, 2, None)}), [
             '- your minutes 3.0 (n=3) vs - (n=0)',
             '- your prompts 2.0 (n=3) vs - (n=0)',
-            '- your approvals 2.5 (n=2, 1 unit not measured left out) vs - (n=0)'])
+            '- your approvals 2.5 (n=2, 1 unit not measured left out) vs - (n=0)',
+            '- fix rounds none (n=0; 3 tickets without a count left out) vs -'])
+
+    def closed(self, unit, ticket, ended, **counts):
+        return self.build(unit, f'{unit}-{ticket}', ticket, ended, ended) | counts
+
+    def fix_rounds_line(self, rows):
+        self.write_units(rows, {})
+        return worklog.per_ticket_section(self.context)[-1]
+
+    def test_fix_rounds_are_the_mean_and_the_share_of_two_or_more_over_the_tickets_of_each_window(self):
+        """`alpha` counts in the last window with all its tickets, the one that ended before it too."""
+        self.assertEqual(self.fix_rounds_line([
+            self.closed('alpha', '01', '2026-09-15 10:00', fix_rounds=0),
+            self.closed('alpha', '02', '2026-10-01 10:00', fix_rounds=0),
+            self.closed('alpha', '03', '2026-10-01 11:00', fix_rounds=1),
+            self.closed('alpha', '04', '2026-10-01 12:00', fix_rounds=1),
+            self.closed('beta', '01', '2026-10-02 10:00', fix_rounds=3),
+            self.closed('prior', '01', '2026-09-10 10:00', fix_rounds=2),
+            self.closed('prior', '02', '2026-09-10 11:00', fix_rounds=3),
+            self.closed('prior', '03', '2026-09-10 12:00', fix_rounds=0),
+            self.closed('prior', '04', '2026-09-10 13:00', fix_rounds=1),
+            self.closed('ancient', '01', '2026-08-01 10:00', fix_rounds=9),
+        ]), '- fix rounds 1.0 (n=5; 2+ rounds 20%) vs 1.5 (n=4; 2+ rounds 50%)')
+
+    def test_fix_rounds_name_the_tickets_without_a_count_and_a_window_with_no_merged_ticket_is_a_dash(self):
+        counted = [self.closed('new', '01', '2026-10-01 10:00', fix_rounds=0),
+                   self.closed('new', '02', '2026-10-01 11:00', fix_rounds=2)]
+        uncounted = [self.closed('bare', ticket, '2026-10-02 10:00') for ticket in ('01', '02', '03')]
+        older = [self.closed('prior', '01', '2026-09-10 10:00', fix_rounds=1),
+                 self.closed('prior', '02', '2026-09-10 11:00', fix_rounds=2)]
+        before = '1.5 (n=2; 2+ rounds 50%)'
+        for rows, now in (
+                (counted + uncounted + older, '1.0 (n=2; 2+ rounds 50%; 3 tickets without a count left out)'),
+                (counted + uncounted[:1] + older, '1.0 (n=2; 2+ rounds 50%; 1 ticket without a count left out)'),
+                (uncounted + older, 'none (n=0; 3 tickets without a count left out)'),
+                (older, '-')):
+            with self.subTest(now=now):
+                self.assertEqual(self.fix_rounds_line(rows), f'- fix rounds {now} vs {before}')
+
+    def test_a_ticket_closed_twice_takes_the_fix_rounds_of_the_build_line_that_ended_last(self):
+        """Ticket 01 has an older line at the end of the file, ticket 02 a later line with no readable end, ticket
+        03 two lines with the same end; the line of ticket 04 that ended last has no count."""
+        self.assertEqual(self.fix_rounds_line([
+            self.closed('alpha', '01', '2026-10-02 10:00', fix_rounds=1),
+            self.closed('alpha', '02', '2026-10-01 09:00', fix_rounds=0),
+            self.closed('alpha', '03', '2026-10-01 10:00', fix_rounds=4),
+            self.closed('alpha', '04', '2026-10-01 09:00', fix_rounds=3),
+            self.closed('alpha', '04', '2026-10-01 11:00'),
+            self.closed('alpha', '02', '2026-10-01 10:00', fix_rounds=5) | {'ended': 'soon'},
+            self.closed('alpha', '03', '2026-10-01 10:00', fix_rounds=2),
+            self.closed('alpha', '01', '2026-09-30 10:00', fix_rounds=4),
+        ]), '- fix rounds 1.0 (n=3; 2+ rounds 33%; 1 ticket without a count left out) vs -')
+
+    def test_a_unit_with_no_ticket_numbers_is_one_ticket_for_fix_rounds(self):
+        self.assertEqual(self.fix_rounds_line([
+            self.closed('solo', None, '2026-10-01 10:00', fix_rounds=5),
+            self.closed('solo', None, '2026-10-01 11:00', fix_rounds=2),
+        ]), '- fix rounds 2.0 (n=1; 2+ rounds 100%) vs -')
+
+    def test_a_stored_fix_rounds_that_is_no_whole_number_of_zero_or_more_counts_as_missing(self):
+        stored = (3, '2', -1, 2.0, 1.5, True)
+        self.assertEqual(self.fix_rounds_line([
+            self.closed('alpha', f'{number:02}', '2026-10-01 10:00', fix_rounds=value)
+            for number, value in enumerate(stored, 1)
+        ]), '- fix rounds 3.0 (n=1; 2+ rounds 100%; 5 tickets without a count left out) vs -')
+
+    def test_a_merged_ticket_gives_its_date_and_changed_lines_and_a_bad_value_reads_as_missing(self):
+        good = self.closed('alpha', '01', '2026-10-01 10:00', changed_lines=140)
+        bad = self.closed('alpha', '02', '2026-10-01 11:00', changed_lines=-1) | {'date': 'soon'}
+        self.assertEqual([(ticket.day, ticket.changed_lines) for ticket in worklog.merged_counts([good, bad])],
+                         [(date(2026, 10, 1), 140), (None, None)])
+
+    def test_a_build_line_without_a_ticket_number_is_no_ticket_in_a_unit_with_numbered_tickets(self):
+        self.assertEqual(self.fix_rounds_line([
+            self.closed('alpha', '01', '2026-10-01 10:00', fix_rounds=1),
+            self.closed('alpha', None, '2026-10-01 11:00'),
+        ]), '- fix rounds 1.0 (n=1; 2+ rounds 0%) vs -')
 
 
 class RecheckSectionTest(DigestCase):

@@ -28,7 +28,8 @@ Line files: `lenses.jsonl` holds {session_id, date, lens, accepted, rejected}, p
 `session-kinds.jsonl` holds {session_id, kind, set_on}, and the last line per session wins;
 `work-units.jsonl` holds {feature, stage, session, date, ended}, one line per pipeline stage run
 (`ended` is on every new line; a line from before it has only the first four), plus `started`,
-`doc_bytes`, `ticket`, `mode`, `lenses` and `call` (on a line `backfill` rebuilt) on the lines that have them;
+`doc_bytes`, `ticket`, `fix_rounds`, `changed_lines`, `mode`, `lenses` and `call` (on a line `backfill` rebuilt)
+on the lines that have them;
 `usage.jsonl` holds {date, usd_7d, usage_pct}, one line per `calibrate usage --pct`.
 """
 import argparse
@@ -597,7 +598,7 @@ def is_ticket_time(value):
 
 
 def work_unit_record(feature, stage, session, day, *, started=None, ended=None, doc_bytes=None, ticket=None,
-                     mode=None, lenses=None, call=None):
+                     mode=None, lenses=None, call=None, fix_rounds=None, changed_lines=None):
     """One stage run on a work unit. The names are checked as identifiers by the writer (privacy).
     The measurement fields are additive: a key is written only when its value is given, so a line
     without them is the line this function made before they existed. `lenses` is the agent of each
@@ -618,6 +619,11 @@ def work_unit_record(feature, stage, session, day, *, started=None, ended=None, 
     if ticket is not None:
         check_ticket_number('a work-unit ticket', ticket)
         record['ticket'] = ticket
+    for key, value in (('fix_rounds', fix_rounds), ('changed_lines', changed_lines)):
+        if value is not None:
+            if not is_count(value):
+                raise RecordError(f'a work-unit {key} is a whole number of 0 or more, got: {value!r}')
+            record[key] = value
     if mode is not None:
         check_review_mode(mode)
         record['mode'] = mode

@@ -3,7 +3,7 @@
   worklog start K S [--ticket NN]                    stamp the start of stage S on work unit K; print the stage's addenda
   worklog name K S [--ticket NN]                     print the session name of stage S, starting at ticket NN when given; writes nothing
   worklog add --feature K --stage S --session ID     write the line when the stage ends
-              [--docs FOLDER] [--ticket NN] [--mode M] [--lenses L]
+              [--docs FOLDER] [--ticket NN] [--mode M] [--lenses L] [--fix-rounds N] [--changed-lines N]
 
 `add` appends {feature, stage, session, date, ended} to `work-units.jsonl` in home. The feature is
 the work-unit key (the feature folder name, or the ad-hoc ticket's file name without `.md` on the
@@ -41,6 +41,11 @@ The measurement fields only add to that line, and no key of an earlier line is r
   lenses     with `--lenses L` (`review close` passes it when a `reviewers.<lens>` line names an agent):
              `<lens>=<agent>` pairs joined by `,`, such as `code=org-code,security=org-sec`; absent
              otherwise.
+  fix_rounds, changed_lines
+             with `--fix-rounds N` and `--changed-lines N` (`build close` passes them): the ticket's counts. A
+             `--fix-rounds` below the `delta` review lines of the same feature and ticket is warned about on
+             stdout; without `--ticket`, the lines with no ticket count, and only for an ad-hoc unit (is_adhoc).
+             The line is still written, also when the file is not UTF-8 and the check is skipped.
 
 Matching rule: a start and an `add` belong together when their feature, stage and ticket are equal; a
 start with `--ticket` is read only by an `add` with the same `--ticket`, and a start without one only
@@ -59,8 +64,11 @@ line open; the list-price dollars sum the `cost_usd` totals of the priced sessio
 The digest also shows the user's minutes, prompts and approvals per merged ticket (`reply_min`, `human_prompts`,
 `approvals` of the rows, ADR-0113; display only). Each pools apart: a unit with a session that has no metrics row or
 lacks that number is left out of that number only, and a session adds it once per window.
+The digest's last line of the section gives the fix rounds per merged ticket and the share of tickets with 2 or
+more, from the `fix_rounds` of the `build` line of each ticket that ended last (merged_counts; display only); a ticket
+without a count is left out of both numbers, and the line says how many were left out.
 """
-from datetime import datetime
+from datetime import date, datetime
 from typing import NamedTuple
 import uuid
 
@@ -97,6 +105,10 @@ def register(commands, common):
                                     f'{", ".join(REVIEW_MODES)}')
     add.add_argument('--lenses', help='the agent of each swapped review lens, <lens>=<agent> pairs joined by `,` '
                                       '(`review close` passes it)')
+    add.add_argument('--fix-rounds', type=records.count_option,
+                     help="the ticket's fix rounds (`build close` passes it)")
+    add.add_argument('--changed-lines', type=records.count_option,
+                     help="the ticket's changed lines (`build close` passes it)")
     add.set_defaults(handler=run_add)
     start = actions.add_parser('start', parents=[common],
                                help='stamp the start time of a stage (CLI clock) for the next `add` of the same '
@@ -235,7 +247,19 @@ def run_add(args, environ):
     ended = now_text(args)
     record = records.work_unit_record(args.feature, args.stage, session, args.today.isoformat(),
                                       started=started, ended=ended, doc_bytes=bytes_total,
-                                      ticket=args.ticket, mode=args.mode, lenses=args.lenses)
+                                      ticket=args.ticket, mode=args.mode, lenses=args.lenses,
+                                      fix_rounds=args.fix_rounds, changed_lines=args.changed_lines)
+    if args.fix_rounds is not None:
+        try:
+            rows = [row for row in records.load_work_units(home) if row.get('feature') == args.feature]
+        except RecordError:
+            rows = []   # the warning is advice only: an unreadable file must not lose the line
+        if args.ticket is not None or is_adhoc(rows):
+            wanted = (WORKLOG_REVIEW_STAGE, args.ticket, 'delta')
+            deltas = sum((row.get('stage'), row.get('ticket'), row.get('mode')) == wanted for row in rows)
+            if args.fix_rounds < deltas:
+                print(f'warning: --fix-rounds {args.fix_rounds} is lower than the '
+                      f'{flags.plural(deltas, "delta review")} logged for this ticket')
     try:
         denied.require_writable([records.work_units_path(home)])   # before the marker: a denied home leaves no marker
     except OSError as error:
@@ -329,6 +353,44 @@ def merged_tickets(rows, adhoc):
     lines, or, when the unit is `adhoc`, one ticket (None) for any number of `build` lines."""
     return {row.get('ticket') for row in rows
             if row.get('stage') == WORKLOG_BUILD_STAGE and (adhoc or row.get('ticket') is not None)}
+
+
+class MergedTicket(NamedTuple):
+    """One merged ticket of a work unit, as the `build` line that counts for it (merged_counts) has it: the ticket
+    number (None for an ad-hoc unit), the date of that line, and its counts. A value the line lacks or stores badly
+    is None."""
+    ticket: str | None
+    day: date | None
+    fix_rounds: int | None
+    changed_lines: int | None
+
+
+def merged_counts(rows):
+    """A MergedTicket for each merged ticket (merged_tickets) among the lines `rows` of one work unit. Of several
+    `build` lines of a ticket the one with the latest `ended` counts: a line with no readable `ended`
+    (records.is_ticket_time) ranks before every other, and of equal ones the later in the file counts."""
+    def end(row):
+        value = row.get('ended')
+        return datetime.strptime(value, TICKET_TIME_FORMAT) if records.is_ticket_time(value) else datetime.min
+
+    builds = sorted((row for row in rows if row.get('stage') == WORKLOG_BUILD_STAGE), key=end)   # backfill appends late
+    last = {row.get('ticket'): row for row in builds}
+    merged = merged_tickets(rows, is_adhoc(rows))
+
+    def count(row, field):
+        return row.get(field) if records.is_count(row.get(field)) else None
+
+    return [MergedTicket(ticket, date.fromisoformat(row['date']) if records.is_date(row.get('date')) else None,
+                         count(row, 'fix_rounds'), count(row, 'changed_lines'))
+            for ticket, row in last.items() if ticket in merged]
+
+
+def lines_by_unit(home):
+    """Work unit (feature) -> its work-unit lines in home, in file order."""
+    units = {}
+    for line in records.load_work_units(home):
+        units.setdefault(line.get('feature'), []).append(line)
+    return units
 
 
 def read_report(home, unit, host=None):
@@ -433,20 +495,17 @@ def pool_unit(pool, report, measured, read):
 
 
 def per_ticket_section(context):
-    """Digest: list-price dollars, elapsed minutes and the user's minutes, prompts and approvals per merged ticket,
-    pooled over the units whose last `build` line ended in the last TREND_WINDOW_DAYS days, against the
-    TREND_WINDOW_DAYS before (display only, ADR-0039 and ADR-0113)."""
+    """Digest: list-price dollars, elapsed minutes, the user's minutes, prompts and approvals, and the fix rounds per
+    merged ticket, pooled over the units whose last `build` line ended in the last TREND_WINDOW_DAYS days, against
+    the TREND_WINDOW_DAYS before (display only, ADR-0039 and ADR-0113)."""
     recent_start, previous_start = trends.window_starts(context.today)
     measured = {row.get('session_id'): row for row in context.metrics_rows}
-    units = {}
-    for row in records.load_work_units(context.home):
-        units.setdefault(row.get('feature'), []).append(row)
-    # recent or not: all merged tickets and elapsed minutes, then one pool (empty_pool) for the dollars and one for
-    # each of the user's numbers, by row field
-    pooled = {recent: {'merged': 0, 'elapsed': 0.0, 'dollars': empty_pool(),
+    # recent or not: all merged tickets, their elapsed minutes and MergedTicket records, then one pool (empty_pool)
+    # for the dollars and one for each of the user's numbers, by row field
+    pooled = {recent: {'merged': 0, 'elapsed': 0.0, 'tickets': [], 'dollars': empty_pool(),
                        **{field: empty_pool() for _, field in USER_NUMBERS}}
               for recent in (True, False)}
-    for unit, rows in units.items():
+    for unit, rows in lines_by_unit(context.home).items():
         ends = [row['ended'] for row in rows
                 if row.get('stage') == WORKLOG_BUILD_STAGE and records.is_ticket_time(row.get('ended'))]
         day = max(datetime.strptime(end, TICKET_TIME_FORMAT) for end in ends).date() if ends else None
@@ -456,6 +515,7 @@ def per_ticket_section(context):
         totals = pooled[day >= recent_start]
         totals['merged'] += report.merged
         totals['elapsed'] += report.elapsed
+        totals['tickets'] += merged_counts(rows)
         pool_unit(totals['dollars'], report, measured, priced_dollars)
         for _, field in USER_NUMBERS:
             pool_unit(totals[field], report, measured, lambda row: records.number(row.get(field)))
@@ -472,7 +532,31 @@ def per_ticket_section(context):
     for label, field in USER_NUMBERS:
         now, before = (pooled_text(pooled[recent][field], '{:,.1f}', 'not measured') for recent in (True, False))
         lines.append(f'- {label} {now} vs {before}')
+    now, before = (fix_rounds_text(pooled[recent]['tickets']) for recent in (True, False))
+    lines.append(f'- fix rounds {now} vs {before}')
     return lines
+
+
+def share_of_two_or_more(counts):
+    """The share of the fix-round counts `counts`, at least one, that are 2 or more."""
+    return sum(count >= 2 for count in counts) / len(counts)
+
+
+def fix_rounds_text(tickets):
+    """One window of the digest's fix rounds line from its MergedTicket records: the mean, the tickets with a count
+    as n and the share of them with 2 or more, then the tickets left out for lack of a count; `none` when none has
+    a count, `-` when there is no ticket."""
+    if not tickets:
+        return '-'
+    counts = [ticket.fix_rounds for ticket in tickets if ticket.fix_rounds is not None]
+    text, parts = 'none', [f'n={len(counts)}']
+    if counts:
+        text = f'{sum(counts) / len(counts):.1f}'
+        parts.append(f'2+ rounds {share_of_two_or_more(counts):.0%}')
+    left_out = len(tickets) - len(counts)
+    if left_out:
+        parts.append(f"{flags.plural(left_out, 'ticket')} without a count left out")
+    return f"{text} ({'; '.join(parts)})"
 
 
 def pooled_text(pool, number_format, reason):

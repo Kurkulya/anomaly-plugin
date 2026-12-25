@@ -20,9 +20,10 @@ from functools import partial
 from statistics import fmean, median
 
 from . import metrics, permutation, profile
-from .constants import (BASELINE_DAYS, DIGEST_TOP_SKILLS, EXPERIMENT_CHECK_SESSIONS, EXPERIMENT_RESULTS,
-                        GUARD_LEVEL, LOOP_SKILLS, PLAN_SKILLS, RESEARCH_SKILLS, REVERTED_FIX_CHARS,
-                        SESSION_KINDS, TREND_WINDOW_DAYS, VERDICT_LEVEL, VERDICT_MIN_CHANGE, VERDICT_MIN_SAMPLES)
+from .constants import (BASELINE_DAYS, DIGEST_TOP_SKILLS, EXPERIMENT_CHECK_SESSIONS, EXPERIMENT_CHECK_TICKETS,
+                        EXPERIMENT_RESULTS, GUARD_LEVEL, LOOP_SKILLS, PLAN_SKILLS, RESEARCH_SKILLS,
+                        REVERTED_FIX_CHARS, SESSION_KINDS, TREND_WINDOW_DAYS, VERDICT_LEVEL, VERDICT_MIN_CHANGE,
+                        VERDICT_MIN_SAMPLES, VERDICT_MIN_UNITS)
 from .records import archived_reverts, fix_date, is_date, is_due, number, one_per_batch
 
 SIZE_UNITS = ((1_000_000, 'M', 1), (1_000, 'k', 0))   # (from, suffix, decimals)
@@ -173,14 +174,14 @@ Window = namedtuple('Window', 'values left_out known', defaults=(0, True))
 
 
 class Sample(namedtuple('Sample', 'value values left_out', defaults=(0,))):
-    """A metric over the sessions of one window: `values` holds one value per session, `value` is
-    the metric's statistic of them (computed by sample()). `left_out` counts what is in the value
+    """A metric over one window: `values` holds one value per session (a ticket metric: per ticket, or per work
+    unit when tested), `value` is the metric's statistic of them. `left_out` counts what is in the value
     but belongs to no session of the window; only a sighting metric has any."""
     __slots__ = ()
 
     @property
     def n(self):
-        """The sample size: the number of sessions with a value."""
+        """The sample size: the number of values (sessions; tickets or work units for a ticket metric)."""
         return len(self.values)
 
     @property
@@ -234,17 +235,17 @@ LEVELS = {permutation.TWO_WAY: VERDICT_LEVEL, permutation.WORSE: GUARD_LEVEL}   
 
 # The answer of real_change: `state` (UNKNOWN, MOVED or NOT_MOVED); `chance` is chance alone in the
 # direction, None when UNKNOWN; `opposed` is True when chance alone is at the level or less but the
-# tested change (the statistic of the per-session values since, minus before) goes against the shown
-# change (left-out sightings made the shown one).
+# tested change (the statistic of the values since, per session or work unit, minus before) goes
+# against the shown change (left-out sightings made the shown one).
 Change = namedtuple('Change', 'state chance opposed')
 
 
 def real_change(before, after, statistic, direction=permutation.TWO_WAY):
-    """The Change from the Sample `before` to the Sample `after` under `statistic` of the per-session
-    values (never Sample.value, which also counts what was left out). UNKNOWN without enough
-    sessions (why_unknown). MOVED only when chance alone in `direction` (permutation.chance_alone) is
-    the level of the direction (LEVELS) or less, the tested change goes the way of the shown change,
-    and the shown change is VERDICT_MIN_CHANGE or more; from a zero baseline any change meets it."""
+    """The Change from the Sample `before` to the Sample `after` under `statistic` of their values (per session,
+    or per work unit for a ticket metric; never Sample.value, which also counts what was left out). UNKNOWN
+    without enough values (why_unknown). MOVED only when chance alone in `direction` (permutation.chance_alone)
+    is the level of the direction (LEVELS) or less, the tested change goes the way of the shown change, and the
+    shown change is VERDICT_MIN_CHANGE or more; from a zero baseline any change meets it."""
     if why_unknown(before, after):
         return Change(UNKNOWN, None, False)
     chance = permutation.chance_alone(before.values, after.values, statistic, direction)
@@ -394,7 +395,10 @@ def experiment_due(context, anomaly):
     nudge and calibrate. Due means the fix has landed (`fixed_by` is set), and then either
       - no result yet, and the check date has come (records.is_due: DUE_BY_DATE), or
         EXPERIMENT_CHECK_SESSIONS sessions of the experiment's kind came after the fix day (this
-        needs a kind and a date-first `fixed_by`, records.fix_date); or
+        needs a kind and a date-first `fixed_by`, records.fix_date); for the metric
+        verdict.FIX_ROUNDS_PER_TICKET, in place of sessions, EXPERIMENT_CHECK_TICKETS counted tickets
+        of VERDICT_MIN_UNITS work units or more that began after the fix day (verdict.ticket_sides),
+        whatever the kind; or
       - the result is `inconclusive` and its moved check date has come (DUE_FOR_DECISION).
     A switch-over (an experiment with a `skill`, ADR-0013) is due by sessions only: the check date
     alone never makes it due, and only the after side of fix_windows, the sessions that ran the
@@ -407,7 +411,14 @@ def experiment_due(context, anomaly):
     if is_due(anomaly, context.today) and not experiment.skill:
         return DUE_BY_DATE
     fix_day = fix_date(anomaly)
-    if experiment.result or not experiment.kind or fix_day is None:
+    if experiment.result or fix_day is None:
+        return None
+    from . import verdict   # here: verdict imports this module at its top
+    if verdict.is_fix_rounds_metric(experiment.metric):
+        tickets, units = verdict.ticket_samples(verdict.ticket_sides(context.home, fix_day, context.today)[1])
+        due = tickets.n >= EXPERIMENT_CHECK_TICKETS and units.n >= VERDICT_MIN_UNITS
+        return f'{tickets.n} counted tickets since the fix' if due else None
+    if not experiment.kind:
         return None
     sessions = len(fix_windows(context, fix_day, experiment.kind, experiment.skill)[1])
     if sessions >= EXPERIMENT_CHECK_SESSIONS:

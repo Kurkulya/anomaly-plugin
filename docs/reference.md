@@ -530,7 +530,7 @@ Everything under `home`:
 | `backfill.lock`, `backfill-status.json` | the lock a `backfill` run holds, and the status it keeps for the nudge (`LOCK_FILE` in `plugins/anomaly/anomaly_loop/hosts/claude/backfill.py`, `BACKFILL_STATUS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see backfill) |
 | `lenses.jsonl` | one line per lens per session (a reviewer, or `model_pick` or `model_pick_wide` from `build`): `{session_id, date, lens, accepted, rejected}`, plus `revised`, `serious` and `severity` (`{"first": [B, H, M, L, N], "fix": [B, H, M, L, N]}`, the findings by severity and round), each when the review passed it (`lens tally sum` keeps `severity` only when every kept tally line of the lens has a well-formed key, a keyless line with no findings counting as zeros: `sum_runs` in `lens.py`); a later apply of the session with larger totals replaces its line in place, and with `--lower` one with a smaller count does ([ADR-0021](adr/0021-lens-apply-replaces-the-session-line.md)) |
 | `session-kinds.jsonl` | manual session kinds: `{session_id, kind, set_on}`; the last line for a session counts |
-| `work-units.jsonl` | one line per pipeline stage run: `{feature, stage, session, date, ended}`, plus `started`, `doc_bytes`, `ticket`, `mode`, `lenses` and `call` (on rows `backfill` rebuilt) when they apply; written by `worklog add` or `backfill` |
+| `work-units.jsonl` | one line per pipeline stage run: `{feature, stage, session, date, ended}`, plus `started`, `doc_bytes`, `ticket`, `mode`, `lenses`, `fix_rounds`, `changed_lines` and `call` (on rows `backfill` rebuilt) when they apply; written by `worklog add` or `backfill` |
 | `usage.jsonl` | one line per `calibrate usage --pct`: `{date, usd_7d, usage_pct}` (see Usage under calibrate) |
 | `profile.md` | the profile (see above) |
 | `repos/<repo>.md` | optional: the personal override file of one repository: commands, base branch, app facts, risk patterns and port adapters (see Ports and the repo layer); never committed to that repository |
@@ -839,7 +839,7 @@ row gets, the dedupe, the lock, the commit and the skip of transcripts unchanged
 transcript root, as for `measure`. `--quiet` prints nothing on success. `--status` prints the
 last runs' counts and marks the failed records as seen (it prints the lines before it takes the lock; while a run holds the lock it adds `backfill: a backfill is running` and marks nothing); its output and the nudge line that reads
 the same status are under The weekly nudge. The lens tally of a denied close is rebuilt too,
-in the data folder (from its `--item` and `--severity` or model-pick arguments, each `call` id once; a `severity` key that is malformed or fails the sum check is dropped and the counts are rebuilt without it, [`backfill.py` docstring](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py)) and summed into home's lens file. The first run stores its time as `since` in the status file, and no run rebuilds a denied call whose transcript entry is older than it (rows lost or written by hand before the update cannot be told apart); the status also keeps the call ids of the observe batches applied, and a run skips a known id. The status also keeps `unshown` (`BACKFILL_STATUS_FILE` in `constants.py`): the count of records rebuilt that the start message has not shown yet. A run adds the rows it appended and the batches it applied to it ([`backfill.py:1022`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L1022)); the nudge shows it as the saved count (see The weekly nudge). Rows appended before a run fails are not added: the run keeps its failure ([`keep_failure`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L1025)) and shows the failed line, so those rows are never shown as saved.
+in the data folder (from its `--item` and `--severity` or model-pick arguments, each `call` id once; a `severity` key that is malformed or fails the sum check is dropped and the counts are rebuilt without it, [`backfill.py` docstring](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py)) and summed into home's lens file. The first run stores its time as `since` in the status file, and no run rebuilds a denied call whose transcript entry is older than it (rows lost or written by hand before the update cannot be told apart); the status also keeps the call ids of the observe batches applied, and a run skips a known id. The status also keeps `unshown` (`BACKFILL_STATUS_FILE` in `constants.py`): the count of records rebuilt that the start message has not shown yet. A run adds the rows it appended and the batches it applied to it ([`backfill.py:1032`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L1032)); the nudge shows it as the saved count (see The weekly nudge). Rows appended before a run fails are not added: the run keeps its failure ([`keep_failure`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L1035)) and shows the failed line, so those rows are never shown as saved.
 
 `backfill --repair-sessions` moves the `work-units.jsonl` rows stored under a random session id to the
 session whose transcript holds the call with that `--session`. It is a dry run unless `--write` is given;
@@ -949,8 +949,10 @@ anomaly observe apply [--home <dir>] --file <batch.json | -> [--lower]
 `digest` opens with direction, filtered to the active `context.host` so sessions from different AI
 runtimes are never pooled together (`trends.py`, `alarm.py`, and `verdict.py` read `context.metrics_rows`,
 which filters by `context.host`; `metrics.row_host` normalizes legacy rows without `host` as `claude`,
-and unobserved `None` capability fields are skipped). Seven sections come first (the quality alarm is
-the second, after Trends; it is described below the list), all computed from files, at no model cost:
+and unobserved `None` capability fields are skipped). The ticket sides of `fix rounds per ticket`
+and the digest's `- fix rounds` line read `work-units.jsonl` with no host filter. Seven sections
+come first (the quality alarm is the second, after Trends; it is described below the list), all
+computed from files, at no model cost:
 
 - **Trends**: for each session kind, the median of weighted tokens, active minutes and
   denials, and the mean of interrupts, over the last 14 days, next to the same number for the
@@ -981,9 +983,9 @@ the second, after Trends; it is described below the list), all computed from fil
   check date, the first line of the proposed fix and the verdict's reason; then one `earlier:`
   line for each reverted attempt kept under `## Earlier experiments`. It is information only
   and never blocks a new proposal.
-- **Per merged ticket**: list-price dollars, elapsed minutes and the user's minutes, prompts and
-  approvals per merged ticket, the last `TREND_WINDOW_DAYS` (`anomaly_loop/constants.py`) days
-  against the same number of days before, under `## Per merged ticket: last 14 days vs the 14
+- **Per merged ticket**: list-price dollars, elapsed minutes, the user's minutes, prompts and
+  approvals, and fix rounds per merged ticket, the last `TREND_WINDOW_DAYS`
+  (`anomaly_loop/constants.py`) days against the same number of days before, under `## Per merged ticket: last 14 days vs the 14
   before (n = merged tickets)`. A work unit belongs to the window of the day its last `build` line
   ended; the units of a window are pooled (their dollars, elapsed minutes and merged tickets each
   added up, then divided), by the rules of `worklog.cost_line` (`worklog.read_report`). The elapsed
@@ -999,9 +1001,9 @@ the second, after Trends; it is described below the list), all computed from fil
   have two decimals and minutes one, `-` for a window with no merged ticket. The section is left
   out when neither window has a merged ticket. Display only, never an
   experiment metric ([ADR-0039](adr/0039-metrics-price-tokens-at-list-price.md)).
-  Three lines follow, in this order: `- your minutes`, `- your prompts` and `- your approvals`, each
-  `<last> (n=<merged>) vs <before> (n=<merged>)`, from the row fields `reply_min`, `human_prompts`
-  and `approvals` (see `measure`;
+  Four lines follow. The first three, in this order: `- your minutes`, `- your prompts` and
+  `- your approvals`, each `<last> (n=<merged>) vs <before> (n=<merged>)`, from the row fields
+  `reply_min`, `human_prompts` and `approvals` (see `measure`;
   [ADR-0113](adr/0113-the-users-cost-is-reply-minutes-prompts-and-approvals.md)). Each is the pooled
   total divided by the merged tickets, with one decimal, and a session adds its number once per
   window. Each line has its own n and its own left-out count: a unit with a session that has no
@@ -1010,6 +1012,14 @@ the second, after Trends; it is described below the list), all computed from fil
   units left out and no merged ticket measured shows `none` and their count; one with no merged
   ticket and no unit left out shows `- (n=0)`. All three are estimates for display only, never an
   experiment metric.
+  The fourth line is `- fix rounds <last> vs <before>`, from the `fix_rounds` of each merged
+  ticket's `build` line with the latest `ended` (one with no readable `ended` ranks before every other; of equal ones the later in the file counts). A window shows the mean, the tickets with a count as `n` and the share
+  of them with 2 or more:
+  `- fix rounds 1.1 (n=39; 2+ rounds 18%) vs 1.5 (n=112; 2+ rounds 40%)`. A ticket with no count is
+  left out, never read as 0: `1.1 (n=39; 2+ rounds 18%; 3 tickets without a count left out)`. A
+  window where no ticket has a count shows `none (n=0; 5 tickets without a count left out)`, and
+  one with no merged ticket shows `-`. The line is a display; the experiment metric `fix rounds per
+  ticket` picks its tickets by its own rule (see Verdict).
 
 A section with nothing to show is left out, except Experiment results, which always shows.
 
@@ -1156,9 +1166,9 @@ at most once per ISO week, and claim their own week marker (the file `BENCH_STAL
 At every start, whatever the week (except a `clear` or `compact` start, which leaves the backfill line out), it first adds a backfill line from the status `backfill` keeps in home
 (the file `BACKFILL_STATUS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`): `anomaly: backfill failed: <reason>` after a failed run or commit; else, while there are any, `anomaly: backfill saved <n> records from sandboxed sessions` (`<n>` is `unshown` in the status: the records rebuilt that no start has shown yet), `anomaly: backfill found <m> failed
 records it could not rebuild — run backfill --status` (`<m>` counts only the failed records not yet marked as seen by `backfill --status`), or both in one line, `anomaly: backfill saved <n> records from sandboxed sessions; <m> failed records it could not rebuild — run backfill --status`
-([`nudge_text`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L783));
+([`nudge_text`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L793));
 nothing when no record is unshown or failed. A start that prints a saved line then marks it shown with
-[`mark_shown`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L801), which the nudge calls in its own `try` ([`nudge.py:212`](../plugins/anomaly/anomaly_loop/nudge.py#L212)):
+[`mark_shown`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L811), which the nudge calls in its own `try` ([`nudge.py:212`](../plugins/anomaly/anomaly_loop/nudge.py#L212)):
 it takes the backfill lock with no wait, lowers `unshown` by the shown count, and writes and commits the status in home. While another run holds the lock it writes nothing, and the same line shows again at the next start; where the write is denied the line is still printed. After a failed run `mark_shown` does nothing. `backfill --status` prints `backfilled: <n> rows from sandboxed sessions` and
 `backfill: <m> failed records not rebuilt` (only the failure line, `backfill: last run failed: <reason>`, after a
 failed run); where its write of the seen mark is denied it then prints the `run in your own terminal:` line and exits 0.
@@ -1315,11 +1325,15 @@ experiment while more than `OVERDUE_LIMIT` (in `anomaly_loop/calibrate.py`) expe
 recorded, a check date on or before today and no result (`records.is_due`, by date only, not the
 session trigger of Due), or are `inconclusive` with a moved check date on or before today (waiting
 on `decide`), and names that count and the limit: verify or decide them first. A batch counts once,
-and a switch-over is left out, since its check date alone never makes it due. It says how many
-sessions of the chosen kind ran in the last 28 days, and warns below 20, the number an experiment
-waits for (then leave the kind out). When the metric counts sightings and the backlog
-does not yet cover the 28 days before today, it names the first fix day that can be judged on them
-and suggests the `interrupts` guard; it says nothing of the kind when the metric is `sightings since the fix`, which needs no baseline.
+and a switch-over is left out, since its check date alone never makes it due. It refuses `fix
+rounds per ticket` with a skill, given or drafted: `anomaly: experiment for <signatures>: the metric
+fix rounds per ticket takes no skill, got <skill> (clear a drafted one with --skill ''): a
+switch-over compares sessions, not tickets`. It says how many
+sessions of the chosen kind ran in the last 28 days, and warns below 20, the number a session
+metric's experiment waits for (then leave the kind out). It prints the same line for `fix rounds
+per ticket`, where the kind filters only the guard (see Verdict). When the metric counts sightings
+and the backlog does not yet cover the 28 days before today, it names the first fix day that can be
+judged on them and suggests the `interrupts` guard; it says nothing of the kind when the metric is `sightings since the fix`, which needs no baseline.
 A guard the quality alarm watches (`rework sightings`, `late-catch sightings`) gets a `guard:` line
 saying it is watched by the alarm of the digest and not judged per experiment (ADR-0054). A finished experiment is moved to `## Earlier
 experiments` and the new one takes its place. A target that is part of this plugin
@@ -1327,7 +1341,9 @@ experiments` and the new one takes its place. A target that is part of this plug
 `--approved`: the loop proposes changes to itself and applies them only after your explicit yes.
 After the change, `fix` writes `fixed_by` as `YYYY-MM-DD · <ref>` and sets the status to `fixed`.
 It refuses an experiment that `declare` did not write, and a `--date` before `declared_on`. A
-blank `check_by` becomes the fix day + 21 days.
+blank `check_by` becomes the fix day + 21 days. For `fix rounds per ticket`, its line is `fixed:
+<signatures> · fixed_by <fixed_by> · check by <date> or after 40 counted tickets of 5 or more
+units`.
 
 **The rule budget.** When `--ref` names a commit of the plugin checkout that adds more lines than
 it removes in any plugin `skills/<name>/SKILL.md` (the commit against its first parent, so a merge
@@ -1348,8 +1364,8 @@ declare that names only part of a batch whose experiment has no result yet. `fix
 member's signature records the same `fixed_by` and the status `fixed` in every member
 (`records.batch_members`), and a second `fix` is refused, so the batch's changes land as one ref.
 `verify` with any member judges the batch once: the primary metric over the sessions since the
-fix, and for `sightings since the fix`, and the fix-day sightings, those of every anomaly holding
-the batch id, a closed one too (`own_sightings` in `anomaly_loop/verdict.py`, through
+fix (`fix rounds per ticket` over tickets, see Verdict), and for `sightings since the fix`, and the
+fix-day sightings, those of every anomaly holding the batch id, a closed one too (`own_sightings` in `anomaly_loop/verdict.py`, through
 `records.same_batch_id`). The result goes into every member, and a `revert` reopens each. `decide`
 writes your result into every member, once each one is due and beyond the numbers. Experiments due
 lists each member; one `verify` covers them all. A member closed as `wontfix` or `stale` (`close`,
@@ -1401,6 +1417,7 @@ matter). Fewer is better for all of them.
 | `interrupts` | the trend metric of one session, compared as the mean per session: it is 0 in nearly every session, so its median would never move |
 | `weighted tokens without security` | a session's weighted tokens less those of `anomaly:security` and of the agent that holds the security lens (the agent of a `reviewers.security` line), both when they differ, in the row's `tokens_by_agent`; a row without those entries keeps its whole weighted tokens, and ports that cannot be read stop the metric, compared as medians. For a switch-over, which adds the security reviewer as new coverage ([ADR-0013](adr/0013-switch-over-compares-skills.md)). Not a digest trend; read like weighted tokens, with active minutes beside it |
 | `active minutes per merged ticket` | a session's active minutes divided by the distinct merged tickets of the work-unit `build` lines it wrote, compared as medians; the count is `worklog.merged_tickets`, and the metric is `minutes_per_ticket` in `anomaly_loop/verdict.py`. A session with no merged ticket has no value: it is skipped, never read as 0. Not a digest trend |
+| `fix rounds per ticket` | the mean number of passes of fixing review findings per merged ticket: the `fix_rounds` of the ticket's `build` line with the latest `ended` (`worklog.merged_counts`). Its sides hold tickets, not sessions, with their own limits (see Verdict) and their own due rule (see Due). A ticket with no count is left out and counted, never read as 0. It takes no skill. Not a digest trend |
 | `sightings since the fix` | the anomaly's own sightings; for a batch experiment, those of every member, a closed one too. As the primary metric (a rare-event metric, for a fix that moves no number) it is judged by whether the anomaly came back, not as a rate (see Verdict) |
 | `<category> sightings`, for example `rework sightings` or `late-catch sightings` | sightings of problems in that category, per session. As a guard, `rework sightings` and `late-catch sightings` are watched by the quality alarm, not judged by `verify` |
 | `model-weighted tokens per dispatch <agent>`, for example `model-weighted tokens per dispatch anomaly:facts` | a session's `model_weighted_by_agent` entry for that agent divided by its dispatch count (`subagents.by_type`), compared as medians. Each API call's weighted tokens are multiplied by its model's factor, so a cheaper model shows as a saving (see measure). The agent name is the one `tokens_by_agent` uses and keeps its case. A session with no dispatch of the agent, with a call of it on a model with no factor, or with a spawn without `.meta.json` (`skipped_spawns` above 0: its dispatch count would be short) has no value: it is skipped, never read as 0, and `verify` counts the second and third kind on a line each (a session of both is counted as the third). Read like weighted tokens, with active minutes beside it |
@@ -1422,7 +1439,11 @@ backlog that does not cover the 28 days before the fix never makes it inconclusi
 **Due.** An experiment is due when its fix has landed (`fixed_by` is set), it has no result, and
 either its `check_by` date has come or 20 sessions of its kind started after the fix day (this
 needs a `kind` and a dated `fixed_by`; with only 5 sessions after the fix, even a real -50% is
-almost never seen). A switch-over is due only after 20 sessions on its after side, sessions that
+almost never seen). For `fix rounds per ticket`, tickets take the place of the sessions: it is due
+at `EXPERIMENT_CHECK_TICKETS` (40) counted tickets of `VERDICT_MIN_UNITS` (5) or more units on its
+after side (see Verdict) or at its `check_by` date, whichever is first. The ticket count needs no
+`kind`, but it needs a dated `fixed_by`. Experiments due then says `<n> counted tickets since
+the fix`. A switch-over is due only after 20 sessions on its after side, sessions that
 ran the new skill and no other build skill; its check date alone never makes it due. An
 `inconclusive` experiment is due again when its moved
 check date comes, for your decision. A draft without a fix is never due. The digest, the nudge
@@ -1448,6 +1469,16 @@ only chance. `verify` asks instead how often chance alone would give such a chan
   rise meets the 15% and the line says `from 0`. Anything else is **within noise**, and that also
   covers a change under 15% even when chance alone is 10% or less. With fewer than 5 sessions on
   a side, the line shows only the values and sample sizes.
+- **A ticket metric** (`fix rounds per ticket`) has sides of merged tickets, not of sessions.
+  Before: the tickets merged in the 28 days before the fix day. After: the tickets merged after the
+  fix day, of a unit whose work-log lines all have a readable date after the fix day. Every other
+  ticket, and one with no readable date, is on neither side. No skill goes with this metric, and
+  the kind filters only the guard, never the tickets. The value of a side is the mean over its
+  counted tickets (those with a fix-round count), and chance alone shuffles whole work units
+  between the sides. A verdict needs `VERDICT_MIN_TICKETS` (20) counted tickets and
+  `VERDICT_MIN_UNITS` (5) units that hold them on each side. With fewer, the metric cannot be judged
+  yet, so without a worse guard the result is `inconclusive`. The 10% level and the 15% change
+  are the same as above.
 - **The guard is tested one way**, for "did it get worse?" (a watched guard is read but not
   judged, see below). It is `worse` only when chance alone
   for a rise at least as large is 10% or less, the rise is 15% or more, and each side has at
@@ -1515,6 +1546,12 @@ line, it also removes that line from its file, commits that file alone and print
 `removed: <line>` (from `verify` or `decide`). `decide` is accepted once the
 moved check date of an inconclusive result has come, or when an experiment is due but its metric
 or fix date cannot be measured (older records).
+
+For `fix rounds per ticket`, the values on the metric's line have one decimal and `n` counts
+counted tickets. Under its limits the line ends `; fewer than 20 tickets or 5 units on a side`,
+with no change and no verdict word. The next line is `- tickets: 2+ fix rounds <p>% before, <p>%
+since; median changed lines <n> before, <n> since`, with `-` for a value that no ticket gives. It
+ends `; left out, no fix-round count: <n>` when a ticket of either side has no count.
 
 **A watched guard and the quality alarm** ([ADR-0054](adr/0054-a-sighting-guard-is-a-weekly-alarm-in-the-digest.md)).
 `rework sightings` and `late-catch sightings` (`ALARM_GUARDS` in `anomaly_loop/constants.py`) stay
@@ -3573,7 +3610,7 @@ each close and sums after the close when its caller said "last review: yes".
 
 ```
 anomaly worklog start <key> <stage> [--home <dir>] [--data <dir>] [--host <host>] [--ticket <NN>]
-anomaly worklog add [--home <dir>] --feature <key> --stage <stage> [--session <id>] [--data <dir>] [--docs <folder>] [--ticket <NN>] [--mode <mode>] [--lenses <lens=agent[,...]>]
+anomaly worklog add [--home <dir>] --feature <key> --stage <stage> [--session <id>] [--data <dir>] [--docs <folder>] [--ticket <NN>] [--mode <mode>] [--lenses <lens=agent[,...]>] [--fix-rounds <n>] [--changed-lines <n>]
 anomaly worklog name <key> <stage> [--ticket <NN>] [--home <dir>] [--data <dir>] [--host <host>]
 ```
 
@@ -3638,6 +3675,12 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
 - A start and an `add` belong together when their key, stage and ticket are equal: `start --ticket
   <NN>` is read only by an `add` with the same `--ticket`, and a start without one only by an `add`
   without one. So parallel tickets of one feature each read their own start.
+- `--fix-rounds <n>` and `--changed-lines <n>` (whole numbers of 0 or more; `build close` passes
+  them) add `fix_rounds` and `changed_lines`. When `--fix-rounds` is lower than the number of `delta`
+  review lines of the same feature and ticket, `add` prints `warning: --fix-rounds <n> is lower than the
+  <m> delta reviews logged for this ticket` (`delta review` when `<m>` is 1) and still writes the
+  line. Without `--ticket`, the lines with no ticket are counted, and only for an ad-hoc unit (one
+  with no ticket number on any line).
 - `--docs <folder>` adds `doc_bytes`: the byte total of the `.md` files in that folder and every
   sub-folder, summed by the CLI. Files are matched by their name suffix (so `.MD` counts on
   Windows, where names ignore case), and symbolic links are skipped. A path that is not a folder is
@@ -3658,7 +3701,8 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   `ELAPSED_GAP_MINUTES` (`anomaly_loop/constants.py`) with no `build` line open (see Stop report and
   Progress; there is no separate CLI report action). The digest pools the dollars and the user's
   numbers (`worklog.USER_NUMBERS`) by one rule for leaving a unit out (`worklog.pool_unit`) and prints
-  them in one shape (`worklog.pooled_text`).
+  them in one shape (`worklog.pooled_text`). The digest's `- fix rounds` line, and `calibrate verify`
+  and the due rule for `fix rounds per ticket`, read merged tickets by `worklog.merged_counts`.
 
 ### log
 
@@ -3784,7 +3828,7 @@ their own output and exit codes; a bundle copies none of their logic. All output
 | --- | --- |
 | `build start` | `worklog start <key> build`, `ports`, `ticket show`, `ticket gate`. It writes no status: the skill calls `ticket set-status <ticket> in-progress` alone, after it has checked `ports` and the ticket |
 | `build verify` | `ticket verified <ticket> <sha>` (`ticket green <ticket> <sha>` with `--green`), `ci log <integration>` |
-| `build close` | `ticket result`, `lens tally add --lens model_pick` only when both `--model-pick-accepted` and `--model-pick-rejected` are given, `lens tally add --lens model_pick_wide` only when both `--model-pick-wide-accepted` and `--model-pick-wide-rejected` are given, `worklog add --stage build` |
+| `build close` | `ticket result`, `lens tally add --lens model_pick` only when both `--model-pick-accepted` and `--model-pick-rejected` are given, `lens tally add --lens model_pick_wide` only when both `--model-pick-wide-accepted` and `--model-pick-wide-rejected` are given, `worklog add --stage build` (with the `--fix-rounds` given to `build close` and the changed lines of the ticket's `Metrics:` line, when there are any; it can warn, see [worklog](#worklog)) |
 | `review start` | `worklog start <key> review`, `risk <range>` only with `--range`, `ports` |
 | `review close` | first resolves the ports, and refuses, writing nothing, when they do not resolve; then `ticket reviewed` only with `--reviewed`, `worklog add --stage review` (with `--lenses` only when `ports` prints a `reviewers.<lens>` line, see `swapped_lenses` in [`bundle.py`](../plugins/anomaly/anomaly_loop/bundle.py)), then one `lens tally add` with one `--item` per item, each `--severity` as given and the `--review` mark (from `lens.review_mark`, when it gives one: a `--ticket`, or a `--mode`), only when `--item` is given |
 

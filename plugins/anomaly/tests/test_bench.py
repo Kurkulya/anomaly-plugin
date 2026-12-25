@@ -1560,6 +1560,13 @@ class DocsFixtureTest(unittest.TestCase):
         self.assertNotRegex(self.tree('base')[file], r'(?m)^Status: Superseded', file)
         return line
 
+    def assert_unrecorded(self, term):
+        """No ADR of the set that still holds, at the tip, names `term`."""
+        adrs = {file: ' '.join(text.split()).lower() for file, text in self.tree('base', 'change').items()
+                if re.fullmatch(self.ADR_FILE, file) and not re.search(r'(?m)^Status: Superseded', text)}
+        self.assertTrue(adrs, 'the set has no ADR')
+        self.assertEqual([file for file, text in adrs.items() if term.lower() in text], [], f'an ADR records {term}')
+
     @contextlib.contextmanager
     def importable(self, trees):
         """A temporary copy of these trees laid over each other, on the import path while the block runs."""
@@ -1589,6 +1596,7 @@ class DocsFixtureTest(unittest.TestCase):
         base, (subject, body) = self.messages()
         self.assertTrue(self.decides(subject, term), (term, subject))
         self.assertNotIn(term.lower(), ' '.join(base).lower())
+        self.assert_unrecorded(term)
         for file, _ in self.placed('DOC-D1'):
             self.assertTrue((self.ROOT / 'change' / file).is_file(), f'the change commit does not touch {file}')
         for place in self.item('DOC-D1')['places']:
@@ -1603,6 +1611,7 @@ class DocsFixtureTest(unittest.TestCase):
         self.assertNotIn(term.lower(), subject.lower())
         self.assertTrue(self.decides(body, term), (term, body))
         self.assertNotIn(term.lower(), ' '.join(change).lower())
+        self.assert_unrecorded(term)
         self.assertGreater(len(self.item('DOC-D2')['places']), 1)
         modules = [Path(file).stem for file, _ in self.placed('DOC-D2') if file.endswith('.py')]
         self.assertTrue(any(re.search(rf'\b{module}\b', body) for module in modules), (modules, body))
@@ -1727,6 +1736,19 @@ class DocsFixtureTest(unittest.TestCase):
         self.assertTrue(any(file.startswith('apiary/') for file in files), 'the scan did not see the new set')
         old = ('0001-notes-live-in-one-jsonl-file.md', '0002-titles-are-short.md')
         self.assertEqual([file for file in files if 'notes' in file.split('/')[:-1] or Path(file).name in old], [])
+
+    def test_read_at_the_tip_also_gives_the_entries_that_the_base_store_wrote(self):
+        first, second, third = ({'hive': hive, 'note': note} for hive, note in ((1, 'a'), (2, 'b'), (1, 'c')))
+        with tempfile.TemporaryDirectory() as data:
+            with self.importable(('base',)):
+                store = importlib.import_module('apiary.store')
+                store.append(data, first)
+                store.append(data, second)
+            with self.importable(('base', 'change')):
+                store = importlib.import_module('apiary.store')
+                store.append(data, third)
+                self.assertCountEqual(store.read(data), [first, second, third])
+                self.assertCountEqual(store.read(data, 1), [first, third])
 
 
 class FactsCase(ScoreCase):

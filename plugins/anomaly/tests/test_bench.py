@@ -1408,6 +1408,8 @@ class FixtureShapeTest(unittest.TestCase):
             self.assertTrue(any(file == 'kiln/duration.py' and line.rstrip().endswith('float(match.group(2))')
                                 for file, line in placed), placed)
             self.assertTrue(any(file == 'kiln/plan.py' and r'\t{hold}\t' in line for file, line in placed), placed)
+            for call in ('duration.hours(args.plan)', 'plan.save(firings, args.save)'):
+                self.assertTrue(any(file == 'kiln/cli.py' and call in line for file, line in placed), placed)
         with self.subTest('F-C3: a deferral of the cooling to a ticket that does not exist'):
             placed = self.cumulative_placed('F-C3')
             line = ' '.join(line for file, line in placed if file == 'kiln/duration.py')

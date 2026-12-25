@@ -65,7 +65,7 @@ The digest also shows the user's minutes, prompts and approvals per merged ticke
 `approvals` of the rows, ADR-0113; display only). Each pools apart: a unit with a session that has no metrics row or
 lacks that number is left out of that number only, and a session adds it once per window.
 The digest's last line of the section gives the fix rounds per merged ticket and the share of tickets with 2 or
-more, from the `fix_rounds` of each ticket's last `build` line in the file (merged_counts; display only); a ticket
+more, from the `fix_rounds` of the `build` line of each ticket that ended last (merged_counts; display only); a ticket
 without a count is left out of both numbers, and the line says how many were left out.
 """
 from datetime import date, datetime
@@ -356,8 +356,9 @@ def merged_tickets(rows, adhoc):
 
 
 class MergedTicket(NamedTuple):
-    """One merged ticket of a work unit, as its last `build` line has it: the ticket number (None for an ad-hoc
-    unit), the date of that line, and its counts. A value the line lacks or stores badly is None."""
+    """One merged ticket of a work unit, as the `build` line that counts for it (merged_counts) has it: the ticket
+    number (None for an ad-hoc unit), the date of that line, and its counts. A value the line lacks or stores badly
+    is None."""
     ticket: str | None
     day: date | None
     fix_rounds: int | None
@@ -365,9 +366,15 @@ class MergedTicket(NamedTuple):
 
 
 def merged_counts(rows):
-    """A MergedTicket for each merged ticket (merged_tickets) among the lines `rows` of one work unit; of several
-    `build` lines of a ticket the last in file order counts."""
-    last = {row.get('ticket'): row for row in rows if row.get('stage') == WORKLOG_BUILD_STAGE}
+    """A MergedTicket for each merged ticket (merged_tickets) among the lines `rows` of one work unit. Of several
+    `build` lines of a ticket the one with the latest `ended` counts: a line with no readable `ended`
+    (records.is_ticket_time) ranks before every other, and of equal ones the later in the file counts."""
+    def end(row):
+        value = row.get('ended')
+        return datetime.strptime(value, TICKET_TIME_FORMAT) if records.is_ticket_time(value) else datetime.min
+
+    builds = sorted((row for row in rows if row.get('stage') == WORKLOG_BUILD_STAGE), key=end)   # backfill appends late
+    last = {row.get('ticket'): row for row in builds}
     merged = merged_tickets(rows, is_adhoc(rows))
 
     def count(row, field):

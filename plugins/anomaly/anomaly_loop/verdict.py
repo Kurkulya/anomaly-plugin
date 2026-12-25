@@ -15,7 +15,7 @@ METRIC_NAMES (case and outer spaces do not matter; anything else is refused):
     statistic of active minutes. A session with no merged ticket has no value: it is left out, never
     read as 0. Registered here only, not a digest trend;
   - `fix rounds per ticket`: the mean `fix_rounds` of the merged tickets of the work-unit `build` lines
-    (worklog.merged_counts: the last line of a ticket counts). Its sides hold tickets, not sessions (see
+    (worklog.merged_counts: of a ticket, the line that ended last counts). Its sides hold tickets, not sessions (see
     Ticket sides); a ticket without a count is left out, never read as 0. Registered here only, not a digest trend;
   - `model-weighted tokens per dispatch <agent>`, for any agent name (kept in its case): the agent's
     `model_weighted_by_agent` (each API call's weighted tokens times its model's factor,

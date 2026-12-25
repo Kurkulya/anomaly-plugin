@@ -1084,7 +1084,8 @@ class FixtureShapeTest(unittest.TestCase):
         the result of check 11 is a proposed Amended line, not a finding; check 12 needs a base copy the
         bench does not give. Of the cumulative verdicts: `delete` is a Low finding, under
         BENCH_FOUND_FLOOR; the result of `keep` is a `fine:` line, not a finding.
-        Cumulative mode has no numbered checks, so a new check there does not trip this test."""
+        Cumulative mode has no numbered checks, so a new check in its first line does not trip this test;
+        a new verdict line does."""
         security = (PLUGIN / 'agents' / 'security.md').read_text(encoding='utf-8')
         code = (PLUGIN / 'agents' / 'code.md').read_text(encoding='utf-8')
         every_run = security.split('## In every run')[1].split('\n## ')[0]

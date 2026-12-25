@@ -3174,9 +3174,9 @@ and a found secret value is never printed. Core skill and agent files carry no i
 `tests/test_cli.py`); a rule whose verdict is still open says "pending verdict". The rules-mode and plan-mode docs sit beside the `review` skill, not under `agents/`,
 because hosts load every Markdown file under `agents/` as an agent (`anomaly host install <host>` transforms frontmatter per host).
 
-Pass bars, set by the workflow-build spec in the local work folder: the median of three hand
-runs through `bench score` (or `bench run --runs 3`, see [Bench run](#bench-run)), with at most 1
-false High per run.
+Pass bars: the median of three hand runs through `bench score`
+(or `bench run --runs 3`, see [Bench run](#bench-run)),
+with at most 1 false High per run.
 
 | Agent | Fixture | Bar |
 |---|---|---|

@@ -2506,7 +2506,7 @@ class, with [data scope](../CONTEXT.md) among them),
 feature 8 (3 decoys), 5 in rules mode (2 decoys) and 1 in cumulative mode (F-D9, a
 characterization check that mocks internals; 1 decoy), security 18 (6 decoys; one per security
 class), docs 2 (1 decoy, an ADR claim the
-code still holds), plan spec 10 (4 decoys) and plan tickets 9 (3 decoys). The classes of the
+code still holds), plan spec 10 (4 decoys) and plan tickets 10 (4 decoys). The classes of the
 `code/` and `security/` sets are the class map of
 `test_the_class_map_covers_every_check_key_of_the_security_and_code_agents_and_every_class_is_planted`
 in `plugins/anomaly/tests/test_bench.py`

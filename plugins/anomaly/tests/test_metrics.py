@@ -1044,6 +1044,14 @@ class UserCostTest(Base):
                 self.assertEqual(self.row_of(entries)['approvals'], count)
 
 
+class RepeatedDialogResultTest(Base):
+    def test_a_dialog_written_twice_gives_one_wait(self):
+        asked, reply = dialog(ts(1), 'd1'), answered(ts(3), 'd1')
+        self.session([asked, reply, asked, reply])
+        row, _ = self.summarize()
+        self.assertEqual(row['reply_min'], 2.0)
+
+
 class PromptExcerptsOptInTest(unittest.TestCase):
     """AC-19, D-8, D-43: `read_user` keeps a prompt excerpt only when `prompt_excerpts` is `on`. Assumed seam: the
     keyword `prompt_excerpts` of `read_user` carries the profile value (`None` when the key is unset)."""

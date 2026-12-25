@@ -382,6 +382,7 @@ RISK_GLOB_EXCEPTIONS = {
 }
 
 LATE_RESUME_SECONDS = 5 * 60        # a message to a spawn this long after its previous entry finds a cold 5-minute cache
+REPLY_WAIT_SECONDS = 5 * 60         # `reply_min` counts at most this much of one wait for the user
 
 BUNDLE_STOP = 'anomaly: {bundle} stopped at {step} (exit {code})'   # the stderr line of a bundle that a step stopped; `backfill` reads it
 SESSION_NAME_PREFIX = 'session name: '   # the printed line that names a session; `worklog start` prints it, the title hook reads it

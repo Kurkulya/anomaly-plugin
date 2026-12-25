@@ -6,7 +6,7 @@ A denied call is a tool result with `is_error: true`, whose last `anomaly:` line
 denied.DENIED_ERRNOS, and no `work unit:` line. It reads each session's main transcript and every
 `<session>/subagents/agent-*.jsonl` (the readers of metrics.py) and appends one row per denied call:
 
-  feature, ticket, mode  from the call's arguments; stage `build` or `review` for a bundle
+  feature, ticket, mode  from the call's arguments, as are `lenses`, `fix_rounds` and `changed_lines`; stage `build` or `review` for a bundle
   session                from `--session`, else the `sessionId` of the call's entry
   date, ended            from the call entry's timestamp, in local time (what `worklog add` writes)
   call                   the tool_use id (`<id>#<n>` for the second and later CLI calls of one Bash call); a later run skips every id already in home
@@ -365,21 +365,29 @@ def text_option(options, name):
     return value if isinstance(value, str) else None
 
 
+def count_of(options, name):
+    """The count of the `--name` option, or None when it is absent or records.count_option refuses it."""
+    try:
+        return records.count_option(text_option(options, name) or '')
+    except argparse.ArgumentTypeError:
+        return None
+
+
 def build_row(call_id, stage, options, entry):
-    """The row of one denied call, or None when its arguments do not make a valid one."""
+    """The row of one denied call, or None when its arguments do not make a valid one; a count that count_of does
+    not read is left out of the row."""
     times = local_times(entry.get('timestamp'))
     feature = text_option(options, 'feature')
     session = text_option(options, 'session') or entry.get('sessionId')
     if times is None or not all(privacy.is_identifier(value) for value in (feature, stage, session)):
         return None
     try:
-        counts = {name.replace('-', '_'): records.count_option(text) for name in ('fix-rounds', 'changed-lines')
-                  if (text := text_option(options, name)) is not None}
         return records.work_unit_record(feature, stage, session, times[0], ended=times[1],
                                         ticket=text_option(options, 'ticket'),
                                         mode=text_option(options, 'mode'), lenses=text_option(options, 'lenses'),
-                                        call=call_id, **counts)
-    except (RecordError, argparse.ArgumentTypeError):
+                                        call=call_id, fix_rounds=count_of(options, 'fix-rounds'),
+                                        changed_lines=count_of(options, 'changed-lines'))
+    except RecordError:
         return None
 
 

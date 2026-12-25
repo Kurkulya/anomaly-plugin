@@ -14,3 +14,5 @@
 - D-14: An item with no expiry date gets no reminder line. Why: there is nothing to count down. Source: user, 2026-11-03
 - D-15: An item with no expiry date has no mark. Why: there is nothing to count down. Source: user, 2026-11-03
 - D-16: Rows with the same expiry are listed by name. Why: two reports then list the rows in the same order. Source: user, 2026-11-03
+- D-17: A report of an empty stock shows a message. Why: an empty screen looks like a fault. Source: user, 2026-11-03
+- D-18: The greeting reads `Your pantry list is new.` Why: a new cook sees that the list works. Source: user, 2026-11-03

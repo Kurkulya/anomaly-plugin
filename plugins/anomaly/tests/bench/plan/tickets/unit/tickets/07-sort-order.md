@@ -16,3 +16,5 @@ Restates: docs/rules.md
 Decisions:
 - D-7: Rows are listed by oldest expiry first (they were listed by name). Why: the oldest is used first. Source: user, 2026-11-03
 - D-16: Rows with the same expiry are listed by name. Why: two reports then list the rows in the same order. Source: user, 2026-11-03
+
+Amended 2026-11-03: a row with no expiry date comes last — user, 2026-11-03

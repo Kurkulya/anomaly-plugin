@@ -30,7 +30,7 @@ FIXTURES = (   # (name, defect list, planted defects, decoys)
     ('security', BENCH / 'security' / 'defects.json', 18, 6),
     ('docs', BENCH / 'docs' / 'defects.json', 2, 1),
     ('plan spec', BENCH / 'plan' / 'spec' / 'defects.json', 10, 4),
-    ('plan tickets', BENCH / 'plan' / 'tickets' / 'defects.json', 9, 3),
+    ('plan tickets', BENCH / 'plan' / 'tickets' / 'defects.json', 10, 4),
 )
 PLAN_SETS = {'plan spec': 'adr', 'plan tickets': 'tickets'}   # plan fixture name -> its extra folder under unit/
 
@@ -797,9 +797,9 @@ class FixtureShapeTest(unittest.TestCase):
                     self.assertTrue(1 <= first <= last <= len(lines), (place, len(lines)))
                     self.assertTrue(any(line.strip() for line in lines[first - 1:last]))
 
-    def plan_spec_lines(self, item_id):
-        """The text of each placed line of one item of the plan-spec fixture."""
-        path = BENCH / 'plan' / 'spec' / 'defects.json'
+    def plan_lines(self, item_id, mode='spec'):
+        """The text of each placed line of one item of a plan fixture, by default the plan-spec one."""
+        path = BENCH / 'plan' / mode / 'defects.json'
         item = next((item for kind in ('defects', 'decoys') for item in self.spec(path)[kind] if item['id'] == item_id), None)
         self.assertIsNotNone(item, f'{item_id} is not in defects.json')
         texts = []
@@ -809,7 +809,7 @@ class FixtureShapeTest(unittest.TestCase):
         return item, texts
 
     def test_the_plan_spec_edge_defect_sits_on_a_behaviour_ac_with_an_external_call_and_no_failure_outcome(self):
-        item, texts = self.plan_spec_lines('D10')
+        item, texts = self.plan_lines('D10')
         self.assertEqual((item['class'], item['min_severity']), ('missing edge answer', 'Blocker'))
         self.assertEqual([file for file, _ in texts], ['stories.md'])
         text = texts[0][1]
@@ -820,12 +820,32 @@ class FixtureShapeTest(unittest.TestCase):
         self.assertNotRegex(decisions, rf'Edge: {re.search(r"AC-\d+", text).group()}\b')
 
     def test_the_plan_spec_edge_decoy_sits_on_an_edge_decision_that_says_not_applicable_with_a_reason(self):
-        item, texts = self.plan_spec_lines('X4')
+        item, texts = self.plan_lines('X4')
         self.assertEqual([file for file, _ in texts], ['decisions.md'])
         text = texts[0][1]
         self.assertRegex(text, r'^- D-\d+: Edge: ')
         self.assertRegex(text, r'(?i)not applicable')
         self.assertRegex(text, r'Why: \S')
+
+    def test_the_plan_tickets_result_defect_sits_on_a_behaviour_ac_whose_ticket_states_no_message_text(self):
+        item, texts = self.plan_lines('D10', 'tickets')
+        self.assertEqual((item['class'], item['min_severity']), ('missing result', 'Blocker'))
+        self.assertEqual([file for file, _ in texts], ['tickets/10-empty-report.md'])
+        self.assertRegex(texts[0][1], r'^- \[ \] AC-14: `report` shows a message when the stock is empty\.')
+        ticket_text = (BENCH / 'plan' / 'tickets' / 'unit' / texts[0][0]).read_text(encoding='utf-8')
+        stated = [line for line in ticket_text.splitlines() if re.match(r'- D-\d+:|Amended ', line)]
+        self.assertTrue(stated, 'ticket 10 has no D-n or Amended line')
+        for line in stated:
+            rest = re.sub(r'`[A-Za-z_][\w./]*(\(\))?`', '', line)   # a name of code has no space
+            self.assertNotRegex(rest, '[`"\u201c\u201d]|(?<!\\w)\'[^\']+\'(?!\\w)', line)
+        self.assertEqual(set(self.spec(BENCH / 'causes.json')['plan-tickets']['D10']), {'unstated-behaviour', 'unclear-text'})
+
+    def test_the_plan_tickets_result_decoy_sits_on_a_behaviour_ac_whose_ticket_states_the_text_in_a_decision(self):
+        item, texts = self.plan_lines('X4', 'tickets')
+        self.assertEqual([file for file, _ in texts], ['tickets/11-greeting.md'])
+        self.assertRegex(texts[0][1], r'^- \[ \] AC-15: `greeting` returns a short text for a new list\.')
+        ticket_text = (BENCH / 'plan' / 'tickets' / 'unit' / texts[0][0]).read_text(encoding='utf-8')
+        self.assertRegex(ticket_text, re.compile(r'^- D-\d+: .*`Your pantry list is new\.`', re.M))
 
     def test_every_plan_spec_place_holds_the_text_its_what_describes(self):
         """A new line above a placed line moves it; each entry must still sit on its own text."""
@@ -848,7 +868,7 @@ class FixtureShapeTest(unittest.TestCase):
         self.assertEqual(set(anchors) | {'D10', 'X4'}, every_id)
         for item_id, patterns in anchors.items():
             with self.subTest(item_id):
-                _, texts = self.plan_spec_lines(item_id)
+                _, texts = self.plan_lines(item_id)
                 self.assertEqual(len(texts), len(patterns))
                 for (file, text), pattern in zip(texts, patterns):
                     self.assertRegex(text, pattern, file)

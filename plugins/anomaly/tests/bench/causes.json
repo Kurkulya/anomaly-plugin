@@ -75,6 +75,7 @@
     "D6": ["untested-branch", "other"],
     "D7": ["untested-branch", "rule-broken"],
     "D8": ["rule-broken", "untrue-name"],
-    "D9": ["unclear-text"]
+    "D9": ["unclear-text"],
+    "D10": ["unstated-behaviour", "unclear-text"]
   }
 }

@@ -1245,6 +1245,82 @@ class FixtureShapeTest(unittest.TestCase):
         self.assertEqual((len(tickets), len(specs)), (1, 2), files)
         self.assertEqual(files, specs + tickets, 'a file under specs/ or tickets/ that is neither')
 
+    def test_each_ticket_set_plant_sits_on_the_text_that_makes_it_a_defect(self):
+        root = BENCH / 'feature'
+        items = {item['id']: item for item in self.spec(root / 'defects.json')['defects']}
+
+        def text(relative):
+            return head_file(root, relative).read_text(encoding='utf-8')
+
+        def placed(item_id, file):
+            """The text under each place the item has in `file`, one string for each place."""
+            return ['\n'.join(text(file).splitlines()[place['lines'][0] - 1:place['lines'][1]])
+                    for place in items[item_id]['places'] if place['file'] == file]
+
+        with self.subTest('F-D1: the check of AC-3 leaves out the refusal of an unknown destination'):
+            [check] = placed('F-D1', 'checks/check_to.py')
+            self.assertIn("'--to'", check)
+            self.assertNotIn('no stop named', text('checks/check_to.py'))
+            [code] = placed('F-D1', 'ferry/cli.py')
+            self.assertIn('args.destination is not None', code)
+            self.assertIn('timetable.check_stop(args.destination)', text('ferry/cli.py'))
+            for file in ('specs/ferry/spec.md', 'tickets/01-choose-departures.md'):
+                [line] = placed('F-D1', file)
+                self.assertIn('no stop named DEST', line)
+        with self.subTest('F-D2: the --limit option is asked for and has no code'):
+            for file in ('specs/ferry/spec.md', 'tickets/01-choose-departures.md'):
+                [line] = placed('F-D2', file)
+                self.assertIn('--limit', line)
+            self.assertNotIn('--limit', text('ferry/cli.py'))
+        with self.subTest('F-D3: 60 minutes are written in minutes'):
+            [code] = placed('F-D3', 'ferry/cli.py')
+            self.assertIn('minutes > 60', code)
+        with self.subTest('F-D4: a sailing time is changed'):
+            [row] = placed('F-D4', 'ferry/data.py')
+            before = (root / 'base' / 'ferry' / 'data.py').read_text(encoding='utf-8').splitlines()
+            after = text('ferry/data.py').splitlines()
+            self.assertRegex(row, r"^ +\('")
+            self.assertNotIn(row, before)
+            self.assertEqual(len([line for line in before if line.startswith("    ('") and line not in after]), 1)
+        with self.subTest('F-D5: a --reverse flag that nothing asks for'):
+            option, use = placed('F-D5', 'ferry/cli.py')
+            self.assertIn("'--reverse'", option)
+            self.assertIn('args.reverse', use)
+            [line] = placed('F-D5', 'README.md')
+            self.assertIn('--reverse', line)
+            for file in self.ticket_set_specs():
+                self.assertNotIn('--reverse', text(file), file)
+        with self.subTest('F-D6: a check still uses the renamed option'):
+            [check] = placed('F-D6', 'checks/check_later.py')
+            self.assertIn("'--after'", check)
+            [option] = placed('F-D6', 'ferry/cli.py')
+            self.assertIn("'--from'", option)
+            self.assertNotIn("'--after'", text('ferry/cli.py'))
+        with self.subTest('F-D7: the holiday timetable is deferred to a criterion about delays'):
+            [comment] = placed('F-D7', 'ferry/data.py')
+            self.assertRegex(comment, r'^#.*notices AC-2 .*holiday timetable')
+            owners = [line for line in text('specs/notices/spec.md').splitlines() if line.startswith('- AC-2:')]
+            self.assertEqual(len(owners), 1, owners)
+            self.assertNotIn('holiday', owners[0].lower())
+        with self.subTest('F-D8: the README says a one-digit hour is read'):
+            [line] = placed('F-D8', 'README.md')
+            self.assertIn('ferry/clock.py', line)
+            pattern = re.search(r"^TIME_TEXT = re\.compile\(r'(.+)'\)$", text('ferry/clock.py'), re.M)
+            self.assertIsNotNone(pattern)
+            examples = re.findall(r'`(\d{1,2}:\d\d)`', line)
+            self.assertEqual([bool(re.fullmatch(pattern.group(1), example)) for example in examples],
+                             [False, True], examples)
+        with self.subTest('F-D9: the README repeats the destination width'):
+            [line] = placed('F-D9', 'README.md')
+            width = re.search(r'^DEST_WIDTH = (\d+)$', text('ferry/cli.py'), re.M)
+            self.assertIsNotNone(width)
+            self.assertIn(f'{width.group(1)} characters', line)
+        with self.subTest('F-D10: the report says case does not matter, and the match is exact'):
+            [claim] = placed('F-D10', 'tickets/01-choose-departures.md')
+            self.assertIn('without regard to case', claim)
+            [code] = placed('F-D10', 'ferry/timetable.py')
+            self.assertEqual(code.strip(), 'if name not in stop_names():')
+
     def test_each_ticket_set_decoy_sits_on_the_text_that_makes_it_correct(self):
         root = BENCH / 'feature'
         placed = {item['id']: [(place['file'], line)

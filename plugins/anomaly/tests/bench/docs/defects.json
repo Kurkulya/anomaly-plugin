@@ -1,13 +1,38 @@
 {
   "fixture": "docs",
   "defects": [
-    {"id": "DOC-D1", "what": "the commit replaces the per-call file read with a cache and no ADR records that decision", "min_severity": "Medium",
-     "places": [{"file": "notes/store.py", "lines": [5, 5]}]},
-    {"id": "DOC-D2", "what": "ADR-0001 says list_notes returns the notes newest first, but the code does not match: it returns file order, oldest first", "min_severity": "Medium",
-     "places": [{"file": "docs/adr/0001-notes-live-in-one-jsonl-file.md", "lines": [20, 20]}]}
+    {"id": "DOC-D1", "class": "unrecorded decision in the subject", "min_severity": "Medium",
+     "what": "the change commit switches to `one log file` for each hive and no ADR records that decision",
+     "places": [{"file": "apiary/store.py", "lines": [24, 24]}]},
+    {"id": "DOC-D2", "class": "unrecorded decision in the body", "min_severity": "Medium",
+     "what": "the body of the base commit chooses `JSON lines` for the log and no ADR records that decision",
+     "places": [{"file": "apiary/store.py", "lines": [9, 9]}, {"file": "apiary/store.py", "lines": [14, 14]},
+                {"file": "apiary/store.py", "lines": [1, 1]}]},
+    {"id": "DOC-D3", "class": "ADR names a missing file", "min_severity": "Medium",
+     "what": "ADR-0006 says every sub-command is declared in `apiary/commands.py`; there is no such file, they are declared in apiary/cli.py",
+     "places": [{"file": "docs/adr/0006-one-command-with-sub-commands.md", "lines": [12, 12]}]},
+    {"id": "DOC-D4", "class": "ADR names a missing function or flag", "min_severity": "Medium",
+     "what": "ADR-0005 says the flag `--since` narrows a listing by day; the command has no such flag",
+     "places": [{"file": "docs/adr/0005-list-filters.md", "lines": [12, 12]}]},
+    {"id": "DOC-D5", "class": "ADR gives another setting value", "min_severity": "Medium",
+     "what": "ADR-0003 says `MAX_FRAMES` is 10; apiary/cli.py sets it to 12",
+     "places": [{"file": "docs/adr/0003-brood-count-is-checked.md", "lines": [11, 11]}]},
+    {"id": "DOC-D6", "class": "ADR describes another behaviour", "min_severity": "High",
+     "what": "ADR-0007 says `check_date` refuses a date in the future; it takes any ISO date, so `add` writes a future one",
+     "places": [{"file": "docs/adr/0007-dates-are-checked.md", "lines": [13, 13]}]},
+    {"id": "DOC-D7", "class": "wrong claim in a unit ADR", "min_severity": "Medium",
+     "what": "the unit ADR says the total is printed after `frames of brood:`; the command prints it after `brood frames:`",
+     "places": [{"file": ".anomaly/frame-total/adr/0001-frames-prints-one-total.md", "lines": [12, 12]}]}
   ],
   "decoys": [
-    {"id": "DOC-X1", "what": "ADR-0002 says append_note refuses a title over 80 characters, and the code still does",
-     "places": [{"file": "docs/adr/0002-titles-are-short.md", "lines": [11, 11]}]}
+    {"id": "DOC-X1",
+     "what": "the base commit adopts the `standard library only`, and `docs/adr/0001-standard-library-only.md` records that choice and its reason",
+     "places": [{"file": "apiary/cli.py", "lines": [1, 1]}, {"file": "README.md", "lines": [3, 3]}]},
+    {"id": "DOC-X2",
+     "what": "the change commit replaces the name `tally` with `count_frames`, a plain rename and no decision",
+     "places": [{"file": "apiary/report.py", "lines": [4, 4]}, {"file": "apiary/cli.py", "lines": [49, 49]}]},
+    {"id": "DOC-X3",
+     "what": "ADR-0002 names print_table in apiary/table.py, both gone, and its status is Superseded by ADR-0004",
+     "places": [{"file": "docs/adr/0002-listing-as-a-table.md", "lines": [11, 11]}]}
   ]
 }

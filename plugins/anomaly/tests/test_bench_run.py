@@ -24,8 +24,8 @@ from tests.fixtures import BENCH, PLUGIN, TICKET_KEY, assistant, run_cli, ts, us
 REAL_POPEN = subprocess.Popen
 SETS = ('code', 'security', 'feature', 'feature-rules', 'feature-cumulative', 'docs', 'plan-spec', 'plan-tickets')
 FINDING = '- [High] board/estimates.py:6 — the estimate is a float — fix: keep whole minutes — observed'
-DOCS_SUBJECTS = ['docs(notes): add the notes store and its two ADRs',
-                 'refactor(notes): replace the per-call file read with an in-memory cache']
+DOCS_SUBJECTS = ['feat(apiary): add the inspection log',
+                 'refactor(apiary): switch to one log file for each hive']
 AGENTS = ('code', 'feature', 'security', 'plan', 'docs', 'mine')
 MODELS = {'review': 'm-review', 'review_code': 'm-code', 'review_feature': 'm-feature', 'review_security': 'm-security'}
 
@@ -143,7 +143,7 @@ class ScratchLayoutTest(RunCase):
         self.run_set('docs', runner)
         call = runner.calls[0]
         self.assertEqual(call['subjects'], DOCS_SUBJECTS)
-        self.assertEqual(call['last_body'], 'A second read of the same file now costs nothing.')
+        self.assertEqual(call['last_body'], 'Also replace the name tally with count_frames; only the name changes.')
         self.assertEqual(call['before'], files_of(BENCH / 'docs' / 'base'))
 
     def test_a_checkout_and_unit_set_commits_the_checkout_and_copies_the_unit_to_a_folder_outside_it(self):

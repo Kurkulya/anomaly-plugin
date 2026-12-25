@@ -42,3 +42,5 @@ At `68b80a5b` the code and security fixtures under `plugins/anomaly/tests/bench/
 - ADR-0078 (defect class and fixture format); ADR-0085 (bench run).
 
 Amended 2026-12-25: the class map now also covers the feature agent: the numbered checks of its ticket-mode checklist, the numbered steps of rules mode and the known phrases of cumulative mode. Cumulative mode has no numbered checks, so there the guard does not notice a new check in the cumulative line, but does notice a removed or reworded one, and a new verdict line. The feature checks with no planted defect are named exclusions too, each with its reason in the docstring of the guard test.
+
+Amended 2026-12-25: the class map now also covers the docs agent: the numbered checks of `## Checks` in `plugins/anomaly/agents/docs.md` and the phrase on the `adr/` folder of every work unit. Two things have no planted defect: checks 1 to 3, because `docs scan` owns them, and a decision recorded only in part, because it is a Low finding, under `BENCH_FOUND_FLOOR`. Neither is a numbered item of `## Checks`, so both are named in the docstring of the guard test and are not in its exclusion set.

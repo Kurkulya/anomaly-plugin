@@ -61,7 +61,7 @@ The digest also shows the user's minutes, prompts and approvals per merged ticke
 lacks that number is left out of that number only, and a session adds it once per window.
 The digest's last line of the section gives the fix rounds per merged ticket and the share of tickets with 2 or
 more, from the `fix_rounds` of each ticket's last `build` line in the file (merged_counts; display only); a ticket
-without a count is left out of that line and counted there.
+without a count is left out of both numbers, and the line says how many were left out.
 """
 from datetime import date, datetime
 from typing import NamedTuple

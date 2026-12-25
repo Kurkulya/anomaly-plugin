@@ -5102,5 +5102,25 @@ class DeniedCiToolDocsTest(unittest.TestCase):
         self.assertRegex(text.split(start, 1)[1].split('\n## ', 1)[0], r'(?m)^\| 6 \|')
 
 
+class AssessNewAnomalySkillTest(unittest.TestCase):
+    SKILL = PLUGIN / 'skills' / 'assess' / 'SKILL.md'
+
+    def test_the_rule_for_a_new_anomaly_requires_impact_and_effort(self):
+        blocks = rule_sentences(self.SKILL.read_text(encoding='utf-8').replace('`', '').replace('*', ''))
+        rule = next((block for block in blocks if block.startswith('A new anomaly')), '')
+        self.assertTrue(rule, 'assess SKILL.md has no block that starts "A new anomaly"')
+        sentences = re.split(r'(?<=[.;])\s+', rule)
+        assert_one_sentence(self, sentences, [r'--impact\b', r'--effort\b',
+                                              r'\b(?:needs?|requires?|required|must|always|refus\w*)\b'],
+                            'the rule for a new anomaly does not require --impact and --effort', re.IGNORECASE)
+        elsewhere = [one for block in blocks if block != rule for one in re.split(r'(?<=[.;])\s+', block)]
+        about_them = [one for one in sentences + elsewhere if re.search(r'--(?:impact|effort)\b', one)]
+        about_them += [one for one in sentences if re.match(r'(?i)(?:both|they|these|the two)\b', one)]
+        optional = (r'(?i)\boptional|\b(?:when|if) you know\b|\bnot (?:required|needed)\b|\bneed not\b'
+                    r'|\b(?:can|may) (?:be )?(?:left out|omit|skip)|\bleave (?:it|them|both) out\b')
+        self.assertEqual([one for one in about_them if re.search(optional, one)], [],
+                         'assess SKILL.md says --impact or --effort is optional')
+
+
 if __name__ == '__main__':
     unittest.main()

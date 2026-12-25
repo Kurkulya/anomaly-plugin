@@ -22,7 +22,7 @@ from . import hosts, paths, profile
 from .files import RecordError, write_lines
 from .flags import plural
 
-VERSION = '0.15.0'
+VERSION = '0.16.0'
 
 VERSION_TABLE = {
     '0.2.0': 'removed `worklog report`, `conduct status`, the `upstream` command and port, and the `/anomaly:pilot` skill',
@@ -60,6 +60,8 @@ VERSION_TABLE = {
                '`.anomaly/roadmap.md`'),
     '0.15.0': ('the new `anomaly bench skill` compares a skill with and without the plugin, the first interview reply '
                'holds round 1, and a `glab` that the sandbox blocks gives exit 6'),
+    '0.16.0': ('the digest shows your minutes, prompts and approvals per merged ticket (run `measure --full` once to '
+               'fill older rows), and one broken session log no longer stops `measure`'),
 }
 
 DASH = '—'

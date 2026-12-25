@@ -11,6 +11,34 @@ A release starts with a pull request that sets the new number in both files and 
 release-only key, whose public half is in `.github/allowed_signers`, and publishes a GitHub
 Release with that section as its notes (ADR-0068).
 
+## v0.17.0 — 2026-12-25
+
+Added:
+
+- `fix rounds per ticket` is a new metric for an experiment: how many
+  times review findings had to be fixed on a merged ticket. `anomaly
+  calibrate declare` accepts it, and `calibrate verify` compares the
+  tickets before and after the fix. It needs 20 tickets from 5 work units
+  on each side. The experiment is due after 40 tickets from 5 work units,
+  or at its check date. See
+  [ADR-0114](docs/adr/0114-an-experiment-can-be-judged-on-fix-rounds-per-ticket.md).
+- `anomaly build close` stores the fix rounds and the changed lines of
+  each ticket in `work-units.jsonl`. Tickets closed before this version
+  have no count there. They are left out and never read as 0, so the first
+  results say "cannot tell" until enough new tickets are closed.
+- `anomaly build close` warns when `--fix-rounds` is lower than the number
+  of repeat reviews in the log. It still saves the ticket.
+- `anomaly digest` shows the fix rounds per merged ticket and the share of
+  tickets with 2 or more, the last 14 days against the 14 before.
+
+Changed:
+
+- `/anomaly:calibrate` has a new rule: before you merge a change to a
+  reviewer or to the review skill, run the reviewer benchmark. A set that
+  loses more than 1 planted defect blocks the merge.
+- With an open experiment on the new metric, the weekly reminder stops
+  with an error, once a week, when `work-units.jsonl` cannot be read.
+
 ## v0.16.0 — 2026-12-25
 
 Added:

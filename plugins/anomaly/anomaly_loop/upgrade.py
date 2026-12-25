@@ -22,7 +22,7 @@ from . import hosts, paths, profile
 from .files import RecordError, write_lines
 from .flags import plural
 
-VERSION = '0.16.0'
+VERSION = '0.17.0'
 
 VERSION_TABLE = {
     '0.2.0': 'removed `worklog report`, `conduct status`, the `upstream` command and port, and the `/anomaly:pilot` skill',
@@ -62,6 +62,8 @@ VERSION_TABLE = {
                'holds round 1, and a `glab` that the sandbox blocks gives exit 6'),
     '0.16.0': ('the digest shows your minutes, prompts and approvals per merged ticket (run `measure --full` once to '
                'fill older rows), and one broken session log no longer stops `measure`'),
+    '0.17.0': ('the new experiment metric `fix rounds per ticket`, stored at `build close` and shown in the digest, '
+               'and calibrate asks for a benchmark run before a reviewer change merges'),
 }
 
 DASH = '—'

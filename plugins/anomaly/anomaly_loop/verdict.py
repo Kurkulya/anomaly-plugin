@@ -180,19 +180,11 @@ def weighted_without_security(row, agent=SECURITY_REVIEWER):
     return total - security
 
 
-def lines_by_unit(home):
-    """Work unit (feature) -> its work-unit lines in home, in file order."""
-    units = {}
-    for line in records.load_work_units(home):
-        units.setdefault(line.get('feature'), []).append(line)
-    return units
-
-
 def merged_by_session(home):
     """Session id -> how many distinct merged tickets the work-unit lines in home give the session: per
     unit (feature), worklog.merged_tickets of the session's lines, with the unit ad-hoc by all its lines."""
     counts = Counter()
-    for lines in lines_by_unit(home).values():
+    for lines in worklog.lines_by_unit(home).values():
         adhoc, sessions = worklog.is_adhoc(lines), {}
         for line in lines:
             sessions.setdefault(line.get('session'), []).append(line)
@@ -217,7 +209,7 @@ def ticket_sides(home, fix_day, today):
     (Ticket sides in the module doc)."""
     (first, last), (start, end) = trends.fix_window_days(fix_day, today)
     before, since = [], []
-    for lines in lines_by_unit(home).values():
+    for lines in worklog.lines_by_unit(home).values():
         days = (line.get('date') for line in lines)   # every line: a recovered one can be appended at the end
         new = all(records.is_date(day) and date.fromisoformat(day) > fix_day for day in days)
         tickets = worklog.merged_counts(lines)

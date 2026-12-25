@@ -385,6 +385,14 @@ def merged_counts(rows):
             for ticket, row in last.items() if ticket in merged]
 
 
+def lines_by_unit(home):
+    """Work unit (feature) -> its work-unit lines in home, in file order."""
+    units = {}
+    for line in records.load_work_units(home):
+        units.setdefault(line.get('feature'), []).append(line)
+    return units
+
+
 def read_report(home, unit, host=None):
     """The UnitReport of a work unit from `work-units.jsonl` and `metrics.jsonl` in home; a unit with no
     lines raises NoUnitLines, a file that is not UTF-8 RecordError."""
@@ -492,15 +500,12 @@ def per_ticket_section(context):
     the TREND_WINDOW_DAYS before (display only, ADR-0039 and ADR-0113)."""
     recent_start, previous_start = trends.window_starts(context.today)
     measured = {row.get('session_id'): row for row in context.metrics_rows}
-    units = {}
-    for row in records.load_work_units(context.home):
-        units.setdefault(row.get('feature'), []).append(row)
     # recent or not: all merged tickets, their elapsed minutes and MergedTicket records, then one pool (empty_pool)
     # for the dollars and one for each of the user's numbers, by row field
     pooled = {recent: {'merged': 0, 'elapsed': 0.0, 'tickets': [], 'dollars': empty_pool(),
                        **{field: empty_pool() for _, field in USER_NUMBERS}}
               for recent in (True, False)}
-    for unit, rows in units.items():
+    for unit, rows in lines_by_unit(context.home).items():
         ends = [row['ended'] for row in rows
                 if row.get('stage') == WORKLOG_BUILD_STAGE and records.is_ticket_time(row.get('ended'))]
         day = max(datetime.strptime(end, TICKET_TIME_FORMAT) for end in ends).date() if ends else None

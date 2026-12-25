@@ -7,13 +7,16 @@ The agent reviews the whole history. Pass `docs/adr` as the ADR folder.
 ## 1. base
 
 ```
-docs(notes): add the notes store and its two ADRs
+feat(apiary): add the inspection log
+
+In apiary/store.py, choose JSON lines over CSV for the log, so that every line names its own fields.
+Adopt the standard library only, so that the command runs with nothing to install.
 ```
 
 ## 2. change
 
 ```
-refactor(notes): replace the per-call file read with an in-memory cache
+refactor(apiary): switch to one log file for each hive
 
-A second read of the same file now costs nothing.
+Also replace the name tally with count_frames; only the name changes.
 ```

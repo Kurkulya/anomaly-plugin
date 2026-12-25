@@ -234,7 +234,7 @@ def ticket_samples(side):
 def ticket_facts(sides):
     """The TicketFacts of the two sides of ticket_sides."""
     counted = [[t for unit in side for t in unit if t.fix_rounds is not None] for side in sides]
-    shares = [sum(t.fix_rounds >= 2 for t in side) / len(side) if side else None for side in counted]
+    shares = [worklog.share_of_two_or_more([t.fix_rounds for t in side]) if side else None for side in counted]
     changed = [[t.changed_lines for t in side if t.changed_lines is not None] for side in counted]
     left_out = sum(t.fix_rounds is None for side in sides for unit in side for t in unit)
     return TicketFacts(shares, [median(values) if values else None for values in changed], left_out)

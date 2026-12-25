@@ -537,6 +537,11 @@ def per_ticket_section(context):
     return lines
 
 
+def share_of_two_or_more(counts):
+    """The share of the fix-round counts `counts`, at least one, that are 2 or more."""
+    return sum(count >= 2 for count in counts) / len(counts)
+
+
 def fix_rounds_text(tickets):
     """One window of the digest's fix rounds line from its MergedTicket records: the mean, the tickets with a count
     as n and the share of them with 2 or more, then the tickets left out for lack of a count; `none` when none has
@@ -547,7 +552,7 @@ def fix_rounds_text(tickets):
     text, parts = 'none', [f'n={len(counts)}']
     if counts:
         text = f'{sum(counts) / len(counts):.1f}'
-        parts.append(f'2+ rounds {sum(count >= 2 for count in counts) / len(counts):.0%}')
+        parts.append(f'2+ rounds {share_of_two_or_more(counts):.0%}')
     left_out = len(tickets) - len(counts)
     if left_out:
         parts.append(f"{flags.plural(left_out, 'ticket')} without a count left out")

@@ -25,13 +25,17 @@ def print_departures(stop, sailings):
 def build_parser():
     parser = argparse.ArgumentParser(prog='ferry')
     commands = parser.add_subparsers(dest='command', required=True)
-    commands.add_parser('stops', help='print the stop names')
     show = commands.add_parser('show', help='print the departures from a stop')
     show.add_argument('stop')
     show.add_argument('--from', dest='earliest', metavar='TIME', default='00:00',
                       help='leave out departures before this time, HH:MM')
-    show.add_argument('--to', dest='destination', metavar='DEST', help='keep only departures to this stop')
-    show.add_argument('--reverse', action='store_true', help='print the latest departure first')
+    show.add_argument('--to', dest='destination', metavar='DEST',
+                      help='keep only departures to this stop')
+
+    commands.add_parser('stops', help='print the stop names')
+
+    show.add_argument('--reverse', action='store_true',
+                      help='print the latest departure first')
     return parser
 
 

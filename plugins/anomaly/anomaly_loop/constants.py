@@ -460,3 +460,4 @@ MEASURE_UNREADABLE_SHOWN = 5         # measure's `not readable:` line names this
 
 VERDICT_MIN_TICKETS = 20             # fix rounds per ticket: this many counted tickets before the fix and since ...
 VERDICT_MIN_UNITS = 5                # ... from this many work units on each side
+EXPERIMENT_CHECK_TICKETS = 40        # due after this many counted tickets since the fix, from VERDICT_MIN_UNITS units

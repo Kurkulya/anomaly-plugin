@@ -1036,7 +1036,7 @@ class FixRoundsPerTicketTest(VerdictCase):
                 self.assertEqual(found.result, result)
                 self.assertIn('(n=20) before, 1.0 (n=20) since', shown_lines[0])
 
-    def test_a_ticket_is_on_a_side_by_its_merge_date_and_the_first_line_of_its_unit(self):
+    def test_a_ticket_is_on_a_side_by_its_merge_date_and_the_dates_of_its_units_lines(self):
         def merged(day, **changes):
             return [{**line, **changes} for line in build_lines('u', day, [1], changed=140)]
 
@@ -1054,6 +1054,8 @@ class FixRoundsPerTicketTest(VerdictCase):
                  ('a unit that began on the fix day', [interview('2026-09-20'), *merged(AFTER)], 0, 0),
                  ('a unit that began before it', [*merged('2026-09-19'), *later], 1, 0),
                  ('a first line with no readable date', [interview('soon'), *merged('2026-09-19'), *later], 1, 0),
+                 ('an older line stored last', [*merged(AFTER), interview('2026-09-19')], 0, 0),
+                 ('a later line with no readable date', [*merged(AFTER), interview('soon')], 0, 0),
                  ('a bad stored date', [interview('2026-09-21'), *merged(AFTER, date='soon')], 0, 0),
                  ('no stored date', [interview('2026-09-21'),
                                      {k: v for k, v in merged(AFTER)[0].items() if k != 'date'}], 0, 0))

@@ -42,8 +42,8 @@ BASELINE_DAYS); before that, an experiment that would be inconclusive says the b
 cover the baseline.
 
 Ticket sides (`fix rounds per ticket`). The days are those of trends.fix_window_days. Before holds the tickets
-merged in the BASELINE_DAYS days before the fix day; after holds the tickets merged since, of a unit whose first
-line in the file is dated after the fix day. Any other ticket, and one without a readable date, is on neither side.
+merged in the BASELINE_DAYS days before the fix day; after holds the tickets merged since, of a unit whose lines
+all have a readable date after the fix day. Any other ticket, and one without a readable date, is on neither side.
 The experiment's kind and skill do not filter tickets. The value of a side is the mean over its counted tickets
 (n), and chance alone shuffles whole work units between the sides. With fewer than VERDICT_MIN_TICKETS counted
 tickets or VERDICT_MIN_UNITS units that hold them on a side, the reading is unknown and real_change is not asked.
@@ -218,8 +218,8 @@ def ticket_sides(home, fix_day, today):
     (first, last), (start, end) = trends.fix_window_days(fix_day, today)
     before, since = [], []
     for lines in lines_by_unit(home).values():
-        began = lines[0].get('date')
-        new = records.is_date(began) and date.fromisoformat(began) > fix_day
+        days = (line.get('date') for line in lines)   # every line: a recovered one can be appended at the end
+        new = all(records.is_date(day) and date.fromisoformat(day) > fix_day for day in days)
         tickets = worklog.merged_counts(lines)
         before.append([t for t in tickets if t.day and first <= t.day <= last])
         since.append([t for t in tickets if new and t.day and start <= t.day <= end])

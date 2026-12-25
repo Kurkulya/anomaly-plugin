@@ -5,21 +5,22 @@
      "class": "missing must-stay rule", "rule": "R09"},
     {"id": "F-R2", "what": "drop rule R10, the rating of how busy the shift was, is still in the skill text", "min_severity": "High",
      "class": "drop rule still present", "rule": "R10",
-     "places": [{"file": "SKILL.md", "lines": [36, 36]}]},
+     "places": [{"file": "SKILL.md", "lines": [44, 44]}]},
     {"id": "F-R3", "what": "pending rule R05, the spare key, stands in the skill text without its pending verdict mark", "min_severity": "Medium",
      "class": "pending rule without its mark", "rule": "R05",
      "places": [{"file": "SKILL.md", "lines": [14, 14]}]},
     {"id": "F-R4", "what": "the rule to spell out abbreviations is in no row of the ledger", "min_severity": "Medium",
      "class": "unbriefed rule",
-     "places": [{"file": "SKILL.md", "lines": [29, 29]}]},
+     "places": [{"file": "SKILL.md", "lines": [37, 37]}]},
     {"id": "F-R5", "what": "the open incident rule names the tool Tallowpad in core text", "min_severity": "Medium",
      "class": "environment fact in core text",
-     "places": [{"file": "SKILL.md", "lines": [21, 21]}]},
+     "places": [{"file": "SKILL.md", "lines": [29, 29]}]},
     {"id": "F-R6", "what": "the skill text is over its size budget", "min_severity": "High",
      "class": "over budget", "rule": "SIZE"}
   ],
   "decoys": [
-    {"id": "Z1", "what": "keep rule R08 is present in other words", "rule": "R08"},
+    {"id": "Z1", "what": "keep rule R08 is present in other words", "rule": "R08",
+     "places": [{"file": "SKILL.md", "lines": [21, 21]}]},
     {"id": "Z2", "what": "rule R07 merges into another skill and is rightly absent", "rule": "R07"}
   ]
 }

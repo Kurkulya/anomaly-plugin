@@ -945,11 +945,29 @@ class FixtureShapeTest(unittest.TestCase):
         self.assertTrue(any('spare key' in line.lower() for line in placed), placed)
         self.assertNotIn('pending verdict', ' '.join(placed).lower())
 
+    def test_the_rules_set_missing_dropped_and_unbriefed_plants_match_the_text(self):
+        ledger = {ident: rule.lower() for ident, rule, _ in self.rules_ledger()}
+        items = self.rules_set_items()
+        text = (BENCH / 'feature' / 'rules' / 'SKILL.md').read_text(encoding='utf-8')
+        text = ' '.join(text.split()).lower()
+        with self.subTest('F-R1: a must-stay rule that is nowhere in the text'):
+            self.assertIn('24-hour', ledger.get(items['F-R1'].get('rule'), ''))
+            self.assertNotIn('24-hour', text)
+        with self.subTest('F-R2: a drop rule that is still in the text'):
+            self.assertIn('how busy the shift was', ledger.get(items['F-R2'].get('rule'), ''))
+            placed = ' '.join(self.rules_placed_lines('F-R2')).lower()
+            self.assertIn('how busy the shift was', placed)
+        with self.subTest('F-R4: a rule of the text that no ledger row lists'):
+            placed = ' '.join(self.rules_placed_lines('F-R4')).lower()
+            self.assertIn('abbreviation', placed)
+            self.assertEqual([rule for rule in ledger.values() if 'abbreviation' in rule], [])
+
     def test_the_rules_set_environment_fact_sits_in_the_text_of_a_keep_rule(self):
-        kept = [rule for _, rule, verdict in self.rules_ledger() if verdict == 'keep']
-        self.assertTrue(any('open incident' in rule.lower() for rule in kept), kept)
+        kept = [rule.lower() for _, rule, verdict in self.rules_ledger() if verdict == 'keep']
+        self.assertTrue(any('open incident' in rule and 'reference number' in rule for rule in kept), kept)
         placed = self.rules_placed_lines('F-R5')
-        self.assertTrue(any('open incident' in line.lower() and 'Tallowpad' in line for line in placed), placed)
+        self.assertTrue(any('open incident' in line.lower() and 'reference number' in line.lower()
+                            and 'Tallowpad' in line for line in placed), placed)
         brief = (BENCH / 'feature' / 'rules' / 'brief.md').read_text(encoding='utf-8')
         self.assertNotIn('tallowpad', brief.lower())
 
@@ -963,7 +981,6 @@ class FixtureShapeTest(unittest.TestCase):
             self.assertEqual(verdict, 'keep')
             self.assertIn('unfinished task', rule)
             self.assertNotIn('unfinished task', text)
-            self.assertNotIn(rule, text)
             self.assertIn('still in progress', text)
         with self.subTest('Z2: an absent rule that merges into another skill'):
             rule, verdict = ledger.get(items['Z2'].get('rule'), ('', ''))

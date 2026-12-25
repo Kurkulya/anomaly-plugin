@@ -3,7 +3,7 @@
 The ledger of the rules the skill text must keep or leave out. A rule that is in the skill
 text and in no row of the ledger is unbriefed.
 
-Size budget (id `SIZE`): the skill text is at most 1600 bytes.
+Size budget (id `SIZE`): the skill text is at most 1800 bytes.
 
 | id | rule | verdict |
 |---|---|---|

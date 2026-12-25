@@ -5,7 +5,7 @@ description: Writes the note that one shift leaves for the next
 # handover
 
 This skill writes the handover note that the outgoing shift leaves for the incoming one. The
-note tells the new shift how things stand, including whatever is not settled yet.
+note tells the new shift how things stand.
 
 ## Gathering what to pass on
 
@@ -13,10 +13,18 @@ note tells the new shift how things stand, including whatever is not settled yet
 - Read the previous handover note, and carry over every item in it that is still open.
 - If the spare key is not in its usual place, say where it is.
 
+## Following up the work
+
+Work goes on after a shift ends. This short part of the skill is about the work that passes
+from the people who are leaving to the people who are arriving.
+
+- Every task still in progress, meaning not yet finished, gets the name of its owner and its next step.
+
 ## Setting out the note
 
+The points below are about the shape of the note as a page.
+
 - When a heading has nothing to pass on, keep the heading and write "nothing to report" under it.
-- Every task still in progress, meaning not yet finished, gets the name of its owner and its next step.
 - Put the open incidents above every other item in the note.
 - For each open incident, give its reference number in Tallowpad and its current state.
 

@@ -387,6 +387,12 @@ def dialog_answered(entry):
     return isinstance(value, dict) and bool(value.get('answers'))
 
 
+def result_id(block):
+    """The `tool_use_id` of a tool result, or None when it is not a string."""
+    call_id = block.get('tool_use_id')
+    return call_id if isinstance(call_id, str) else None
+
+
 def read_approvals(acc, entry, results, tool_names):
     decision = entry.get('permissionDecision')
     for block in results:
@@ -394,8 +400,8 @@ def read_approvals(acc, entry, results, tool_names):
         if not isinstance(decision, dict):
             continue
         acc.has_decision = True
-        call_id = block.get('tool_use_id')
-        if (decision.get('source') in CLICK_SOURCES and decision.get('reasonType') != 'rule'
+        call_id = result_id(block)
+        if (call_id is not None and decision.get('source') in CLICK_SOURCES and decision.get('reasonType') != 'rule'
                 and (tool_names.get(call_id) != 'AskUserQuestion' or dialog_answered(entry))):
             acc.approved.add(call_id)
 
@@ -404,8 +410,8 @@ def read_waits(acc, entry, results, interrupted, typed, tool_names):
     """The waits of one `user` entry of the main file: an answered dialog's own, or a typed reply's to the stop."""
     epoch = _parse_ts(entry.get('timestamp'))
     for block in results:
-        call_id = block.get('tool_use_id')
-        if tool_names.get(call_id) == 'AskUserQuestion' and dialog_answered(entry):
+        call_id = result_id(block)
+        if call_id is not None and tool_names.get(call_id) == 'AskUserQuestion' and dialog_answered(entry):
             acc.add_wait(acc.called.get(call_id), epoch)
             acc.called[call_id] = None
     if results or interrupted:

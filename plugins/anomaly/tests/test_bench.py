@@ -1074,19 +1074,39 @@ class FixtureShapeTest(unittest.TestCase):
                 if item.get('class', '').startswith(f'{prefix}8')]
         self.assertEqual([item['min_severity'] for item in code], ['Medium'], code)
 
-    def test_the_class_map_covers_every_check_key_of_the_security_and_code_agents_and_every_class_is_planted(self):
-        """D-9: the agent files and the fixtures keep step. A key of an agent file that the map lacks fails
-        (AC-12); a class of the map with no planted defect of that `class` in its fixture fails (AC-13); a
-        planted `class` the map lacks fails, and so does a map key that no agent check has.
-        Check 2 of agents/code.md and the secrets line of agents/security.md are named exclusions."""
+    def test_the_class_map_covers_every_check_key_of_the_security_code_and_feature_agents_and_every_class_is_planted(self):
+        """The agent files and the fixtures keep step (ADR-0086). A key of an agent file that the map lacks
+        fails; a class of the map with no planted defect of that `class` in its fixture fails; a planted
+        `class` the map lacks fails, and so does a map key or an exclusion that no agent check has.
+        Named exclusions: check 2 of agents/code.md and the secrets line of agents/security.md. Of the
+        ticket-mode checklist of agents/feature.md: check 1 is a method step; check 6 is checked only in
+        cumulative mode and in combined mode on the light path, so its plant sits in the cumulative set;
+        the result of check 11 is a proposed Amended line, not a finding; check 12 needs a base copy the
+        bench does not give. Of the cumulative verdicts: `delete` is a Low finding, under
+        BENCH_FOUND_FLOOR; the result of `keep` is a `fine:` line, not a finding.
+        Cumulative mode has no numbered checks, so a new check in its first line does not trip this test;
+        a new verdict line does."""
         security = (PLUGIN / 'agents' / 'security.md').read_text(encoding='utf-8')
         code = (PLUGIN / 'agents' / 'code.md').read_text(encoding='utf-8')
         every_run = security.split('## In every run')[1].split('\n## ')[0]
         checks = code.split('## Checks, in this order')[1].split('\n## ')[0]
+        feature = (PLUGIN / 'agents' / 'feature.md').read_text(encoding='utf-8')
+        rules_mode = (PLUGIN / 'skills' / 'review' / 'rules-mode.md').read_text(encoding='utf-8')
+        checklist = feature.split('## Ticket-mode checklist')[1].split('\n## ')[0]
+        modes = feature.split('\n## Modes')[1].split('\n## ')[0]
+        item = re.search(r'^- cumulative: (.*)((?:\n +- .*)*)', modes, re.M)
+        line, verdicts = item.groups() if item else ('', '')
+        phrases = ('every AC is covered somewhere', 'no gaps between tickets', 'every deferral (item 8) is valid',
+                   'no docs drift over the whole branch')
         keys = {'security': set(re.findall(r'^\| (A\d\d) ', security, re.M))
                 | {label.lower() for label in re.findall(r'^- ([^:\n]+):', every_run, re.M)},
-                'code': set(re.findall(r'^(\d+)\. ', checks, re.M))}
-        excluded = {'security': {'secrets'}, 'code': {'2'}}
+                'code': set(re.findall(r'^(\d+)\. ', checks, re.M)),
+                'feature': set(re.findall(r'^(\d+)\. ', checklist, re.M)),
+                'feature-rules': set(re.findall(r'^(\d+)\. ', rules_mode, re.M)),
+                'feature-cumulative': {phrase for phrase in phrases if phrase in line}
+                | set(re.findall(r'^ +- (\w+):', verdicts, re.M))}
+        excluded = {'security': {'secrets'}, 'code': {'2'}, 'feature': {'1', '6', '11', '12'},
+                    'feature-rules': set(), 'feature-cumulative': {'delete', 'keep'}}
         class_map = {
             'security': {
                 'A01': ['A01 broken access control'], 'A02': ['A02 cryptographic failures'],
@@ -1107,8 +1127,26 @@ class FixtureShapeTest(unittest.TestCase):
                 '7': ['missing test', 'duplicate test', 'deleted test with no cover'],
                 '8': ['second copy of an owned seam'], '9': ['design smell'], '10': ['new dependency'],
                 '11': ['suppressed linter or type error'],
-                'data scope': ['data-scope class 8: lookup scoped to one owner has no case for another owner']}}
-        for lens, path in (('security', BENCH / 'security' / 'defects.json'), ('code', BENCH / 'code' / 'defects.json')):
+                'data scope': ['data-scope class 8: lookup scoped to one owner has no case for another owner']},
+            'feature': {
+                '2': ['partial coverage'], '3': ['missing ask', 'ask done wrong'], '4': ['excluded item changed'],
+                '5': ['change beyond the ticket'], '7': ['test the change breaks'],
+                '8': ['deferral to a target that does not own it'],
+                '9': ['doc claim differs from its source', 'doc repeats a value the code owns'],
+                '10': ['false known item']},
+            'feature-rules': {
+                '1': ['missing must-stay rule', 'drop rule still present', 'pending rule without its mark'],
+                '2': ['unbriefed rule'], '3': ['environment fact in core text'], '4': ['over budget']},
+            'feature-cumulative': {
+                'every AC is covered somewhere': ['AC no ticket covers'],
+                'no gaps between tickets': ['gap between tickets'],
+                'every deferral (item 8) is valid': ['deferral with no real owner'],
+                'no docs drift over the whole branch': ['docs drift'],
+                'rewrite': ['characterization test that mocks internals']}}
+        for lens, path in (('security', BENCH / 'security' / 'defects.json'), ('code', BENCH / 'code' / 'defects.json'),
+                           ('feature', BENCH / 'feature' / 'defects.json'),
+                           ('feature-rules', BENCH / 'feature' / 'rules' / 'defects.json'),
+                           ('feature-cumulative', BENCH / 'feature' / 'cumulative' / 'defects.json')):
             with self.subTest(lens=lens):
                 mapped = set(class_map[lens])
                 self.assertEqual(sorted(keys[lens] - excluded[lens] - mapped), [], 'an agent key the map lacks')
@@ -1116,7 +1154,8 @@ class FixtureShapeTest(unittest.TestCase):
                 wanted = {name for names in class_map[lens].values() for name in names}
                 self.assertEqual(sorted(wanted - planted), [], 'a mapped class with no planted defect')
                 self.assertEqual(sorted(planted - wanted), [], 'a planted class the map lacks')
-                self.assertEqual(sorted(mapped - {'data scope'} - keys[lens]), [], 'a map key no agent check has')
+                self.assertEqual(sorted((mapped | excluded[lens]) - {'data scope'} - keys[lens]), [],
+                                 'a map key or an exclusion that no agent check has')
 
     def test_the_security_class_5_plant_is_an_a01_defect_in_a_sql_migration_of_the_change(self):
         spec = self.spec(BENCH / 'security' / 'defects.json')
@@ -1150,6 +1189,18 @@ class FixtureShapeTest(unittest.TestCase):
         code = '\n'.join(path.read_text(encoding='utf-8') for path in root.rglob('*')
                          if path.is_file() and path.suffix in ('.py', '.sql'))
         self.assertRegex(code.lower(), r'owner|account|workspace')
+
+    def test_nothing_of_the_old_feature_sets_is_left(self):
+        root = BENCH / 'feature'
+        folders = {part for path in root.rglob('*') if path.is_file() and '__pycache__' not in path.parts
+                   for part in path.relative_to(root).parts[:-1]}
+        self.assertLessEqual({'ferry', 'kiln'}, folders, 'the scan did not see the new sets')
+        self.assertEqual(sorted(folders & {'tally', 'receipt', 'export', 'split-total'}), [])
+        texts = {name: (root / 'rules' / name).read_text(encoding='utf-8') for name in ('SKILL.md', 'brief.md')}
+        self.assertRegex(texts['SKILL.md'], r'(?m)^# handover$')
+        for name, text in texts.items():
+            with self.subTest(name):
+                self.assertNotRegex(text, r'(?i)\btidy\b')
 
     def test_the_ticket_set_plants_one_defect_of_each_class_at_its_severity_beside_three_decoys(self):
         spec = self.spec(BENCH / 'feature' / 'defects.json')

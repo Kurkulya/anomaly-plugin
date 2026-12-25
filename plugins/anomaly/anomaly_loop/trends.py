@@ -234,17 +234,17 @@ LEVELS = {permutation.TWO_WAY: VERDICT_LEVEL, permutation.WORSE: GUARD_LEVEL}   
 
 # The answer of real_change: `state` (UNKNOWN, MOVED or NOT_MOVED); `chance` is chance alone in the
 # direction, None when UNKNOWN; `opposed` is True when chance alone is at the level or less but the
-# tested change (the statistic of the values since, per session or work unit, minus before) goes against the shown
-# change (left-out sightings made the shown one).
+# tested change (the statistic of the values since, per session or work unit, minus before) goes
+# against the shown change (left-out sightings made the shown one).
 Change = namedtuple('Change', 'state chance opposed')
 
 
 def real_change(before, after, statistic, direction=permutation.TWO_WAY):
-    """The Change from the Sample `before` to the Sample `after` under `statistic` of their values (per
-    session, or per work unit for a ticket metric; never Sample.value, which also counts what was left
-    out). UNKNOWN without enough values (why_unknown). MOVED only when chance alone in `direction` (permutation.chance_alone) is
-    the level of the direction (LEVELS) or less, the tested change goes the way of the shown change,
-    and the shown change is VERDICT_MIN_CHANGE or more; from a zero baseline any change meets it."""
+    """The Change from the Sample `before` to the Sample `after` under `statistic` of their values (per session,
+    or per work unit for a ticket metric; never Sample.value, which also counts what was left out). UNKNOWN
+    without enough values (why_unknown). MOVED only when chance alone in `direction` (permutation.chance_alone)
+    is the level of the direction (LEVELS) or less, the tested change goes the way of the shown change, and the
+    shown change is VERDICT_MIN_CHANGE or more; from a zero baseline any change meets it."""
     if why_unknown(before, after):
         return Change(UNKNOWN, None, False)
     chance = permutation.chance_alone(before.values, after.values, statistic, direction)

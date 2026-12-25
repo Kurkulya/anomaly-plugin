@@ -984,11 +984,11 @@ class FixRoundsPerTicketTest(VerdictCase):
         self.assertEqual(found[:2], ('inconclusive', f'fix rounds per ticket is within noise{RULE}'))
 
     def test_the_same_data_gives_the_same_line_with_more_splits_than_are_all_counted(self):
-        lines = [*units(BEFORE, *[[n % 4, n * 3 % 5] for n in range(10)]),
-                 *units(AFTER, *[[n % 3, n * 3 % 4] for n in range(10)])]
-        first, second = self.read(*lines)[1][0], self.read(*lines)[1][0]
-        self.assertIn('% of random splits change this much', first)
-        self.assertEqual(first, second)
+        """All 184,756 splits of these whole units give 17%, seed 9 gives 16%, single tickets give 10%."""
+        lines = self.read(*units(BEFORE, *[[n % 4, n * 5 % 4] for n in range(10)]),
+                          *units(AFTER, *[[n % 4, 0] for n in range(10)]))[1]
+        self.assertEqual(lines[0], f'{FIX_ROUNDS}1.3 (n=20) before, 0.7 (n=20) since, -50%; '
+                                   '16% of random splits change this much → within noise')
 
     def test_twenty_counted_tickets_and_five_units_are_needed_on_each_side(self):
         def full(rounds):

@@ -723,8 +723,17 @@ class DeclareCommandTest(CalibrateCase):
         write_build_skills_profile(self.home, 'implement, demo:build')
         before = self.files('slow-check')
         assert_cli_error(self, self.declare('--metric', 'fix rounds per ticket', '--kind', 'build',
-                                            '--skill', 'demo:build'), 'fix rounds per ticket', 'skill')
+                                            '--skill', 'demo:build'), 'fix rounds per ticket', 'demo:build')
         self.assertEqual(self.files('slow-check'), before)
+        write_experiment_anomaly(self.home, 'slow-check', metric='fix rounds per ticket', guard='interrupts',
+                                 kind='build', skill='demo:build', fixed_by='', check_by='')
+        before = self.files('slow-check')
+        draft = ('--metric', 'fix rounds per ticket', '--guard', 'interrupts')
+        assert_cli_error(self, self.declare(*draft), 'fix rounds per ticket', 'demo:build')
+        self.assertEqual(self.files('slow-check'), before)
+        code, _, err = self.declare(*draft, '--skill', '')
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(self.anomaly('slow-check').experiment.skill, '')
 
     def test_a_given_check_date_and_effort_are_kept(self):
         self.declare('--check-by', '2026-11-01', '--effort', 'S')

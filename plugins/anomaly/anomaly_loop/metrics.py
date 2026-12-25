@@ -147,11 +147,11 @@ def scan(projects, out_path, state_path, cache_path, *, now, ticket_key, full=Fa
         if normalized is not None:
             rows[(normalized['host'], normalized['session_id'])] = normalized
     if importer is None:
-        return {'processed': 0, 'skipped': 0, 'rows': len(rows)}
+        return {'processed': 0, 'skipped': 0, 'rows': len(rows), 'unreadable': []}
     old_state = {} if full else load_json(state_path, {})
     if not isinstance(old_state, dict):
         old_state = {}
-    new_state, replaced, new_prompts = {}, set(), []
+    new_state, replaced, new_prompts, unreadable = {}, set(), [], []
     processed = skipped = 0
     for project_dir, main, subs in importer.list_sessions(projects):
         session_id = main.stem
@@ -165,7 +165,13 @@ def scan(projects, out_path, state_path, cache_path, *, now, ticket_key, full=Fa
             new_state[str(main)] = previous
             skipped += 1
             continue
-        row, prompts = importer.summarize(session_id, project_dir, main, subs, ticket_key, prompt_excerpts)
+        try:
+            row, prompts = importer.summarize(session_id, project_dir, main, subs, ticket_key, prompt_excerpts)
+        except OSError:
+            raise
+        except Exception as error:   # broad on purpose: a broken value in one transcript must not stop the others
+            unreadable.append((session_id, type(error).__name__))
+            continue
         if row:
             normalized = normalize_row({**row, 'host': row.get('host') or host_obj.name})
             if normalized is not None:
@@ -180,7 +186,7 @@ def scan(projects, out_path, state_path, cache_path, *, now, ticket_key, full=Fa
              if prompt_excerpts == 'on' else [])
     write_lines(cache_path, [dump(p) for p in cache])
     write_lines(state_path, [dump(new_state)])
-    return {'processed': processed, 'skipped': skipped, 'rows': len(ordered)}
+    return {'processed': processed, 'skipped': skipped, 'rows': len(ordered), 'unreadable': unreadable}
 
 
 def sort_rows(rows):
@@ -311,6 +317,14 @@ def run_measure(args, environ):
         return 0
     totals = summarize_rows([r for r in load_lines(out_path) if row_host(r) == host_obj.name])
     print(f"metrics: processed {result['processed']}, skipped {result['skipped']}, rows {totals['rows']}")
+    unreadable = result['unreadable']
+    if unreadable:
+        shown = constants.MEASURE_UNREADABLE_SHOWN
+        named = [f'{session_id} ({error_name})' for session_id, error_name in unreadable[:shown]]
+        if len(unreadable) > shown:
+            named.append(f'and {len(unreadable) - shown} more')
+        print(f"not readable: {len(unreadable)} session{'' if len(unreadable) == 1 else 's'}, "
+              f"any older row stays: {', '.join(named)}")
     print(f"range: {day(totals['first_ts'])} to {day(totals['last_ts'])}")
     print(f"weighted tokens: {totals['weighted']:,.0f}")
     if totals['seconds_by_type']:

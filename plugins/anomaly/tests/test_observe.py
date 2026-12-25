@@ -52,7 +52,7 @@ class CategorySplitTest(unittest.TestCase):
 
 class NewAnomalyTest(ObserveCase):
     def test_a_new_signature_creates_one_anomaly_with_one_sighting(self):
-        code, out, err = self.apply(observed(), observed('small-one', effort='S'), observed('large-one', effort='L'))
+        code, out, err = self.apply(observed(), observed('small-one', effort=' S '), observed('large-one', effort='L'))
         self.assertEqual((code, err), (0, ''))
         self.assertIn('logged: slow-check (new)', out.splitlines())
         found = self.anomaly()

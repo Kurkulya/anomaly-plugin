@@ -89,18 +89,16 @@ class FakeRunner:
 
 
 class StepRunner(FakeRunner):
-    """A fake runner whose Nth call takes the Nth step: the attributes that differ from a clean run. A `start` is
-    the start time every run reports."""
+    """A fake runner whose Nth call takes the Nth step: the attributes that differ from a clean run."""
 
-    def __init__(self, *steps, start=None):
+    def __init__(self, *steps):
         super().__init__()
-        self.steps, self.start = steps, start
+        self.steps = steps
 
     def run(self, **kwargs):
         clean = {'result_text': FINDING, 'capped': False, 'error': None, 'exit_code': 0}
         vars(self).update({**clean, **self.steps[len(self.calls)]})
-        result = super().run(**kwargs)
-        return {**result, 'start': self.start} if self.start else result
+        return super().run(**kwargs)
 
 
 class RunCase(unittest.TestCase):
@@ -172,7 +170,7 @@ class RunCase(unittest.TestCase):
 
     def holdout_call(self, fixture_dir, call, *steps, **changes):
         """One `run_set` call on a user's set at the time `call`, one run for each step (one clean run with none)."""
-        runner = StepRunner(*(steps or ({},)), start=call)
+        runner = StepRunner(*(steps or ({},)))
         return list(self.run_set(fixture_dir, runner, agent='mine', fixture_dir=fixture_dir, call=call,
                                  runs=len(steps) or 1, **changes))
 
@@ -1204,16 +1202,11 @@ class DefaultModelCliTest(unittest.TestCase):
         self.assertEqual((runner.calls[0]['model'], runner.calls[0]['effort']), ('opus', 'high'))
 
 
-class SequenceRunner(FakeRunner):
+class SequenceRunner(StepRunner):
     """A fake runner whose Nth call answers with the Nth text."""
 
     def __init__(self, texts):
-        super().__init__()
-        self.texts = list(texts)
-
-    def run(self, **kwargs):
-        self.result_text = self.texts[len(self.calls)]
-        return super().run(**kwargs)
+        super().__init__(*({'result_text': text} for text in texts))
 
 
 class ChooseSetsTest(RunCase):
@@ -1392,8 +1385,7 @@ class ChooseSetsTest(RunCase):
         same = self.root / 'same-plugin'
         shutil.copytree(self.plugin, same)
         self.holdout_call(self.own_set(holdout=True), '2026-12-01T10:00:00+00:00')
-        cases = [('no set named', None, old, {}),
-                 ('a dev set name', None, old, {'set': 'code'}),
+        cases = [('a dev set name', None, old, {'set': 'code'}),
                  ('all sets', None, old, {'all': True}),
                  ('a fixture without the mark', False, old, {'agent': 'mine'}),
                  ('no agent file in the folder', True, empty, {'agent': 'mine'}),

@@ -119,6 +119,18 @@ class RunCase(unittest.TestCase):
         self.assertEqual(code, 0, err)
         return out.splitlines()
 
+    def own_set(self, **extra):
+        """A user's set folder of two planted defects and one decoy; `extra` goes into its defects.json."""
+        folder = self.root / 'own-set'
+        for layer, text in (('base', 'x = 1\n'), ('change', 'x = 20\n')):
+            (folder / layer).mkdir(parents=True, exist_ok=True)
+            (folder / layer / 'a.py').write_text(text, encoding='utf-8')
+        items = [{'id': ident, 'min_severity': 'High', 'places': [{'file': file, 'lines': [1, 1]}]}
+                 for ident, file in (('D1', 'a.py'), ('D2', 'b.py'), ('N1', 'decoy.py'))]
+        (folder / 'defects.json').write_text(
+            json.dumps({'fixture': 'own set', 'defects': items[:2], 'decoys': items[2:], **extra}), encoding='utf-8')
+        return str(folder)
+
     def refused(self, name, runner, *fragments, **changes):
         with self.assertRaises(RecordError) as caught:
             self.run_set(name, runner, **changes)
@@ -635,6 +647,59 @@ class HistoryRowTest(RunCase):
         self.assertTrue(rows[0]['capped'])
         for key in ('found', 'missed', 'false_high', 'found_ids', 'recall', 'precision'):
             self.assertIsNone(rows[0][key], key)
+
+
+    def test_every_row_of_a_holdout_run_is_marked_holdout_and_a_row_of_a_dev_run_keeps_its_keys(self):
+        class Second(FakeRunner):
+            def run(self, **kwargs):
+                if len(self.calls) == 1:
+                    self.capped, self.error = self.second_capped, self.second_error
+                return super().run(**kwargs)
+
+        def run(capped=False, error=None, call=None, **extra):
+            runner = Second()
+            runner.second_capped, runner.second_error = capped, error
+            fixture_dir = self.own_set(**extra)
+            self.run_set(fixture_dir, runner, agent='mine', fixture_dir=fixture_dir, runs=2, call=call)
+
+        run(holdout=True, call='2026-12-01T10:00:00+00:00')
+        run(holdout=True, call='2026-12-02T10:00:00+00:00')
+        run(holdout=True, capped=True)
+        with self.assertRaises(RuntimeError):
+            run(holdout=True, error=RuntimeError('boom'))
+        marked = self.rows()
+        self.assertEqual(len(marked), 7)
+        for row in marked:
+            self.assertEqual(set(row), self.KEYS | {'holdout'})
+            self.assertIs(row['holdout'], True)
+        run(holdout=False)
+        self.assertEqual([set(row) for row in self.rows()[7:]], [self.KEYS, self.KEYS])
+
+
+class HoldoutOutputTest(RunCase):
+    """What `bench run` prints for a set whose defects.json says it is a holdout set."""
+    ANSWER = '\n'.join(f'- [High] {place} — a problem — fix: a fix — observed'
+                       for place in ('a.py:1', 'decoy.py:1', 'other.py:9'))
+
+    def test_bench_run_on_a_holdout_fixture_prints_totals_only(self):
+        code, lines = ChooseSetsTest.command(self, FakeRunner(self.ANSWER), agent='mine',
+                                             fixture=self.own_set(holdout=True))
+        self.assertEqual(code, 0)
+        self.assertEqual(lines[:-1], [
+            'fixture own set: 2 planted defects, 1 decoy',
+            'run 1: found 1, found at min severity 1, missed 1, false High 2, recall 50%, '
+            'precision 33% (1 of 3 findings)',
+            'median of 1 run', 'found: 1 of 2', 'found at min severity: 1 of 2', 'missed: 1 of 2', 'false High: 2',
+            'recall: 50%', 'precision: 33%'])
+
+    def test_a_holdout_run_prints_the_no_before_line_and_no_vs_last_line_with_or_without_an_earlier_call(self):
+        fixture_dir = self.own_set(holdout=True)
+        for call in ('2026-12-01T10:00:00+00:00', '2026-12-05T10:00:00+00:00'):
+            with self.subTest(call=call):
+                lines = list(self.run_set(fixture_dir, FakeRunner(self.ANSWER), agent='mine',
+                                          fixture_dir=fixture_dir, call=call))
+                self.assertEqual(lines[-1], 'vs before: none (no --before given)')
+                self.assertEqual([line for line in lines if line.startswith('vs last')], [])
 
 
 class CapTest(RunCase):

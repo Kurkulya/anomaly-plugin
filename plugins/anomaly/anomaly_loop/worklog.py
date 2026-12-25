@@ -64,8 +64,11 @@ line open; the list-price dollars sum the `cost_usd` totals of the priced sessio
 The digest also shows the user's minutes, prompts and approvals per merged ticket (`reply_min`, `human_prompts`,
 `approvals` of the rows, ADR-0113; display only). Each pools apart: a unit with a session that has no metrics row or
 lacks that number is left out of that number only, and a session adds it once per window.
+The digest's last line of the section gives the fix rounds per merged ticket and the share of tickets with 2 or
+more, from the `fix_rounds` of each ticket's last `build` line in the file (merged_counts; display only); a ticket
+without a count is left out of both numbers, and the line says how many were left out.
 """
-from datetime import datetime
+from datetime import date, datetime
 from typing import NamedTuple
 import uuid
 
@@ -352,6 +355,29 @@ def merged_tickets(rows, adhoc):
             if row.get('stage') == WORKLOG_BUILD_STAGE and (adhoc or row.get('ticket') is not None)}
 
 
+class MergedTicket(NamedTuple):
+    """One merged ticket of a work unit, as its last `build` line has it: the ticket number (None for an ad-hoc
+    unit), the date of that line, and its counts. A value the line lacks or stores badly is None."""
+    ticket: str | None
+    day: date | None
+    fix_rounds: int | None
+    changed_lines: int | None
+
+
+def merged_counts(rows):
+    """A MergedTicket for each merged ticket (merged_tickets) among the lines `rows` of one work unit; of several
+    `build` lines of a ticket the last in file order counts."""
+    last = {row.get('ticket'): row for row in rows if row.get('stage') == WORKLOG_BUILD_STAGE}
+    merged = merged_tickets(rows, is_adhoc(rows))
+
+    def count(row, field):
+        return row.get(field) if records.is_count(row.get(field)) else None
+
+    return [MergedTicket(ticket, date.fromisoformat(row['date']) if records.is_date(row.get('date')) else None,
+                         count(row, 'fix_rounds'), count(row, 'changed_lines'))
+            for ticket, row in last.items() if ticket in merged]
+
+
 def read_report(home, unit, host=None):
     """The UnitReport of a work unit from `work-units.jsonl` and `metrics.jsonl` in home; a unit with no
     lines raises NoUnitLines, a file that is not UTF-8 RecordError."""
@@ -454,17 +480,17 @@ def pool_unit(pool, report, measured, read):
 
 
 def per_ticket_section(context):
-    """Digest: list-price dollars, elapsed minutes and the user's minutes, prompts and approvals per merged ticket,
-    pooled over the units whose last `build` line ended in the last TREND_WINDOW_DAYS days, against the
-    TREND_WINDOW_DAYS before (display only, ADR-0039 and ADR-0113)."""
+    """Digest: list-price dollars, elapsed minutes, the user's minutes, prompts and approvals, and the fix rounds per
+    merged ticket, pooled over the units whose last `build` line ended in the last TREND_WINDOW_DAYS days, against
+    the TREND_WINDOW_DAYS before (display only, ADR-0039 and ADR-0113)."""
     recent_start, previous_start = trends.window_starts(context.today)
     measured = {row.get('session_id'): row for row in context.metrics_rows}
     units = {}
     for row in records.load_work_units(context.home):
         units.setdefault(row.get('feature'), []).append(row)
-    # recent or not: all merged tickets and elapsed minutes, then one pool (empty_pool) for the dollars and one for
-    # each of the user's numbers, by row field
-    pooled = {recent: {'merged': 0, 'elapsed': 0.0, 'dollars': empty_pool(),
+    # recent or not: all merged tickets, their elapsed minutes and MergedTicket records, then one pool (empty_pool)
+    # for the dollars and one for each of the user's numbers, by row field
+    pooled = {recent: {'merged': 0, 'elapsed': 0.0, 'tickets': [], 'dollars': empty_pool(),
                        **{field: empty_pool() for _, field in USER_NUMBERS}}
               for recent in (True, False)}
     for unit, rows in units.items():
@@ -477,6 +503,7 @@ def per_ticket_section(context):
         totals = pooled[day >= recent_start]
         totals['merged'] += report.merged
         totals['elapsed'] += report.elapsed
+        totals['tickets'] += merged_counts(rows)
         pool_unit(totals['dollars'], report, measured, priced_dollars)
         for _, field in USER_NUMBERS:
             pool_unit(totals[field], report, measured, lambda row: records.number(row.get(field)))
@@ -493,7 +520,26 @@ def per_ticket_section(context):
     for label, field in USER_NUMBERS:
         now, before = (pooled_text(pooled[recent][field], '{:,.1f}', 'not measured') for recent in (True, False))
         lines.append(f'- {label} {now} vs {before}')
+    now, before = (fix_rounds_text(pooled[recent]['tickets']) for recent in (True, False))
+    lines.append(f'- fix rounds {now} vs {before}')
     return lines
+
+
+def fix_rounds_text(tickets):
+    """One window of the digest's fix rounds line from its MergedTicket records: the mean, the tickets with a count
+    as n and the share of them with 2 or more, then the tickets left out for lack of a count; `none` when none has
+    a count, `-` when there is no ticket."""
+    if not tickets:
+        return '-'
+    counts = [ticket.fix_rounds for ticket in tickets if ticket.fix_rounds is not None]
+    text, parts = 'none', [f'n={len(counts)}']
+    if counts:
+        text = f'{sum(counts) / len(counts):.1f}'
+        parts.append(f'2+ rounds {sum(count >= 2 for count in counts) / len(counts):.0%}')
+    left_out = len(tickets) - len(counts)
+    if left_out:
+        parts.append(f"{flags.plural(left_out, 'ticket')} without a count left out")
+    return f"{text} ({'; '.join(parts)})"
 
 
 def pooled_text(pool, number_format, reason):

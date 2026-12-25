@@ -5,7 +5,9 @@ Streams Claude Code transcripts (<projects>/<project>/<session>.jsonl, plus
 per-session summary rows with `'host': 'claude'` plus redacted human prompts.
 
 Counting rules: one API call is written as several entries sharing message.id,
-so usage is de-duplicated by (file, message.id) with the MAX of each field.
+so usage is de-duplicated by (file, message.id) with the MAX of each field; an
+entry with no non-empty string message.id is de-duplicated by its uuid instead.
+A tool call with no string id is its own call.
 Tools, skills, friction and time cover the main file and its subagents; prompts,
 slash commands, titles, branches and cwd come from the main file only.
 
@@ -335,8 +337,9 @@ def result_text(block):
 
 
 def read_call(entry, message, calls):
-    """Add the usage of an assistant entry to `calls` (one call per message id). Returns True when the
-    entry is skipped for a missing `model` (or one that is not a string) or `usage`; a `<synthetic>` entry is
+    """Add the usage of an assistant entry to `calls`, keyed by the message id, else the entry uuid (each
+    only as a non-empty string), else the identity of the entry object. Returns True when the entry is
+    skipped for a missing `model` (or one that is not a string) or `usage`; a `<synthetic>` entry is
     skipped without being counted."""
     usage = message.get('usage')
     model = message.get('model')
@@ -368,8 +371,8 @@ def read_tool_uses(acc, message, is_main, tool_names):
     for block in content_blocks(message):
         if block.get('type') != 'tool_use':
             continue
-        call_id = block.get('id')
-        if not isinstance(call_id, str):
+        call_id = tool_use_id(block)
+        if call_id is None:
             call_id = object()   # its own call: no other block and no result can match it
         if call_id in tool_names:
             continue
@@ -396,6 +399,12 @@ def dialog_answered(entry):
 def result_id(block):
     """The `tool_use_id` of a tool result, or None when it is not a string."""
     call_id = block.get('tool_use_id')
+    return call_id if isinstance(call_id, str) else None
+
+
+def tool_use_id(block):
+    """The `id` of a `tool_use` block, or None when it is not a string."""
+    call_id = block.get('id')
     return call_id if isinstance(call_id, str) else None
 
 
@@ -509,8 +518,8 @@ def scan_file(acc, path, is_main, session_id, prompts, prompt_excerpts=None):
                 if is_main:
                     acc.stop = _parse_ts(entry.get('timestamp'))
                     for block in content_blocks(message):
-                        if block.get('type') == 'tool_use' and isinstance(block.get('id'), str):
-                            acc.called.setdefault(block.get('id'), acc.stop)
+                        if block.get('type') == 'tool_use' and tool_use_id(block) is not None:
+                            acc.called.setdefault(tool_use_id(block), acc.stop)
             elif kind == 'user':
                 read_user(acc, entry, is_main, tool_names, prompts, session_id, prompt_excerpts)
             elif kind == 'system' and entry.get('subtype') == 'compact_boundary':

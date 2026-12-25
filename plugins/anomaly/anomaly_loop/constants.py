@@ -451,3 +451,7 @@ BENCH_SKILL_MAX_DIFF_LINES = 2_000   # a longer text is not diffed: that takes q
 BENCH_SKILL_WHERE = ('answer', 'files', 'both')   # where a check looks: the final answer, the changed files, either
 BENCH_SKILL_MINUTES = 15             # the wall-time limit of one `bench skill` run without `--max-minutes`
 BENCH_SKILL_MODEL = 'opus'           # the model of both arms of `bench skill` without `--model`
+
+# ---------- measure ----------
+
+MEASURE_UNREADABLE_SHOWN = 5         # measure's `not readable:` line names this many sessions at most and counts the rest

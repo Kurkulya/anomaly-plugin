@@ -693,8 +693,8 @@ read as `claude`. Every row must carry the 6 mandatory core fields (`host`, `ses
 `last_ts`, `wall_min`, `active_min`); malformed rows missing any core field are dropped on scan,
 and unobserved host capabilities are written as `None` (never `0` or `{}`). Nothing goes to a
 model, and a row holds only counts, normalized shapes and identifiers, never the text of your work.
-On a host without a transcript importer (`antigravity`, `codex`, `generic`), `measure` skips cleanly and reports that the host lacks a transcript importer (silent with `--quiet`; [`metrics.py:283`](../plugins/anomaly/anomaly_loop/metrics.py#L283), inside `run_measure`, [`metrics.py:275`](../plugins/anomaly/anomaly_loop/metrics.py#L275)).
-Under a denied home it skips too and prints `measure: skipped, home is read-only; the session-start hook measures` (nothing with `--quiet`; [`metrics.py:299`](../plugins/anomaly/anomaly_loop/metrics.py#L299)); the skill reports it as no failure.
+On a host without a transcript importer (`antigravity`, `codex`, `generic`), `measure` skips cleanly and reports that the host lacks a transcript importer (silent with `--quiet`; [`metrics.py:291`](../plugins/anomaly/anomaly_loop/metrics.py#L291), inside `run_measure`, [`metrics.py:283`](../plugins/anomaly/anomaly_loop/metrics.py#L283)).
+Under a denied home it skips too and prints `measure: skipped, home is read-only; the session-start hook measures` (nothing with `--quiet`; [`metrics.py:307`](../plugins/anomaly/anomaly_loop/metrics.py#L307)); the skill reports it as no failure.
 The scan is incremental; `measure --full` rereads everything (also needed after `ticket_key`
 changes). The skill is `anomaly:measure`; run it first on hosts with an importer, because the
 digest and `calibrate` read these rows (`calibrate` runs it for you).
@@ -801,6 +801,22 @@ After the `subagent seconds` lines, the summary prints one `not measured:` line 
 `skipped_entries` and `skipped_spawns` of all rows add up to more than 0, for example
 `not measured: 3 assistant entries without model or usage, 2 spawns without .meta.json`. Rows
 without the fields add 0, and the line is left out when both sums are 0.
+
+A session is unreadable when reading its transcript raises an error other than a file error, or
+when its row or one of its prompts cannot be written as UTF-8 text (a lone surrogate, such as half
+of an emoji). It does not stop the scan of the other sessions. A row it already has stays as it
+was, and every later run reads the session again, also when its files did not change. Right after
+the `metrics:` line the summary then prints one line with each session id and the type of its
+error, never the error message, for example
+`not readable: 1 session, any older row stays: <id> (TypeError)`. At most
+`MEASURE_UNREADABLE_SHOWN` (`anomaly_loop/constants.py`) sessions are named, and the line ends with
+`and N more` for the rest. With `--quiet` nothing is printed, and the exit code stays 0 in both
+cases.
+
+File errors are handled apart. A transcript file that cannot be opened is left out without a line,
+and its session still counts as processed. One that breaks partway counts what was read up to there,
+but not that file's token use, tool trigrams or late resumes. Only a file error outside those reads,
+such as a projects folder that cannot be listed, stops `measure`.
 
 ### backfill
 
@@ -3747,7 +3763,7 @@ The record commands `worklog add`, `lens tally add`, `lens tally sum` and `obser
 | `lens tally sum` | `saved later: lens sum <session>`, the session as it is; no batch path is printed, so no `observe apply` follows |
 | `observe apply` | `saved later: observe batch <absolute path of the batch file>`, made absolute without following symlinks |
 
-A saved-later line is no failure, and the command is never run again outside the sandbox: `backfill` rebuilds the record from the transcript at the next session start (see backfill). A non-denial errno keeps `anomaly: [Errno N]` and exit 2 in every caller, `assess` and `calibrate` included (`denied.require_writable` and `saved_later` raise it again); so does `observe apply --file -`, which leaves no file to run later, and so does `observe apply --lower`, because a replay of the saved batch without `--lower` would lose the lowering (`run_apply` in [`observe.py`](../plugins/anomaly/anomaly_loop/observe.py)). An `observe apply` write that is denied after the probe passed also keeps `anomaly: [Errno N]` and exit 2, and the Errno rule of backfill completes the batch. `measure` prints `measure: skipped, home is read-only; the session-start hook measures` and exits 0 when the probe of its files or its lock is denied, and nothing with `--quiet` ([`metrics.py:299`](../plugins/anomaly/anomaly_loop/metrics.py#L299)).
+A saved-later line is no failure, and the command is never run again outside the sandbox: `backfill` rebuilds the record from the transcript at the next session start (see backfill). A non-denial errno keeps `anomaly: [Errno N]` and exit 2 in every caller, `assess` and `calibrate` included (`denied.require_writable` and `saved_later` raise it again); so does `observe apply --file -`, which leaves no file to run later, and so does `observe apply --lower`, because a replay of the saved batch without `--lower` would lose the lowering (`run_apply` in [`observe.py`](../plugins/anomaly/anomaly_loop/observe.py)). An `observe apply` write that is denied after the probe passed also keeps `anomaly: [Errno N]` and exit 2, and the Errno rule of backfill completes the batch. `measure` prints `measure: skipped, home is read-only; the session-start hook measures` and exits 0 when the probe of its files or its lock is denied, and nothing with `--quiet` ([`metrics.py:307`](../plugins/anomaly/anomaly_loop/metrics.py#L307)).
 
 ## Bundle commands
 

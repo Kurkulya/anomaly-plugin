@@ -309,7 +309,8 @@ class PromptTest(RunCase):
         reviewed = files_of(BENCH / 'feature' / 'base') | files_of(BENCH / 'feature' / 'change')
         ticket_set = sorted(path for path in reviewed if re.fullmatch(r'specs/[^/]+/spec\.md|tickets/[^/]+\.md', path))
         cases = (('feature', ticket_set, 'ticket'),
-                 ('feature-cumulative', ['specs/split-total/spec.md'], 'cumulative'))
+                 ('feature-cumulative', ['specs/firings/spec.md', 'tickets/01-save-a-plan.md',
+                                         'tickets/02-time-a-plan.md'], 'cumulative'))
         for name, expected, mode in cases:
             with self.subTest(set=name):
                 if name == 'feature':   # sorted: the two specs come before the ticket

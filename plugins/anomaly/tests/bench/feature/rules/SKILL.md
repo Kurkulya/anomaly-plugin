@@ -1,42 +1,55 @@
 ---
-description: Put the notes of a finished task in order
+description: Writes the note that one shift leaves for the next
 ---
 
-# tidy
+# handover
 
-Use this skill when a task is finished and its notes need to be put in order. It reads the
-notes, groups them by file and writes one short summary for the person who asked for the task.
+This skill writes the handover note that the outgoing shift leaves for the incoming one. The
+note tells the new shift how things stand.
 
-## Before you start
+## Gathering what to pass on
 
-- Read the ticket before anything else, so the notes are judged against what was asked.
-- Do not ask a question that the ticket already answers. Look the answer up first.
+- Read the shift log for the whole shift before you write the note.
+- Read the previous handover note, and carry over every item in it that is still open.
+- If the spare key is not in its usual place, say where it is.
 
-## While you work
+## Following up the work
 
-- Name every file the task changed, and the line of the change.
-- Mark every guess as a guess. Start the sentence with the word "guess".
-- Ask for a review after every small edit, however small, before the next edit.
-- Stop at the first failing check and report it before anything else.
+Work goes on after a shift ends. This short part of the skill is about the work that passes
+from the people who are leaving to the people who are arriving.
 
-## What to write down
+- Every task still in progress, meaning not yet finished, gets the name of its owner and its next step.
 
-- Say which parts were not looked at. A reader should never have to guess which part is unchecked.
-- Keep each reply under 40 lines.
-- List the open items last.
+## Setting out the note
 
-## Closing
+The points below are about the shape of the note as a page.
 
-- End every reply with a table that sums up the changes, one row for each file.
+- When a heading has nothing to pass on, keep the heading and write "nothing to report" under it.
+- Put the open incidents above every other item in the note.
+- For each open incident, give its reference number in Tallowpad and its current state.
 
-## Why these steps
+## Wording the entries
 
-The notes of a finished task are read later, often by someone who was not there. Each step above
-exists so that this reader can trust what is written without repeating the work. A reply that
-names its files lets the reader go straight to the change. A reply that marks its guesses lets
-the reader decide which parts to check again. A reply that says what was not looked at keeps the
-reader from assuming more than was done. Short replies are read to the end; long ones are skimmed,
-and a skimmed reply hides the one line that mattered. For the same reason the open items come
-last: they are the first thing the next person needs, and the last thing they should be able to
-miss. When a check fails, the reader wants the failure before the summary, because the summary of
-a failed task is mostly noise.
+The points below are about the words inside each entry of the note.
+
+- Keep each entry in the note to three lines at most.
+- Mark as unverified any statement that you could not check yourself.
+- Spell out every abbreviation at its first use in the note.
+
+## Closing the shift
+
+The two points below come last. They are about the note as a whole, not about one entry in it,
+and they end the work of the outgoing shift.
+
+- At the end of the note, rate how busy the shift was, from one to five.
+- Show the finished note to the outgoing shift lead, and save it only after the lead agrees to it.
+
+## Why the note is set out this way
+
+The next shift was not there, and the note is often all it has. A note written from memory loses
+things, which is why the log and the earlier note are read first. Readers start at the top and
+may be called away before the end, so the open incidents stand there. A task with no owner tends
+to wait, because each person thinks that another one has it. Short entries get read. An honest
+"unverified" tells the reader what to look at again, and a heading that says there is nothing to
+report shows that the subject was not forgotten. The lead was there for the shift and can catch
+what is wrong while it is still easy to put right.

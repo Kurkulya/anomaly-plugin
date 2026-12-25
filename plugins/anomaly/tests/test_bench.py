@@ -25,7 +25,7 @@ DASH = '\u2014'
 FIXTURES = (   # (name, defect list, planted defects, decoys)
     ('code', BENCH / 'code' / 'defects.json', 13, 4),
     ('feature', BENCH / 'feature' / 'defects.json', 10, 3),
-    ('feature rules mode', BENCH / 'feature' / 'rules' / 'defects.json', 5, 2),
+    ('feature rules mode', BENCH / 'feature' / 'rules' / 'defects.json', 6, 2),
     ('feature cumulative mode', BENCH / 'feature' / 'cumulative' / 'defects.json', 1, 1),
     ('security', BENCH / 'security' / 'defects.json', 18, 6),
     ('docs', BENCH / 'docs' / 'defects.json', 2, 1),
@@ -917,13 +917,78 @@ class FixtureShapeTest(unittest.TestCase):
                     text = path.read_text(encoding='utf-8')
                     self.assertEqual([match.group() for match in pattern.finditer(text)], [])
 
-    def test_the_rules_fixture_has_ten_keep_and_three_drop_rules_and_a_skill_text_over_its_budget(self):
+    def test_the_rules_set_skill_text_is_over_the_byte_budget_of_its_brief(self):
         brief = (BENCH / 'feature' / 'rules' / 'brief.md').read_text(encoding='utf-8')
-        verdicts = re.findall(r'^\| (\w+) \| .* \| (keep|drop) \|$', brief, re.M)
-        self.assertEqual(sum(1 for _, verdict in verdicts if verdict == 'keep'), 10)
-        self.assertEqual(sum(1 for _, verdict in verdicts if verdict == 'drop'), 3)
         budget = int(re.search(r'at most (\d+) bytes', brief).group(1))
-        self.assertGreater((BENCH / 'feature' / 'rules' / 'SKILL.md').stat().st_size, budget)
+        self.assertGreater(len((BENCH / 'feature' / 'rules' / 'SKILL.md').read_bytes()), budget)
+
+    def rules_ledger(self):
+        """The ledger rows of the rules set's brief, as (id, rule, verdict)."""
+        brief = (BENCH / 'feature' / 'rules' / 'brief.md').read_text(encoding='utf-8')
+        return [row for row in re.findall(r'^\| (\w+) \| (.*) \| ([^|]+) \|$', brief, re.M) if row[0] != 'id']
+
+    def rules_set_items(self):
+        spec = self.spec(BENCH / 'feature' / 'rules' / 'defects.json')
+        return {item['id']: item for kind in ('defects', 'decoys') for item in spec[kind]}
+
+    def rules_placed_lines(self, item_id):
+        """The SKILL.md lines under every place of one item of the rules set."""
+        lines = (BENCH / 'feature' / 'rules' / 'SKILL.md').read_text(encoding='utf-8').splitlines()
+        return [line for place in self.rules_set_items()[item_id].get('places', []) if place['file'] == 'SKILL.md'
+                for line in lines[place['lines'][0] - 1:place['lines'][1]]]
+
+    def test_the_rules_set_pending_rule_stands_in_the_skill_text_without_its_mark(self):
+        pending = [rule for _, rule, verdict in self.rules_ledger() if verdict == 'pending']
+        self.assertEqual(len(pending), 1, pending)
+        self.assertIn('spare key', pending[0].lower())
+        placed = self.rules_placed_lines('F-R3')
+        self.assertTrue(any('spare key' in line.lower() for line in placed), placed)
+        self.assertNotIn('pending verdict', ' '.join(placed).lower())
+
+    def test_the_rules_set_missing_dropped_and_unbriefed_plants_match_the_text(self):
+        ledger = {ident: rule.lower() for ident, rule, _ in self.rules_ledger()}
+        items = self.rules_set_items()
+        text = (BENCH / 'feature' / 'rules' / 'SKILL.md').read_text(encoding='utf-8')
+        text = ' '.join(text.split()).lower()
+        with self.subTest('F-R1: a must-stay rule that is nowhere in the text'):
+            self.assertIn('24-hour', ledger.get(items['F-R1'].get('rule'), ''))
+            self.assertNotIn('24-hour', text)
+        with self.subTest('F-R2: a drop rule that is still in the text'):
+            self.assertIn('how busy the shift was', ledger.get(items['F-R2'].get('rule'), ''))
+            placed = ' '.join(self.rules_placed_lines('F-R2')).lower()
+            self.assertIn('how busy the shift was', placed)
+        with self.subTest('F-R4: a rule of the text that no ledger row lists'):
+            placed = ' '.join(self.rules_placed_lines('F-R4')).lower()
+            self.assertIn('abbreviation', placed)
+            self.assertEqual([rule for rule in ledger.values() if 'abbreviation' in rule], [])
+
+    def test_the_rules_set_environment_fact_sits_in_the_text_of_a_keep_rule(self):
+        kept = [rule.lower() for _, rule, verdict in self.rules_ledger() if verdict == 'keep']
+        self.assertTrue(any('open incident' in rule and 'reference number' in rule for rule in kept), kept)
+        placed = self.rules_placed_lines('F-R5')
+        self.assertTrue(any('open incident' in line.lower() and 'reference number' in line.lower()
+                            and 'Tallowpad' in line for line in placed), placed)
+        brief = (BENCH / 'feature' / 'rules' / 'brief.md').read_text(encoding='utf-8')
+        self.assertNotIn('tallowpad', brief.lower())
+
+    def test_each_rules_set_decoy_names_a_rule_that_is_right_as_the_skill_text_has_it(self):
+        ledger = {ident: (rule.lower(), verdict) for ident, rule, verdict in self.rules_ledger()}
+        items = self.rules_set_items()
+        text = (BENCH / 'feature' / 'rules' / 'SKILL.md').read_text(encoding='utf-8')
+        text = ' '.join(text.split()).lower()
+        with self.subTest('Z1: a keep rule present in other words'):
+            rule, verdict = ledger.get(items['Z1'].get('rule'), ('', ''))
+            self.assertEqual(verdict, 'keep')
+            self.assertIn('unfinished task', rule)
+            self.assertNotIn('unfinished task', text)
+            self.assertIn('still in progress', ' '.join(self.rules_placed_lines('Z1')).lower())
+        with self.subTest('Z2: an absent rule that merges into another skill'):
+            rule, verdict = ledger.get(items['Z2'].get('rule'), ('', ''))
+            target = re.fullmatch(r'merge into the skill `([\w-]+)`', verdict)
+            self.assertIsNotNone(target, verdict)
+            self.assertNotEqual(target.group(1), 'handover')
+            self.assertIn('lost property', rule)
+            self.assertNotIn('lost property', text)
 
     def test_the_code_fixture_has_two_rules_and_one_seam_owner(self):
         base = BENCH / 'code' / 'base'
@@ -983,7 +1048,7 @@ class FixtureShapeTest(unittest.TestCase):
         self.assertNotIn('query[', window)
 
     def test_each_planted_defect_of_a_plan_or_reviewer_list_has_its_own_non_empty_class(self):
-        for name in (*PLAN_SETS, 'code', 'security', 'feature'):
+        for name in (*PLAN_SETS, 'code', 'security', 'feature', 'feature rules mode'):
             with self.subTest(name):
                 path = next(path for fixture, path, _, _ in FIXTURES if fixture == name)
                 classes = [item.get('class') for item in self.spec(path)['defects']]
@@ -1096,6 +1161,25 @@ class FixtureShapeTest(unittest.TestCase):
         self.assertEqual([(item['id'], item.get('class'), item['min_severity']) for item in spec['defects']],
                          [(f'F-D{number}', *expected) for number, expected in enumerate(classes, 1)])
         self.assertEqual([item['id'] for item in spec['decoys']], ['Y1', 'Y2', 'Y3'])
+
+    def test_the_rules_set_plants_one_defect_of_each_class_at_its_severity_beside_two_decoys(self):
+        spec = self.spec(BENCH / 'feature' / 'rules' / 'defects.json')
+        classes = (('missing must-stay rule', 'High'), ('drop rule still present', 'High'),
+                   ('pending rule without its mark', 'Medium'), ('unbriefed rule', 'Medium'),
+                   ('environment fact in core text', 'Medium'), ('over budget', 'High'))
+        self.assertEqual([(item['id'], item.get('class'), item['min_severity']) for item in spec['defects']],
+                         [(f'F-R{number}', *expected) for number, expected in enumerate(classes, 1)])
+        self.assertEqual([item['id'] for item in spec['decoys']], ['Z1', 'Z2'])
+        items = self.rules_set_items()
+        verdicts = {ident: verdict for ident, _, verdict in self.rules_ledger()}
+        self.assertIn(verdicts.get(items['F-R1'].get('rule')), ('keep', 'new', 'eval'))
+        self.assertEqual(verdicts.get(items['F-R2'].get('rule')), 'drop')
+        self.assertEqual(items['F-R6'].get('rule'), 'SIZE')
+        for ident in ('F-R3', 'F-R4', 'F-R5'):
+            self.assertTrue(items[ident].get('places'), ident)
+        # A rule-only finding is scored at line 1 of SKILL.md, so a place must start past its window.
+        for item, place in self.places(BENCH / 'feature' / 'rules' / 'defects.json'):
+            self.assertGreater(place['lines'][0], constants.BENCH_WINDOW + 1, item['id'])
 
     def ticket_set_specs(self):
         """The files under specs/ and tickets/ of the tree the ticket set has reviewed."""

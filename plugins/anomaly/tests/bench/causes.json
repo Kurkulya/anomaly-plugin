@@ -50,8 +50,9 @@
     "F-R1": ["other", "rule-broken"],
     "F-R2": ["other", "rule-broken"],
     "F-R3": ["rule-broken", "other"],
-    "F-R4": ["other", "rule-broken"],
-    "F-R5": ["rule-broken", "layout"]
+    "F-R4": ["unstated-behaviour", "other"],
+    "F-R5": ["rule-broken", "other"],
+    "F-R6": ["rule-broken", "other"]
   },
   "feature-cumulative": {
     "F-D9": ["weak-test"]

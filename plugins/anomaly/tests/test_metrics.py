@@ -1047,6 +1047,19 @@ class UserCostTest(Base):
                 self.subagent('agent-1', sub_entries)
                 self.assertEqual(self.row_of(entries)['approvals'], count)
 
+    def test_a_result_without_a_string_id_is_a_stop_but_no_approval(self):
+        call = assistant(ts(0), 'm1', tools=[('t1', 'Bash', {'command': 'x'})])
+        good = result(ts(1), 't1', 'out', **decided('user_temporary'))
+        for name, ids in (('a list', {'tool_use_id': ['x']}), ('an object', {'tool_use_id': {'x': 'y'}}),
+                          ('no id', {})):
+            with self.subTest(name):
+                block = {'type': 'tool_result', 'content': 'out', **ids}
+                bad = user(ts(2), [block], **decided('user_temporary'))
+                row = self.row_of([call, good, bad, user(ts(3), 'go')])
+                self.assertEqual((row['approvals'], row['reply_min']), (1, 1.0))
+                self.assertEqual(self.row_of([bad])['approvals'], 0)
+                self.assertIsNone(self.row_of([user(ts(2), [block])])['approvals'])
+
 
 class RepeatedDialogResultTest(Base):
     def test_a_dialog_written_twice_gives_one_wait(self):

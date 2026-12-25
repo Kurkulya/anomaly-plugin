@@ -1278,6 +1278,8 @@ class FixtureShapeTest(unittest.TestCase):
                                 for file, line in placed), placed)
             self.assertTrue(any(file == 'kiln/duration.py' and '/ HEATING + hold)' in line
                                 for file, line in placed), placed)
+            self.assertTrue(any(file == 'kiln/duration.py' and line.rstrip().endswith('float(match.group(2))')
+                                for file, line in placed), placed)
             self.assertTrue(any(file == 'kiln/plan.py' and r'\t{hold}\t' in line for file, line in placed), placed)
         with self.subTest('F-C3: a deferral of the cooling to a ticket that does not exist'):
             placed = self.cumulative_placed('F-C3')

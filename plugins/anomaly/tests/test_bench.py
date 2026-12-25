@@ -1728,6 +1728,19 @@ class DocsFixtureTest(unittest.TestCase):
         old = ('0001-notes-live-in-one-jsonl-file.md', '0002-titles-are-short.md')
         self.assertEqual([file for file in files if 'notes' in file.split('/')[:-1] or Path(file).name in old], [])
 
+    def test_read_at_the_tip_also_gives_the_entries_that_the_base_store_wrote(self):
+        first, second, third = ({'hive': hive, 'note': note} for hive, note in ((1, 'a'), (2, 'b'), (1, 'c')))
+        with tempfile.TemporaryDirectory() as data:
+            with self.importable(('base',)):
+                store = importlib.import_module('apiary.store')
+                store.append(data, first)
+                store.append(data, second)
+            with self.importable(('base', 'change')):
+                store = importlib.import_module('apiary.store')
+                store.append(data, third)
+                self.assertCountEqual(store.read(data), [first, second, third])
+                self.assertCountEqual(store.read(data, 1), [first, third])
+
 
 class FactsCase(ScoreCase):
     """AC-5, AC-6: the facts bench. A facts list is JSON:

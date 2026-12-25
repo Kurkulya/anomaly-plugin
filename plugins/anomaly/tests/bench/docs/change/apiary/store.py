@@ -35,6 +35,7 @@ def append(folder, entry):
 
 
 def read(folder, hive=None):
-    """The entries of the log, of one hive or of all of them."""
+    """The entries of the log, of one hive or of all, with those of an older `inspections.jsonl`."""
+    old = [entry for entry in load(Path(folder) / 'inspections.jsonl') if hive is None or entry['hive'] == hive]
     paths = Path(folder).glob('hive-*.jsonl') if hive is None else [log_path(folder, hive)]
-    return [entry for path in sorted(paths) for entry in load(path)]
+    return old + [entry for path in sorted(paths) for entry in load(path)]

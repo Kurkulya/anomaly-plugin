@@ -578,6 +578,13 @@ class ErrorTest(ScoreCase):
                 write_text(path, json.dumps({'fixture': 'demo', 'defects': [defect('D7', **{'class': value})]}))
                 self.assert_error(self.score(path, self.write_run('x')), 'case.json', 'D7')
 
+    def test_a_holdout_value_that_is_not_true_or_false_names_the_file_and_the_field(self):
+        for name, value in (('a text', 'true'), ('a number', 1), ('a null', None)):
+            with self.subTest(name):
+                path = self.root / 'case.json'
+                write_text(path, json.dumps({'fixture': 'demo', 'defects': [defect('D1')], 'holdout': value}))
+                self.assert_error(self.score(path, self.write_run('x')), 'case.json', 'holdout')
+
     def test_a_finding_line_of_the_wrong_shape_names_the_file_and_the_line_number(self):
         run = self.write_run('fine', '- [High] a.py:11 - one dash only - fix: x - observed')
         self.assert_error(self.score(self.write_list([defect('D1')]), run), 'run1.txt:2')
@@ -642,6 +649,26 @@ class ErrorTest(ScoreCase):
 
     def test_a_failure_writes_nothing_to_standard_output(self):
         self.assertEqual(self.score(self.root / 'none.json', self.write_run('x'))[1], '')
+
+
+class HoldoutTest(ScoreCase):
+    def test_a_holdout_list_prints_the_totals_of_a_dev_list_with_no_id_and_no_place_of_a_false_high(self):
+        defects, decoys = [defect('D1'), defect('D2', file='b.py')], [defect('N1', file='decoy.py')]
+        run = self.write_run(finding('High', 'a.py', 11), finding('High', 'decoy.py', 11),
+                             finding('High', 'other.py', 1))
+
+        def printed(name, **extra):
+            code, out, err = self.score(self.write_list(defects, decoys, name, **extra), run)
+            self.assertEqual(code, 0, err)
+            return out.splitlines()
+
+        dev = printed('dev')
+        self.assertEqual(printed('marked-dev', holdout=False), dev)
+        self.assertEqual(printed('holdout', holdout=True), [
+            'fixture demo: 2 planted defects, 1 decoy',
+            'run 1: found 1, found at min severity 1, missed 1, false High 2, recall 50%, '
+            'precision 33% (1 of 3 findings)',
+            *dev[dev.index('median of 1 run'):]])
 
 
 def fixture_run(spec, severity=None):
@@ -2425,7 +2452,7 @@ class ReplayRefusalTest(ReplayCase):
                 self.assert_nothing_made()
 
     def test_replay_refuses_when_replay_home_profile_sets_non_replay_default_host(self):
-        """bench.py:1156 refuses with exit 2 when replay.home/profile.md sets default_host: antigravity."""
+        """bench.py:1164 refuses with exit 2 when replay.home/profile.md sets default_host: antigravity."""
         stops = '\n'.join(f'  {name}: auto' for name, _ in constants.USER_STOPS)
         write_text(self.home / 'profile.md', f'---\ndefault_host: antigravity\nuser_stops:\n{stops}\n---\n')
         stdout = json.dumps({'type': 'result', 'subtype': 'success', 'is_error': False, 'session_id': RUN_SESSION})

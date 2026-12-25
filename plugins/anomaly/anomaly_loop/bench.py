@@ -8,6 +8,8 @@ the file as the reviewed repository has it, the lines as the changed file has th
 them, security), `unverified: true` (found only by a finding marked unverified), a `class` (text,
 the defect class) and a `what` (free text); neither is used for matching. A decoy is correct code
 (for the plan fixture, correct text) that looks wrong: an `id`, `places` and/or a `rule`.
+The optional `holdout` (true or false, false when absent) marks a holdout set; a list without it is a dev set.
+For a holdout set the score prints totals only: no planted id, no decoy id and no place of a false High.
 
 A finding line is the one every agent prints (AC-55):
 `- [<severity>] <path>:<line> — <problem> — fix: <fix> — <observed|unverified>`; the line is split
@@ -194,6 +196,7 @@ class Fixture:
     name: str
     defects: tuple
     decoys: tuple
+    holdout: bool = False
 
 
 @dataclass(frozen=True)
@@ -340,7 +343,10 @@ def load_fixture(source):
     for ident in sorted(set(ids)):
         if ids.count(ident) > 1:
             raise RecordError(f'{source}: the id {ident} is used twice')
-    return Fixture(str(data.get('fixture') or source), groups['defects'], groups['decoys'])
+    holdout = data.get('holdout', False)
+    if not isinstance(holdout, bool):
+        raise RecordError(f'{source}: "holdout" is true or false')
+    return Fixture(str(data.get('fixture') or source), groups['defects'], groups['decoys'], holdout)
 
 
 def parse_findings(text, source):
@@ -417,19 +423,21 @@ def precision(run):
 
 def render(fixture, runs, answers):
     """The output lines: the fixture, one line for each run (false Highs indented under it), then the
-    median of each count, then, with `answers` (bench_run.load_answers), how many causes match."""
+    median of each count, then, with `answers` (bench_run.load_answers), how many causes match. For a
+    holdout fixture a run line names no missed id and no false High line follows it."""
     total = len(fixture.defects)
     lines = [f'fixture {fixture.name}: {flags.plural(total, "planted defect")}, '
              f'{flags.plural(len(fixture.decoys), "decoy")}']
     for position, run in enumerate(runs, start=1):
-        missed = f'missed {len(run.missed)}' + (f' ({", ".join(run.missed)})' if run.missed else '')
+        named = () if fixture.holdout else run.missed
+        missed = f'missed {len(run.missed)}' + (f' ({", ".join(named)})' if named else '')
         shown = ('precision n/a (0 findings)' if not run.findings
                  else f'precision {precision(run)}% '
                       f'({run.true_findings} of {run.findings} findings)')
         lines.append(f'run {position}: found {len(run.found)}, found at min severity {len(run.at_min)}, '
                      f'{missed}, false High {len(run.false_high)}, '
                      f'recall {recall(run, fixture)}%, {shown}')
-        for hit in run.false_high:
+        for hit in () if fixture.holdout else run.false_high:
             lines.append(f'  false High: {hit.finding.path}:{hit.finding.line}'
                          + (f' (decoy {hit.decoy})' if hit.decoy else ''))
 

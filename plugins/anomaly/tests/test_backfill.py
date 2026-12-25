@@ -134,11 +134,15 @@ class RebuildTest(BackfillCase):
         self.run_ok()
         self.assertEqual([row.get('lenses') for row in self.rows()], ['security=org-sec'])
 
-    def test_a_denied_call_with_a_count_the_cli_refuses_gives_no_row(self):
-        self.session([call(ts(1), 'c-1', worklog_add(ticket='01') + ' --fix-rounds two'), denied(ts(2), 'c-1'),
-                      call(ts(3), 'c-2', worklog_add(ticket='02') + ' --changed-lines=-1'), denied(ts(4), 'c-2')])
+    def test_a_count_that_does_not_parse_is_left_out_of_the_rebuilt_row_and_the_other_count_stays(self):
+        """The command is read before the shell expands it, so `"$n"` can have been a number when it ran."""
+        self.session([
+            call(ts(1), 'c-1', worklog_add(ticket='01') + ' --fix-rounds "$n" --changed-lines 140'),
+            denied(ts(2), 'c-1'),
+            call(ts(3), 'c-2', worklog_add(ticket='02') + ' --fix-rounds 2 --changed-lines=-1'), denied(ts(4), 'c-2')])
         self.run_ok()
-        self.assertEqual(self.rows(), [])
+        self.assertEqual({row['call']: (row.get('fix_rounds'), row.get('changed_lines')) for row in self.rows()},
+                         {'c-1': (None, 140), 'c-2': (2, None)})
 
     def test_each_denied_errno_of_the_set_1_13_30_is_rebuilt(self):
         """D-10 Amended."""

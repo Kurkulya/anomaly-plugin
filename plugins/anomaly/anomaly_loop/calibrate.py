@@ -364,7 +364,7 @@ def check_declarable(context, anomaly, approved):
     if gate:
         raise RecordError(f'{label}: {anomaly.category} is a workflow category, score {anomaly.score}; {gate}')
     current = anomaly.experiment
-    if current is not None and not addenda.has_verdict(current) and anomaly.fixed_by.strip():
+    if current is not None and not records.has_verdict(current) and anomaly.fixed_by.strip():
         raise RecordError(in_flight_text(label, anomaly))
     if changes_this_plugin(context, anomaly.target) and not approved:
         raise RecordError(f'{label}: {anomaly.target} is part of this plugin; change it only after the '
@@ -380,7 +380,7 @@ def archive_for_declare(home, anomaly):
     label = f'experiment for {anomaly.signature}'
     path = addenda.addendum_file(home, anomaly)
     if path is not None and addenda.tagged_line(path, anomaly.signature) is not None:
-        if not addenda.has_verdict(current):
+        if not records.has_verdict(current):
             raise RecordError(in_flight_text(label, anomaly))
         held = addenda.home_relative(home, path)
         raise RecordError(f'{label}: {held} still holds the line of the last experiment; '
@@ -862,7 +862,7 @@ def run_drop(args, environ):
         raise RecordError(f'{label}: no addenda line is tagged with {anomaly.signature} in the file its fix names '
                           f'({anomaly.fixed_by or "none"})')
     experiment = anomaly.experiment
-    if not addenda.has_verdict(experiment):
+    if not records.has_verdict(experiment):
         check_by = (experiment.check_by if experiment else '') or '?'
         raise RecordError(f'{label}: the experiment has no verdict yet; an experiment ends with a verdict, so judge '
                           f'it with `calibrate verify` once its check date {check_by} has come')

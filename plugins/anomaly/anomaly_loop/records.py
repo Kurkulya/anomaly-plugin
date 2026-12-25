@@ -355,6 +355,12 @@ def closed(anomalies):
     return [a for a in anomalies if not a.active]
 
 
+def has_verdict(experiment):
+    """True when the experiment has a verdict. A blank or `inconclusive` result is none: the experiment is still
+    in flight (ADR-0002), so its line is not dropped yet."""
+    return experiment is not None and experiment.result not in ('', 'inconclusive')
+
+
 def is_due(anomaly, today):
     """True when the anomaly has an experiment whose check_by date is `today` or earlier, that
     has no result yet, and whose fix has been made (`fixed_by` is set): an experiment is declared

@@ -14,6 +14,9 @@ METRIC_NAMES (case and outer spaces do not matter; anything else is refused):
     counts once, and a light-path build in a unit with no ticket number counts as one. By the
     statistic of active minutes. A session with no merged ticket has no value: it is left out, never
     read as 0. Registered here only, not a digest trend;
+  - `fix rounds per ticket`: the mean `fix_rounds` of the merged tickets of the work-unit `build` lines
+    (worklog.merged_counts: the last line of a ticket counts). Its sides hold tickets, not sessions (see
+    Ticket sides); a ticket without a count is left out, never read as 0. Registered here only, not a digest trend;
   - `model-weighted tokens per dispatch <agent>`, for any agent name (kept in its case): the agent's
     `model_weighted_by_agent` (each API call's weighted tokens times its model's factor,
     constants.MODEL_FACTORS) divided by its `subagents.by_type` count, by the statistic of weighted
@@ -38,13 +41,21 @@ judged on a sighting metric only from first_judgeable_fix_day on (the backlog's 
 BASELINE_DAYS); before that, an experiment that would be inconclusive says the backlog does not
 cover the baseline.
 
+Ticket sides (`fix rounds per ticket`). The days are those of trends.fix_window_days. Before holds the tickets
+merged in the BASELINE_DAYS days before the fix day; after holds the tickets merged since, of a unit whose first
+line in the file is dated after the fix day. Any other ticket, and one without a readable date, is on neither side.
+The experiment's kind and skill do not filter tickets. The value of a side is the mean over its counted tickets
+(n), and chance alone shuffles whole work units between the sides. With fewer than VERDICT_MIN_TICKETS counted
+tickets or VERDICT_MIN_UNITS units that hold them on a side, the reading is unknown and real_change is not asked.
+The `tickets:` line shows the share with 2 or more fix rounds and the median changed lines of each side.
+
 Verdict (ADR-0002, its gate replaced by ADR-0009). Sessions are split by trends.fix_windows: the
 BASELINE_DAYS days before the fix day against the days after it, only sessions of the experiment's
 kind when it has one; for a switch-over (an experiment with a `skill`) the sessions that did not run
 the new skill against those since the fix that ran it and no other build skill, fall-backs counted
 apart (trends.fix_windows, ADR-0013). Each reading carries the trends.Change of its two windows;
-what a real change is, and when a reading is unknown, is decided by trends.real_change alone (see
-there). Weighted tokens below means any tokens metric (is_token_metric). Here the
+what a real change is, and when a reading is unknown, is decided by trends.real_change (see
+there), and for ticket sides first by their own limits (above). Weighted tokens below means any tokens metric (is_token_metric). Here the
 primary, and active minutes read next to weighted tokens, are tested both ways (permutation.TWO_WAY),
 and the guard as a rise only (permutation.WORSE): a guard that fell, or that stayed at 0, is never
 worse. A sighting metric tests the per-session counts; sightings that belong to no session of the
@@ -83,13 +94,15 @@ rare-event primary, SHARED_GUARD_RULE for an inconclusive from a shared guard), 
 """
 from collections import Counter, namedtuple
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import date, timedelta
+from itertools import chain
 from math import ceil
-from statistics import fmean
+from statistics import fmean, median
 
 from . import permutation, ports, records, trends, worklog
 from .constants import (ALARM_GUARDS, BASELINE_DAYS, CATEGORIES, GUARD_MIN_SIGHTINGS, QUALITY_GUARDS, RARE_EVENT_RULE,
-                        REVIEWERS_KEY, SECURITY_LENS, SECURITY_REVIEWER, SHARED_GUARD_NAMES, SHARED_GUARD_RULE, VERDICT_RULE)
+                        REVIEWERS_KEY, SECURITY_LENS, SECURITY_REVIEWER, SHARED_GUARD_NAMES, SHARED_GUARD_RULE,
+                        VERDICT_MIN_TICKETS, VERDICT_MIN_UNITS, VERDICT_RULE)
 from .files import RecordError
 
 SIGHTINGS_SINCE_FIX = 'sightings since the fix'
@@ -97,6 +110,8 @@ THIN_TEXT = f'rose by fewer than {GUARD_MIN_SIGHTINGS} sightings'
 TIME, TOKENS = 'active minutes', 'weighted tokens'
 TOKENS_WITHOUT_SECURITY = 'weighted tokens without security'
 MINUTES_PER_TICKET = 'active minutes per merged ticket'
+FIX_ROUNDS_PER_TICKET = 'fix rounds per ticket'
+TICKETS_UNDER_LIMIT = f'fewer than {VERDICT_MIN_TICKETS} tickets or {VERDICT_MIN_UNITS} units on a side'
 PER_DISPATCH = 'model-weighted tokens per dispatch'   # the metric name is this and an agent name
 TOKEN_NAMES = (TOKENS, TOKENS_WITHOUT_SECURITY)   # read with active minutes beside them; shown shortened
 
@@ -109,11 +124,13 @@ class Metric:
     copied from trends.METRICS, a sighting metric's is the mean (the rate). `samples(context, anomaly,
     rows, days)` gives the trends.Window of the sessions `rows` that started in the window `days`
     (first day, last day), and `read` turns it into the window's trends.Sample. `per_session` is True
-    for a metric read from each session's row, False for one that counts sightings. Fewer is better."""
+    for a metric read from each session's row. `per_ticket` is True for one read from merged tickets: it has no
+    `samples`, ticket_reading reads it. A metric that is neither counts sightings. Fewer is better."""
     name: str
     statistic: object
     samples: object
     per_session: bool
+    per_ticket: bool = False
 
     def read(self, context, anomaly, rows, days):
         return trends.sample(self.statistic, self.samples(context, anomaly, rows, days))
@@ -163,14 +180,19 @@ def weighted_without_security(row, agent=SECURITY_REVIEWER):
     return total - security
 
 
-def merged_by_session(home):
-    """Session id -> how many distinct merged tickets the work-unit lines in home give the session: per
-    unit (feature), worklog.merged_tickets of the session's lines, with the unit ad-hoc by all its lines."""
+def lines_by_unit(home):
+    """Work unit (feature) -> its work-unit lines in home, in file order."""
     units = {}
     for line in records.load_work_units(home):
         units.setdefault(line.get('feature'), []).append(line)
+    return units
+
+
+def merged_by_session(home):
+    """Session id -> how many distinct merged tickets the work-unit lines in home give the session: per
+    unit (feature), worklog.merged_tickets of the session's lines, with the unit ad-hoc by all its lines."""
     counts = Counter()
-    for lines in units.values():
+    for lines in lines_by_unit(home).values():
         adhoc, sessions = worklog.is_adhoc(lines), {}
         for line in lines:
             sessions.setdefault(line.get('session'), []).append(line)
@@ -188,6 +210,54 @@ def minutes_per_ticket(context, anomaly, rows, days):
         merged, minutes = tickets.get(row.get('session_id')), trends.active_minutes(row)
         return None if not merged or minutes is None else minutes / merged
     return trends.Window(trends.measured(rows, measure))
+
+
+def ticket_sides(home, fix_day, today):
+    """(before, since): for each side one list per work unit of its worklog.MergedTicket records on that side
+    (Ticket sides in the module doc)."""
+    (first, last), (start, end) = trends.fix_window_days(fix_day, today)
+    before, since = [], []
+    for lines in lines_by_unit(home).values():
+        began = lines[0].get('date')
+        new = records.is_date(began) and date.fromisoformat(began) > fix_day
+        tickets = worklog.merged_counts(lines)
+        before.append([t for t in tickets if t.day and first <= t.day <= last])
+        since.append([t for t in tickets if new and t.day and start <= t.day <= end])
+    return before, since
+
+
+def mean_of_units(units):
+    """The mean over all tickets of `units`, each a tuple of its tickets' fix rounds."""
+    return fmean(chain.from_iterable(units))
+
+
+def ticket_samples(side):
+    """Two trends.Samples of one side of ticket_sides, with the same value: one with a value per counted ticket
+    (n = tickets, shown) and one with a tuple per unit that has any (n = units, tested)."""
+    units = tuple(held for unit in side if (held := tuple(t.fix_rounds for t in unit if t.fix_rounds is not None)))
+    tickets = trends.sample(fmean, trends.Window(tuple(chain.from_iterable(units))))
+    return tickets, tickets._replace(values=units)
+
+
+def ticket_facts(sides):
+    """The TicketFacts of the two sides of ticket_sides."""
+    counted = [[t for unit in side for t in unit if t.fix_rounds is not None] for side in sides]
+    shares = [sum(t.fix_rounds >= 2 for t in side) / len(side) if side else None for side in counted]
+    changed = [[t.changed_lines for t in side if t.changed_lines is not None] for side in counted]
+    left_out = sum(t.fix_rounds is None for side in sides for unit in side for t in unit)
+    return TicketFacts(shares, [median(values) if values else None for values in changed], left_out)
+
+
+def ticket_reading(context, name, fix_day, direction):
+    """(Reading, TicketFacts) of the ticket metric `name` around `fix_day`; under the limits the reading is
+    unknown with TICKETS_UNDER_LIMIT, else trends.real_change tests the units."""
+    sides = ticket_sides(context.home, fix_day, context.today)
+    (before, before_units), (after, after_units) = map(ticket_samples, sides)
+    if min(before.n, after.n) < VERDICT_MIN_TICKETS or min(before_units.n, after_units.n) < VERDICT_MIN_UNITS:
+        change, why = trends.Change(trends.UNKNOWN, None, False), TICKETS_UNDER_LIMIT
+    else:
+        change, why = trends.real_change(before_units, after_units, mean_of_units, direction), None
+    return Reading(name, before, after, None, change, why), ticket_facts(sides)
 
 
 def per_agent_number(row, field, agent):
@@ -274,6 +344,7 @@ REGISTRY = {metric.name: metric for metric in (
       for label, measure, statistic in trends.METRICS),
     Metric(TOKENS_WITHOUT_SECURITY, STATISTICS[TOKENS], tokens_without_security, per_session=True),
     Metric(MINUTES_PER_TICKET, STATISTICS[TIME], minutes_per_ticket, per_session=True),
+    Metric(FIX_ROUNDS_PER_TICKET, fmean, None, per_session=False, per_ticket=True),
     Metric(SIGHTINGS_SINCE_FIX, fmean, sighting_metric(own_sightings), per_session=False),
     *(Metric(f'{category} sightings', fmean, sighting_metric(category_sightings(category)), per_session=False)
       for category in CATEGORIES),
@@ -326,7 +397,8 @@ def experiment_skill(anomaly):
 
 def is_sighting_metric(name):
     """True for a registered metric that counts sightings (its baseline needs the backlog)."""
-    return not resolve_metric(name).per_session
+    metric = resolve_metric(name)
+    return not (metric.per_session or metric.per_ticket)
 
 
 def backlog_start(context):
@@ -375,17 +447,24 @@ def sighting_counts(context, lines, rows, days, kind, skill=''):
 
 # ---------- the verdict ----------
 
-Reading = namedtuple('Reading', 'name before after sightings change')
-Reading.__doc__ = ('One metric around a fix: before and after are trends.Sample windows; sightings is '
+Reading = namedtuple('Reading', 'name before after sightings change why', defaults=(None,))
+Reading.__doc__ = ('One metric around a fix: before and after are trends.Sample windows (for a ticket metric, of '
+                   'one value per counted ticket); sightings is '
                    'the number counted since the fix for a sighting metric, else None. For a reading judged '
-                   'by the permutation test, change is the trends.Change of the windows (trends.real_change); '
-                   'else None.')
+                   'by the permutation test, change is the trends.Change of the windows (trends.real_change, '
+                   'or unknown under the ticket limits); else None. why is the reason of an unknown reading '
+                   'under the ticket limits, else None (trends.why_unknown gives it).')
+TicketFacts = namedtuple('TicketFacts', 'shares medians left_out')
+TicketFacts.__doc__ = ('What the `tickets:` line shows: (before, since) shares of counted tickets with 2 or more '
+                       'fix rounds and medians of their changed lines (None without any), and the tickets of both '
+                       'sides left out for lack of a fix-round count.')
 Verdict = namedtuple('Verdict', 'result reason readings sightings_since fix_day_sightings fall_backs no_factor '
-                     'no_meta', defaults=(None, None, None))
+                     'no_meta tickets', defaults=(None, None, None, None))
 Verdict.__doc__ = ('The result and reason, the Readings, the sightings counts, for a switch-over the number '
                    'of fall-back sessions (in neither side), else None, and for a model-weighted tokens per '
                    'dispatch primary the number of sessions in the two windows left out for a call on a model '
-                   'with no factor (no_factor) and for a spawn without .meta.json (no_meta), else None.')
+                   'with no factor (no_factor) and for a spawn without .meta.json (no_meta), else None; for a '
+                   'ticket metric, its TicketFacts (tickets), else None.')
 
 
 def is_rare_event(name):
@@ -394,7 +473,7 @@ def is_rare_event(name):
 
 
 def compare(reading):
-    """`better`, `worse` or `same`, or `unknown` without enough sessions: the state of the reading's
+    """`better`, `worse` or `same`, or `unknown` without enough data: the state of the reading's
     trends.Change, with the direction of the shown change for a real one. A reading without a Change
     (the rare-event primary) is judged by recurrence, not by this."""
     state = reading.change.state
@@ -513,7 +592,7 @@ def judge(primary, guard, time=None, kind='', peers=()):
         return 'inconclusive', f'{TIME} cannot be judged yet: {why}; time comes before tokens{note}'
     for reading, look in ((primary, looks['primary']), (guard, looks['guard'])):
         if look == 'unknown':
-            why = trends.why_unknown(reading.before, reading.after)
+            why = reading.why or trends.why_unknown(reading.before, reading.after)
             return 'inconclusive', f'{reading.name} cannot be judged yet: {why}{note}'
     return 'inconclusive', f'{primary.name} is {trends.NOT_MOVED}{note}'
 
@@ -539,12 +618,16 @@ def verdict(context, anomaly):
     metrics = [primary, guard] + ([REGISTRY[TIME]] if is_token_metric(primary.name) and guard.name != TIME else [])
     before, after = trends.fix_windows(context, fix_day, experiment.kind, experiment.skill)
     before_days, after_days = trends.fix_window_days(fix_day, context.today, experiment.skill)
-    readings = []
+    readings, tickets = [], None
     for metric in metrics:
+        direction = permutation.WORSE if metric is guard else permutation.TWO_WAY
+        if metric.per_ticket:
+            reading, tickets = ticket_reading(context, metric.name, fix_day, direction)
+            readings.append(reading)
+            continue
         then = metric.read(context, anomaly, before, before_days)
         since = metric.read(context, anomaly, after, after_days)
         sightings = since.total if is_sighting_metric(metric.name) else None
-        direction = permutation.WORSE if metric is guard else permutation.TWO_WAY
         rare = metric is primary and is_rare_event(metric.name)
         tested = None if rare else trends.real_change(then, since, metric.statistic, direction)
         readings.append(Reading(metric.name, then, since, sightings, tested))
@@ -566,7 +649,7 @@ def verdict(context, anomaly):
     agent = per_dispatch_agent(primary.name)
     no_factor = None if agent is None else skipped_for_model(before + after, agent)
     no_meta = None if agent is None else skipped_for_spawn(before + after, agent)
-    return Verdict(result, f'{reason}; {rule}', readings, own, on_fix_day, skipped, no_factor, no_meta)
+    return Verdict(result, f'{reason}; {rule}', readings, own, on_fix_day, skipped, no_factor, no_meta, tickets)
 
 
 def fix_day_line(anomaly, found):
@@ -585,6 +668,8 @@ def fix_day_line(anomaly, found):
 def format_value(name, value):
     if value is None:
         return '-'
+    if name == FIX_ROUNDS_PER_TICKET:
+        return f'{value:.1f}'
     return trends.size(value) if is_token_metric(name) else trends.plain(value, REGISTRY[name].statistic)
 
 
@@ -600,7 +685,8 @@ def reading_line(reading, role):
     with enough sessions also the
     change (none from 0 to 0), the share of random splits (rounded up, so chance alone above
     its level never shows as the level or less), the verdict word, whether the tested
-    sessions moved against the shown change, and how many sightings were left out of the test."""
+    sessions moved against the shown change, and how many sightings were left out of the test.
+    An unknown reading under the ticket limits adds its `why`."""
     before, after = reading.before, reading.after
     line = (f'- {reading.name} ({role}): {format_value(reading.name, before.value)} (n={before.n}) before, '
             f'{format_value(reading.name, after.value)} (n={after.n}) since')
@@ -608,7 +694,7 @@ def reading_line(reading, role):
     if found is None:
         return f'{line}; {SIGHTINGS_SINCE_FIX}: {reading.sightings}'
     if found.state == trends.UNKNOWN:
-        return line
+        return f'{line}; {reading.why}' if reading.why else line
     text = trends.relative_change(after.value, before.value)
     line += f', {text}' if text else ''
     line += f'; {chance_percent(found.chance)}% of random splits change this much → {found.state}'
@@ -622,9 +708,21 @@ READING_ROLES = ('primary', 'guard', 'time before tokens')   # the role of each 
 WATCHED_ROLE = 'guard, watched by the quality alarm'   # the role of the guard reading when is_watched
 
 
+def tickets_line(facts):
+    """The `tickets:` line of a TicketFacts."""
+    before, since = (trends.shown(share, '{:.0%}'.format) for share in facts.shares)
+    then, now = (trends.shown(value, trends.plain) for value in facts.medians)
+    left_out = f'; left out, no fix-round count: {facts.left_out}' if facts.left_out else ''
+    return (f'- tickets: 2+ fix rounds {before} before, {since} since; median changed lines {then} before, '
+            f'{now} since{left_out}')
+
+
 def reading_lines(found):
     """reading_line of each reading of the Verdict `found`, with its role (READING_ROLES; the guard's is
-    WATCHED_ROLE when it is watched)."""
+    WATCHED_ROLE when it is watched), and after the primary's line the tickets_line of a ticket metric."""
     roles = [WATCHED_ROLE if role == 'guard' and is_watched(reading) else role
              for reading, role in zip(found.readings, READING_ROLES)]
-    return [reading_line(reading, role) for reading, role in zip(found.readings, roles)]
+    lines = [reading_line(reading, role) for reading, role in zip(found.readings, roles)]
+    if found.tickets:
+        lines.insert(1, tickets_line(found.tickets))
+    return lines

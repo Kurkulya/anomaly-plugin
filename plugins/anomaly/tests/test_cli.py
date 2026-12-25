@@ -1216,6 +1216,13 @@ class PlanReviewerTest(unittest.TestCase):
                                     [r'Invented paths', r'\bquotes?\b', r'\bsearch', r'found nothing'],
                                     'check 2 of plan-tickets.md does not say an invented-path finding quotes the search that found nothing')
 
+    def test_check_12_of_tickets_mode_makes_a_result_left_unstated_a_blocker_only_with_one_concrete_case(self):
+        text = self.text(self.TICKETS)
+        self.assertRegex(text, re.compile(r'^12\. Unstated results\.', re.M), 'plan-tickets.md has no numbered check 12 that starts `Unstated results.`')
+        assert_one_sentence_of_text(self, text, [r'^Unstated results\.', r'behaviour AC', r'result its test must assert', r'Blocker only when the finding names one concrete case',
+                                                 r'neither the AC nor a D-n or Amended line', r'doubt that names no concrete case is not a Blocker'],
+                                    'check 12 of plan-tickets.md does not make an unstated result a Blocker only for one concrete case that neither the AC nor a D-n or Amended line states')
+
     def test_tickets_mode_judges_blocker_reasons_and_shared_formats(self):
         text = self.text(self.TICKETS)
         assert_one_sentence_of_text(self, text, [r'\bblocker\b', r'\breason\b', r'\bnot (a )?valid\b|\binvalid\b', r'\bHigh\b'],
@@ -4814,11 +4821,11 @@ class ReuseLineTest(unittest.TestCase):
                                                  r'hit its Reuse: line does not name', r'\bMedium\b', r'no hit needs no line'],
                                     'check 11 of plan-tickets.md does not grep for an existing one, report an unnamed hit as Medium and need no line without a hit')
 
-    def test_the_report_item_of_plan_tickets_is_item_12_with_the_words_it_had_as_item_11(self):
+    def test_the_report_item_of_plan_tickets_is_item_13_with_the_words_it_had_as_item_12(self):
         text = self.TICKETS.read_text(encoding='utf-8')
-        self.assertRegex(text, re.compile(r'^12\. Report with specifics, propose no other plan, and say so when a check is clean\. '
+        self.assertRegex(text, re.compile(r'^13\. Report with specifics, propose no other plan, and say so when a check is clean\. '
                                           r'This gate runs last; only a Blocker stops it and the rest go in the handoff\.$', re.M),
-                         'plan-tickets.md has no item 12 with the words of the former report item')
+                         'plan-tickets.md has no item 13 with the words of the former report item')
 
     def test_the_plan_agent_medium_list_names_a_hit_that_reuse_does_not_name(self):
         assert_one_sentence_of_text(self, self.AGENT.read_text(encoding='utf-8'), [r'^Medium:', r'a hit that Reuse: does not name'],

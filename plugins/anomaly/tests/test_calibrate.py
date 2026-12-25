@@ -1021,6 +1021,14 @@ class FixCommandTest(CalibrateCase):
                                  fixed_by='', check_by='2026-10-25', kind='build', declared_on='2026-10-01')
         _, out, _ = self.cli('fix', '--signature', 'slow-check', '--ref', 'abc1234')
         self.assertIn(f'check by 2026-10-25 or after {constants.EXPERIMENT_CHECK_SESSIONS} build sessions', out)
+        for signature, kind, metric in (('by-tickets', 'build', 'fix rounds per ticket'),
+                                        ('by-tickets-no-kind', '', 'fix rounds per ticket'),
+                                        ('by-tickets-mixed-case', 'build', 'Fix  Rounds per ticket')):
+            with self.subTest(kind=kind, metric=metric):
+                write_experiment_anomaly(self.home, signature, metric=metric, guard='interrupts',
+                                         fixed_by='', check_by='2026-10-25', kind=kind, declared_on='2026-10-01')
+                _, out, _ = self.cli('fix', '--signature', signature, '--ref', 'abc1234')
+                self.assertIn('check by 2026-10-25 or after 40 counted tickets of 5 or more units', out)
 
     def test_a_blank_check_date_counts_from_the_fix_day(self):
         write_experiment_anomaly(self.home, 'slow-check', metric='interrupts', guard='rework sightings',

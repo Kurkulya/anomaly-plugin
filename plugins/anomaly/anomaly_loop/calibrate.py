@@ -63,10 +63,10 @@ from statistics import median
 from . import (addenda, alarm, denied, digest, files, flags, gitrepo, hosts, observe, privacy, profile, records, scans,
                trends, verdict, worklog)
 from .constants import (ADDENDA_DIR, ALARM_GUARDS, BASELINE_DAYS, COMMIT_SCOPE, EFFORTS, EXPERIMENT_CHECK_DAYS,
-                        EXPERIMENT_CHECK_SESSIONS, FIXED_BY_SEPARATOR, GUARD_HELP, IMPACT_RANGE, PLUGIN_CODE,
-                        QUALITY_GUARDS, RARE_EVENT_RULE, SESSION_KINDS, SHARED_GUARD_RULE, SIGHTING_MAX_CHARS,
-                        USAGE_DAYS, USAGE_FILE, USAGE_MEDIAN_MIN_LINES, USAGE_PCT_RANGE, VERDICT_RULE,
-                        WORKFLOW_CATEGORIES, WORKFLOW_MIN_SCORE)
+                        EXPERIMENT_CHECK_SESSIONS, EXPERIMENT_CHECK_TICKETS, FIXED_BY_SEPARATOR, GUARD_HELP,
+                        IMPACT_RANGE, PLUGIN_CODE, QUALITY_GUARDS, RARE_EVENT_RULE, SESSION_KINDS, SHARED_GUARD_RULE,
+                        SIGHTING_MAX_CHARS, USAGE_DAYS, USAGE_FILE, USAGE_MEDIAN_MIN_LINES, USAGE_PCT_RANGE,
+                        VERDICT_MIN_UNITS, VERDICT_RULE, WORKFLOW_CATEGORIES, WORKFLOW_MIN_SCORE)
 from .files import RecordError
 
 MERGED_HEADING = 'Merged'
@@ -640,8 +640,12 @@ def run_fix(args, environ):
                  f'{EXPERIMENT_CHECK_SESSIONS} {experiment.skill} sessions (the check date alone does not make a '
                  'switch-over due)', f'switch-over: {switch_over_text(experiment.kind, experiment.skill)}']
     else:
+        if verdict.is_fix_rounds_metric(experiment.metric):
+            after = f' or after {EXPERIMENT_CHECK_TICKETS} counted tickets of {VERDICT_MIN_UNITS} or more units'
+        else:
+            after = f' or after {EXPERIMENT_CHECK_SESSIONS} {experiment.kind} sessions' if experiment.kind else ''
         lines = [f'fixed: {", ".join(signatures)} · fixed_by {anomaly.fixed_by} · check by {experiment.check_by}'
-                 + (f' or after {EXPERIMENT_CHECK_SESSIONS} {experiment.kind} sessions' if experiment.kind else '')]
+                 + after]
     if skipped:
         lines.append(skipped)
     lines.append(observe.save_anomalies(home, today, anomalies, signatures,

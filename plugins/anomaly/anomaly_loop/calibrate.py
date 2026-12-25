@@ -499,6 +499,9 @@ def run_declare(args, environ):
     if kind not in ('',) + SESSION_KINDS:
         raise RecordError(f'{label}: kind {kind!r} must be one of {", ".join(SESSION_KINDS)}')
     skill = (args.skill if args.skill is not None else draft.skill).strip()
+    if skill and verdict.resolve_metric(metric).per_ticket:
+        raise RecordError(f'{label}: the metric {metric} takes no skill, got {skill} (clear a drafted one with '
+                          "--skill ''): a switch-over compares sessions, not tickets")
     build_skills = profile.build_skills(context.profile)
     if skill and kind != 'build':
         named = '--skill' if args.skill is not None else (f'the drafted skill {skill} (clear it with '

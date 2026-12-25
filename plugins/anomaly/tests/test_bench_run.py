@@ -786,6 +786,14 @@ class HoldoutOutputTest(RunCase):
         self.assertEqual(code, 0, err)
         self.assertEqual([line for line in [*dev, *out.splitlines()] if line.startswith('holdout looks')], [])
 
+    def test_the_looks_line_skips_a_row_with_no_call_time_and_dates_the_first_call_by_time_not_by_string(self):
+        earlier, later = '2026-10-25T00:30:00+02:00', '2026-10-24T23:45:00+00:00'
+        row = {'holdout': True, 'set': 'own set', 'fixture_sha': 'sha', 'found_ids': []}
+        no_call, naive = dict(row), {**row, 'call': '2026-10-01T10:00:00'}
+        history = [no_call, naive, {**row, 'call': later}, {**row, 'call': earlier}]
+        line = bench_run().looks_line(history, {'set': 'own set', 'fixture_sha': 'sha'})
+        self.assertEqual(line, 'holdout looks: 2 since 2026-10-25')
+
     def test_before_compares_with_the_latest_clean_call_of_the_old_agent_file(self):
         fixture_dir, old = self.own_set(holdout=True), self.old_plugin()
         self.holdout_call(fixture_dir, '2026-12-01T10:00:00+00:00', self.BOTH, plugin=old)

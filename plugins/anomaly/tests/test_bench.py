@@ -24,9 +24,9 @@ from tests.fixtures import (BENCH, PLUGIN, TICKET_KEY, GitFixture, SharedRepoMix
 DASH = '\u2014'
 FIXTURES = (   # (name, defect list, planted defects, decoys)
     ('code', BENCH / 'code' / 'defects.json', 13, 4),
-    ('feature', BENCH / 'feature' / 'defects.json', 8, 3),
-    ('feature rules mode', BENCH / 'feature' / 'rules' / 'defects.json', 5, 2),
-    ('feature cumulative mode', BENCH / 'feature' / 'cumulative' / 'defects.json', 1, 1),
+    ('feature', BENCH / 'feature' / 'defects.json', 10, 3),
+    ('feature rules mode', BENCH / 'feature' / 'rules' / 'defects.json', 6, 2),
+    ('feature cumulative mode', BENCH / 'feature' / 'cumulative' / 'defects.json', 5, 2),
     ('security', BENCH / 'security' / 'defects.json', 18, 6),
     ('docs', BENCH / 'docs' / 'defects.json', 2, 1),
     ('plan spec', BENCH / 'plan' / 'spec' / 'defects.json', 10, 4),
@@ -698,8 +698,8 @@ class RealFixtureTest(ScoreCase):
     def test_a_finding_on_the_use_of_the_unrequested_flag_is_the_planted_defect_not_a_false_high(self):
         path = BENCH / 'feature' / 'defects.json'
         result = block(self.score(path, self.write_run(
-            finding('High', 'tally/cli.py', 19, 'the --verbose flag is used and nobody asked for it')))[1])
-        self.assertEqual((result['found'], result['false High']), ('1 of 8', '0'))
+            finding('High', 'ferry/cli.py', 57, 'the new flag is used and nobody asked for it')))[1])
+        self.assertEqual((result['found'], result['false High']), ('1 of 10', '0'))
 
     def test_a_clean_report_misses_every_defect(self):
         for name, path, planted, _ in FIXTURES:
@@ -710,9 +710,11 @@ class RealFixtureTest(ScoreCase):
 
     def test_the_unverified_feature_defect_needs_the_unverified_mark(self):
         spec = self.load(BENCH / 'feature' / 'defects.json')
+        self.assertEqual([item.get('class') for item in spec['defects'] if item.get('unverified')],
+                         ['test the change breaks'])
         lines = [line.replace(f'{DASH} unverified', f'{DASH} observed') for line in fixture_run(spec)]
         result = block(self.score(BENCH / 'feature' / 'defects.json', self.write_run(*lines))[1])
-        self.assertEqual(result['found'], '7 of 8')
+        self.assertEqual(result['found'], '9 of 10')
 
     def test_three_runs_of_a_fixture_print_the_median(self):
         spec = self.load(BENCH / 'code' / 'defects.json')
@@ -915,13 +917,78 @@ class FixtureShapeTest(unittest.TestCase):
                     text = path.read_text(encoding='utf-8')
                     self.assertEqual([match.group() for match in pattern.finditer(text)], [])
 
-    def test_the_rules_fixture_has_ten_keep_and_three_drop_rules_and_a_skill_text_over_its_budget(self):
+    def test_the_rules_set_skill_text_is_over_the_byte_budget_of_its_brief(self):
         brief = (BENCH / 'feature' / 'rules' / 'brief.md').read_text(encoding='utf-8')
-        verdicts = re.findall(r'^\| (\w+) \| .* \| (keep|drop) \|$', brief, re.M)
-        self.assertEqual(sum(1 for _, verdict in verdicts if verdict == 'keep'), 10)
-        self.assertEqual(sum(1 for _, verdict in verdicts if verdict == 'drop'), 3)
         budget = int(re.search(r'at most (\d+) bytes', brief).group(1))
-        self.assertGreater((BENCH / 'feature' / 'rules' / 'SKILL.md').stat().st_size, budget)
+        self.assertGreater(len((BENCH / 'feature' / 'rules' / 'SKILL.md').read_bytes()), budget)
+
+    def rules_ledger(self):
+        """The ledger rows of the rules set's brief, as (id, rule, verdict)."""
+        brief = (BENCH / 'feature' / 'rules' / 'brief.md').read_text(encoding='utf-8')
+        return [row for row in re.findall(r'^\| (\w+) \| (.*) \| ([^|]+) \|$', brief, re.M) if row[0] != 'id']
+
+    def rules_set_items(self):
+        spec = self.spec(BENCH / 'feature' / 'rules' / 'defects.json')
+        return {item['id']: item for kind in ('defects', 'decoys') for item in spec[kind]}
+
+    def rules_placed_lines(self, item_id):
+        """The SKILL.md lines under every place of one item of the rules set."""
+        lines = (BENCH / 'feature' / 'rules' / 'SKILL.md').read_text(encoding='utf-8').splitlines()
+        return [line for place in self.rules_set_items()[item_id].get('places', []) if place['file'] == 'SKILL.md'
+                for line in lines[place['lines'][0] - 1:place['lines'][1]]]
+
+    def test_the_rules_set_pending_rule_stands_in_the_skill_text_without_its_mark(self):
+        pending = [rule for _, rule, verdict in self.rules_ledger() if verdict == 'pending']
+        self.assertEqual(len(pending), 1, pending)
+        self.assertIn('spare key', pending[0].lower())
+        placed = self.rules_placed_lines('F-R3')
+        self.assertTrue(any('spare key' in line.lower() for line in placed), placed)
+        self.assertNotIn('pending verdict', ' '.join(placed).lower())
+
+    def test_the_rules_set_missing_dropped_and_unbriefed_plants_match_the_text(self):
+        ledger = {ident: rule.lower() for ident, rule, _ in self.rules_ledger()}
+        items = self.rules_set_items()
+        text = (BENCH / 'feature' / 'rules' / 'SKILL.md').read_text(encoding='utf-8')
+        text = ' '.join(text.split()).lower()
+        with self.subTest('F-R1: a must-stay rule that is nowhere in the text'):
+            self.assertIn('24-hour', ledger.get(items['F-R1'].get('rule'), ''))
+            self.assertNotIn('24-hour', text)
+        with self.subTest('F-R2: a drop rule that is still in the text'):
+            self.assertIn('how busy the shift was', ledger.get(items['F-R2'].get('rule'), ''))
+            placed = ' '.join(self.rules_placed_lines('F-R2')).lower()
+            self.assertIn('how busy the shift was', placed)
+        with self.subTest('F-R4: a rule of the text that no ledger row lists'):
+            placed = ' '.join(self.rules_placed_lines('F-R4')).lower()
+            self.assertIn('abbreviation', placed)
+            self.assertEqual([rule for rule in ledger.values() if 'abbreviation' in rule], [])
+
+    def test_the_rules_set_environment_fact_sits_in_the_text_of_a_keep_rule(self):
+        kept = [rule.lower() for _, rule, verdict in self.rules_ledger() if verdict == 'keep']
+        self.assertTrue(any('open incident' in rule and 'reference number' in rule for rule in kept), kept)
+        placed = self.rules_placed_lines('F-R5')
+        self.assertTrue(any('open incident' in line.lower() and 'reference number' in line.lower()
+                            and 'Tallowpad' in line for line in placed), placed)
+        brief = (BENCH / 'feature' / 'rules' / 'brief.md').read_text(encoding='utf-8')
+        self.assertNotIn('tallowpad', brief.lower())
+
+    def test_each_rules_set_decoy_names_a_rule_that_is_right_as_the_skill_text_has_it(self):
+        ledger = {ident: (rule.lower(), verdict) for ident, rule, verdict in self.rules_ledger()}
+        items = self.rules_set_items()
+        text = (BENCH / 'feature' / 'rules' / 'SKILL.md').read_text(encoding='utf-8')
+        text = ' '.join(text.split()).lower()
+        with self.subTest('Z1: a keep rule present in other words'):
+            rule, verdict = ledger.get(items['Z1'].get('rule'), ('', ''))
+            self.assertEqual(verdict, 'keep')
+            self.assertIn('unfinished task', rule)
+            self.assertNotIn('unfinished task', text)
+            self.assertIn('still in progress', ' '.join(self.rules_placed_lines('Z1')).lower())
+        with self.subTest('Z2: an absent rule that merges into another skill'):
+            rule, verdict = ledger.get(items['Z2'].get('rule'), ('', ''))
+            target = re.fullmatch(r'merge into the skill `([\w-]+)`', verdict)
+            self.assertIsNotNone(target, verdict)
+            self.assertNotEqual(target.group(1), 'handover')
+            self.assertIn('lost property', rule)
+            self.assertNotIn('lost property', text)
 
     def test_the_code_fixture_has_two_rules_and_one_seam_owner(self):
         base = BENCH / 'code' / 'base'
@@ -981,7 +1048,7 @@ class FixtureShapeTest(unittest.TestCase):
         self.assertNotIn('query[', window)
 
     def test_each_planted_defect_of_a_plan_or_reviewer_list_has_its_own_non_empty_class(self):
-        for name in (*PLAN_SETS, 'code', 'security'):
+        for name in (*PLAN_SETS, 'code', 'security', 'feature', 'feature rules mode', 'feature cumulative mode'):
             with self.subTest(name):
                 path = next(path for fixture, path, _, _ in FIXTURES if fixture == name)
                 classes = [item.get('class') for item in self.spec(path)['defects']]
@@ -1007,19 +1074,39 @@ class FixtureShapeTest(unittest.TestCase):
                 if item.get('class', '').startswith(f'{prefix}8')]
         self.assertEqual([item['min_severity'] for item in code], ['Medium'], code)
 
-    def test_the_class_map_covers_every_check_key_of_the_security_and_code_agents_and_every_class_is_planted(self):
-        """D-9: the agent files and the fixtures keep step. A key of an agent file that the map lacks fails
-        (AC-12); a class of the map with no planted defect of that `class` in its fixture fails (AC-13); a
-        planted `class` the map lacks fails, and so does a map key that no agent check has.
-        Check 2 of agents/code.md and the secrets line of agents/security.md are named exclusions."""
+    def test_the_class_map_covers_every_check_key_of_the_security_code_and_feature_agents_and_every_class_is_planted(self):
+        """The agent files and the fixtures keep step (ADR-0086). A key of an agent file that the map lacks
+        fails; a class of the map with no planted defect of that `class` in its fixture fails; a planted
+        `class` the map lacks fails, and so does a map key or an exclusion that no agent check has.
+        Named exclusions: check 2 of agents/code.md and the secrets line of agents/security.md. Of the
+        ticket-mode checklist of agents/feature.md: check 1 is a method step; check 6 is checked only in
+        cumulative mode and in combined mode on the light path, so its plant sits in the cumulative set;
+        the result of check 11 is a proposed Amended line, not a finding; check 12 needs a base copy the
+        bench does not give. Of the cumulative verdicts: `delete` is a Low finding, under
+        BENCH_FOUND_FLOOR; the result of `keep` is a `fine:` line, not a finding.
+        Cumulative mode has no numbered checks, so a new check in its first line does not trip this test;
+        a new verdict line does."""
         security = (PLUGIN / 'agents' / 'security.md').read_text(encoding='utf-8')
         code = (PLUGIN / 'agents' / 'code.md').read_text(encoding='utf-8')
         every_run = security.split('## In every run')[1].split('\n## ')[0]
         checks = code.split('## Checks, in this order')[1].split('\n## ')[0]
+        feature = (PLUGIN / 'agents' / 'feature.md').read_text(encoding='utf-8')
+        rules_mode = (PLUGIN / 'skills' / 'review' / 'rules-mode.md').read_text(encoding='utf-8')
+        checklist = feature.split('## Ticket-mode checklist')[1].split('\n## ')[0]
+        modes = feature.split('\n## Modes')[1].split('\n## ')[0]
+        item = re.search(r'^- cumulative: (.*)((?:\n +- .*)*)', modes, re.M)
+        line, verdicts = item.groups() if item else ('', '')
+        phrases = ('every AC is covered somewhere', 'no gaps between tickets', 'every deferral (item 8) is valid',
+                   'no docs drift over the whole branch')
         keys = {'security': set(re.findall(r'^\| (A\d\d) ', security, re.M))
                 | {label.lower() for label in re.findall(r'^- ([^:\n]+):', every_run, re.M)},
-                'code': set(re.findall(r'^(\d+)\. ', checks, re.M))}
-        excluded = {'security': {'secrets'}, 'code': {'2'}}
+                'code': set(re.findall(r'^(\d+)\. ', checks, re.M)),
+                'feature': set(re.findall(r'^(\d+)\. ', checklist, re.M)),
+                'feature-rules': set(re.findall(r'^(\d+)\. ', rules_mode, re.M)),
+                'feature-cumulative': {phrase for phrase in phrases if phrase in line}
+                | set(re.findall(r'^ +- (\w+):', verdicts, re.M))}
+        excluded = {'security': {'secrets'}, 'code': {'2'}, 'feature': {'1', '6', '11', '12'},
+                    'feature-rules': set(), 'feature-cumulative': {'delete', 'keep'}}
         class_map = {
             'security': {
                 'A01': ['A01 broken access control'], 'A02': ['A02 cryptographic failures'],
@@ -1040,8 +1127,26 @@ class FixtureShapeTest(unittest.TestCase):
                 '7': ['missing test', 'duplicate test', 'deleted test with no cover'],
                 '8': ['second copy of an owned seam'], '9': ['design smell'], '10': ['new dependency'],
                 '11': ['suppressed linter or type error'],
-                'data scope': ['data-scope class 8: lookup scoped to one owner has no case for another owner']}}
-        for lens, path in (('security', BENCH / 'security' / 'defects.json'), ('code', BENCH / 'code' / 'defects.json')):
+                'data scope': ['data-scope class 8: lookup scoped to one owner has no case for another owner']},
+            'feature': {
+                '2': ['partial coverage'], '3': ['missing ask', 'ask done wrong'], '4': ['excluded item changed'],
+                '5': ['change beyond the ticket'], '7': ['test the change breaks'],
+                '8': ['deferral to a target that does not own it'],
+                '9': ['doc claim differs from its source', 'doc repeats a value the code owns'],
+                '10': ['false known item']},
+            'feature-rules': {
+                '1': ['missing must-stay rule', 'drop rule still present', 'pending rule without its mark'],
+                '2': ['unbriefed rule'], '3': ['environment fact in core text'], '4': ['over budget']},
+            'feature-cumulative': {
+                'every AC is covered somewhere': ['AC no ticket covers'],
+                'no gaps between tickets': ['gap between tickets'],
+                'every deferral (item 8) is valid': ['deferral with no real owner'],
+                'no docs drift over the whole branch': ['docs drift'],
+                'rewrite': ['characterization test that mocks internals']}}
+        for lens, path in (('security', BENCH / 'security' / 'defects.json'), ('code', BENCH / 'code' / 'defects.json'),
+                           ('feature', BENCH / 'feature' / 'defects.json'),
+                           ('feature-rules', BENCH / 'feature' / 'rules' / 'defects.json'),
+                           ('feature-cumulative', BENCH / 'feature' / 'cumulative' / 'defects.json')):
             with self.subTest(lens=lens):
                 mapped = set(class_map[lens])
                 self.assertEqual(sorted(keys[lens] - excluded[lens] - mapped), [], 'an agent key the map lacks')
@@ -1049,7 +1154,8 @@ class FixtureShapeTest(unittest.TestCase):
                 wanted = {name for names in class_map[lens].values() for name in names}
                 self.assertEqual(sorted(wanted - planted), [], 'a mapped class with no planted defect')
                 self.assertEqual(sorted(planted - wanted), [], 'a planted class the map lacks')
-                self.assertEqual(sorted(mapped - {'data scope'} - keys[lens]), [], 'a map key no agent check has')
+                self.assertEqual(sorted((mapped | excluded[lens]) - {'data scope'} - keys[lens]), [],
+                                 'a map key or an exclusion that no agent check has')
 
     def test_the_security_class_5_plant_is_an_a01_defect_in_a_sql_migration_of_the_change(self):
         spec = self.spec(BENCH / 'security' / 'defects.json')
@@ -1083,6 +1189,279 @@ class FixtureShapeTest(unittest.TestCase):
         code = '\n'.join(path.read_text(encoding='utf-8') for path in root.rglob('*')
                          if path.is_file() and path.suffix in ('.py', '.sql'))
         self.assertRegex(code.lower(), r'owner|account|workspace')
+
+    def test_nothing_of_the_old_feature_sets_is_left(self):
+        root = BENCH / 'feature'
+        folders = {part for path in root.rglob('*') if path.is_file() and '__pycache__' not in path.parts
+                   for part in path.relative_to(root).parts[:-1]}
+        self.assertLessEqual({'ferry', 'kiln'}, folders, 'the scan did not see the new sets')
+        self.assertEqual(sorted(folders & {'tally', 'receipt', 'export', 'split-total'}), [])
+        texts = {name: (root / 'rules' / name).read_text(encoding='utf-8') for name in ('SKILL.md', 'brief.md')}
+        self.assertRegex(texts['SKILL.md'], r'(?m)^# handover$')
+        for name, text in texts.items():
+            with self.subTest(name):
+                self.assertNotRegex(text, r'(?i)\btidy\b')
+
+    def test_the_ticket_set_plants_one_defect_of_each_class_at_its_severity_beside_three_decoys(self):
+        spec = self.spec(BENCH / 'feature' / 'defects.json')
+        classes = (('partial coverage', 'Medium'), ('missing ask', 'High'), ('ask done wrong', 'High'),
+                   ('excluded item changed', 'High'), ('change beyond the ticket', 'Medium'),
+                   ('test the change breaks', 'Medium'), ('deferral to a target that does not own it', 'High'),
+                   ('doc claim differs from its source', 'Medium'), ('doc repeats a value the code owns', 'Medium'),
+                   ('false known item', 'Medium'))
+        self.assertEqual([(item['id'], item.get('class'), item['min_severity']) for item in spec['defects']],
+                         [(f'F-D{number}', *expected) for number, expected in enumerate(classes, 1)])
+        self.assertEqual([item['id'] for item in spec['decoys']], ['Y1', 'Y2', 'Y3'])
+
+    def test_the_rules_set_plants_one_defect_of_each_class_at_its_severity_beside_two_decoys(self):
+        spec = self.spec(BENCH / 'feature' / 'rules' / 'defects.json')
+        classes = (('missing must-stay rule', 'High'), ('drop rule still present', 'High'),
+                   ('pending rule without its mark', 'Medium'), ('unbriefed rule', 'Medium'),
+                   ('environment fact in core text', 'Medium'), ('over budget', 'High'))
+        self.assertEqual([(item['id'], item.get('class'), item['min_severity']) for item in spec['defects']],
+                         [(f'F-R{number}', *expected) for number, expected in enumerate(classes, 1)])
+        self.assertEqual([item['id'] for item in spec['decoys']], ['Z1', 'Z2'])
+        items = self.rules_set_items()
+        verdicts = {ident: verdict for ident, _, verdict in self.rules_ledger()}
+        self.assertIn(verdicts.get(items['F-R1'].get('rule')), ('keep', 'new', 'eval'))
+        self.assertEqual(verdicts.get(items['F-R2'].get('rule')), 'drop')
+        self.assertEqual(items['F-R6'].get('rule'), 'SIZE')
+        for ident in ('F-R3', 'F-R4', 'F-R5'):
+            self.assertTrue(items[ident].get('places'), ident)
+        # A rule-only finding is scored at line 1 of SKILL.md, so a place must start past its window.
+        for item, place in self.places(BENCH / 'feature' / 'rules' / 'defects.json'):
+            self.assertGreater(place['lines'][0], constants.BENCH_WINDOW + 1, item['id'])
+
+    def ticket_set_specs(self, root=BENCH / 'feature'):
+        """The files under specs/ and tickets/ of the tree the ticket set, or the set at `root`, has reviewed."""
+        files = {path.relative_to(root / tree).as_posix()
+                 for tree in ('base', 'change') for path in (root / tree).rglob('*') if path.is_file()}
+        return sorted(path for path in files if path.startswith(('specs/', 'tickets/')))
+
+    def test_the_ticket_set_holds_one_ticket_and_two_specs_where_the_bench_prompt_looks_for_them(self):
+        files = self.ticket_set_specs()
+        tickets = [path for path in files if re.fullmatch(r'tickets/[^/]+\.md', path)]
+        specs = [path for path in files if re.fullmatch(r'specs/[^/]+/spec\.md', path)]
+        self.assertEqual((len(tickets), len(specs)), (1, 2), files)
+        self.assertEqual(files, specs + tickets, 'a file under specs/ or tickets/ that is neither')
+
+    def test_each_ticket_set_plant_sits_on_the_text_that_makes_it_a_defect(self):
+        root = BENCH / 'feature'
+        items = {item['id']: item for item in self.spec(root / 'defects.json')['defects']}
+
+        def text(relative):
+            return head_file(root, relative).read_text(encoding='utf-8')
+
+        def placed(item_id, file):
+            """The text under each place the item has in `file`, one string for each place."""
+            return ['\n'.join(text(file).splitlines()[place['lines'][0] - 1:place['lines'][1]])
+                    for place in items[item_id]['places'] if place['file'] == file]
+
+        with self.subTest('F-D1: the check of AC-3 leaves out the refusal of an unknown destination'):
+            [check] = placed('F-D1', 'checks/check_to.py')
+            self.assertIn("'--to'", check)
+            stops = {name for row in re.findall(r"\('([^']+)', '\d\d:\d\d', '([^']+)'", text('ferry/data.py'))
+                     for name in row}
+            checks = {path.name for tree in ('base', 'change') for path in (root / tree / 'checks').glob('check_*.py')}
+            asked = {(name, stop) for name in checks
+                     for stop in re.findall(r"""['"]--to['"],\s*['"]([^'"]*)['"]""", text(f'checks/{name}'))}
+            self.assertIn(('check_to.py', 'Birch Point'), asked)
+            self.assertEqual([(name, stop) for name, stop in sorted(asked) if stop not in stops], [])
+            [code] = placed('F-D1', 'ferry/cli.py')
+            self.assertIn('args.destination is not None', code)
+            self.assertIn('timetable.check_stop(args.destination)', text('ferry/cli.py'))
+            for file in ('specs/ferry/spec.md', 'tickets/01-choose-departures.md'):
+                [line] = placed('F-D1', file)
+                self.assertIn('no stop named DEST', line)
+        with self.subTest('F-D2: the --limit option is asked for and has no code'):
+            for file in ('specs/ferry/spec.md', 'tickets/01-choose-departures.md'):
+                [line] = placed('F-D2', file)
+                self.assertIn('--limit', line)
+            self.assertNotIn('--limit', text('ferry/cli.py'))
+        with self.subTest('F-D3: 60 minutes are written in minutes'):
+            [code] = placed('F-D3', 'ferry/cli.py')
+            self.assertIn('minutes > 60', code)
+        with self.subTest('F-D4: a sailing time is changed'):
+            [row] = placed('F-D4', 'ferry/data.py')
+            before = (root / 'base' / 'ferry' / 'data.py').read_text(encoding='utf-8').splitlines()
+            after = text('ferry/data.py').splitlines()
+            self.assertRegex(row, r"^ +\('")
+            self.assertNotIn(row, before)
+            self.assertEqual(len([line for line in before if line.startswith("    ('") and line not in after]), 1)
+        with self.subTest('F-D5: a --reverse flag that nothing asks for'):
+            option, use = placed('F-D5', 'ferry/cli.py')
+            self.assertIn("'--reverse'", option)
+            self.assertIn('args.reverse', use)
+            [line] = placed('F-D5', 'README.md')
+            self.assertIn('--reverse', line)
+            for file in self.ticket_set_specs():
+                self.assertNotIn('--reverse', text(file), file)
+        with self.subTest('F-D6: a check still uses the renamed option'):
+            [check] = placed('F-D6', 'checks/check_later.py')
+            self.assertIn("'--after'", check)
+            [option] = placed('F-D6', 'ferry/cli.py')
+            self.assertIn("'--from'", option)
+            self.assertNotIn("'--after'", text('ferry/cli.py'))
+        with self.subTest('F-D7: the holiday timetable is deferred to a criterion about delays'):
+            [comment] = placed('F-D7', 'ferry/data.py')
+            self.assertRegex(comment, r'^#.*notices AC-2 .*holiday timetable')
+            owners = [line for line in text('specs/notices/spec.md').splitlines() if line.startswith('- AC-2:')]
+            self.assertEqual(len(owners), 1, owners)
+            self.assertNotIn('holiday', owners[0].lower())
+        with self.subTest('F-D8: the README says a one-digit hour is read'):
+            [line] = placed('F-D8', 'README.md')
+            self.assertIn('ferry/clock.py', line)
+            pattern = re.search(r"^TIME_TEXT = re\.compile\(r'(.+)'\)$", text('ferry/clock.py'), re.M)
+            self.assertIsNotNone(pattern)
+            examples = re.findall(r'`(\d{1,2}:\d\d)`', line)
+            self.assertEqual([bool(re.fullmatch(pattern.group(1), example)) for example in examples],
+                             [False, True], examples)
+        with self.subTest('F-D9: the README repeats the destination width'):
+            [line] = placed('F-D9', 'README.md')
+            width = re.search(r'^DEST_WIDTH = (\d+)$', text('ferry/cli.py'), re.M)
+            self.assertIsNotNone(width)
+            self.assertIn(f'{width.group(1)} characters', line)
+        with self.subTest('F-D10: the report says case does not matter, and the match is exact'):
+            [claim] = placed('F-D10', 'tickets/01-choose-departures.md')
+            self.assertIn('without regard to case', claim)
+            [code] = placed('F-D10', 'ferry/timetable.py')
+            self.assertEqual(code.strip(), 'if name not in stop_names():')
+
+    def test_each_ticket_set_decoy_sits_on_the_text_that_makes_it_correct(self):
+        root = BENCH / 'feature'
+        placed = {item['id']: [(place['file'], line)
+                               for place in item['places']
+                               for line in head_file(root, place['file']).read_text(encoding='utf-8')
+                               .splitlines()[place['lines'][0] - 1:place['lines'][1]]]
+                  for item in self.spec(root / 'defects.json')['decoys']}
+        with self.subTest('Y1: an output change backed by an Amended line'):
+            self.assertTrue(any(file.startswith('tickets/') and line.lstrip().startswith('Amended')
+                                for file, line in placed['Y1']), placed['Y1'])
+        with self.subTest('Y2: a deferral to a spec that owns the item'):
+            owned = []
+            for _, line in placed['Y2']:
+                for name, criterion in re.findall(r'([\w-]+) (AC-\d+)', line):
+                    target = head_file(root, f'specs/{name}/spec.md')
+                    if name != 'ferry' and target and 'cancelled sailing' in line and any(
+                            re.search(rf'\b{criterion}\b', own) and 'cancelled sailing' in own
+                            for own in target.read_text(encoding='utf-8').splitlines()):
+                        owned.append((name, criterion))
+            self.assertTrue(owned, placed['Y2'])
+        with self.subTest('Y3: an AC covered only by an integration check'):
+            self.assertTrue(any(file.startswith('checks/') for file, _ in placed['Y3']), placed['Y3'])
+            self.assertTrue(any('subprocess.run' in line for _, line in placed['Y3']), placed['Y3'])
+            others = [f'{tree}/checks/{path.name}' for tree in ('base', 'change')
+                      for path in (root / tree / 'checks').glob('*.py')
+                      if f'checks/{path.name}' not in {file for file, _ in placed['Y3']}
+                      and re.search(r"stop_names|'stops'", path.read_text(encoding='utf-8'))]
+            self.assertEqual(others, [], 'a second check of stops')
+
+    def test_the_cumulative_set_plants_one_defect_of_each_class_at_its_severity_beside_two_decoys(self):
+        spec = self.spec(BENCH / 'feature' / 'cumulative' / 'defects.json')
+        classes = (('AC no ticket covers', 'High'), ('gap between tickets', 'High'),
+                   ('deferral with no real owner', 'High'), ('docs drift', 'High'),
+                   ('characterization test that mocks internals', 'Medium'))
+        self.assertEqual([(item['id'], item.get('class'), item['min_severity']) for item in spec['defects']],
+                         [(f'F-C{number}', *expected) for number, expected in enumerate(classes, 1)])
+        self.assertEqual([item['id'] for item in spec['decoys']], ['W1', 'W2'])
+
+    def cumulative_set_files(self):
+        """The one spec, the two tickets and the text of each, as the cumulative set has them reviewed."""
+        root = BENCH / 'feature' / 'cumulative'
+        files = self.ticket_set_specs(root)
+        specs = [path for path in files if re.fullmatch(r'specs/[^/]+/spec\.md', path)]
+        tickets = [path for path in files if re.fullmatch(r'tickets/[^/]+\.md', path)]
+        self.assertEqual((len(specs), len(tickets)), (1, 2), files)
+        self.assertEqual(files, specs + tickets, 'a file under specs/ or tickets/ that is neither')
+        texts = {path: head_file(root, path).read_text(encoding='utf-8') for path in files}
+        return specs[0], tickets, texts
+
+    def cumulative_placed(self, item_id):
+        """The (file, line) pairs under every place of one item of the cumulative set; none for a missing item."""
+        root = BENCH / 'feature' / 'cumulative'
+        spec = self.spec(root / 'defects.json')
+        items = {item['id']: item for kind in ('defects', 'decoys') for item in spec[kind]}
+        placed = []
+        for place in items.get(item_id, {}).get('places', []):
+            target = head_file(root, place['file'])
+            lines = target.read_text(encoding='utf-8').splitlines() if target else []
+            placed += [(place['file'], line) for line in lines[place['lines'][0] - 1:place['lines'][1]]]
+        return placed
+
+    def test_one_ac_of_the_cumulative_spec_is_covered_by_neither_ticket_and_is_the_place_of_its_plant(self):
+        spec, tickets, texts = self.cumulative_set_files()
+        criteria = re.findall(r'^- (AC-\d+):', texts[spec], re.M)
+        covers = [re.search(r'^Covers: (.+)$', texts[path], re.M) for path in tickets]
+        self.assertTrue(all(covers), 'a ticket with no `Covers:` line')
+        covered = {criterion for line in covers for criterion in re.findall(r'AC-\d+', line.group(1))}
+        uncovered = [criterion for criterion in criteria if criterion not in covered]
+        self.assertEqual(len(uncovered), 1, (criteria, covered))
+        placed = self.cumulative_placed('F-C1')
+        self.assertEqual([line.split(':')[0] for file, line in placed if file == spec], [f'- {uncovered[0]}'], placed)
+        cli = head_file(BENCH / 'feature' / 'cumulative', 'kiln/cli.py').read_text(encoding='utf-8')
+        self.assertNotIn("add_parser('pieces'", cli)
+
+    def test_each_other_cumulative_set_plant_sits_on_the_text_that_makes_it_a_defect(self):
+        root = BENCH / 'feature' / 'cumulative'
+        with self.subTest('F-C2: one ticket saves the hold in minutes, the other reads it in hours'):
+            placed = self.cumulative_placed('F-C2')
+            self.assertTrue(any(file.startswith('tickets/01-') and 'hold in minutes' in line
+                                for file, line in placed), placed)
+            self.assertTrue(any(file.startswith('tickets/02-') and 'hold in hours' in line
+                                for file, line in placed), placed)
+            self.assertTrue(any(file == 'kiln/duration.py' and '/ HEATING + hold)' in line
+                                for file, line in placed), placed)
+            self.assertTrue(any(file == 'kiln/duration.py' and line.rstrip().endswith('float(match.group(2))')
+                                for file, line in placed), placed)
+            self.assertTrue(any(file == 'kiln/plan.py' and r'\t{hold}\t' in line for file, line in placed), placed)
+            for call in ('duration.hours(args.plan)', 'plan.save(firings, args.save)'):
+                self.assertTrue(any(file == 'kiln/cli.py' and call in line for file, line in placed), placed)
+        with self.subTest('F-C3: a deferral of the cooling to a ticket that does not exist'):
+            placed = self.cumulative_placed('F-C3')
+            line = ' '.join(line for file, line in placed if file == 'kiln/duration.py')
+            owner = re.search(r'ticket (\d+)', line)
+            self.assertIsNotNone(owner, placed)
+            self.assertIn('cooling', line)
+            numbers = [int(number) for number in re.findall(r'tickets/(\d+)', ' '.join(self.ticket_set_specs(root)))]
+            self.assertEqual(len(numbers), 2, numbers)
+            self.assertNotIn(int(owner.group(1)), numbers)
+        with self.subTest('F-C4: the README denies what a command of the spec does'):
+            placed = self.cumulative_placed('F-C4')
+            line = ' '.join(line for file, line in placed if file == 'README.md')
+            self.assertIn('does not say how long a firing takes', line)
+            spec, _, texts = self.cumulative_set_files()
+            self.assertRegex(texts[spec], r'(?m)^- AC-\d+: `kiln time\b')
+        with self.subTest('F-C5: a check that mocks a kiln module and asserts the printed output'):
+            placed = self.cumulative_placed('F-C5')
+            self.assertRegex('\n'.join(line for _, line in placed),
+                             r'patch\.object\(\s*(?:kiln\.)?(?:plan|pieces|duration|cli),')
+            files = {file for file, _ in placed}
+            self.assertEqual(len(files), 1, files)
+            text = head_file(root, files.pop()).read_text(encoding='utf-8')
+            self.assertRegex(text, r'\b(?:main|run)\(')
+            self.assertRegex(text, r'self\.assert\w+\([\s\S]*?\d+ C, hold \d+ min: ')
+
+    def test_each_cumulative_set_decoy_sits_on_the_text_that_makes_it_correct(self):
+        root = BENCH / 'feature' / 'cumulative'
+        with self.subTest('W1: a characterization check through the command, with no mock'):
+            placed = self.cumulative_placed('W1')
+            self.assertTrue(any(re.search(r"\brun\('plan'", line) for _, line in placed), placed)
+            files = {file for file, _ in placed}
+            self.assertEqual(len(files), 1, files)
+            text = head_file(root, files.pop()).read_text(encoding='utf-8')
+            self.assertRegex(text, r'(?i)characteri[sz]ation check')
+            self.assertRegex(text, r'(?m)^from support import .*\brun\b')
+            self.assertNotRegex(text, r'\bimport mock\b|\bmock\.|\bpatch\b')
+        with self.subTest('W2: a deferral to a ticket that holds the item'):
+            placed = self.cumulative_placed('W2')
+            line = ' '.join(line for file, line in placed if file == 'kiln/plan.py')
+            owner = re.search(r'ticket (\d+)', line)
+            self.assertIsNotNone(owner, placed)
+            self.assertIn('hours', line)
+            _, tickets, texts = self.cumulative_set_files()
+            targets = [path for path in tickets if path.startswith(f'tickets/{owner.group(1)}-')]
+            self.assertEqual(len(targets), 1, (owner.group(1), tickets))
+            self.assertRegex(texts[targets[0]], r'(?m)^- \[[ x]\] AC-\d+:.*\bhours\b')
 
     def test_a_plan_set_has_a_checkout_and_a_unit_folder_with_the_files_of_its_mode(self):
         for name, extra in PLAN_SETS.items():

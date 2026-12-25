@@ -306,10 +306,15 @@ class PromptTest(RunCase):
                          bench_run().PROMPTS['cumulative'].format(scratch='<path>'))
 
     def test_a_ticket_or_cumulative_prompt_names_the_spec_files_of_the_scratch_repository_sorted_one_per_line(self):
-        cases = (('feature', ['specs/export/spec.md', 'specs/tally/spec.md'], 'ticket'),
-                 ('feature-cumulative', ['specs/split-total/spec.md'], 'cumulative'))
+        reviewed = files_of(BENCH / 'feature' / 'base') | files_of(BENCH / 'feature' / 'change')
+        ticket_set = sorted(path for path in reviewed if re.fullmatch(r'specs/[^/]+/spec\.md|tickets/[^/]+\.md', path))
+        cases = (('feature', ticket_set, 'ticket'),
+                 ('feature-cumulative', ['specs/firings/spec.md', 'tickets/01-save-a-plan.md',
+                                         'tickets/02-time-a-plan.md'], 'cumulative'))
         for name, expected, mode in cases:
             with self.subTest(set=name):
+                if name == 'feature':   # sorted: the two specs come before the ticket
+                    self.assertEqual([path.split('/')[0] for path in expected], ['specs', 'specs', 'tickets'], expected)
                 lines = self.prompt_of(name)[0].splitlines()
                 self.assertEqual(self.prompt_of(name)[1].removesuffix('\n' + '\n'.join(expected)),
                                  self.prompt_of('code', mode=mode)[1])

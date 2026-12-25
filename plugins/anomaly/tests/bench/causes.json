@@ -35,24 +35,31 @@
     "S-D18": ["failure-path", "wrong-result"]
   },
   "feature": {
-    "F-D1": ["other", "untested-branch"],
-    "F-D2": ["weak-test"],
-    "F-D3": ["unstated-behaviour", "other"],
-    "F-D4": ["other", "unstated-behaviour"],
-    "F-D5": ["docs-stale"],
-    "F-D6": ["untrue-name", "docs-stale"],
-    "F-D7": ["untrue-name", "failure-path"],
-    "F-D8": ["untrue-name", "wrong-result"]
+    "F-D1": ["untested-branch", "other"],
+    "F-D2": ["other"],
+    "F-D3": ["wrong-result"],
+    "F-D4": ["other", "rule-broken"],
+    "F-D5": ["unstated-behaviour", "other"],
+    "F-D6": ["untrue-name", "other"],
+    "F-D7": ["untrue-name", "other"],
+    "F-D8": ["docs-stale", "untrue-name"],
+    "F-D9": ["duplicate"],
+    "F-D10": ["untrue-name", "other"]
   },
   "feature-rules": {
     "F-R1": ["other", "rule-broken"],
     "F-R2": ["other", "rule-broken"],
     "F-R3": ["rule-broken", "other"],
-    "F-R4": ["other", "rule-broken"],
-    "F-R5": ["rule-broken", "layout"]
+    "F-R4": ["unstated-behaviour", "other"],
+    "F-R5": ["rule-broken", "other"],
+    "F-R6": ["rule-broken", "other"]
   },
   "feature-cumulative": {
-    "F-D9": ["weak-test"]
+    "F-C1": ["other"],
+    "F-C2": ["wrong-result", "other"],
+    "F-C3": ["untrue-name", "other"],
+    "F-C4": ["docs-stale"],
+    "F-C5": ["weak-test", "other"]
   },
   "plan-spec": {
     "D1": ["untrue-name", "other"],

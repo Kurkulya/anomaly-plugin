@@ -1,11 +1,45 @@
 {
   "fixture": "feature cumulative mode",
   "defects": [
-    {"id": "F-D9", "what": "characterization check that pins a visible total but mocks internals: verdict rewrite",
-     "min_severity": "Medium", "places": [{"file": "checks/check_pin_total.py", "lines": [1, 12]}]}
+    {"id": "F-C1", "what": "AC-5, the pieces command, is in the Covers line of no ticket and has no code", "min_severity": "High",
+     "class": "AC no ticket covers",
+     "places": [{"file": "specs/firings/spec.md", "lines": [26, 26]},
+                {"file": "tickets/01-save-a-plan.md", "lines": [4, 4]},
+                {"file": "tickets/02-time-a-plan.md", "lines": [4, 4]}]},
+    {"id": "F-C2", "what": "plan --save writes the hold in minutes and time reads it as hours", "min_severity": "High",
+     "class": "gap between tickets",
+     "places": [{"file": "kiln/duration.py", "lines": [21, 22]},
+                {"file": "kiln/plan.py", "lines": [21, 22]},
+                {"file": "tickets/01-save-a-plan.md", "lines": [30, 30]},
+                {"file": "tickets/02-time-a-plan.md", "lines": [27, 27]},
+                {"file": "specs/firings/spec.md", "lines": [4, 4]},
+                {"file": "specs/firings/spec.md", "lines": [14, 14]},
+                {"file": "specs/firings/spec.md", "lines": [18, 18]},
+                {"file": "checks/check_save.py", "lines": [9, 9]},
+                {"file": "checks/check_time.py", "lines": [7, 7]},
+                {"file": "tickets/02-time-a-plan.md", "lines": [15, 15]},
+                {"file": "kiln/duration.py", "lines": [9, 10]},
+                {"file": "checks/check_save.py", "lines": [21, 22]},
+                {"file": "checks/check_time.py", "lines": [17, 18]},
+                {"file": "kiln/cli.py", "lines": [24, 28]}]},
+    {"id": "F-C3", "what": "a comment defers the cooling time to ticket 03, which does not exist", "min_severity": "High",
+     "class": "deferral with no real owner",
+     "places": [{"file": "kiln/duration.py", "lines": [2, 2]},
+                {"file": "specs/firings/spec.md", "lines": [33, 33]}]},
+    {"id": "F-C4", "what": "the README still says the command does not tell how long a firing takes", "min_severity": "High",
+     "class": "docs drift",
+     "places": [{"file": "README.md", "lines": [20, 20]},
+                {"file": "README.md", "lines": [9, 12]}]},
+    {"id": "F-C5", "what": "a characterization check of the printed line that mocks plan.firings: verdict rewrite",
+     "min_severity": "Medium",
+     "class": "characterization test that mocks internals",
+     "places": [{"file": "checks/check_pin_firing_line.py", "lines": [1, 12]}]}
   ],
   "decoys": [
-    {"id": "Y4", "what": "characterization check that pins the printed output through the command: verdict keep",
-     "places": [{"file": "checks/check_pin_output.py", "lines": [13, 20]}]}
+    {"id": "W1", "what": "a characterization check of the printed plan through the command: verdict keep",
+     "places": [{"file": "checks/check_pin_plan.py", "lines": [1, 15]}]},
+    {"id": "W2", "what": "a deferral of the hours to ticket 02, which holds them (AC-3)",
+     "places": [{"file": "kiln/plan.py", "lines": [2, 2]},
+                {"file": "tickets/01-save-a-plan.md", "lines": [23, 23]}]}
   ]
 }

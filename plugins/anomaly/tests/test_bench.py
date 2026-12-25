@@ -1255,9 +1255,6 @@ class FixtureShapeTest(unittest.TestCase):
             placed += [(place['file'], line) for line in lines[place['lines'][0] - 1:place['lines'][1]]]
         return placed
 
-    def test_the_cumulative_set_holds_one_spec_and_two_tickets_where_the_bench_prompt_looks_for_them(self):
-        self.cumulative_set_files()
-
     def test_one_ac_of_the_cumulative_spec_is_covered_by_neither_ticket_and_is_the_place_of_its_plant(self):
         spec, tickets, texts = self.cumulative_set_files()
         criteria = re.findall(r'^- (AC-\d+):', texts[spec], re.M)
@@ -1268,6 +1265,8 @@ class FixtureShapeTest(unittest.TestCase):
         self.assertEqual(len(uncovered), 1, (criteria, covered))
         placed = self.cumulative_placed('F-C1')
         self.assertEqual([line.split(':')[0] for file, line in placed if file == spec], [f'- {uncovered[0]}'], placed)
+        cli = head_file(BENCH / 'feature' / 'cumulative', 'kiln/cli.py').read_text(encoding='utf-8')
+        self.assertNotIn("add_parser('pieces'", cli)
 
     def test_each_other_cumulative_set_plant_sits_on_the_text_that_makes_it_a_defect(self):
         root = BENCH / 'feature' / 'cumulative'
@@ -1277,8 +1276,9 @@ class FixtureShapeTest(unittest.TestCase):
                                 for file, line in placed), placed)
             self.assertTrue(any(file.startswith('tickets/02-') and 'hold in hours' in line
                                 for file, line in placed), placed)
-            self.assertTrue(any(file == 'kiln/duration.py' and 'hold' in line for file, line in placed), placed)
-            self.assertTrue(any(file == 'kiln/plan.py' and 'hold' in line for file, line in placed), placed)
+            self.assertTrue(any(file == 'kiln/duration.py' and '/ HEATING + hold)' in line
+                                for file, line in placed), placed)
+            self.assertTrue(any(file == 'kiln/plan.py' and r'\t{hold}\t' in line for file, line in placed), placed)
         with self.subTest('F-C3: a deferral of the cooling to a ticket that does not exist'):
             placed = self.cumulative_placed('F-C3')
             line = ' '.join(line for file, line in placed if file == 'kiln/duration.py')

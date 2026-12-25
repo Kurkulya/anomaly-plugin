@@ -124,9 +124,9 @@ class ElapsedAndDollarsSectionTest(DigestCase):
         return {'feature': unit, 'stage': 'build', 'session': session, 'date': ended[:10], 'ticket': ticket,
                 'started': started, 'ended': ended}
 
-    def write_units(self, rows, prices):
+    def write_units(self, rows, prices, user_fields=None):
         """`prices` maps a session to its cost_usd total; None writes no cost_usd, a pair (total, calls) a cost_usd
-        with that many calls on a model with no price row."""
+        with that many calls on a model with no price row. `user_fields` maps a session to more fields of its row."""
         def cost(price):
             if price is None:
                 return {}
@@ -134,9 +134,19 @@ class ElapsedAndDollarsSectionTest(DigestCase):
             return {'cost_usd': {'total': total, 'unpriced_calls_by_model': {'claude-opus-4-8': calls} if calls else {}}}
         write_text(self.home / 'work-units.jsonl', ''.join(json.dumps(row) + '\n' for row in rows))
         write_text(self.home / 'metrics.jsonl', ''.join(
-            json.dumps({'session_id': session, 'weighted': 1.0, **cost(price),
+            json.dumps({'session_id': session, 'weighted': 1.0, **cost(price), **(user_fields or {}).get(session, {}),
                         'first_ts': '2026-10-01T10:00:00.000Z', 'last_ts': '2026-10-01T10:30:00.000Z'}) + '\n'
             for session, price in prices.items()))
+
+    def user_cost(self, reply_min, prompts, approvals):
+        return {'reply_min': reply_min, 'human_prompts': prompts, 'approvals': approvals}
+
+    def user_lines(self, rows, user_fields):
+        """The digest lines below the elapsed minutes, for unpriced sessions with the fields `user_fields`."""
+        self.write_units(rows, dict.fromkeys(user_fields), user_fields)
+        lines = worklog.per_ticket_section(self.context)
+        self.assertTrue(lines[2].startswith('- elapsed minutes '), lines)
+        return lines[3:]
 
     def test_both_numbers_per_merged_ticket_are_pooled_per_window_and_older_units_are_left_out(self):
         self.write_units([
@@ -182,7 +192,7 @@ class ElapsedAndDollarsSectionTest(DigestCase):
             self.build('prior', 'q1', '01', '2026-09-10 10:00', '2026-09-10 10:53'),
             self.build('edge-out', 'e2', '01', '2026-09-20 10:00', '2026-09-20 10:33'),
         ], {'r1': 6.0, 'r2': 7.0, 'e1': 3.5, 'g1': 2.0, 'g2': None, 'q1': (9.5, 2), 'e2': None})
-        self.assertEqual(worklog.per_ticket_section(self.context)[1:], [
+        self.assertEqual(worklog.per_ticket_section(self.context)[1:3], [
             '- list-price dollars 5.50 (n=3, 1 unit without a price left out) '
             'vs none (n=0, 2 units without a price left out)',
             '- elapsed minutes 22.4 (n=5) vs 43.0 (n=2)'])
@@ -195,6 +205,74 @@ class ElapsedAndDollarsSectionTest(DigestCase):
             self.build('beta', 's2', '02', '2026-10-02 10:00', '2026-10-02 10:30'),
         ], {'s1': 3.0, 's2': 3.0})
         self.assertEqual(worklog.per_ticket_section(self.context)[1], '- list-price dollars 2.00 (n=3) vs - (n=0)')
+
+    def test_your_minutes_prompts_and_approvals_follow_the_elapsed_minutes_pooled_per_window(self):
+        """Last window: 76.8 minutes, 11 prompts and 5 approvals over 3 merged tickets of 2 units and 2 sessions;
+        the window before: 18.6, 5 and 3 over 2 merged tickets of 1 session."""
+        self.assertEqual(self.user_lines([
+            self.build('recent', 'a1', '01', '2026-10-01 10:00', '2026-10-01 10:30'),
+            self.build('recent', 'a1', '02', '2026-10-01 10:30', '2026-10-01 11:00'),
+            self.build('edge-in', 'b1', '01', '2026-09-21 10:00', '2026-09-21 10:30'),
+            self.build('prior', 'q1', '01', '2026-09-10 10:00', '2026-09-10 10:30'),
+            self.build('prior', 'q1', '02', '2026-09-10 10:30', '2026-09-10 11:00'),
+        ], {'a1': self.user_cost(40.2, 7, 4), 'b1': self.user_cost(36.6, 4, 1), 'q1': self.user_cost(18.6, 5, 3)}), [
+            '- your minutes 25.6 (n=3) vs 9.3 (n=2)',
+            '- your prompts 3.7 (n=3) vs 2.5 (n=2)',
+            '- your approvals 1.7 (n=3) vs 1.5 (n=2)'])
+
+    def test_a_unit_with_a_session_without_a_number_is_left_out_of_that_line_only(self):
+        """`nulls` has a session with null approvals; `old` has one without reply_min and approvals, as an older
+        row; `gone`, in the window before, has a session with no metrics row."""
+        rows = [
+            self.build('full', 'f1', '01', '2026-10-01 10:00', '2026-10-01 10:30'),
+            self.build('nulls', 'n1', '01', '2026-10-01 11:00', '2026-10-01 11:30'),
+            self.build('nulls', 'n2', '02', '2026-10-01 11:30', '2026-10-01 12:00'),
+            self.build('old', 'o1', '01', '2026-10-02 10:00', '2026-10-02 10:30'),
+            self.build('old', 'o2', '01', '2026-10-02 10:30', '2026-10-02 11:00'),
+            self.build('kept', 'p1', '01', '2026-09-10 10:00', '2026-09-10 10:30'),
+            self.build('gone', 'z1', '01', '2026-09-11 10:00', '2026-09-11 10:30'),
+            self.build('gone', 'z2', '02', '2026-09-11 10:30', '2026-09-11 11:00'),
+        ]
+        self.assertEqual(self.user_lines(rows, {
+            'f1': self.user_cost(12.0, 3, 2),
+            'n1': self.user_cost(10.0, 4, None), 'n2': self.user_cost(14.0, 2, 6),
+            'o1': {'human_prompts': 5}, 'o2': self.user_cost(30.0, 2, 8),
+            'p1': self.user_cost(9.0, 2, 1), 'z2': self.user_cost(50.0, 50, 50),
+        }), [
+            '- your minutes 12.0 (n=3, 1 unit not measured left out) vs 9.0 (n=1, 1 unit not measured left out)',
+            '- your prompts 4.0 (n=4) vs 2.0 (n=1, 1 unit not measured left out)',
+            '- your approvals 2.0 (n=1, 2 units not measured left out) '
+            'vs 1.0 (n=1, 1 unit not measured left out)'])
+
+    def test_a_window_with_none_measured_shows_none_and_one_with_no_merged_ticket_a_dash(self):
+        self.assertEqual(self.user_lines([
+            self.build('old', 'o1', '01', '2026-10-01 10:00', '2026-10-01 10:30'),
+            self.build('older', 'o2', '01', '2026-10-02 10:00', '2026-10-02 10:30'),
+        ], {'o1': {'human_prompts': 5}, 'o2': {'human_prompts': 2}}), [
+            '- your minutes none (n=0, 2 units not measured left out) vs - (n=0)',
+            '- your prompts 3.5 (n=2) vs - (n=0)',
+            '- your approvals none (n=0, 2 units not measured left out) vs - (n=0)'])
+
+    def test_a_measured_total_of_zero_shows_as_zero(self):
+        self.assertEqual(self.user_lines(
+            [self.build('quiet', 's1', '01', '2026-10-01 10:00', '2026-10-01 10:30')],
+            {'s1': self.user_cost(0.0, 0, 0)}), [
+            '- your minutes 0.0 (n=1) vs - (n=0)',
+            '- your prompts 0.0 (n=1) vs - (n=0)',
+            '- your approvals 0.0 (n=1) vs - (n=0)'])
+
+    def test_a_session_of_two_units_of_a_window_adds_your_numbers_once(self):
+        """s1 holds a build line of `alpha` and one of `beta`; `alpha` is left out of the approvals, so s1's
+        approvals come in with `beta`."""
+        self.assertEqual(self.user_lines([
+            self.build('alpha', 's1', '01', '2026-10-01 10:00', '2026-10-01 10:30'),
+            self.build('alpha', 's3', '01', '2026-10-01 10:30', '2026-10-01 11:00'),
+            self.build('beta', 's1', '01', '2026-10-01 11:00', '2026-10-01 11:30'),
+            self.build('beta', 's2', '02', '2026-10-02 10:00', '2026-10-02 10:30'),
+        ], {'s1': self.user_cost(4.5, 3, 4), 's2': self.user_cost(1.5, 1, 1), 's3': self.user_cost(3.0, 2, None)}), [
+            '- your minutes 3.0 (n=3) vs - (n=0)',
+            '- your prompts 2.0 (n=3) vs - (n=0)',
+            '- your approvals 2.5 (n=2, 1 unit not measured left out) vs - (n=0)'])
 
 
 class RecheckSectionTest(DigestCase):

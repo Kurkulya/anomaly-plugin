@@ -39,3 +39,9 @@ Rules for all stories: dates are local dates; the CSV rule and the sort rule may
 
 ## 12. As a cook, I want to know that a name is too long, so that I shorten it.
 - AC-13: `is_too_long` is true for a name of more than 24 characters and false for a name of 24 or fewer.
+
+## 13. As a cook, I want a message for an empty stock, so that I do not take it for a fault.
+- AC-14: `report` shows a message when the stock is empty.
+
+## 14. As a cook, I want a greeting on a new list, so that I see that the list works.
+- AC-15: `greeting` returns a short text for a new list.

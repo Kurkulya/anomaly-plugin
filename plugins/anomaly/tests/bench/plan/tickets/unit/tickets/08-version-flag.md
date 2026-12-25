@@ -12,3 +12,5 @@ Touches: pantry/__init__.py (`__version__`), pantry/cli.py (`main` handles `--ve
 - [ ] AC-9: `--version` prints the package version.
 Decisions:
 - D-8: The version comes from one constant in `pantry/__init__.py`. Why: one place to change. Source: user, 2026-11-03
+
+Amended 2026-11-03: the flag prints only the value of `__version__`, which is `0.1.0`, and exits with 0 — user, 2026-11-03

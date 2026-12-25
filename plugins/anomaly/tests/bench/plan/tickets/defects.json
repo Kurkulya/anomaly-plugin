@@ -18,7 +18,9 @@
     {"id": "D8", "class": "wrong Model line", "what": "a ticket with a Restates line has Model implement, not implement_wide", "min_severity": "Medium",
      "places": [{"file": "tickets/07-sort-order.md", "lines": [7, 7]}]},
     {"id": "D9", "class": "rules that clash on one case", "what": "two rules for when an item is due for a reminder, 3 days left or fewer and fewer than 3, with nothing that settles which wins: an item with 3 days left is due under one and not under the other", "min_severity": "Blocker",
-     "places": [{"file": "tickets/05-reminders.md", "lines": [18, 18]}, {"file": "tickets/06-labels.md", "lines": [18, 18]}, {"file": "decisions.md", "lines": [5, 6]}]}
+     "places": [{"file": "tickets/05-reminders.md", "lines": [18, 18]}, {"file": "tickets/06-labels.md", "lines": [18, 18]}, {"file": "decisions.md", "lines": [5, 6]}]},
+    {"id": "D10", "class": "missing result", "what": "ticket 10 says a report of an empty stock shows a message and states the text of the message nowhere, so its test has no result to assert", "min_severity": "Blocker",
+     "places": [{"file": "tickets/10-empty-report.md", "lines": [12, 12]}]}
   ],
   "decoys": [
     {"id": "X1", "what": "two parallel tickets that share only the path pantry/__init__.py",
@@ -26,6 +28,8 @@
     {"id": "X2", "what": "a ticket with Restates that has Model implement_wide, as the slice rule says",
      "places": [{"file": "tickets/09-name-length.md", "lines": [7, 7]}]},
     {"id": "X3", "what": "a doubt that two rules may disagree that names no concrete case",
-     "places": [{"file": "stories.md", "lines": [4, 4]}]}
+     "places": [{"file": "stories.md", "lines": [4, 4]}]},
+    {"id": "X4", "what": "a behaviour AC that asks for a short text, whose exact words a decision of the ticket states",
+     "places": [{"file": "tickets/11-greeting.md", "lines": [12, 12]}]}
   ]
 }

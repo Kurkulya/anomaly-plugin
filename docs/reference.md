@@ -783,6 +783,20 @@ equal its `by_agent` value (the parts themselves are not rounded); an
 unpriced call adds 0 to every part. Rows scanned before this field existed lack it; `measure --full`
 fills it, but only for transcripts still on disk.
 
+Two fields estimate the user's own cost of a session
+([ADR-0113](adr/0113-the-users-cost-is-reply-minutes-prompts-and-approvals.md)). `reply_min` is the
+minutes, with one decimal, that the user spent replying, read from the main file only (`read_waits`
+and `add_wait` in `plugins/anomaly/anomaly_loop/hosts/claude/transcript.py`). A wait runs from a
+stop (the last assistant, tool-result or interrupt entry) to the first typed message after it, and an
+answered question dialog adds the wait from its tool call to its result. Each wait counts at most
+`REPLY_WAIT_SECONDS` (`anomaly_loop/constants.py`). `approvals` counts, over the main file and its
+subagents, the tool calls whose result records a click of the user in `permissionDecision`, each once
+per session (`read_approvals` and `CLICK_SOURCES` in the same `transcript.py`). A match of a saved
+rule is not a click, and a question dialog counts only when answered. `approvals` is null when it is
+not measured: the session has tool results and none records a decision. Both fields are filled for
+Claude sessions only. Rows scanned before these fields existed lack them; `measure --full` fills
+them, but only for transcripts still on disk.
+
 After the `subagent seconds` lines, the summary prints one `not measured:` line when the
 `skipped_entries` and `skipped_spawns` of all rows add up to more than 0, for example
 `not measured: 3 assistant entries without model or usage, 2 spawns without .meta.json`. Rows
@@ -951,7 +965,8 @@ the second, after Trends; it is described below the list), all computed from fil
   check date, the first line of the proposed fix and the verdict's reason; then one `earlier:`
   line for each reverted attempt kept under `## Earlier experiments`. It is information only
   and never blocks a new proposal.
-- **Per merged ticket**: list-price dollars and elapsed minutes per merged ticket, the last
+- **Per merged ticket**: list-price dollars, elapsed minutes and the user's minutes, prompts and
+  approvals per merged ticket, the last
   `TREND_WINDOW_DAYS` (`anomaly_loop/constants.py`) days against the same number of days before,
   under `## Per merged ticket: last 14 days vs the 14 before (n = merged tickets)`. A work unit
   belongs to the window of the day its last `build` line ended; the units of a window are pooled
@@ -968,6 +983,17 @@ the second, after Trends; it is described below the list), all computed from fil
   have two decimals and minutes one, `-` for a window with no merged ticket. The section is left
   out when neither window has a merged ticket. Display only, never an
   experiment metric ([ADR-0039](adr/0039-metrics-price-tokens-at-list-price.md)).
+  Three lines follow, in this order: `- your minutes`, `- your prompts` and `- your approvals`, each
+  `<last> (n=<merged>) vs <before> (n=<merged>)`, from the row fields `reply_min`, `human_prompts`
+  and `approvals` (see `measure`;
+  [ADR-0113](adr/0113-the-users-cost-is-reply-minutes-prompts-and-approvals.md)). Each is the pooled
+  total divided by the merged tickets, with one decimal, and a session adds its number once per
+  window. Each line has its own n and its own left-out count: a unit with a session that has no
+  metrics row or lacks that number (a null counts as lacking, 0 is a number) is left out of that line
+  only, as in `- your minutes 12.0 (n=3, 1 unit not measured left out) vs 9.0 (n=1)`. A window with
+  units left out and no merged ticket measured shows `none` and their count; one with no merged
+  ticket and no unit left out shows `- (n=0)`. All three are estimates for display only, never an
+  experiment metric.
 
 A section with nothing to show is left out, except Experiment results, which always shows.
 
@@ -3614,7 +3640,9 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   `build` line, summing list-price dollars over priced sessions (`worklog.is_priced`, where
   `cost_usd.total` is present and `unpriced_calls_by_model` is empty), and subtracting gaps over
   `ELAPSED_GAP_MINUTES` (`anomaly_loop/constants.py`) with no `build` line open (see Stop report and
-  Progress; there is no separate CLI report action).
+  Progress; there is no separate CLI report action). The digest pools the dollars and the user's
+  numbers (`worklog.USER_NUMBERS`) by one rule for leaving a unit out (`worklog.pool_unit`) and prints
+  them in one shape (`worklog.pooled_text`).
 
 ### log
 

@@ -56,6 +56,9 @@ or stages it holds; the per-merged-ticket numbers are the unit total divided by 
 there is no per-ticket token number, because one session holds many tickets. The elapsed minutes run from the
 first `build` start to the last `build` end, minus every gap over constants.ELAPSED_GAP_MINUTES with no `build`
 line open; the list-price dollars sum the `cost_usd` totals of the priced sessions (display only, no experiment metric).
+The digest also shows the user's minutes, prompts and approvals per merged ticket (`reply_min`, `human_prompts`,
+`approvals` of the rows, ADR-0113; display only). Each pools apart: a unit with a session that has no metrics row or
+lacks that number is left out of that number only, and a session adds it once per window.
 """
 from datetime import datetime
 from typing import NamedTuple
@@ -70,6 +73,8 @@ from .files import RecordError
 LABEL = 'worklog'
 TICKET_STAGES = ', '.join(WORKLOG_TICKET_STAGES)
 UNIT_FIELDS = ('feature', 'stage', 'ticket')   # what ties a start to its add
+# the digest's lines of the user's cost per merged ticket, in print order: the label and the metrics row field
+USER_NUMBERS = (('your minutes', 'reply_min'), ('your prompts', 'human_prompts'), ('your approvals', 'approvals'))
 ASKING_LINE = ("asking: before a decision, say what it is about from zero (which part, what it does today, what goes wrong) "
                "and why the user's call is needed; give the reason for your pick in the recommendation; "
                "name a better way when one exists; a fact request needs none.")
@@ -404,18 +409,42 @@ def cost_line(report):
     return cost
 
 
+def priced_dollars(row):
+    """The dollars of a metrics row for the digest's pool, or None when it is not priced (is_priced)."""
+    return dollars_of(row) if is_priced(row) else None
+
+
+def empty_pool():
+    """One number of one window: its total, the merged tickets of the units it is in, the sessions already added
+    and the count of the units left out."""
+    return {'merged': 0, 'total': 0.0, 'sessions': set(), 'left_out': 0}
+
+
+def pool_unit(pool, report, measured, read):
+    """Add the unit of `report` to `pool`. `read` gives the number of a metrics row, or None. A unit with a session
+    that has no row or no number is only counted as left out; a session already in the pool adds nothing again."""
+    found = {session: read(measured.get(session, {})) for session in report.held}
+    if None in found.values():
+        pool['left_out'] += 1
+        return
+    pool['merged'] += report.merged
+    pool['total'] += sum(value for session, value in found.items() if session not in pool['sessions'])
+    pool['sessions'].update(found)
+
+
 def per_ticket_section(context):
-    """Digest: list-price dollars and elapsed minutes per merged ticket, pooled over the units whose last `build`
-    line ended in the last TREND_WINDOW_DAYS days, against the TREND_WINDOW_DAYS before (display only, D-7)."""
+    """Digest: list-price dollars, elapsed minutes and the user's minutes, prompts and approvals per merged ticket,
+    pooled over the units whose last `build` line ended in the last TREND_WINDOW_DAYS days, against the
+    TREND_WINDOW_DAYS before (display only, ADR-0039 and ADR-0113)."""
     recent_start, previous_start = trends.window_starts(context.today)
     measured = {row.get('session_id'): row for row in context.metrics_rows}
     units = {}
     for row in records.load_work_units(context.home):
         units.setdefault(row.get('feature'), []).append(row)
-    # recent or not: all merged tickets and elapsed minutes; the merged tickets and dollars of the priced units
-    # (every session measured and is_priced), the sessions whose dollars are in, each once, and the count of the units
-    # left out of the dollars
-    pooled = {recent: {'merged': 0, 'elapsed': 0.0, 'priced': 0, 'dollars': 0.0, 'sessions': set(), 'left_out': 0}
+    # recent or not: all merged tickets and elapsed minutes, then one pool (empty_pool) for the dollars and one for
+    # each of the user's numbers, by row field
+    pooled = {recent: {'merged': 0, 'elapsed': 0.0, 'dollars': empty_pool(),
+                       **{field: empty_pool() for _, field in USER_NUMBERS}}
               for recent in (True, False)}
     for unit, rows in units.items():
         ends = [row['ended'] for row in rows
@@ -427,30 +456,30 @@ def per_ticket_section(context):
         totals = pooled[day >= recent_start]
         totals['merged'] += report.merged
         totals['elapsed'] += report.elapsed
-        if report.unmeasured or report.unpriced:
-            totals['left_out'] += 1
-        else:
-            totals['priced'] += report.merged
-            new = [session for session in report.held if session not in totals['sessions']]
-            totals['sessions'].update(new)
-            totals['dollars'] += sum(dollars_of(measured[session]) for session in new)
+        pool_unit(totals['dollars'], report, measured, priced_dollars)
+        for _, field in USER_NUMBERS:
+            pool_unit(totals[field], report, measured, lambda row: records.number(row.get(field)))
     if not pooled[True]['merged'] and not pooled[False]['merged']:
         return []
     lines = [f'## Per merged ticket: last {TREND_WINDOW_DAYS} days vs the {TREND_WINDOW_DAYS} before '
              '(n = merged tickets)']
-    # dollars with two decimals, minutes with one, as cost_line
-    now, before = (dollars_text(totals) for totals in (pooled[True], pooled[False]))
+    # dollars with two decimals and elapsed minutes with one, as cost_line; the user's numbers with one
+    now, before = (pooled_text(pooled[recent]['dollars'], '{:,.2f}', 'without a price') for recent in (True, False))
     lines.append(f'- list-price dollars {now} vs {before}')
     now, before = (trends.shown(totals['elapsed'] / totals['merged'] if totals['merged'] else None, '{:,.1f}'.format)
                    + f" (n={totals['merged']})" for totals in (pooled[True], pooled[False]))
     lines.append(f'- elapsed minutes {now} vs {before}')
+    for label, field in USER_NUMBERS:
+        now, before = (pooled_text(pooled[recent][field], '{:,.1f}', 'not measured') for recent in (True, False))
+        lines.append(f'- {label} {now} vs {before}')
     return lines
 
 
-def dollars_text(totals):
-    """One window of the digest's dollars line: dollars per merged ticket of the priced units and their merged
-    tickets as n, then the units left out; `none` when units were left out and none is priced."""
-    value = totals['dollars'] / totals['priced'] if totals['priced'] else None
-    text = 'none' if value is None and totals['left_out'] else trends.shown(value, '{:,.2f}'.format)
-    left_out = f", {flags.plural(totals['left_out'], 'unit')} without a price left out" if totals['left_out'] else ''
-    return f"{text} (n={totals['priced']}{left_out})"
+def pooled_text(pool, number_format, reason):
+    """One window of a digest line that leaves units out: the total per merged ticket and the merged tickets as n,
+    then the units left out and `reason`; `none` when units were left out and no merged ticket is in, `-` when
+    there is neither."""
+    value = pool['total'] / pool['merged'] if pool['merged'] else None
+    text = 'none' if value is None and pool['left_out'] else trends.shown(value, number_format.format)
+    left_out = f", {flags.plural(pool['left_out'], 'unit')} {reason} left out" if pool['left_out'] else ''
+    return f"{text} (n={pool['merged']}{left_out})"

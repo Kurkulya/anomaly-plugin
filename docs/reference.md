@@ -966,9 +966,9 @@ the second, after Trends; it is described below the list), all computed from fil
   line for each reverted attempt kept under `## Earlier experiments`. It is information only
   and never blocks a new proposal.
 - **Per merged ticket**: list-price dollars, elapsed minutes and the user's minutes, prompts and
-  approvals per merged ticket, the last
-  `TREND_WINDOW_DAYS` (`anomaly_loop/constants.py`) days against the same number of days before,
-  under `## Per merged ticket: last 14 days vs the 14 before (n = merged tickets)`. A work unit
+  approvals per merged ticket, the last `TREND_WINDOW_DAYS` (`anomaly_loop/constants.py`) days
+  against the same number of days before, under `## Per merged ticket: last 14 days vs
+  the 14 before (n = merged tickets)`. A work unit
   belongs to the window of the day its last `build` line ended; the units of a window are pooled
   (their dollars, elapsed minutes and merged tickets each added up, then divided), by the rules of
   `worklog.cost_line` (`worklog.read_report`). The elapsed minutes pool every unit of the window, and

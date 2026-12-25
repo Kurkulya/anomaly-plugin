@@ -371,7 +371,7 @@ def read_tool_uses(acc, message, is_main, tool_names):
     for block in content_blocks(message):
         if block.get('type') != 'tool_use':
             continue
-        call_id = tool_use_id(block)
+        call_id = call_id_of(block)
         if call_id is None:
             call_id = object()   # its own call: no other block and no result can match it
         if call_id in tool_names:
@@ -402,7 +402,7 @@ def result_id(block):
     return call_id if isinstance(call_id, str) else None
 
 
-def tool_use_id(block):
+def call_id_of(block):
     """The `id` of a `tool_use` block, or None when it is not a string."""
     call_id = block.get('id')
     return call_id if isinstance(call_id, str) else None
@@ -518,8 +518,8 @@ def scan_file(acc, path, is_main, session_id, prompts, prompt_excerpts=None):
                 if is_main:
                     acc.stop = _parse_ts(entry.get('timestamp'))
                     for block in content_blocks(message):
-                        if block.get('type') == 'tool_use' and tool_use_id(block) is not None:
-                            acc.called.setdefault(tool_use_id(block), acc.stop)
+                        if block.get('type') == 'tool_use' and call_id_of(block) is not None:
+                            acc.called.setdefault(call_id_of(block), acc.stop)
             elif kind == 'user':
                 read_user(acc, entry, is_main, tool_names, prompts, session_id, prompt_excerpts)
             elif kind == 'system' and entry.get('subtype') == 'compact_boundary':

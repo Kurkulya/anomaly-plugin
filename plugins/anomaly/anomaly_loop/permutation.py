@@ -1,11 +1,11 @@
-"""Chance alone (ADR-0009): could a random split of the pooled sessions change as much as the real one?
+"""Chance alone (ADR-0009): could a random split of the pooled values change as much as the real one?
 
-chance_alone pools the sessions of two windows, splits them again with the real group sizes, and
-gives the share of splits whose change is at least as large as the real change. Every split is
-counted when there are PERMUTATION_SPLITS or fewer distinct ones (the real split is one of them);
-otherwise PERMUTATION_SPLITS random splits are drawn from a generator seeded with PERMUTATION_SEED,
-so the same data always gives the same share, and the real split is counted as one more, so the
-share is never 0. The real change and every split's change use the same `statistic(values)`.
+chance_alone pools the values of two windows (one per session, or per work unit for a ticket metric),
+splits them again with the real group sizes, and gives the share of splits whose change is at least
+as large as the real change. Every split is counted when there are PERMUTATION_SPLITS or fewer
+distinct ones (the real split is one of them); otherwise PERMUTATION_SPLITS random splits are drawn
+from a generator seeded with PERMUTATION_SEED, so the same data always gives the same share, and the real
+split is counted as one more, so the share is never 0. Each change uses the same `statistic(values)`.
 
 This module imports neither the verdict nor the trends module, so both can call it.
 """

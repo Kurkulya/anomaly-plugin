@@ -930,7 +930,7 @@ class UserCostTest(Base):
         return row
 
     def test_reply_minutes_add_the_waits_from_the_last_stop_to_each_typed_reply(self):
-        self.subagent('agent-1', [assistant(ts(1, 30), 's1')])
+        self.subagent('agent-1', [dialog(ts(1), 's1'), answered(ts(3), 's1')])
         row = self.row_of([
             assistant(ts(0), 'm1', tools=[('t1', 'Read', {})]),
             result(ts(0, 20), 't1', 'out'),
@@ -967,6 +967,10 @@ class UserCostTest(Base):
             with self.subTest(name):
                 row = self.row_of([assistant(ts(0), 'm1'), dialog(ts(1), 'd1'), *after])
                 self.assertEqual(row['reply_min'], minutes)
+        with self.subTest('another result between the call and the answer'):
+            both = assistant(ts(1), 'm1', tools=[('d1', 'AskUserQuestion', {'questions': []}), ('t1', 'Read', {})])
+            row = self.row_of([both, result(ts(2), 't1', 'out'), answered(ts(3), 'd1')])
+            self.assertEqual(row['reply_min'], 2.0)
 
     def test_these_add_no_wait(self):
         stop = assistant(ts(0), 'm1')

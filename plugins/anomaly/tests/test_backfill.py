@@ -2,6 +2,7 @@
 `review close` could not write, from the session transcripts (ADR-0061)."""
 import json
 import os
+import shlex
 import shutil
 import tempfile
 import unittest
@@ -449,6 +450,8 @@ def batch_text(*sightings, **batch):
 
 def apply_call(path=BATCH_PATH, form='anomaly'):
     prefix = 'anomaly' if form == 'anomaly' else 'python "/p/scripts/anomaly.py"'
+    if '\\' in path and '"' not in path:   # a bare Windows path would lose its backslashes; a quoted one stays
+        path = shlex.quote(path)
     return f'{prefix} observe apply --file {path}'
 
 

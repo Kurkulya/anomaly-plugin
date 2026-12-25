@@ -110,6 +110,22 @@ class RunCase(unittest.TestCase):
         options.update(changes)
         return bench_run().run_set(name, **options)
 
+    def command(self, runner, **changes):
+        from anomaly_loop import ports
+        args = {'set': None, 'all': False, 'runs': 1, 'agent': None, 'fixture': None, 'max_usd': 1.0,
+                'max_minutes': 1.0, 'model': None, 'plugin': str(self.plugin), 'mode': None, 'home': str(self.home),
+                'host': 'claude', 'data': str(self.data)}
+        args.update(changes)
+        resolution = types.SimpleNamespace(
+            home=self.home, host_name='claude', host=types.SimpleNamespace(replay=runner))
+        out = self.output = io.StringIO()
+        with mock.patch.object(ports, 'resolve', return_value=resolution), \
+                mock.patch.object(ports, 'checked', return_value=resolution), \
+                mock.patch.object(ports, 'profile_models', return_value=dict(MODELS)), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = bench_run().run_command(types.SimpleNamespace(**args), {})
+        return code, out.getvalue().splitlines()
+
     def score_lines(self, *texts):
         """What `bench score` prints for these answers of the `code` set."""
         answers = [self.root / f'answer{number}.txt' for number in range(1, len(texts) + 1)]
@@ -648,7 +664,6 @@ class HistoryRowTest(RunCase):
         for key in ('found', 'missed', 'false_high', 'found_ids', 'recall', 'precision'):
             self.assertIsNone(rows[0][key], key)
 
-
     def test_every_row_of_a_holdout_run_is_marked_holdout_and_a_row_of_a_dev_run_keeps_its_keys(self):
         class Second(FakeRunner):
             def run(self, **kwargs):
@@ -672,6 +687,7 @@ class HistoryRowTest(RunCase):
         for row in marked:
             self.assertEqual(set(row), self.KEYS | {'holdout'})
             self.assertIs(row['holdout'], True)
+            self.assertIsNone(row['lost'])
         run(holdout=False)
         self.assertEqual([set(row) for row in self.rows()[7:]], [self.KEYS, self.KEYS])
 
@@ -682,8 +698,7 @@ class HoldoutOutputTest(RunCase):
                        for place in ('a.py:1', 'decoy.py:1', 'other.py:9'))
 
     def test_bench_run_on_a_holdout_fixture_prints_totals_only(self):
-        code, lines = ChooseSetsTest.command(self, FakeRunner(self.ANSWER), agent='mine',
-                                             fixture=self.own_set(holdout=True))
+        code, lines = self.command(FakeRunner(self.ANSWER), agent='mine', fixture=self.own_set(holdout=True))
         self.assertEqual(code, 0)
         self.assertEqual(lines[:-1], [
             'fixture own set: 2 planted defects, 1 decoy',
@@ -1038,22 +1053,6 @@ class SequenceRunner(FakeRunner):
 class ChooseSetsTest(RunCase):
     """`run_command` with the arguments the `bench run` action declares (ticket 02): the host's runner comes
     from a faked port resolution and the models from a faked profile, so no profile and no real `claude` is involved."""
-
-    def command(self, runner, **changes):
-        from anomaly_loop import ports
-        args = {'set': None, 'all': False, 'runs': 1, 'agent': None, 'fixture': None, 'max_usd': 1.0,
-                'max_minutes': 1.0, 'model': None, 'plugin': str(self.plugin), 'mode': None, 'home': str(self.home),
-                'host': 'claude', 'data': str(self.data)}
-        args.update(changes)
-        resolution = types.SimpleNamespace(
-            home=self.home, host_name='claude', host=types.SimpleNamespace(replay=runner))
-        out = self.output = io.StringIO()
-        with mock.patch.object(ports, 'resolve', return_value=resolution), \
-                mock.patch.object(ports, 'checked', return_value=resolution), \
-                mock.patch.object(ports, 'profile_models', return_value=dict(MODELS)), \
-                contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-            code = bench_run().run_command(types.SimpleNamespace(**args), {})
-        return code, out.getvalue().splitlines()
 
     def test_a_refused_answer_prints_one_refused_line_writes_no_row_and_the_call_goes_on_and_exits_non_zero(self):
         runner = SequenceRunner(['', FINDING])

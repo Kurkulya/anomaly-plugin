@@ -357,7 +357,7 @@ def closed(anomalies):
 
 def has_verdict(experiment):
     """True when the experiment has a verdict. A blank or `inconclusive` result is none: the experiment is still
-    in flight (ADR-0002), so its line is not dropped yet."""
+    in flight (ADR-0002), so `calibrate drop` keeps its addenda line."""
     return experiment is not None and experiment.result not in ('', 'inconclusive')
 
 

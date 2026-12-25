@@ -238,8 +238,8 @@ def needs_rework(context):
 # ---------- stale and near-duplicates ----------
 
 def may_be_offered(anomaly):
-    """True when a list may offer this anomaly to the user: an active problem with a readable last_seen
-    date, and no experiment or one with a verdict."""
+    """True when this anomaly may be offered for closing as `stale`: an active problem with a readable
+    last_seen date, and no experiment or one with a verdict."""
     return (anomaly.active and anomaly.kind == 'problem' and records.is_date(anomaly.last_seen)
             and (anomaly.experiment is None or records.has_verdict(anomaly.experiment)))
 

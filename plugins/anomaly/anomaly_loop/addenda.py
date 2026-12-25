@@ -283,7 +283,7 @@ def scan_rechecks(home, plugin_root):
 
 def recheck_section(context):
     """The addenda lines to re-check (scan_rechecks), each with `calibrate drop` once its experiment has a verdict
-    (has_verdict), else with its check date; a line whose signature names no anomaly says so. Then each line
+    (records.has_verdict), else with its check date; a line whose signature names no anomaly says so. Then each line
     that print hides (split_tagged), with why, unless it is already listed above: a line both stale and hidden
     is listed once, under stale."""
     anomalies = {anomaly.signature: anomaly for anomaly in context.anomalies}

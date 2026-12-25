@@ -9,9 +9,10 @@ to; this module makes the write safe. Two subcommands:
 
 A batch is {"sightings": [...], "lenses": [...], "kind": {...}}; every key is optional.
   sighting  signature, text, session, repo (optional); for a new anomaly also kind, category,
-            scope, impact, summary, fix (a problem needs one) and optionally target. For an
-            existing signature only `impact` can matter (it may raise the anomaly's impact); its
-            other text stays as written.
+            scope, impact, summary, fix (a problem needs one), effort (S, M or L; a new problem
+            needs one, except in a batch `backfill` replays; a win takes none) and optionally
+            target. For an existing signature only `impact` and `effort` can matter (`impact` may
+            raise the anomaly's impact, `effort` fills a blank one); its other text stays as written.
   lens      session, lens, accepted, rejected; optionally revised and serious (each no more than accepted) and
             severity {first, fix} (a malformed one, lens.severity_well_formed, is dropped and the counts kept)
   kind      session, kind
@@ -42,13 +43,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import addenda, denied, gitrepo, index, lens, paths, privacy, profile, records
-from .constants import (COMMIT_SCOPE, DIGEST_TOP, FINDING_SEVERITIES, IMPACT_RANGE, INDEX_FILE, LENSES_FILE,
-                        PARAGRAPH_MAX_CHARS, SESSION_KINDS_FILE, SIGHTING_MAX_CHARS, SUMMARY_CHARS,
+from .constants import (COMMIT_SCOPE, DIGEST_TOP, EFFORTS, FINDING_SEVERITIES, IMPACT_RANGE, INDEX_FILE,
+                        LENSES_FILE, PARAGRAPH_MAX_CHARS, SESSION_KINDS_FILE, SIGHTING_MAX_CHARS, SUMMARY_CHARS,
                         UNKNOWN_REPO)
 from .files import RecordError, dump, read_input, write_lines
 
 SIGHTING_KEYS = ('signature', 'text', 'session', 'repo', 'kind', 'category', 'target', 'scope', 'impact',
-                 'summary', 'fix')
+                 'summary', 'fix', 'effort')
 LENS_KEYS = ('session', 'lens', 'accepted', 'rejected', 'revised', 'serious', 'severity')   # revised, serious and severity are optional
 KIND_KEYS = ('session', 'kind')
 BATCH_KEYS = ('sightings', 'lenses', 'kind')
@@ -69,6 +70,7 @@ class Sighting:
     impact: int | None = None
     summary: str = ''
     fix: str = ''
+    effort: str = ''
 
 
 @dataclass
@@ -101,7 +103,7 @@ def expect_text(item, key, label):
 def parse_sighting(item, number):
     label = f'sighting {number}'
     item = expect_object(item, label, SIGHTING_KEYS)
-    text = {key: expect_text(item, key, label) for key in SIGHTING_KEYS if key != 'impact'}
+    text = {key: expect_text(item, key, label) for key in SIGHTING_KEYS if key not in ('impact', 'effort')}
     label = f'sighting {number} ({text["signature"] or "no signature"})'
     if not records.is_slug(text['signature']):
         raise RecordError(f'{label}: signature must be lowercase words joined by hyphens')
@@ -119,7 +121,12 @@ def parse_sighting(item, number):
     low, high = IMPACT_RANGE
     if impact is not None and not (records.is_whole(impact) and low <= impact <= high):
         raise RecordError(f'{label}: impact must be a whole number from {low} to {high}')
-    return Sighting(impact=impact, **text)
+    effort = item.get('effort', '')
+    if isinstance(effort, str):
+        effort = effort.strip()
+    if effort not in ('',) + EFFORTS:
+        raise RecordError(f'{label}: effort must be one of {", ".join(EFFORTS)}')
+    return Sighting(impact=impact, effort=effort, **text)
 
 
 def parse_lens(item, number, today):
@@ -161,31 +168,36 @@ def read_batch(source):
 
 # ---------- recording ----------
 
-def create_anomaly(sighting, today):
+def create_anomaly(sighting, today, require_effort=True):
     problems = [f'{key} is required for a new anomaly' for key in ('kind', 'category', 'scope', 'summary')
                 if not getattr(sighting, key)]
     if sighting.impact is None:
         problems.append('impact is required for a new anomaly')
     if sighting.kind == 'problem' and not sighting.fix:
         problems.append('fix is required for a new problem')
+    if sighting.kind == 'problem' and require_effort and not sighting.effort:
+        problems.append('effort is required for a new problem')
     if problems:
         raise RecordError(f'sighting for new anomaly {sighting.signature}: ' + '; '.join(problems))
     return records.Anomaly(
         signature=sighting.signature, kind=sighting.kind, category=sighting.category, target=sighting.target,
         scope=sighting.scope, impact=sighting.impact, occurrences=1, status='open', first_seen=today,
-        last_seen=today, summary=sighting.summary, proposed_fix=sighting.fix, sightings=[])
+        last_seen=today, summary=sighting.summary, proposed_fix=sighting.fix, effort=sighting.effort, sightings=[])
 
 
-def record_sightings(anomalies, sightings, today):
-    """Apply the sightings to `anomalies` (signature -> Anomaly, changed in place; new ones added).
+def record_sightings(anomalies, sightings, today, require_effort=True):
+    """Apply the sightings to `anomalies` (signature -> Anomaly, changed in place; new ones added). Effort on a
+    win raises RecordError, and so does a new problem without one unless `require_effort` is off.
 
     Returns (lines to print, signatures written in order, number of sightings counted)."""
     lines, changed, counted = [], [], 0
     for sighting in sightings:
         anomaly = anomalies.get(sighting.signature)
         is_new = anomaly is None
+        if sighting.effort and (sighting if is_new else anomaly).kind == 'win':
+            raise RecordError(f'sighting for {sighting.signature}: effort is only for a problem')
         if is_new:
-            anomaly = create_anomaly(sighting, today)
+            anomaly = create_anomaly(sighting, today, require_effort)
         elif any(records.sighting_session(line) == sighting.session for line in anomaly.sightings):
             lines.append(f'skipped: {anomaly.signature} already has a sighting from this session')
             continue
@@ -194,6 +206,7 @@ def record_sightings(anomalies, sightings, today):
             anomaly.last_seen = today
             if sighting.impact is not None and sighting.impact > anomaly.impact:
                 anomaly.impact = sighting.impact
+            anomaly.effort = anomaly.effort or sighting.effort
         anomaly.sightings.insert(0, records.sighting_line(today, sighting.repo, sighting.session, sighting.text))
         anomalies[anomaly.signature] = anomaly
         if anomaly.signature not in changed:
@@ -349,12 +362,13 @@ def save_anomalies(home, today, anomalies, changed, message):
     return commit_home(home, write_anomalies(home, today, anomalies, changed), message)
 
 
-def check_batch(home, batch, today, lower=False):
+def check_batch(home, batch, today, lower=False, require_effort=True):
     """Validate the batch against home and work out what it would record, writing nothing: (anomalies, sightings,
     lenses, kind) with the results of record_sightings, record_lenses and record_kind ((None, None) for no kind).
-    A refused record (a lens line with a smaller count among them, unless `lower`) raises RecordError."""
+    A refused record (a lens line with a smaller count among them, unless `lower`) raises RecordError.
+    `require_effort` is as for record_sightings."""
     anomalies = {a.signature: a for a in records.load_anomalies(home, strict=True)}
-    sightings = record_sightings(anomalies, batch.sightings, today.isoformat())
+    sightings = record_sightings(anomalies, batch.sightings, today.isoformat(), require_effort)
     lenses = record_lenses(home, batch.lenses, lower)
     kind = record_kind(home, batch.kind) if batch.kind else (None, None)
     return anomalies, sightings, lenses, kind
@@ -375,15 +389,16 @@ def batch_paths(home, checked):
                                                                       kind_record)
 
 
-def apply_batch(home, batch, today, checked=None):
+def apply_batch(home, batch, today, checked=None, require_effort=True):
     """Record the whole batch, regenerate the index, commit the paths written; returns the lines to print.
-    `checked` is the check_batch result for this batch when the caller has it (else it is made here).
+    `checked` is the check_batch result for this batch when the caller has it (else it is made here, with
+    `require_effort`).
     A refused record (a lens line with a smaller count among them, on the normal path) raises RecordError before
     anything is written."""
     if batch.empty:
         return ['nothing to record']
     anomalies, (lines, changed, counted), (lens_records, lens_replaced, lens_lines), (kind_record, kind_line) = \
-        checked or check_batch(home, batch, today)
+        checked or check_batch(home, batch, today, require_effort=require_effort)
 
     written = write_anomalies(home, today, anomalies, changed)
     if lens_replaced:

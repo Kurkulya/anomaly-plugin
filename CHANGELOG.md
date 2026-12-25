@@ -11,6 +11,30 @@ A release starts with a pull request that sets the new number in both files and 
 release-only key, whose public half is in `.github/allowed_signers`, and publishes a GitHub
 Release with that section as its notes (ADR-0068).
 
+## v0.16.0 — 2026-12-25
+
+Added:
+
+- `anomaly digest` shows what a merged ticket costs you, not only the
+  machine: your minutes, your prompts and your approvals per merged
+  ticket, the last 14 days against the 14 before. They are estimates to
+  look at and never decide an experiment. See
+  [ADR-0113](docs/adr/0113-the-users-cost-is-reply-minutes-prompts-and-approvals.md).
+- `anomaly measure` stores two new numbers for each Claude session:
+  `reply_min`, the minutes you spent replying, and `approvals`, the
+  dialogs and permission prompts you answered with a click. Older rows
+  lack them. Run `anomaly measure --full` once to fill them for
+  transcripts that are still on disk.
+
+Fixed:
+
+- One broken session log no longer stops `anomaly measure` for all
+  sessions. A session that cannot be read keeps its older row, is named in
+  a new `not readable:` line and is read again on the next run.
+- A tool call or a denial with a broken id, name or kind in the log is
+  still counted. Tool calls with no id now count one by one; before, all
+  of them in one log counted as one.
+
 ## v0.15.0 — 2026-12-24
 
 Added:

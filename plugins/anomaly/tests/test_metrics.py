@@ -132,6 +132,18 @@ class TokensTest(Base):
         self.assertEqual(row['skipped_entries'], 1)
         self.assertEqual(row['tokens']['main']['claude-opus-4']['output'], 5)
 
+    def test_a_message_id_that_is_not_a_string_falls_back_to_the_entry_uuid(self):
+        for name, bad in (('a list', ['x']), ('an object', {'x': 'y'})):
+            with self.subTest(name):
+                entries = [assistant(ts(n), f'm{n}', out=out) for n, out in enumerate((5, 9, 7, 3))]
+                for entry, uuid in zip(entries, ('u1', 'u1', 'u2', bad)):
+                    entry['message']['id'] = bad
+                    entry['uuid'] = uuid
+                self.session(entries)
+                row, _ = self.summarize()
+                self.assertEqual(row['tokens']['main']['claude-opus-4']['output'], 19)   # 9 for u1, 7, 3
+                self.assertEqual(row['skipped_entries'], 0)
+
 
 class ModelWeightedTest(Base):
     """`model_weighted_by_agent`: per agent (the key of `tokens_by_agent`), the weighted tokens of each
@@ -354,6 +366,31 @@ class MeasureLineTest(Base):
         self.assertEqual(self.measure(), [])
 
 
+class MeasureUnreadableLineTest(Base):
+    """The line of `measure` about the sessions it could not read: right after the `metrics:` line, with
+    at most five sessions named."""
+
+    def test_the_line_names_up_to_five_unreadable_sessions_and_counts_the_rest(self):
+        ids = [f'bad-{n}' for n in range(1, 8)]
+        named = [f'{sid} (TypeError)' for sid in ids]
+        cases = [
+            (1, f'not readable: 1 session, any older row stays: {named[0]}'),
+            (2, f'not readable: 2 sessions, any older row stays: {named[0]}, {named[1]}'),
+            (7, f"not readable: 7 sessions, any older row stays: {', '.join(named[:5])}, and 2 more"),
+        ]
+        for count, line in cases:
+            with self.subTest(count=count):
+                for sid in ids[:count]:
+                    self.session([assistant(ts(0), 'm1', branch=['x'])], sid=sid)
+                code, out, err = run_cli('measure', '--home', str(self.root / 'home'),
+                                         '--data', str(self.root / 'data'), '--projects', str(self.projects))
+                self.assertEqual((code, err), (0, ''))
+                lines = out.splitlines()
+                self.assertEqual(lines[:2], ['metrics: processed 0, skipped 0, rows 0', line])
+                self.assertEqual(sum(found.startswith('not readable:') for found in lines), 1)
+                self.assertNotIn('bytes-like', out)
+
+
 class MeasureQuietTest(Base):
     """`measure --quiet`: no output on success, errors still on stderr with exit 2, and a plain run keeps
     printing what it printed before."""
@@ -367,6 +404,7 @@ class MeasureQuietTest(Base):
     def test_a_quiet_run_prints_nothing_and_writes_the_rows_of_a_plain_run(self):
         self.session([assistant(ts(0), 'm1'), assistant(ts(1), 'm2')])
         self.subagent('agent-a1', [assistant(ts(2), 's1')], {'agentType': 'Explore', 'model': 'sonnet'})
+        self.session([assistant(ts(3), 'b1', branch=['x'])], sid='22222222-aaaa-bbbb-cccc-000000000002')
         code, out, err = self.measure('--quiet', home='quiet-home', data='quiet-data')
         self.assertEqual((code, out, err), (0, '', ''))
         self.measure(home='plain-home', data='plain-data')
@@ -395,6 +433,7 @@ class MeasureQuietTest(Base):
         seen = [next(p for p in prefixes if line.startswith(p))
                 for line in out.splitlines() if line.startswith(prefixes)]
         self.assertEqual(seen, list(prefixes))
+        self.assertNotIn('not readable:', out)
 
 
 class MeasureLockTest(Base):
@@ -765,6 +804,27 @@ class ToolsTest(Base):
         self.assertEqual(row['skills_invoked'], {'interview': 2, 'build': 1})
         self.assertEqual(row['ask_user_questions'], 1)
 
+    def test_a_tool_call_without_a_string_id_counts_as_its_own_call(self):
+        for name, ids in (('a list', {'id': ['x']}), ('an object', {'id': {'x': 'y'}}),
+                          ('a number', {'id': 7}), ('no id', {})):
+            with self.subTest(name):
+                good = assistant(ts(0), 'm1', tools=[('t1', 'Read', {})])
+                bad = assistant(ts(1), 'm2', tools=[('', 'Bash', {}), ('', 'Edit', {})])
+                for block in bad['message']['content']:
+                    del block['id']
+                    block.update(ids)
+                self.session([good, good, bad])
+                row, _ = self.summarize()
+                self.assertEqual(row['tools'], {'Read': 1, 'Bash': 1, 'Edit': 1})
+                self.assertEqual(row['tool_trigrams'], {'Read>Bash>Edit': 1})
+
+    def test_a_tool_name_that_is_not_a_string_counts_as_unknown(self):
+        for name, bad in (('a list', ['x']), ('an object', {'x': 'y'})):
+            with self.subTest(name):
+                self.session([assistant(ts(0), 'm1', tools=[('t1', bad, {})])])
+                row, _ = self.summarize()
+                self.assertEqual(row['tools'], {'unknown': 1})
+
     def test_bash_shapes_ranked_and_capped(self):
         cmds = ['git status'] * 3 + ['git log -n 5'] * 2 + [f'tool{i} run' for i in range(20)]
         entries = [assistant(ts(i), f'm{i}', tools=[(f't{i}', 'Bash', {'command': c})])
@@ -861,6 +921,24 @@ class FrictionTest(Base):
         self.assertEqual(f['denials']['by_kind'], {'permission-rule': 2, 'user-rejected': 1})
         self.assertEqual(f['denials']['by_tool'], {'Bash': 1, 'Edit': 1, 'unknown': 1})
         self.assertEqual(f['denials']['by_kind_tool']['permission-rule:Bash'], 1)
+
+    def test_a_denied_result_without_a_string_id_is_a_denial_of_an_unknown_tool(self):
+        for name, bad in (('a list', ['x']), ('an object', {'x': 'y'})):
+            with self.subTest(name):
+                self.session([assistant(ts(0), 'm1', tools=[('t1', 'Bash', {'command': 'x'})]),
+                              result(ts(1), bad, 'no', is_error=True, toolDenialKind='user-rejected')])
+                row, _ = self.summarize()
+                self.assertEqual(row['friction']['denials']['by_kind_tool'], {'user-rejected:unknown': 1})
+
+    def test_a_denial_kind_that_is_not_a_string_counts_as_unknown(self):
+        for name, bad in (('a list', ['x']), ('an object', {'x': 'y'})):
+            with self.subTest(name):
+                self.session([assistant(ts(0), 'm1', tools=[('t1', 'Bash', {'command': 'x'})]),
+                              result(ts(1), 't1', 'no', is_error=True, toolDenialKind=bad)])
+                row, _ = self.summarize()
+                self.assertEqual(row['friction']['denials'],
+                                 {'total': 1, 'by_kind': {'unknown': 1}, 'by_tool': {'Bash': 1},
+                                  'by_kind_tool': {'unknown:Bash': 1}})
 
     def test_clean_session_has_zero_friction(self):
         self.session([user(ts(0), 'hi'), assistant(ts(1), 'm1')])
@@ -1155,6 +1233,7 @@ class ScanTest(Base):
 
         first = self.scan()
         self.assertEqual((first['processed'], first['skipped'], first['rows']), (2, 0, 2))
+        self.assertEqual(first['unreadable'], [])
         rows = self.read_rows()
         self.assertEqual([r['session_id'] for r in rows], [other, SID])  # sorted by first_ts
 
@@ -1168,6 +1247,45 @@ class ScanTest(Base):
         rows = {r['session_id']: r for r in self.read_rows()}
         self.assertEqual(rows[SID]['tokens']['main']['claude-opus-4']['output'], 100)
         self.assertEqual(rows[other]['tokens']['main']['claude-opus-4']['output'], 1)
+
+    def test_an_unreadable_session_does_not_stop_the_scan_of_the_others(self):
+        bad = '22222222-aaaa-bbbb-cccc-000000000002'
+        cases = [
+            ('a list as branch', [assistant(ts(1), 'b1', branch=['x'])], 'TypeError'),
+            ('a lone surrogate in the row', [assistant(ts(1), 'b1', branch='a\ud800')], 'UnicodeEncodeError'),
+            ('a lone surrogate in a prompt', [user(ts(1), 'a\ud800'), assistant(ts(2), 'b1')], 'UnicodeEncodeError'),
+        ]
+        for case, entries, error_name in cases:
+            with self.subTest(case):
+                self.tearDown()
+                self.setUp()
+                self.session([assistant(ts(0), 'm1')])
+                self.session(entries, sid=bad)
+                found = self.scan(prompt_excerpts='on')
+                self.assertEqual(found['unreadable'], [(bad, error_name)])
+                self.assertEqual((found['processed'], found['skipped'], found['rows']), (1, 0, 1))
+                self.assertEqual([r['session_id'] for r in self.read_rows()], [SID])
+
+    def test_a_session_that_turns_unreadable_keeps_its_row_and_prompts_and_is_read_again(self):
+        entries = [user(ts(0), 'kept prompt'), assistant(ts(1), 'm1')]
+        self.session(entries)
+        self.scan(prompt_excerpts='on')
+        rows, cache = self.read_rows(), self.read_cache()
+        self.session([*entries, assistant(ts(2), 'm2', branch=['x'])])
+        for run in ('the files changed', 'the files did not change'):
+            with self.subTest(run):
+                found = self.scan(prompt_excerpts='on')
+                self.assertEqual(found['unreadable'], [(SID, 'TypeError')])
+                self.assertEqual((found['processed'], found['skipped']), (0, 0))
+                self.assertEqual(self.read_rows(), rows)
+                self.assertEqual(self.read_cache(), cache)
+
+    def test_an_oserror_from_reading_a_session_still_reaches_the_caller(self):
+        self.session([assistant(ts(0), 'm1')])
+        with mock.patch('anomaly_loop.hosts.claude.transcript.summarize_session',
+                        side_effect=PermissionError(13, 'denied')):
+            with self.assertRaises(PermissionError):
+                self.scan()
 
     def test_changed_subagent_file_triggers_reprocess(self):
         self.session([assistant(ts(0), 'm1')])
@@ -1378,7 +1496,7 @@ class MetricsHostPartitionTest(Base):
         self.session([assistant(ts(0), 'm1', out=5)], sid=SID)
 
         result = self.scan(host='antigravity')
-        self.assertEqual(result, {'processed': 0, 'skipped': 0, 'rows': 1})
+        self.assertEqual(result, {'processed': 0, 'skipped': 0, 'rows': 1, 'unreadable': []})
         self.assertEqual(self.out.read_bytes(), before)
         self.assertFalse(self.state.exists())
         self.assertFalse(self.cache.exists())

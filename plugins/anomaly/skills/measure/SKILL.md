@@ -29,6 +29,7 @@ The script prints a few lines. Pass them on in plain words:
 - how many rows the file holds, the date range they cover, and the total weighted tokens
 - the `subagent seconds:` line and the `subagent seconds by model:` line, when the script prints them, as they are
 - the `not measured:` line, when the script prints it, as it is
+- the `not readable:` line, when the script prints it, as it is
 - the path of the metrics file
 - on a `measure: skipped, another run holds <path>` line: say the rows were not refreshed, and offer to run it again
 - on a `measure: skipped, home is read-only; the session-start hook measures` line: say the rows were not refreshed and that the session-start hook measures; it is no failure, so do not run it again

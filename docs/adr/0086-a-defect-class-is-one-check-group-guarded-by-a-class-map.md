@@ -40,3 +40,5 @@ At `68b80a5b` the code and security fixtures under `plugins/anomaly/tests/bench/
 - `plugins/anomaly/agents/security.md` and `plugins/anomaly/agents/code.md` at `68b80a5b` (the check rows and numbers).
 - One `anomaly bench run code` on 2026-12-09 at commit `991d5168` (10 of 10 found, recall 100%, precision 91%); the run command is ADR-0085.
 - ADR-0078 (defect class and fixture format); ADR-0085 (bench run).
+
+Amended 2026-12-25: the class map now also covers the feature agent: the numbered checks of its ticket-mode checklist, the numbered steps of rules mode and the known phrases of cumulative mode. Cumulative mode has no numbered checks, so there the guard notices a removed or reworded check but not a new one.

@@ -2472,7 +2472,7 @@ A fixture folder other than the plan fixture (see below) holds `base/` (the repo
 change), `change/` (the files the change adds or replaces; lay it over `base/` for the reviewed
 state) and `defects.json`. The feature fixture has a second set in `rules/` (a ledger `brief.md`, a `SKILL.md` and its own
 `defects.json`) for rules mode, and a third in `cumulative/` (its own `base/`, `change/` and
-`defects.json`: a small refactor spec with two characterization checks) for cumulative mode.
+`defects.json`: a small spec of two done tickets, with two characterization checks) for cumulative mode.
 `bench score` has no mode, so each set is scored by its own call. To run an agent, copy
 `base/` into a new temporary git repository and commit it, copy `change/` over it and commit
 again, and review that last commit.
@@ -2494,7 +2494,7 @@ CLAUDE_CODE_PLUGIN_DIRS=<worktree>/plugins/anomaly claude --settings '{"enabledP
 (`{"file": <path>, "lines": [first, last]}`), a `rule` id, or both. It may have `category` (an
 OWASP Top 10 2021 label such as `A03`, or a list of labels when more than one is right; the
 security fixture), `unverified: true` (found only
-by a finding marked unverified; the feature fixture's F-D8), `class` (the defect class, as
+by a finding marked unverified; the feature fixture's F-D6), `class` (the defect class, as
 text) and `what` (free text for the person reading the list; `bench score` ignores it, in a decoy
 too). `rule` is a match key: a finding that quotes the rule id as a whole word in its problem
 or fix text matches the defect at any place. `class` is text only: `bench score` checks that it
@@ -2503,12 +2503,12 @@ The format is stable: a user can write a fixture of this shape for their own rev
 is correct code (for the plan fixture, correct text) that looks wrong: an `id` and `places` or a
 `rule`. Planted defects: code 13 (4 decoys; one per code
 class, with [data scope](../CONTEXT.md) among them),
-feature 8 (3 decoys), 5 in rules mode (2 decoys) and 1 in cumulative mode (F-D9, a
-characterization check that mocks internals; 1 decoy), security 18 (6 decoys; one per security
-class), docs 2 (1 decoy, an ADR claim the
+feature 10 (3 decoys), 6 in rules mode (2 decoys) and 5 in cumulative mode (2 decoys; F-C5, a
+characterization check that mocks internals, is one of the five), security 18 (6 decoys; one per
+security class), docs 2 (1 decoy, an ADR claim the
 code still holds), plan spec 10 (4 decoys) and plan tickets 10 (4 decoys). The classes of the
-`code/` and `security/` sets are the class map of
-`test_the_class_map_covers_every_check_key_of_the_security_and_code_agents_and_every_class_is_planted`
+`code/`, `security/`, `feature/`, `feature/rules/` and `feature/cumulative/` sets are the class map of
+`test_the_class_map_covers_every_check_key_of_the_security_code_and_feature_agents_and_every_class_is_planted`
 in `plugins/anomaly/tests/test_bench.py`
 ([ADR-0086](adr/0086-a-defect-class-is-one-check-group-guarded-by-a-class-map.md)).
 
@@ -3181,9 +3181,9 @@ false High per run.
 | Agent | Fixture | Bar |
 |---|---|---|
 | `anomaly:code` | `code/` | found ≥ 10 of its 12 other classes; the [data scope](../CONTEXT.md) class 8 is left out |
-| `anomaly:feature` | `feature/` (ticket mode) | found ≥ 6 of 8; F-D8 counts only when marked unverified |
-| `anomaly:feature` | `feature/rules/` | all 5 found |
-| `anomaly:feature` | `feature/cumulative/` (its own run) | 1 of 1 |
+| `anomaly:feature` | `feature/` (ticket mode) | found ≥ 8 of 10; F-D6 counts only when marked unverified |
+| `anomaly:feature` | `feature/rules/` | all 6 found |
+| `anomaly:feature` | `feature/cumulative/` (its own run) | found ≥ 4 of 5 |
 | `anomaly:security` | `security/` | found ≥ 9 of its 11 other classes (A01 to A10 and database safety); the 7 [data scope](../CONTEXT.md) classes are left out |
 
 ## The pre-merge check and the seam ledger

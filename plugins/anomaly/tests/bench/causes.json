@@ -36,15 +36,15 @@
   },
   "feature": {
     "F-D1": ["untested-branch", "other"],
-    "F-D2": ["other", "untested-branch"],
+    "F-D2": ["other"],
     "F-D3": ["wrong-result"],
     "F-D4": ["other", "rule-broken"],
     "F-D5": ["unstated-behaviour", "other"],
     "F-D6": ["untrue-name", "other"],
     "F-D7": ["untrue-name", "other"],
     "F-D8": ["docs-stale", "untrue-name"],
-    "F-D9": ["duplicate", "rule-broken"],
-    "F-D10": ["untrue-name", "wrong-result"]
+    "F-D9": ["duplicate"],
+    "F-D10": ["untrue-name", "other"]
   },
   "feature-rules": {
     "F-R1": ["other", "rule-broken"],

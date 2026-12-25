@@ -14,6 +14,7 @@ python -m ferry show STOP --to DEST
 ```
 
 Quote a stop name that has a space in it, such as `"Aster Quay"`.
+Add `--reverse` to `show` to print the latest departure first.
 
 ## Stops
 

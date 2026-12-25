@@ -33,6 +33,8 @@ Tests: unit, integration
 - The sailing times in `ferry/data.py`; they stay as they are.
 - Everything in the notices spec.
 
+## Amendments
+
 Amended 2026-10-02 (owner): `show` prints `Departures from STOP` as its first line, also when no departure follows.
 
 ## Implementer report

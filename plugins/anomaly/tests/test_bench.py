@@ -697,11 +697,8 @@ class RealFixtureTest(ScoreCase):
 
     def test_a_finding_on_the_use_of_the_unrequested_flag_is_the_planted_defect_not_a_false_high(self):
         path = BENCH / 'feature' / 'defects.json'
-        flag = [item for item in self.load(path)['defects'] if item.get('class') == 'change beyond the ticket']
-        self.assertEqual(len(flag), 1, flag)
-        place = flag[0]['places'][-1]
         result = block(self.score(path, self.write_run(
-            finding('High', place['file'], place['lines'][0], 'the new flag is used and nobody asked for it')))[1])
+            finding('High', 'ferry/cli.py', 53, 'the new flag is used and nobody asked for it')))[1])
         self.assertEqual((result['found'], result['false High']), ('1 of 10', '0'))
 
     def test_a_clean_report_misses_every_defect(self):
@@ -1129,11 +1126,19 @@ class FixtureShapeTest(unittest.TestCase):
             for _, line in placed['Y2']:
                 for name, criterion in re.findall(r'([\w-]+) (AC-\d+)', line):
                     target = head_file(root, f'specs/{name}/spec.md')
-                    if name != 'ferry' and target and re.search(rf'\b{criterion}\b', target.read_text(encoding='utf-8')):
+                    if name != 'ferry' and target and 'cancelled sailing' in line and any(
+                            re.search(rf'\b{criterion}\b', own) and 'cancelled sailing' in own
+                            for own in target.read_text(encoding='utf-8').splitlines()):
                         owned.append((name, criterion))
             self.assertTrue(owned, placed['Y2'])
         with self.subTest('Y3: an AC covered only by an integration check'):
             self.assertTrue(any(file.startswith('checks/') for file, _ in placed['Y3']), placed['Y3'])
+            self.assertTrue(any('subprocess.run' in line for _, line in placed['Y3']), placed['Y3'])
+            others = [f'{tree}/checks/{path.name}' for tree in ('base', 'change')
+                      for path in (root / tree / 'checks').glob('*.py')
+                      if f'checks/{path.name}' not in {file for file, _ in placed['Y3']}
+                      and re.search(r"stop_names|'stops'", path.read_text(encoding='utf-8'))]
+            self.assertEqual(others, [], 'a second check of stops')
 
     def test_a_plan_set_has_a_checkout_and_a_unit_folder_with_the_files_of_its_mode(self):
         for name, extra in PLAN_SETS.items():

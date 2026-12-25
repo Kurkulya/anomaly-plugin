@@ -1260,7 +1260,13 @@ class FixtureShapeTest(unittest.TestCase):
         with self.subTest('F-D1: the check of AC-3 leaves out the refusal of an unknown destination'):
             [check] = placed('F-D1', 'checks/check_to.py')
             self.assertIn("'--to'", check)
-            self.assertNotIn('no stop named', text('checks/check_to.py'))
+            stops = {name for row in re.findall(r"\('([^']+)', '\d\d:\d\d', '([^']+)'", text('ferry/data.py'))
+                     for name in row}
+            checks = {path.name for tree in ('base', 'change') for path in (root / tree / 'checks').glob('check_*.py')}
+            asked = {(name, stop) for name in checks
+                     for stop in re.findall(r"""['"]--to['"],\s*['"]([^'"]*)['"]""", text(f'checks/{name}'))}
+            self.assertIn(('check_to.py', 'Birch Point'), asked)
+            self.assertEqual([(name, stop) for name, stop in sorted(asked) if stop not in stops], [])
             [code] = placed('F-D1', 'ferry/cli.py')
             self.assertIn('args.destination is not None', code)
             self.assertIn('timetable.check_stop(args.destination)', text('ferry/cli.py'))

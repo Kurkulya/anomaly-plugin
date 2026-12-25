@@ -1075,7 +1075,7 @@ class FixtureShapeTest(unittest.TestCase):
                 if item.get('class', '').startswith(f'{prefix}8')]
         self.assertEqual([item['min_severity'] for item in code], ['Medium'], code)
 
-    def test_the_class_map_covers_every_check_key_of_the_security_code_and_feature_agents_and_every_class_is_planted(self):
+    def test_the_class_map_covers_every_check_key_of_the_security_code_feature_and_docs_agents_and_every_class_is_planted(self):
         """The agent files and the fixtures keep step (ADR-0086). A key of an agent file that the map lacks
         fails; a class of the map with no planted defect of that `class` in its fixture fails; a planted
         `class` the map lacks fails, and so does a map key or an exclusion that no agent check has.
@@ -1086,7 +1086,11 @@ class FixtureShapeTest(unittest.TestCase):
         bench does not give. Of the cumulative verdicts: `delete` is a Low finding, under
         BENCH_FOUND_FLOOR; the result of `keep` is a `fine:` line, not a finding.
         Cumulative mode has no numbered checks, so a new check in its first line does not trip this test;
-        a new verdict line does."""
+        a new verdict line does.
+        The keys of agents/docs.md are the numbered checks of `## Checks` and the phrase on the ADR folder of
+        every work unit in `## Where the ADRs are`. Two things have no plant there: checks 1 to 3 of the docs
+        audit, which `docs scan` owns, and a decision recorded only in part, a Low finding under
+        BENCH_FOUND_FLOOR. Neither is a numbered item of agents/docs.md, so neither is in the exclusion set."""
         security = (PLUGIN / 'agents' / 'security.md').read_text(encoding='utf-8')
         code = (PLUGIN / 'agents' / 'code.md').read_text(encoding='utf-8')
         every_run = security.split('## In every run')[1].split('\n## ')[0]
@@ -1099,15 +1103,21 @@ class FixtureShapeTest(unittest.TestCase):
         line, verdicts = item.groups() if item else ('', '')
         phrases = ('every AC is covered somewhere', 'no gaps between tickets', 'every deferral (item 8) is valid',
                    'no docs drift over the whole branch')
+        docs = (PLUGIN / 'agents' / 'docs.md').read_text(encoding='utf-8')
+        docs_checks = docs.split('\n## Checks')[1].split('\n## ')[0]
+        adr_folders = docs.split('\n## Where the ADRs are')[1].split('\n## ')[0]
+        unit_adrs = 'folder of every work unit'
         keys = {'security': set(re.findall(r'^\| (A\d\d) ', security, re.M))
                 | {label.lower() for label in re.findall(r'^- ([^:\n]+):', every_run, re.M)},
                 'code': set(re.findall(r'^(\d+)\. ', checks, re.M)),
                 'feature': set(re.findall(r'^(\d+)\. ', checklist, re.M)),
                 'feature-rules': set(re.findall(r'^(\d+)\. ', rules_mode, re.M)),
                 'feature-cumulative': {phrase for phrase in phrases if phrase in line}
-                | set(re.findall(r'^ +- (\w+):', verdicts, re.M))}
+                | set(re.findall(r'^ +- (\w+):', verdicts, re.M)),
+                'docs': set(re.findall(r'^(\d+)\. ', docs_checks, re.M))
+                | {phrase for phrase in (unit_adrs,) if phrase in adr_folders}}
         excluded = {'security': {'secrets'}, 'code': {'2'}, 'feature': {'1', '6', '11', '12'},
-                    'feature-rules': set(), 'feature-cumulative': {'delete', 'keep'}}
+                    'feature-rules': set(), 'feature-cumulative': {'delete', 'keep'}, 'docs': set()}
         class_map = {
             'security': {
                 'A01': ['A01 broken access control'], 'A02': ['A02 cryptographic failures'],
@@ -1143,11 +1153,17 @@ class FixtureShapeTest(unittest.TestCase):
                 'no gaps between tickets': ['gap between tickets'],
                 'every deferral (item 8) is valid': ['deferral with no real owner'],
                 'no docs drift over the whole branch': ['docs drift'],
-                'rewrite': ['characterization test that mocks internals']}}
+                'rewrite': ['characterization test that mocks internals']},
+            'docs': {
+                '4': ['unrecorded decision in the subject', 'unrecorded decision in the body'],
+                '5': ['ADR names a missing file', 'ADR names a missing function or flag',
+                      'ADR gives another setting value', 'ADR describes another behaviour'],
+                unit_adrs: ['wrong claim in a unit ADR']}}
         for lens, path in (('security', BENCH / 'security' / 'defects.json'), ('code', BENCH / 'code' / 'defects.json'),
                            ('feature', BENCH / 'feature' / 'defects.json'),
                            ('feature-rules', BENCH / 'feature' / 'rules' / 'defects.json'),
-                           ('feature-cumulative', BENCH / 'feature' / 'cumulative' / 'defects.json')):
+                           ('feature-cumulative', BENCH / 'feature' / 'cumulative' / 'defects.json'),
+                           ('docs', BENCH / 'docs' / 'defects.json')):
             with self.subTest(lens=lens):
                 mapped = set(class_map[lens])
                 self.assertEqual(sorted(keys[lens] - excluded[lens] - mapped), [], 'an agent key the map lacks')

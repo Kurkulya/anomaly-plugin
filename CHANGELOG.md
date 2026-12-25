@@ -11,6 +11,20 @@ A release starts with a pull request that sets the new number in both files and 
 release-only key, whose public half is in `.github/allowed_signers`, and publishes a GitHub
 Release with that section as its notes (ADR-0068).
 
+## v0.18.0 — 2026-12-25
+
+Changed:
+
+- The ticket review at the end of `/anomaly:slice` now stops a ticket that
+  leaves out a result its test must check: an exact text, a name, a value
+  or a displayed line. It is a Blocker only when the review names one
+  concrete case with no stated result. Expect a few more questions before
+  build starts. A light-path task has no ticket review, so nothing changes
+  there.
+- The `plan-tickets` set of `anomaly bench` has one more planted defect
+  and one more decoy. Its first run after the update is not compared with
+  your older runs.
+
 ## v0.17.0 — 2026-12-25
 
 Added:

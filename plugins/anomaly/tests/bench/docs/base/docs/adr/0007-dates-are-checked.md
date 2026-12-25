@@ -14,7 +14,7 @@ A listing is sorted by date, so a wrong date puts a visit in the wrong place.
 
 ## Why
 
-A visit cannot have happened yet, and a wrong year is a common slip.
+A visit is logged after it happened, and a wrong year is a common slip.
 
 ## Consequences
 

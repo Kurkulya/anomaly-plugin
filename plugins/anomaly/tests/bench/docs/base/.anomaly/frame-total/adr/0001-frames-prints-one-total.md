@@ -13,7 +13,7 @@ At the end of a season you want one number for the brood of the apiary.
 
 ## Why
 
-One number is enough to compare two seasons.
+One number is quicker to read than a line for each hive.
 
 ## Consequences
 

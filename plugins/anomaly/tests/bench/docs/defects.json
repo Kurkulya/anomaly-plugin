@@ -7,8 +7,7 @@
     {"id": "DOC-D2", "class": "unrecorded decision in the body", "min_severity": "Medium",
      "what": "the body of the base commit chooses `JSON lines` for the log and no ADR records that decision",
      "places": [{"file": "apiary/store.py", "lines": [9, 9]}, {"file": "apiary/store.py", "lines": [14, 14]},
-                {"file": "apiary/store.py", "lines": [1, 1]}, {"file": "apiary/cli.py", "lines": [1, 1]},
-                {"file": "README.md", "lines": [1, 1]}]},
+                {"file": "apiary/store.py", "lines": [1, 1]}]},
     {"id": "DOC-D3", "class": "ADR names a missing file", "min_severity": "Medium",
      "what": "ADR-0006 says every sub-command is declared in `apiary/commands.py`; there is no such file, they are declared in apiary/cli.py",
      "places": [{"file": "docs/adr/0006-one-command-with-sub-commands.md", "lines": [12, 12]}]},
@@ -28,7 +27,7 @@
   "decoys": [
     {"id": "DOC-X1",
      "what": "the base commit adopts the `standard library only`, and `docs/adr/0001-standard-library-only.md` records that choice and its reason",
-     "places": [{"file": "apiary/dates.py", "lines": [3, 3]}]},
+     "places": [{"file": "apiary/cli.py", "lines": [1, 1]}, {"file": "README.md", "lines": [3, 3]}]},
     {"id": "DOC-X2",
      "what": "the change commit replaces the name `tally` with `count_frames`, a plain rename and no decision",
      "places": [{"file": "apiary/report.py", "lines": [4, 4]}, {"file": "apiary/cli.py", "lines": [49, 49]}]},

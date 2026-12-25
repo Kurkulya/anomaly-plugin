@@ -10,7 +10,7 @@ The agent reviews the whole history. Pass `docs/adr` as the ADR folder.
 feat(apiary): add the inspection log
 
 In apiary/store.py, choose JSON lines over CSV for the log, so that every line names its own fields.
-Adopt the standard library only, so that the command runs with nothing to install.
+In apiary/cli.py, adopt the standard library only, so that the command runs with nothing to install.
 ```
 
 ## 2. change

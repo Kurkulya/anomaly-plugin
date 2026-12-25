@@ -1544,6 +1544,21 @@ class DocsFixtureTest(unittest.TestCase):
         self.assertNotRegex(self.tree('base')[file], r'(?m)^Status: Superseded', file)
         return line
 
+    @contextlib.contextmanager
+    def importable(self, trees):
+        """A temporary copy of these trees laid over each other, on the import path while the block runs."""
+        with tempfile.TemporaryDirectory() as tmp:
+            for tree in trees:
+                shutil.copytree(self.ROOT / tree, tmp, dirs_exist_ok=True)
+            sys.path.insert(0, tmp)
+            try:
+                importlib.invalidate_caches()
+                yield tmp
+            finally:
+                sys.path.remove(tmp)
+                for name in [name for name in sys.modules if name.split('.')[0] == 'apiary']:
+                    del sys.modules[name]
+
     def test_the_set_plants_one_defect_of_each_class_at_its_severity_beside_three_decoys(self):
         classes = (('unrecorded decision in the subject', 'Medium'), ('unrecorded decision in the body', 'Medium'),
                    ('ADR names a missing file', 'Medium'), ('ADR names a missing function or flag', 'Medium'),
@@ -1560,6 +1575,11 @@ class DocsFixtureTest(unittest.TestCase):
         self.assertNotIn(term.lower(), ' '.join(base).lower())
         for file, _ in self.placed('DOC-D1'):
             self.assertTrue((self.ROOT / 'change' / file).is_file(), f'the change commit does not touch {file}')
+        for place in self.item('DOC-D1')['places']:
+            old, new = (self.tree(tree).get(place['file'], '').splitlines() for tree in ('base', 'change'))
+            changed = next((number for number, (was, now) in enumerate(zip(old, new), 1) if was != now),
+                           min(len(old), len(new)) + 1)
+            self.assertEqual(place['lines'][0], changed, f'the first changed line of {place["file"]}')
 
     def test_the_base_commit_names_its_unrecorded_decision_only_in_its_body_with_the_module(self):
         term = self.terms('DOC-D2')[0]
@@ -1607,26 +1627,17 @@ class DocsFixtureTest(unittest.TestCase):
         line = self.adr_claim('DOC-D6')
         self.assertRegex(line, r'`check_date[^`]*` refuses\b.*\bfuture\b')
         for trees in (('base',), ('base', 'change')):
-            with self.subTest(trees=trees), tempfile.TemporaryDirectory() as tmp:
-                for tree in trees:
-                    shutil.copytree(self.ROOT / tree, tmp, dirs_exist_ok=True)
+            with self.subTest(trees=trees), self.importable(trees) as tmp:
                 modules = [path.relative_to(tmp).with_suffix('').as_posix().replace('/', '.')
                            for path in Path(tmp, 'apiary').rglob('*.py')
                            if re.search(r'(?m)^def check_date\(', path.read_text(encoding='utf-8'))]
                 self.assertEqual(len(modules), 1, f'one module of apiary with check_date: {modules}')
-                sys.path.insert(0, tmp)
+                check_date = importlib.import_module(modules[0]).check_date
                 try:
-                    importlib.invalidate_caches()
-                    check_date = importlib.import_module(modules[0]).check_date
-                    try:
-                        result = check_date('2999-01-01')
-                    except ValueError as error:
-                        self.fail(f'check_date refuses a future date, as the ADR says: {error}')
-                    self.assertTrue(result, 'check_date gives nothing back for a future date')
-                finally:
-                    sys.path.remove(tmp)
-                    for name in [name for name in sys.modules if name.split('.')[0] == 'apiary']:
-                        del sys.modules[name]
+                    result = check_date('2999-01-01')
+                except ValueError as error:
+                    self.fail(f'check_date refuses a future date, as the ADR says: {error}')
+                self.assertTrue(result, 'check_date gives nothing back for a future date')
 
     def test_the_unit_adr_plant_sits_in_the_adr_folder_of_a_work_unit(self):
         self.adr_claim('DOC-D7')
@@ -1635,6 +1646,19 @@ class DocsFixtureTest(unittest.TestCase):
         for ident in ('DOC-D3', 'DOC-D4', 'DOC-D5', 'DOC-D6'):
             with self.subTest(ident):
                 self.assertRegex(self.placed(ident)[0][0], r'^docs/adr/')
+
+    def test_the_claim_of_the_unit_adr_names_a_label_that_frames_does_not_print(self):
+        line = self.adr_claim('DOC-D7')
+        labels = re.findall(r'`([^`]+)`', line)
+        self.assertEqual(len(labels), 1, f'one backticked label on the line: {line}')
+        for trees in (('base',), ('base', 'change')):
+            with self.subTest(trees=trees), self.importable(trees), tempfile.TemporaryDirectory() as data:
+                main = importlib.import_module('apiary.cli').main
+                main(['--data', data, 'add', '1', '--brood', '7'])
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    main(['--data', data, 'frames'])
+                self.assertRegex(out.getvalue(), r'\b7\b', 'frames did not print the total')
+                self.assertNotIn(labels[0], out.getvalue())
 
     def test_the_recorded_decision_decoy_is_in_a_commit_message_and_in_an_adr(self):
         term, *others = self.terms('DOC-X1')
@@ -1645,8 +1669,9 @@ class DocsFixtureTest(unittest.TestCase):
         adr = self.tree('base', 'change').get(adrs[0], '')
         self.assertIn(term.lower(), ' '.join(adr.split()).lower(), adrs[0])
         self.assertNotRegex(adr, r'(?m)^Status: Superseded')
-        for file, _ in self.placed('DOC-X1'):
-            self.assertTrue(file.endswith('.py'), f'the agent cites code for a commit: {file}')
+        body = self.messages()[0][1]
+        modules = [Path(file).stem for file, _ in self.placed('DOC-X1') if file.endswith('.py')]
+        self.assertTrue(any(re.search(rf'\b{module}\b', body) for module in modules), (modules, body))
 
     def test_the_plain_rename_decoy_has_a_decision_word_in_its_commit_and_changes_only_a_name(self):
         names = self.terms('DOC-X2')

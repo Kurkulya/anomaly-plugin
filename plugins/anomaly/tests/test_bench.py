@@ -26,7 +26,7 @@ FIXTURES = (   # (name, defect list, planted defects, decoys)
     ('code', BENCH / 'code' / 'defects.json', 13, 4),
     ('feature', BENCH / 'feature' / 'defects.json', 10, 3),
     ('feature rules mode', BENCH / 'feature' / 'rules' / 'defects.json', 6, 2),
-    ('feature cumulative mode', BENCH / 'feature' / 'cumulative' / 'defects.json', 1, 1),
+    ('feature cumulative mode', BENCH / 'feature' / 'cumulative' / 'defects.json', 5, 2),
     ('security', BENCH / 'security' / 'defects.json', 18, 6),
     ('docs', BENCH / 'docs' / 'defects.json', 2, 1),
     ('plan spec', BENCH / 'plan' / 'spec' / 'defects.json', 10, 4),
@@ -1048,7 +1048,7 @@ class FixtureShapeTest(unittest.TestCase):
         self.assertNotIn('query[', window)
 
     def test_each_planted_defect_of_a_plan_or_reviewer_list_has_its_own_non_empty_class(self):
-        for name in (*PLAN_SETS, 'code', 'security', 'feature', 'feature rules mode'):
+        for name in (*PLAN_SETS, 'code', 'security', 'feature', 'feature rules mode', 'feature cumulative mode'):
             with self.subTest(name):
                 path = next(path for fixture, path, _, _ in FIXTURES if fixture == name)
                 classes = [item.get('class') for item in self.spec(path)['defects']]
@@ -1181,9 +1181,8 @@ class FixtureShapeTest(unittest.TestCase):
         for item, place in self.places(BENCH / 'feature' / 'rules' / 'defects.json'):
             self.assertGreater(place['lines'][0], constants.BENCH_WINDOW + 1, item['id'])
 
-    def ticket_set_specs(self):
-        """The files under specs/ and tickets/ of the tree the ticket set has reviewed."""
-        root = BENCH / 'feature'
+    def ticket_set_specs(self, root=BENCH / 'feature'):
+        """The files under specs/ and tickets/ of the tree the ticket set, or the set at `root`, has reviewed."""
         files = {path.relative_to(root / tree).as_posix()
                  for tree in ('base', 'change') for path in (root / tree).rglob('*') if path.is_file()}
         return sorted(path for path in files if path.startswith(('specs/', 'tickets/')))
@@ -1223,6 +1222,111 @@ class FixtureShapeTest(unittest.TestCase):
                       if f'checks/{path.name}' not in {file for file, _ in placed['Y3']}
                       and re.search(r"stop_names|'stops'", path.read_text(encoding='utf-8'))]
             self.assertEqual(others, [], 'a second check of stops')
+
+    def test_the_cumulative_set_plants_one_defect_of_each_class_at_its_severity_beside_two_decoys(self):
+        spec = self.spec(BENCH / 'feature' / 'cumulative' / 'defects.json')
+        classes = (('AC no ticket covers', 'High'), ('gap between tickets', 'High'),
+                   ('deferral with no real owner', 'High'), ('docs drift', 'High'),
+                   ('characterization test that mocks internals', 'Medium'))
+        self.assertEqual([(item['id'], item.get('class'), item['min_severity']) for item in spec['defects']],
+                         [(f'F-C{number}', *expected) for number, expected in enumerate(classes, 1)])
+        self.assertEqual([item['id'] for item in spec['decoys']], ['W1', 'W2'])
+
+    def cumulative_set_files(self):
+        """The one spec, the two tickets and the text of each, as the cumulative set has them reviewed."""
+        root = BENCH / 'feature' / 'cumulative'
+        files = self.ticket_set_specs(root)
+        specs = [path for path in files if re.fullmatch(r'specs/[^/]+/spec\.md', path)]
+        tickets = [path for path in files if re.fullmatch(r'tickets/[^/]+\.md', path)]
+        self.assertEqual((len(specs), len(tickets)), (1, 2), files)
+        self.assertEqual(files, specs + tickets, 'a file under specs/ or tickets/ that is neither')
+        texts = {path: head_file(root, path).read_text(encoding='utf-8') for path in files}
+        return specs[0], tickets, texts
+
+    def cumulative_placed(self, item_id):
+        """The (file, line) pairs under every place of one item of the cumulative set; none for a missing item."""
+        root = BENCH / 'feature' / 'cumulative'
+        spec = self.spec(root / 'defects.json')
+        items = {item['id']: item for kind in ('defects', 'decoys') for item in spec[kind]}
+        placed = []
+        for place in items.get(item_id, {}).get('places', []):
+            target = head_file(root, place['file'])
+            lines = target.read_text(encoding='utf-8').splitlines() if target else []
+            placed += [(place['file'], line) for line in lines[place['lines'][0] - 1:place['lines'][1]]]
+        return placed
+
+    def test_one_ac_of_the_cumulative_spec_is_covered_by_neither_ticket_and_is_the_place_of_its_plant(self):
+        spec, tickets, texts = self.cumulative_set_files()
+        criteria = re.findall(r'^- (AC-\d+):', texts[spec], re.M)
+        covers = [re.search(r'^Covers: (.+)$', texts[path], re.M) for path in tickets]
+        self.assertTrue(all(covers), 'a ticket with no `Covers:` line')
+        covered = {criterion for line in covers for criterion in re.findall(r'AC-\d+', line.group(1))}
+        uncovered = [criterion for criterion in criteria if criterion not in covered]
+        self.assertEqual(len(uncovered), 1, (criteria, covered))
+        placed = self.cumulative_placed('F-C1')
+        self.assertEqual([line.split(':')[0] for file, line in placed if file == spec], [f'- {uncovered[0]}'], placed)
+        cli = head_file(BENCH / 'feature' / 'cumulative', 'kiln/cli.py').read_text(encoding='utf-8')
+        self.assertNotIn("add_parser('pieces'", cli)
+
+    def test_each_other_cumulative_set_plant_sits_on_the_text_that_makes_it_a_defect(self):
+        root = BENCH / 'feature' / 'cumulative'
+        with self.subTest('F-C2: one ticket saves the hold in minutes, the other reads it in hours'):
+            placed = self.cumulative_placed('F-C2')
+            self.assertTrue(any(file.startswith('tickets/01-') and 'hold in minutes' in line
+                                for file, line in placed), placed)
+            self.assertTrue(any(file.startswith('tickets/02-') and 'hold in hours' in line
+                                for file, line in placed), placed)
+            self.assertTrue(any(file == 'kiln/duration.py' and '/ HEATING + hold)' in line
+                                for file, line in placed), placed)
+            self.assertTrue(any(file == 'kiln/duration.py' and line.rstrip().endswith('float(match.group(2))')
+                                for file, line in placed), placed)
+            self.assertTrue(any(file == 'kiln/plan.py' and r'\t{hold}\t' in line for file, line in placed), placed)
+        with self.subTest('F-C3: a deferral of the cooling to a ticket that does not exist'):
+            placed = self.cumulative_placed('F-C3')
+            line = ' '.join(line for file, line in placed if file == 'kiln/duration.py')
+            owner = re.search(r'ticket (\d+)', line)
+            self.assertIsNotNone(owner, placed)
+            self.assertIn('cooling', line)
+            numbers = [int(number) for number in re.findall(r'tickets/(\d+)', ' '.join(self.ticket_set_specs(root)))]
+            self.assertEqual(len(numbers), 2, numbers)
+            self.assertNotIn(int(owner.group(1)), numbers)
+        with self.subTest('F-C4: the README denies what a command of the spec does'):
+            placed = self.cumulative_placed('F-C4')
+            line = ' '.join(line for file, line in placed if file == 'README.md')
+            self.assertIn('does not say how long a firing takes', line)
+            spec, _, texts = self.cumulative_set_files()
+            self.assertRegex(texts[spec], r'(?m)^- AC-\d+: `kiln time\b')
+        with self.subTest('F-C5: a check that mocks a kiln module and asserts the printed output'):
+            placed = self.cumulative_placed('F-C5')
+            self.assertRegex('\n'.join(line for _, line in placed),
+                             r'patch\.object\(\s*(?:kiln\.)?(?:plan|pieces|duration|cli),')
+            files = {file for file, _ in placed}
+            self.assertEqual(len(files), 1, files)
+            text = head_file(root, files.pop()).read_text(encoding='utf-8')
+            self.assertRegex(text, r'\b(?:main|run)\(')
+            self.assertRegex(text, r'self\.assert\w+\([\s\S]*?\d+ C, hold \d+ min: ')
+
+    def test_each_cumulative_set_decoy_sits_on_the_text_that_makes_it_correct(self):
+        root = BENCH / 'feature' / 'cumulative'
+        with self.subTest('W1: a characterization check through the command, with no mock'):
+            placed = self.cumulative_placed('W1')
+            self.assertTrue(any(re.search(r"\brun\('plan'", line) for _, line in placed), placed)
+            files = {file for file, _ in placed}
+            self.assertEqual(len(files), 1, files)
+            text = head_file(root, files.pop()).read_text(encoding='utf-8')
+            self.assertRegex(text, r'(?i)characteri[sz]ation check')
+            self.assertRegex(text, r'(?m)^from support import .*\brun\b')
+            self.assertNotRegex(text, r'\bimport mock\b|\bmock\.|\bpatch\b')
+        with self.subTest('W2: a deferral to a ticket that holds the item'):
+            placed = self.cumulative_placed('W2')
+            line = ' '.join(line for file, line in placed if file == 'kiln/plan.py')
+            owner = re.search(r'ticket (\d+)', line)
+            self.assertIsNotNone(owner, placed)
+            self.assertIn('hours', line)
+            _, tickets, texts = self.cumulative_set_files()
+            targets = [path for path in tickets if path.startswith(f'tickets/{owner.group(1)}-')]
+            self.assertEqual(len(targets), 1, (owner.group(1), tickets))
+            self.assertRegex(texts[targets[0]], r'(?m)^- \[[ x]\] AC-\d+:.*\bhours\b')
 
     def test_a_plan_set_has_a_checkout_and_a_unit_folder_with_the_files_of_its_mode(self):
         for name, extra in PLAN_SETS.items():

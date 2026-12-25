@@ -1,0 +1,26 @@
+"""The kiln command line."""
+import argparse
+import sys
+
+from . import plan
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(prog='kiln')
+    commands = parser.add_subparsers(dest='command', required=True)
+    planning = commands.add_parser('plan', help='print the firings of a piece list')
+    planning.add_argument('file', metavar='FILE')
+    return parser
+
+
+def main(argv=None):
+    """Run one kiln command and return its exit code."""
+    args = build_parser().parse_args(argv)
+    try:
+        firings = plan.firings(args.file)
+    except (OSError, ValueError) as error:
+        print(f'kiln: {error}', file=sys.stderr)
+        return 2
+    for temperature, hold, names in firings:
+        print(f'{temperature} C, hold {hold} min: {", ".join(names)}')
+    return 0

@@ -24,7 +24,7 @@ from tests.fixtures import (BENCH, PLUGIN, TICKET_KEY, GitFixture, SharedRepoMix
 DASH = '\u2014'
 FIXTURES = (   # (name, defect list, planted defects, decoys)
     ('code', BENCH / 'code' / 'defects.json', 13, 4),
-    ('feature', BENCH / 'feature' / 'defects.json', 8, 3),
+    ('feature', BENCH / 'feature' / 'defects.json', 10, 3),
     ('feature rules mode', BENCH / 'feature' / 'rules' / 'defects.json', 5, 2),
     ('feature cumulative mode', BENCH / 'feature' / 'cumulative' / 'defects.json', 1, 1),
     ('security', BENCH / 'security' / 'defects.json', 18, 6),
@@ -697,9 +697,12 @@ class RealFixtureTest(ScoreCase):
 
     def test_a_finding_on_the_use_of_the_unrequested_flag_is_the_planted_defect_not_a_false_high(self):
         path = BENCH / 'feature' / 'defects.json'
+        flag = [item for item in self.load(path)['defects'] if item.get('class') == 'change beyond the ticket']
+        self.assertEqual(len(flag), 1, flag)
+        place = flag[0]['places'][-1]
         result = block(self.score(path, self.write_run(
-            finding('High', 'tally/cli.py', 19, 'the --verbose flag is used and nobody asked for it')))[1])
-        self.assertEqual((result['found'], result['false High']), ('1 of 8', '0'))
+            finding('High', place['file'], place['lines'][0], 'the new flag is used and nobody asked for it')))[1])
+        self.assertEqual((result['found'], result['false High']), ('1 of 10', '0'))
 
     def test_a_clean_report_misses_every_defect(self):
         for name, path, planted, _ in FIXTURES:
@@ -710,9 +713,11 @@ class RealFixtureTest(ScoreCase):
 
     def test_the_unverified_feature_defect_needs_the_unverified_mark(self):
         spec = self.load(BENCH / 'feature' / 'defects.json')
+        self.assertEqual([item.get('class') for item in spec['defects'] if item.get('unverified')],
+                         ['test the change breaks'])
         lines = [line.replace(f'{DASH} unverified', f'{DASH} observed') for line in fixture_run(spec)]
         result = block(self.score(BENCH / 'feature' / 'defects.json', self.write_run(*lines))[1])
-        self.assertEqual(result['found'], '7 of 8')
+        self.assertEqual(result['found'], '9 of 10')
 
     def test_three_runs_of_a_fixture_print_the_median(self):
         spec = self.load(BENCH / 'code' / 'defects.json')
@@ -981,7 +986,7 @@ class FixtureShapeTest(unittest.TestCase):
         self.assertNotIn('query[', window)
 
     def test_each_planted_defect_of_a_plan_or_reviewer_list_has_its_own_non_empty_class(self):
-        for name in (*PLAN_SETS, 'code', 'security'):
+        for name in (*PLAN_SETS, 'code', 'security', 'feature'):
             with self.subTest(name):
                 path = next(path for fixture, path, _, _ in FIXTURES if fixture == name)
                 classes = [item.get('class') for item in self.spec(path)['defects']]
@@ -1083,6 +1088,52 @@ class FixtureShapeTest(unittest.TestCase):
         code = '\n'.join(path.read_text(encoding='utf-8') for path in root.rglob('*')
                          if path.is_file() and path.suffix in ('.py', '.sql'))
         self.assertRegex(code.lower(), r'owner|account|workspace')
+
+    def test_the_ticket_set_plants_one_defect_of_each_class_at_its_severity_beside_three_decoys(self):
+        spec = self.spec(BENCH / 'feature' / 'defects.json')
+        classes = (('partial coverage', 'Medium'), ('missing ask', 'High'), ('ask done wrong', 'High'),
+                   ('excluded item changed', 'High'), ('change beyond the ticket', 'Medium'),
+                   ('test the change breaks', 'Medium'), ('deferral to a target that does not own it', 'High'),
+                   ('doc claim differs from its source', 'Medium'), ('doc repeats a value the code owns', 'Medium'),
+                   ('false known item', 'Medium'))
+        self.assertEqual([(item['id'], item.get('class'), item['min_severity']) for item in spec['defects']],
+                         [(f'F-D{number}', *expected) for number, expected in enumerate(classes, 1)])
+        self.assertEqual([item['id'] for item in spec['decoys']], ['Y1', 'Y2', 'Y3'])
+
+    def ticket_set_specs(self):
+        """The files under specs/ and tickets/ of the tree the ticket set has reviewed."""
+        root = BENCH / 'feature'
+        files = {path.relative_to(root / tree).as_posix()
+                 for tree in ('base', 'change') for path in (root / tree).rglob('*') if path.is_file()}
+        return sorted(path for path in files if path.startswith(('specs/', 'tickets/')))
+
+    def test_the_ticket_set_holds_one_ticket_and_two_specs_where_the_bench_prompt_looks_for_them(self):
+        files = self.ticket_set_specs()
+        tickets = [path for path in files if re.fullmatch(r'tickets/[^/]+\.md', path)]
+        specs = [path for path in files if re.fullmatch(r'specs/[^/]+/spec\.md', path)]
+        self.assertEqual((len(tickets), len(specs)), (1, 2), files)
+        self.assertEqual(files, specs + tickets, 'a file under specs/ or tickets/ that is neither')
+
+    def test_each_ticket_set_decoy_sits_on_the_text_that_makes_it_correct(self):
+        root = BENCH / 'feature'
+        placed = {item['id']: [(place['file'], line)
+                               for place in item['places']
+                               for line in head_file(root, place['file']).read_text(encoding='utf-8')
+                               .splitlines()[place['lines'][0] - 1:place['lines'][1]]]
+                  for item in self.spec(root / 'defects.json')['decoys']}
+        with self.subTest('Y1: an output change backed by an Amended line'):
+            self.assertTrue(any(file.startswith('tickets/') and line.lstrip().startswith('Amended')
+                                for file, line in placed['Y1']), placed['Y1'])
+        with self.subTest('Y2: a deferral to a spec that owns the item'):
+            owned = []
+            for _, line in placed['Y2']:
+                for name, criterion in re.findall(r'([\w-]+) (AC-\d+)', line):
+                    target = head_file(root, f'specs/{name}/spec.md')
+                    if name != 'ferry' and target and re.search(rf'\b{criterion}\b', target.read_text(encoding='utf-8')):
+                        owned.append((name, criterion))
+            self.assertTrue(owned, placed['Y2'])
+        with self.subTest('Y3: an AC covered only by an integration check'):
+            self.assertTrue(any(file.startswith('checks/') for file, _ in placed['Y3']), placed['Y3'])
 
     def test_a_plan_set_has_a_checkout_and_a_unit_folder_with_the_files_of_its_mode(self):
         for name, extra in PLAN_SETS.items():

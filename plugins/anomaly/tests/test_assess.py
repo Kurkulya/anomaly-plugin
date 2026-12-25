@@ -321,8 +321,9 @@ class FileOptionsTest(HomeCase):
 class AdoptTest(HomeCase):
     ADOPT = ['--slug', 'faster-checks', '--source', 'https://example.com/post', '--verdict', 'adopt',
              '--body', 'Worth a try.']
-    NEW = ['--signature', 'checks-too-slow', '--category', 'automated-checks', '--target', 'scripts/check.sh',
-           '--summary', 'The check run takes long.', '--fix', 'Run the fast suite first.']
+    UNSIZED = ['--signature', 'checks-too-slow', '--category', 'automated-checks', '--target', 'scripts/check.sh',
+               '--summary', 'The check run takes long.', '--fix', 'Run the fast suite first.']
+    NEW = [*UNSIZED, '--impact', '2', '--effort', 'M']
 
     def adopt(self, *argv):
         return self.run_assess('record', *self.ADOPT, *argv)
@@ -330,7 +331,7 @@ class AdoptTest(HomeCase):
     def test_an_adopt_with_a_second_target_denied_writes_nothing_and_prints_the_terminal_line(self):
         only_anomalies = lambda folder, kind='folder', strict=False: Path(folder) == self.home / 'anomalies'   # the index folder (home) is denied
         with posix_terminal(), mock.patch.object(preflight, 'writable', side_effect=only_anomalies):
-            code, out, err = self.adopt(*self.NEW, '--impact', '2', *EXPERIMENT)
+            code, out, err = self.adopt(*self.NEW, *EXPERIMENT)
         self.assertEqual((code, err), (0, ''))
         self.assertEqual([p for p in self.home.rglob('*') if p.is_file()], [])
         self.assertEqual(len([l for l in out.splitlines() if l.startswith('run in your own terminal: ')]), 1, out)
@@ -338,7 +339,7 @@ class AdoptTest(HomeCase):
     def test_adopt_writes_a_new_anomaly_with_a_drafted_experiment_and_links_it_from_the_idea(self):
         write_anomaly_text(self.home, 'other', 2, 2)
         before = (self.home / 'anomalies' / 'other.md').read_bytes()
-        code, out, err = self.adopt(*self.NEW, '--impact', '2', *EXPERIMENT)
+        code, out, err = self.adopt(*self.NEW, '--effort', 'L', *EXPERIMENT)
         self.assertEqual((code, err), (0, ''))
         self.assertIn(f'anomaly file: {self.home / "anomalies" / "checks-too-slow.md"}', out)
         self.assertNotIn('anomaly:', out)
@@ -346,7 +347,7 @@ class AdoptTest(HomeCase):
         self.assertEqual((anomaly.kind, anomaly.category, anomaly.target, anomaly.scope, anomaly.impact),
                          ('problem', 'automated-checks', 'scripts/check.sh', 'global', 2))
         self.assertEqual((anomaly.occurrences, anomaly.status, anomaly.first_seen, anomaly.last_seen, anomaly.effort),
-                         (1, 'open', '2026-10-04', '2026-10-04', ''))
+                         (1, 'open', '2026-10-04', '2026-10-04', 'L'))
         self.assertEqual((anomaly.summary, anomaly.proposed_fix),
                          ('The check run takes long.', 'Run the fast suite first.'))
         self.assertEqual(anomaly.experiment, records.Experiment(
@@ -363,6 +364,29 @@ class AdoptTest(HomeCase):
                          ['checks-too-slow.md', 'other.md'])
         index_text = (self.home / 'INDEX.md').read_text(encoding='utf-8')
         self.assertIn('[checks-too-slow](anomalies/checks-too-slow.md)', index_text)
+
+    def test_a_new_anomaly_without_impact_or_effort_is_refused_naming_what_is_missing(self):
+        for given, missing in ((['--impact', '2'], {'--effort'}),
+                               (['--effort', 'M'], {'--impact'}),
+                               ([], {'--impact', '--effort'})):
+            with self.subTest(missing=sorted(missing)):
+                code, out, err = self.adopt(*self.UNSIZED, *given, *EXPERIMENT)
+                self.assertEqual((code, out), (2, ''))
+                self.assertTrue(err.startswith('anomaly: '), err)
+                self.assertEqual({option for option in ('--impact', '--effort') if option in err}, missing, err)
+        for written in ('ideas', 'anomalies', 'INDEX.md'):
+            self.assertFalse((self.home / written).exists(), written)
+
+    def test_an_effort_other_than_s_m_or_l_is_refused(self):
+        for effort in ('XL', 'medium', ''):
+            with self.subTest(effort=effort):
+                code, out, err = self.adopt(*self.NEW, '--effort', effort, *EXPERIMENT)
+                self.assertEqual((code, out), (2, ''))
+                self.assertIn('effort', err)
+        for written in ('ideas', 'anomalies', 'INDEX.md'):
+            self.assertFalse((self.home / written).exists(), written)
+        code, _, err = self.adopt(*self.NEW, '--effort', 'S', *EXPERIMENT)
+        self.assertEqual((code, err), (0, ''))
 
     def test_the_draft_has_no_check_date_and_is_never_due_until_the_fix_is_made(self):
         args = [a for a in EXPERIMENT if a not in ('--check-by', '2026-10-25')]
@@ -459,7 +483,17 @@ class AdoptTest(HomeCase):
             code, _, err = self.adopt(*argv)
             self.assertEqual(code, 2, argv)
             self.assertTrue(err.startswith('anomaly: '))
+        before = (self.home / 'anomalies' / 'plain.md').read_bytes()
+        for option, value in (('--impact', '2'), ('--effort', 'S')):
+            with self.subTest(option=option):
+                code, out, err = self.adopt('--signature', 'plain', option, value, *EXPERIMENT)
+                self.assertEqual((code, out), (2, ''))
+                self.assertTrue(err.startswith('anomaly: '), err)
+                self.assertIn('already exists', err)
+                self.assertIn(option, err)
+        self.assertEqual((self.home / 'anomalies' / 'plain.md').read_bytes(), before)
         self.assertFalse((self.home / 'ideas').exists())
+        self.assertFalse((self.home / 'INDEX.md').exists())
 
     def test_adopt_options_with_another_verdict_are_refused(self):
         code, _, err = self.run_assess('record', '--slug', 'x', '--source', 'an opinion', '--verdict', 'trial',
@@ -561,7 +595,8 @@ class PrivacyTest(HomeCase):
 class SightingAndCommitTest(HomeCase):
     ARGV = ['record', '--slug', 'faster-checks', '--source', 'https://example.com/post', '--verdict', 'adopt',
             '--body', 'Worth a try.', '--signature', 'checks-too-slow', '--category', 'automated-checks',
-            '--summary', 'The check run takes long.', '--fix', 'Run the fast suite first.', *EXPERIMENT]
+            '--summary', 'The check run takes long.', '--fix', 'Run the fast suite first.',
+            '--impact', '1', '--effort', 'M', *EXPERIMENT]
 
     def repo_home(self, tracked=()):
         repo = GitFixture(Path(self.tmp.name) / 'repo')

@@ -16,3 +16,5 @@ Decisions:
 - D-13: A label is at most 30 characters wide. Why: the label paper is narrow. Source: user, 2026-11-03
 - D-15: An item with no expiry date has no mark. Why: there is nothing to count down. Source: user, 2026-11-03
 - D-6: An item is due for a reminder when it has fewer than 3 days left (`days_left < 3`). Why: the mark is for what is urgent. Source: user, 2026-11-03
+
+Amended 2026-11-03: the mark is the second line of the label, and a longer name is cut at 30 characters — user, 2026-11-03

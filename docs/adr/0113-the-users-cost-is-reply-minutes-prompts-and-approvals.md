@@ -1,6 +1,6 @@
 # ADR-0113: The user's cost of a merged ticket is reply minutes, prompts and approvals
 
-Status: Accepted; extends ADR-0039 (its per-merged-ticket display) · Date: 2026-12-25 · Owner: VK · Revisit-by: 2027-03-25
+Status: Proposed; extends ADR-0039 (its per-merged-ticket display) · Date: 2026-12-25 · Owner: VK · Revisit-by: 2027-03-25
 
 Decision: `measure` stores two new numbers per session. `reply_min` adds up the waits from Claude's last output to the user's next typed message or dialog answer, each wait at most 5 minutes. `approvals` counts the question dialogs and permission prompts the user answered with a click. The digest shows both, and the stored `human_prompts`, per merged ticket below the dollars and elapsed minutes. All three are display only.
 Why: dollars and elapsed minutes measure the machine. A change that saves tokens and stops more often for the user looks like a win without these numbers.
@@ -12,7 +12,7 @@ A metrics row holds `active_min`, which adds up the activity of the main session
 
 ## Decision
 
-- A wait starts at the last assistant, tool-result or interrupt entry of the main transcript and ends at the user's reply. One stop gives at most one wait. A message sent by another session, or typed while Claude works, gives none.
+- A wait starts at the last assistant, tool-result or interrupt entry of the main transcript and ends at the user's reply. One stop gives at most one wait. A message sent by another session, or typed while Claude works, gives none. A dialog's wait runs from its tool call to its answered result.
 - The 5-minute limit is a constant of its own, so a change to it does not change `active_min`.
 - Waits of sessions that overlap are added up.
 - An approval is a tool result whose decision source is `user_temporary`, `user_permanent` or `user_reject`. An automatic match of a saved rule, and a prompt closed without an answer, are none.

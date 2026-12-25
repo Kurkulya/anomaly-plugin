@@ -2505,10 +2505,10 @@ is correct code (for the plan fixture, correct text) that looks wrong: an `id` a
 class, with [data scope](../CONTEXT.md) among them),
 feature 10 (3 decoys), 6 in rules mode (2 decoys) and 5 in cumulative mode (2 decoys; F-C5, a
 characterization check that mocks internals, is one of the five), security 18 (6 decoys; one per
-security class), docs 2 (1 decoy, an ADR claim the
-code still holds), plan spec 10 (4 decoys) and plan tickets 10 (4 decoys). The classes of the
-`code/`, `security/`, `feature/`, `feature/rules/` and `feature/cumulative/` sets are the class map of
-`test_the_class_map_covers_every_check_key_of_the_security_code_and_feature_agents_and_every_class_is_planted`
+security class), docs 7 (3 decoys; one per docs
+class), plan spec 10 (4 decoys) and plan tickets 10 (4 decoys). The classes of the
+`code/`, `security/`, `feature/`, `feature/rules/`, `feature/cumulative/` and `docs/` sets are the class map of
+`test_the_class_map_covers_every_check_key_of_the_security_code_feature_and_docs_agents_and_every_class_is_planted`
 in `plugins/anomaly/tests/test_bench.py`
 ([ADR-0086](adr/0086-a-defect-class-is-one-check-group-guarded-by-a-class-map.md)).
 
@@ -3185,6 +3185,7 @@ with at most 1 false High per run.
 | `anomaly:feature` | `feature/rules/` | all 6 found |
 | `anomaly:feature` | `feature/cumulative/` (its own run) | found ≥ 4 of 5 |
 | `anomaly:security` | `security/` | found ≥ 9 of its 11 other classes (A01 to A10 and database safety); the 7 [data scope](../CONTEXT.md) classes are left out |
+| `anomaly:docs` | `docs/` | found ≥ 6 of 7 |
 
 ## The pre-merge check and the seam ledger
 

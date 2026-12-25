@@ -813,10 +813,10 @@ error, never the error message, for example
 `and N more` for the rest. With `--quiet` nothing is printed, and the exit code stays 0 in both
 cases.
 
-File errors are handled apart. A transcript file that cannot be opened is skipped without a line.
-One that breaks partway counts what was read up to there, but not the token use of that file. Only
-a file error outside those reads, such as a projects folder that cannot be listed, stops
-`measure`.
+File errors are handled apart. A transcript file that cannot be opened is left out without a line,
+and its session still counts as processed. One that breaks partway counts what was read up to there,
+but not that file's token use, tool trigrams or late resumes. Only a file error outside those reads,
+such as a projects folder that cannot be listed, stops `measure`.
 
 ### backfill
 

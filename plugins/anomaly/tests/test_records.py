@@ -289,6 +289,12 @@ class LineFormatTest(HomeCase):
             with self.subTest(bad=bad), self.assertRaises(records.RecordError):
                 records.work_unit_record(*bad)
 
+    def test_a_work_unit_fix_rounds_or_changed_lines_that_is_no_count_is_refused(self):
+        for key in ('fix_rounds', 'changed_lines'):
+            for bad in (-1, 1.5, '2', True):
+                with self.subTest(key=key, bad=bad), self.assertRaises(records.RecordError):
+                    records.work_unit_record('f', 'build', 's1', '2026-10-04', **{key: bad})
+
     def test_check_lenses_refuses_a_malformed_value_and_accepts_a_well_formed_one(self):
         for bad in ('', 'review=org-sec', 'security=a,code=b', 'code=a,code=b', 'code=', 'code=a b',
                     'code=a=b', 'code=a,', 'security=a,b', None):

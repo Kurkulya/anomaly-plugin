@@ -6,12 +6,15 @@ parser (the step's argv is built from the bundle's options) and its handler runs
 prints `anomaly: <bundle> stopped at <step> (exit <code>)` on stderr and exits with that code. A step that
 raises one of the errors cli.main handles counts as exit 2, with the same `anomaly: <message>` line. The
 bundled commands are unchanged and still run alone. Option values go to a step as `--flag=value` and
-positional values after `--`, so a value that starts with `-` survives.
+positional values after `--`, so a value that starts with `-` survives. One value is not an option of the
+bundle as given: `build close` passes `worklog add` the changed lines it reads from the ticket's `Metrics:` line
+after `ticket result` wrote it.
 """
 import argparse
 import sys
 
 from . import cli, constants, gitrepo, lens, paths, ports, privacy, records, worklog
+from .ticket import load as load_ticket, metric_counts
 
 RESULT_OPTIONS = (('--branch', 'branch'), ('--merge', 'merge'), ('--open', 'open'), ('--suites', 'suites'),
                   ('--type-checks', 'type_checks'), ('--reviewer-passes', 'reviewer_passes'), ('--high', 'high'),
@@ -70,7 +73,7 @@ def register(commands, common):
     verify.set_defaults(handler=run_build_verify)
     close = build_actions.add_parser('close', parents=[common],
                                      help='ticket result, the model_pick and model_pick_wide tallies (each only with '
-                                          'both its counts), worklog add')
+                                          'both its counts), worklog add (with the fix rounds and changed lines)')
     close.add_argument('ticket', help='path of the ticket file')
     close.add_argument('--feature', required=True, help='the work-unit key, as --feature of `worklog add`')
     close.add_argument('--session', help='the session id (one word; defaults to session env var)')
@@ -204,10 +207,15 @@ def run_build_close(args, environ):
                                *([f'--review={review}'] if review else []),
                                *passed(args, [('--accepted', f'{dest}_accepted'),
                                               ('--rejected', f'{dest}_rejected')])]))
-    steps.append(step(args, 'worklog add', ['worklog', 'add'],
-                      [f'--feature={args.feature}', '--stage=build', f'--session={session}',
-                       *passed(args, [('--ticket', 'ticket_number'), ('--docs', 'docs')])]))
-    return run_steps(args, environ, 'build close', steps)
+    code = run_steps(args, environ, 'build close', steps)
+    if code != 0:
+        return code
+    changed = metric_counts(load_ticket(args.ticket)[1]).get('changed_lines')
+    return run_steps(args, environ, 'build close', [step(
+        args, 'worklog add', ['worklog', 'add'],
+        [f'--feature={args.feature}', '--stage=build', f'--session={session}',
+         *passed(args, [('--ticket', 'ticket_number'), ('--docs', 'docs'), ('--fix-rounds', 'fix_rounds')]),
+         *([] if changed is None else [f'--changed-lines={changed}'])])])
 
 
 def run_review_start(args, environ):

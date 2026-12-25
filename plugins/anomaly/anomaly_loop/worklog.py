@@ -3,7 +3,7 @@
   worklog start K S [--ticket NN]                    stamp the start of stage S on work unit K; print the stage's addenda
   worklog name K S [--ticket NN]                     print the session name of stage S, starting at ticket NN when given; writes nothing
   worklog add --feature K --stage S --session ID     write the line when the stage ends
-              [--docs FOLDER] [--ticket NN] [--mode M] [--lenses L]
+              [--docs FOLDER] [--ticket NN] [--mode M] [--lenses L] [--fix-rounds N] [--changed-lines N]
 
 `add` appends {feature, stage, session, date, ended} to `work-units.jsonl` in home. The feature is
 the work-unit key (the feature folder name, or the ad-hoc ticket's file name without `.md` on the
@@ -41,6 +41,11 @@ The measurement fields only add to that line, and no key of an earlier line is r
   lenses     with `--lenses L` (`review close` passes it when a `reviewers.<lens>` line names an agent):
              `<lens>=<agent>` pairs joined by `,`, such as `code=org-code,security=org-sec`; absent
              otherwise.
+  fix_rounds, changed_lines
+             with `--fix-rounds N` and `--changed-lines N` (`build close` passes them): the ticket's counts. A
+             `--fix-rounds` below the `delta` review lines of the same feature and ticket is warned about on
+             stdout; without `--ticket`, the lines with no ticket count, and only for an ad-hoc unit (is_adhoc).
+             The line is still written, also when the file is not UTF-8 and the check is skipped.
 
 Matching rule: a start and an `add` belong together when their feature, stage and ticket are equal; a
 start with `--ticket` is read only by an `add` with the same `--ticket`, and a start without one only
@@ -100,6 +105,10 @@ def register(commands, common):
                                     f'{", ".join(REVIEW_MODES)}')
     add.add_argument('--lenses', help='the agent of each swapped review lens, <lens>=<agent> pairs joined by `,` '
                                       '(`review close` passes it)')
+    add.add_argument('--fix-rounds', type=records.count_option,
+                     help="the ticket's fix rounds (`build close` passes it)")
+    add.add_argument('--changed-lines', type=records.count_option,
+                     help="the ticket's changed lines (`build close` passes it)")
     add.set_defaults(handler=run_add)
     start = actions.add_parser('start', parents=[common],
                                help='stamp the start time of a stage (CLI clock) for the next `add` of the same '
@@ -238,7 +247,19 @@ def run_add(args, environ):
     ended = now_text(args)
     record = records.work_unit_record(args.feature, args.stage, session, args.today.isoformat(),
                                       started=started, ended=ended, doc_bytes=bytes_total,
-                                      ticket=args.ticket, mode=args.mode, lenses=args.lenses)
+                                      ticket=args.ticket, mode=args.mode, lenses=args.lenses,
+                                      fix_rounds=args.fix_rounds, changed_lines=args.changed_lines)
+    if args.fix_rounds is not None:
+        try:
+            rows = [row for row in records.load_work_units(home) if row.get('feature') == args.feature]
+        except RecordError:
+            rows = []   # the warning is advice only: an unreadable file must not lose the line
+        if args.ticket is not None or is_adhoc(rows):
+            wanted = (WORKLOG_REVIEW_STAGE, args.ticket, 'delta')
+            deltas = sum((row.get('stage'), row.get('ticket'), row.get('mode')) == wanted for row in rows)
+            if args.fix_rounds < deltas:
+                print(f'warning: --fix-rounds {args.fix_rounds} is lower than the '
+                      f'{flags.plural(deltas, "delta review")} logged for this ticket')
     try:
         denied.require_writable([records.work_units_path(home)])   # before the marker: a denied home leaves no marker
     except OSError as error:

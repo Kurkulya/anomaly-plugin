@@ -323,9 +323,9 @@ def saved_row(call_id, payload, stage, options, entry):
     if not all(privacy.is_identifier(value) for value in names):
         return None
     try:
-        return records.work_unit_record(*names, data.get('date'), started=data.get('started'), ended=data.get('ended'),
-                                        doc_bytes=data.get('doc_bytes'), ticket=data.get('ticket'),
-                                        mode=data.get('mode'), lenses=data.get('lenses'), call=call_id)
+        return records.work_unit_record(
+            *names, data.get('date'), call=call_id, **{key: data.get(key) for key in (
+                'started', 'ended', 'doc_bytes', 'ticket', 'mode', 'lenses', 'fix_rounds', 'changed_lines')})
     except RecordError:
         return None
 

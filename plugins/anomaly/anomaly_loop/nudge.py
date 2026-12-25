@@ -78,10 +78,10 @@ def nudge_line(context, marker):
 
 def stale_lines(home, plugin_root, host):
     """One `bench stale` line per agent of the plugin folder, sorted by agent name, whose file hash or models role
-    value differs from its last row of `host` in home's bench history (bench_run.last_rows; a row of another host does
-    not count); an agent with no row or no file in the plugin folder has none. The models value is the home profile's
-    alone, with no repo override layer. A history that cannot be read gives no line; a bad models value compares as
-    its host default."""
+    value differs from its last row of `host` in home's bench history (bench_run.last_rows; a holdout row or one of
+    another host does not count); an agent with no counted row or no file in the plugin folder has none. The models
+    value is the home profile's alone, with no repo override layer. A history that cannot be read gives no line; a bad
+    models value compares as its host default."""
     try:
         last = bench_run.last_rows([row for row in files.load_lines(home / BENCH_RUNS_FILE) if row.get('host') == host])
         models = {}

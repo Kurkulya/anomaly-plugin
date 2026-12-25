@@ -238,11 +238,11 @@ def clean_calls(rows):
 
 def last_rows(history):
     """agent -> the first row of its latest call, from the `history` rows: the call with the greatest call time
-    across all sets, with no capped or crashed row of the same set and agent in the call; a row with no `agent_sha`,
-    no call time (call_time) or an agent that is not an AGENT_NAME is skipped."""
+    across all sets, with no capped or crashed row of the same set and agent in the call; a row of a holdout run, a row
+    with no `agent_sha` or no call time (call_time) and a row with an agent that is not an AGENT_NAME are skipped."""
     groups = {}
     for row in history:
-        if isinstance(row.get('agent'), str) and AGENT_NAME.fullmatch(row['agent']):
+        if not row.get('holdout') and isinstance(row.get('agent'), str) and AGENT_NAME.fullmatch(row['agent']):
             groups.setdefault((row.get('set'), row['agent']), []).append(row)
     latest = {}
     for group in groups.values():
@@ -370,7 +370,9 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
     return the `bench score` lines of the median of the runs that scored (none for a call with no scored run), or
     one capped line when any run was capped. Unless capped, the last returned line is the `vs last` line of
     `compare_with_last` (none when every run was refused); a capped call appends its capped line to `capped` (a list)
-    and makes no compare. When a run raises, the rows of the runs that finished are still written, with `lost` None
+    and makes no compare. For a holdout set the score lines are totals only, no compare is made, the last line is
+    `vs before: none (no --before given)` instead, and every row has `holdout` True and `lost` None.
+    When a run raises, the rows of the runs that finished are still written, with `lost` None
     and `crashed` True, and the error is raised again; every other row has `crashed` False, and a call with a
     crashed row is never the base of a later compare.
     `call` is the start time the rows of one `bench run` call share (default: now). A run whose answer the scorer
@@ -391,6 +393,8 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
     stamp = {'call': call, 'host': host, 'set': label, 'agent': agent, 'model': model, 'effort': effort,
              'plugin': VERSION, 'sha': sha, 'dirty': dirty, 'fixture_sha': folder_sha(folder), 'runs': runs,
              'mode': mode, 'prompt_sha': text_sha(PROMPTS[mode]), 'agent_sha': hashlib.sha256(agent_file.read_bytes()).hexdigest()}
+    if fixture.holdout:
+        stamp['holdout'] = True
     scored = []
     rows = []
     any_capped = False
@@ -441,6 +445,8 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
     if any_capped:
         line = f'{label}: capped at ${max_usd:g} / {max_minutes:g} min — no score, no compare'
         capped.append(line)
+    elif fixture.holdout:
+        line = 'vs before: none (no --before given)'
     elif rows:
         line, lost = compare_with_last(fixture, files.load_lines(Path(home) / BENCH_RUNS_FILE), stamp, rows)
     for row in rows:

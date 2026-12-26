@@ -5102,6 +5102,11 @@ class DeniedCiToolDocsTest(unittest.TestCase):
         self.assertRegex(text.split(start, 1)[1].split('\n## ', 1)[0], r'(?m)^\| 6 \|')
 
 
+OPTIONAL = (r'(?i)\boptional|\b(?:when|if) you know\b|\bnot (?:required|needed)\b|\bneed not\b'
+            r'|\b(?:can|may) (?:be )?(?:left out|omit|skip)|\bleave (?:it|them|both) out\b'
+            r'|\beffort (?:can|may) (?:stay|be) (?:empty|blank)\b')
+
+
 class AssessNewAnomalySkillTest(unittest.TestCase):
     SKILL = PLUGIN / 'skills' / 'assess' / 'SKILL.md'
 
@@ -5116,10 +5121,87 @@ class AssessNewAnomalySkillTest(unittest.TestCase):
         elsewhere = [one for block in blocks if block != rule for one in re.split(r'(?<=[.;])\s+', block)]
         about_them = [one for one in sentences + elsewhere if re.search(r'--(?:impact|effort)\b', one)]
         about_them += [one for one in sentences if re.match(r'(?i)(?:both|they|these|the two)\b', one)]
-        optional = (r'(?i)\boptional|\b(?:when|if) you know\b|\bnot (?:required|needed)\b|\bneed not\b'
-                    r'|\b(?:can|may) (?:be )?(?:left out|omit|skip)|\bleave (?:it|them|both) out\b')
-        self.assertEqual([one for one in about_them if re.search(optional, one)], [],
+        self.assertEqual([one for one in about_them if re.search(OPTIONAL, one)], [],
                          'assess SKILL.md says --impact or --effort is optional')
+
+
+class BacklogTriageSkillTest(unittest.TestCase):
+    OBSERVE = PLUGIN / 'skills' / 'observe' / 'SKILL.md'
+    NOTE = PLUGIN / 'skills' / 'observe' / 'NOTE.md'
+    CALIBRATE = PLUGIN / 'skills' / 'calibrate' / 'SKILL.md'
+    SENTENCE_END = r'(?<=\.)\s+'
+    REQUIRED = r'(?i)\b(?:needs?|requires?|required|must|refus\w*)\b'
+
+    def blocks(self, path):
+        return rule_sentences(path.read_text(encoding='utf-8').replace('`', '').replace('*', ''))
+
+    def test_the_batch_example_gives_its_problem_an_effort(self):
+        example = self.OBSERVE.read_text(encoding='utf-8').split('```json\n', 1)[1].split('```', 1)[0]
+        problems = [one for one in json.loads(example)['sightings'] if one.get('kind') == 'problem']
+        self.assertTrue(problems, 'the batch example has no problem sighting')
+        for one in problems:
+            self.assertIn(one.get('effort'), constants.EFFORTS, 'the problem in the batch example has no effort')
+
+    def test_the_rule_for_a_new_anomaly_requires_effort_for_a_problem(self):
+        sentences = [one for block in self.blocks(self.OBSERVE)
+                     if re.search(r'(?i)\bnew (?:one|anomaly|problem|signature)\b', block)
+                     for one in re.split(self.SENTENCE_END, block) if not re.search(r'(?i)\bexist', one)]
+        assert_one_sentence(self, sentences, [r'\beffort\b', r'(?i)\bproblem', self.REQUIRED],
+                            'observe SKILL.md: the rule for a new anomaly does not require effort for a problem')
+        self.assertEqual([one for one in sentences if 'effort' in one and re.search(OPTIONAL, one)], [],
+                         'observe SKILL.md says effort is optional for a new anomaly')
+
+    def test_the_rule_for_an_existing_signature_names_effort(self):
+        sentences = [one for block in self.blocks(self.OBSERVE)
+                     if re.search(r'(?i)\balready exists\b|\bexisting (?:signature|anomaly|problem|one)\b', block)
+                     for one in re.split(self.SENTENCE_END, block) if not re.search(r'(?i)\bnew\b', one)]
+        assert_one_sentence(self, sentences, [r'\beffort\b', r'(?i)\bmatters?\b|\bfill\w*|\bblank\b|\bexist'],
+                            'observe SKILL.md: the rule for an existing signature does not name effort')
+        self.assertEqual([one for one in sentences if re.search(r'(?i)\bonly\b.*\bmatters?\b', one) and 'effort' not in one],
+                         [], 'observe SKILL.md still says effort does not matter for an existing signature')
+
+    def test_one_block_gives_the_whole_effort_scale(self):
+        assert_one_sentence(self, self.blocks(self.OBSERVE),
+                            [r'(?i)\beffort\b', r'\bS\b[^.;,]{0,30}\bhour', r'\bM\b[^.;,]{0,30}\bsession',
+                             r'\bL\b[^.;,]{0,30}\b(?:more|longer|bigger|larger)\b'],
+                            'observe SKILL.md: no one block gives the S, M and L effort scale')
+
+    def test_the_capture_table_has_an_effort_column(self):
+        assert_one_sentence(self, self.blocks(self.OBSERVE), [r'(?i)\bcolumns\b[^.]*\beffort\b'],
+                            'observe SKILL.md: the columns of the capture table do not include effort')
+
+    def test_the_note_lists_effort_for_a_new_problem(self):
+        sentences = [one for block in self.blocks(self.NOTE) for one in re.split(self.SENTENCE_END, block)]
+        assert_one_sentence(self, sentences,
+                            [r'(?i)\bnew (?:one|anomaly|problem)\b', r'\beffort\b', r'(?i)\bproblem', self.REQUIRED],
+                            'observe NOTE.md: effort is not listed among what a new problem needs')
+        about_new = [one for one in sentences if 'effort' in one and not re.search(r'(?i)\bmatch|\bexist', one)]
+        self.assertEqual([one for one in about_new if re.search(OPTIONAL, one)], [],
+                         'observe NOTE.md says effort is optional for a new problem')
+
+    def test_the_note_match_rule_takes_an_optional_effort(self):
+        sentences = [one for block in self.blocks(self.NOTE) for one in re.split(self.SENTENCE_END, block)]
+        optional = (r'(?i)\boptional\w*[^.;,]{0,20}\beffort\b|\beffort\b[^.;,]{0,40}\b(?:optional\w*|if|when|may|can)\b'
+                    r'|\b(?:may|can)\b[^.;]{0,30}\beffort\b')
+        assert_one_sentence(self, sentences, [r'(?i)\bmatch|\bexisting\b', optional],
+                            'observe NOTE.md: the match rule does not name effort as optional')
+
+    def test_calibrate_offers_the_backlog_list_and_closes_only_what_the_user_approves(self):
+        closing = (r'(?i)^(?=.*\bclose --stale\b)(?=.*\b(?:only|those|the ones|each|every)\b)'
+                   r'(?=.*\b(?:approv\w*|yes|agree\w*|confirm\w*|accept\w*|chos\w*|choos\w*|pick\w*))')
+        blocks = [block for block in self.blocks(self.CALIBRATE)
+                  if any(re.search(closing, one) for one in re.split(self.SENTENCE_END, block))]
+        assert_one_sentence(self, blocks,
+                            [r'(?i)\b(?:show|repeat|say|tell|give|report|quote)\w*\b[^.]*\bbacklog:? line\b',
+                             r'(?i)\boffer', r'(?i)\blist|\bbelow\b'],
+                            'calibrate SKILL.md: no one block shows the backlog line, offers the listed problems and '
+                            'closes only the approved ones')
+
+    def test_the_stale_rule_names_both_ages(self):
+        rule = [block for block in self.blocks(self.CALIBRATE) if block.startswith('Stale anomalies')]
+        assert_one_sentence(self, rule,
+                            [rf'\b{constants.STALE_DAYS}\b', rf'\b{constants.STALE_REPEATED_DAYS}\b'],
+                            'calibrate SKILL.md: the stale rule does not name both ages')
 
 
 if __name__ == '__main__':

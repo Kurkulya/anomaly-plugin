@@ -22,3 +22,5 @@ Revisit: when more than one stale anomaly in five comes back within a month, or 
 ## Sources
 
 - `plugins/anomaly/anomaly_loop/constants.py:18`, `:22`, `:46-47`; `plugins/anomaly/anomaly_loop/flags.py:213`; `plugins/anomaly/skills/observe/SKILL.md:138` at 6a95e19.
+
+Amended 2026-12-26: ADR-0116 adds two offers. A problem seen 2 or more times is offered as `stale` after more than 60 quiet days. Above the backlog limit, `calibrate plan` also offers the quiet problems with the lowest score.

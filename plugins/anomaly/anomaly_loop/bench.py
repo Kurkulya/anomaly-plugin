@@ -1196,8 +1196,8 @@ def run_replay(args, environ):
         raise RecordError(f'bench replay is not supported for host {host.name}: no headless replay driver')
     require_auto_stops(replay.home)
     home = paths.resolve_home(args.home, environ)   # of the user: the cap and the spend are not the config home's
-    eval_spend.check_cap('bench replay', home=home, data=paths.resolve_data(args.data, environ, home),
-                         host_name=host.name, now=args.now, over_cap=args.over_cap, environ=environ)
+    eval_spend.check_cap('bench replay', home=home, data=args.data, host_name=host.name, now=args.now,
+                         over_cap=args.over_cap, environ=environ)
     if replay.ab is None:
         path = replay.home / REPLAY_RECORD_FILE
         scratch, first, _, record = build_run(replay, path, environ, runner=host.replay)

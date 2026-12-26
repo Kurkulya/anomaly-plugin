@@ -2605,6 +2605,19 @@ class ReplayCapTest(ReplayCase):
         self.assertEqual(err, '')
         self.assertEqual((self.user_home / 'metrics.jsonl').read_bytes(), before)
 
+    def test_over_cap_runs_with_a_data_folder_inside_the_user_home(self):
+        _, _, err = self.replay_ok(argv=('--over-cap', '--data', str(self.user_home / 'data')), now=NOON)
+        self.assertEqual(err, '')
+
+    def test_a_data_folder_inside_the_user_home_is_said_and_the_known_rows_are_checked(self):
+        write_metrics_rows(self.user_home, [spend_row(82.40)])
+        data = self.user_home / 'data'
+        line = (f'eval spend: not refreshed (data folder {data} is inside home {self.user_home}: '
+                'throwaway state must stay outside home); using the last known numbers\n')
+        self.assertEqual(self.replay(argv=('--data', str(data)), now=NOON),
+                         (2, '', f'{line}anomaly: {refusal("bench replay", "$82.40")}\n'))
+        self.assert_nothing_made()
+
     def test_a_bad_eval_cap_in_the_user_profile_refuses_the_call_also_with_over_cap(self):
         self.user_cap('eval_month_usd: 0')
         line = "profile key eval_month_usd: '0' must be a positive whole number of dollars"

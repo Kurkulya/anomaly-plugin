@@ -61,7 +61,9 @@ def check_cap(command, *, home, data, host_name, now, over_cap, environ):
     """The check of the bench command `command` against the eval cap of the profile in `home`: RecordError when
     that profile value is refused, and when the eval spend of the month of `now` is at or above the cap. The
     metrics of `home` are first refreshed from the transcripts of `host_name`; when that fails, one line on
-    standard error says why and the known rows are checked. With `over_cap` only the profile value is checked."""
+    standard error says why and the known rows are checked. `data` is the data option as paths.resolve_data takes
+    it: a folder, or None for the default; a folder it refuses is one such failure. With `over_cap` only the
+    profile value is checked."""
     loaded = profile.load_profile(home)
     setting, problems = ports.resolve_eval_month_usd(loaded.values)
     if problems:
@@ -69,8 +71,8 @@ def check_cap(command, *, home, data, host_name, now, over_cap, environ):
     if over_cap:
         return
     try:
-        reason = metrics.refresh(home, data, hosts.get_host(host_name), paths.resolve_projects(None, environ),
-                                 loaded, now=now)[1]
+        reason = metrics.refresh(home, paths.resolve_data(data, environ, home), hosts.get_host(host_name),
+                                 paths.resolve_projects(None, environ), loaded, now=now)[1]
     except Exception as error:   # broad on purpose: no error of the refresh may stop the check of the known rows
         reason = str(error)
     if reason is not None:

@@ -3388,6 +3388,41 @@ class PluginFixReviewerCheckTest(unittest.TestCase):
             'no block of PLUGIN-FIX.md says: before the merge of a reviewer text change, bench all sets, compare them with '
             'the last scored run and block on a lost, capped or refused set')
 
+    def test_a_code_or_security_agent_change_runs_the_holdout_set_once_after_the_dev_check_and_can_block_the_merge(self):
+        agent = (r'\b(?:code(?: reviewer| agent)? (?:or|and)(?: the)? security|security(?: reviewer| agent)? '
+                 r'(?:or|and)(?: the)? code)(?: reviewer)? agents?\b')
+        each = (r'(?:\bset of (?:each|every) (?:changed agent|agent (?:that|you) changed)\b'
+                r'|\b(?:each|every) changed agent(?:’s|\'s)? (?:own )?(?:holdout )?set\b'
+                r'|\b(?:per|for (?:each|every)) changed agent\b)')
+        capped = r'\b(?:capped or (?:a )?refused|refused or (?:a )?capped)\b'
+        assert_one_sentence_of_text(self, self.DOC.read_text(encoding='utf-8'), (
+            r'\bbefore\b[^.;]{0,20}\bmerg\w*',
+            rf'(?:\bchang\w+\b{CLAUSE}{agent}|{agent}{CLAUSE}\bchang\w+\b)',
+            r'\bafter (?:the |that )?dev(?:[- ]sets?)?\b',
+            r'\bbench run --holdout <set> --runs 3 --plugin <(?:changed|new)[ -](?:plugin )?dir> '
+            r'--before <(?:old|base|before)[ -](?:plugin )?dir>',
+            rf'(?:\bonce\b{CLAUSE}{each}|{each}{CLAUSE}\bonce\b)',
+            rf'(?:\bmore than (?:1|one) (?:planted )?(?:lost defect|defect lost)\b'
+            rf'|\blos(?:es?|ing|t) more than (?:1|one) (?:planted )?defect\b){CLAUSE}\bblocks? the merge\b',
+            rf'(?:(?:\bso does\b|\bblocks?\b){CLAUSE}{capped}|{capped}{CLAUSE}\bblocks?\b)',
+            rf'{capped}{CLAUSE}\buntil\b{CLAUSE}\b(?:r[ua]ns? again|(?:is |has been )?(?:run again|re-?r[ua]n))\b'),
+            'no block of PLUGIN-FIX.md says: before the merge of a change to the code or security agent, after the dev '
+            'check, run the holdout set of each changed agent once and block on lost defects or a capped or refused run')
+
+    def test_a_holdout_set_is_never_read_to_tune_and_only_the_user_opens_a_plant(self):
+        assert_one_sentence_of_text(self, self.DOC.read_text(encoding='utf-8'), (
+            r'(?:\b(?:never|do not) (?:read|open)\b[^.;]*\bholdout sets?\b[^.;]*\b(?:saved|raw|kept) answers?\b[^.;]*\btun\w+'
+            r'|\bto tune\b[^.;]*\b(?:never|do not) (?:read|open)\b[^.;]*\bholdout sets?\b[^.;]*\b(?:saved|raw|kept) answers?\b)',
+            rf'(?:\b(?:after a failed holdout|a failed holdout|(?:when|if|after) (?:a|the) holdout(?: run)? fails)\b{CLAUSE}'
+            rf'\bplants\b{CLAUSE}\b(?:stay|remain)s? closed\b'
+            rf'|\bplants\b{CLAUSE}\b(?:stay|remain)s? closed\b{CLAUSE}\b(?:failed holdout|holdout(?: run)? fails)\b)',
+            r'(?:\bonly the (?:user|owner) (?:may|can) open (?:one|a plant|it)\b'
+            r'|\b(?:opened only|only be opened) by the (?:user|owner)\b)',
+            rf'\bopen\w*\b{CLAUSE}\bmoves? (?:in)?to the dev sets?\b{CLAUSE}\b(?:replaced|replacement)\b{CLAUSE}'
+            r'\bbefore the next holdout run\b'),
+            'no block of PLUGIN-FIX.md says: never read a holdout set or its saved answers to tune, the plants stay closed '
+            'after a failed holdout, and an opened one moves to the dev set and is replaced')
+
 
 class DecideSkillTest(unittest.TestCase):
     """Decide ticket 02 (AC-1 to AC-8, AC-10 to AC-14; AC-9 and the lens text are ticket 01's). One rule_sentences check per

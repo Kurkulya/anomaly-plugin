@@ -1545,15 +1545,16 @@ class DocsTest(unittest.TestCase):
             self.skipTest(f'no {name} two folders above the plugin: an installed copy, not the repository')
         return path.read_text(encoding='utf-8')
 
-    def test_the_reference_has_a_bench_run_section_naming_its_flags_row_keys_and_vs_last_lines(self):
+    def test_the_reference_has_a_bench_run_section_naming_its_flags_row_keys_and_compare_lines(self):
         """AC-26, AC-27: the section names every flag, every row key and the three `vs last` lines; the glossary's
-        A/B replay row no longer lists "bench run" as a word to avoid."""
+        A/B replay row no longer lists "bench run" as a word to avoid. It also shows the holdout run's `vs before`
+        lines and its looks line."""
         found = re.search(r'^### Bench run\n.*?(?=^#{2,3} |\Z)', self.read('docs/reference.md'), re.M | re.S)
         self.assertIsNotNone(found, 'docs/reference.md has no "### Bench run" section')
         from tests.test_cli import rule_sentences
         blocks = rule_sentences(found[0])
         for flag in ('--all', '--runs', '--agent', '--fixture', '--max-usd', '--max-minutes', '--model', '--plugin',
-                     '--mode'):
+                     '--mode', '--holdout', '--before'):
             lead = '`--max-usd`, ' if flag == '--max-minutes' else ''
             self.assertTrue(any(re.match(rf'{lead}`{flag}[` ]', block) for block in blocks),
                             f'no flag bullet of the bench run section starts with {flag}')
@@ -1561,7 +1562,8 @@ class DocsTest(unittest.TestCase):
         self.assertTrue(keys, 'the bench run section has no row-key paragraph')
         for key in ('call', 'host', 'set', 'agent', 'model', 'effort', 'plugin', 'sha', 'dirty', 'fixture_sha', 'runs',
                     'mode', 'prompt_sha', 'agent_sha', 'date', 'run', 'capped', 'found', 'missed', 'false_high',
-                    'found_ids', 'recall', 'precision', 'lost', 'usd', 'minutes', 'crashed', 'model_ids'):
+                    'found_ids', 'recall', 'precision', 'lost', 'usd', 'minutes', 'crashed', 'model_ids',
+                    'holdout'):
             self.assertIn(f'`{key}`', keys.split('The score keys')[0], f'the row-key list lacks `{key}`')
         for token in ('vs last: none (first row for', 'vs last: none (fixture|prompt changed since', 'vs last <date>'):
             self.assertTrue(any(token in block and block.startswith('```') for block in blocks),
@@ -1569,6 +1571,12 @@ class DocsTest(unittest.TestCase):
         for token in ('within noise', 'regression'):
             self.assertTrue(any(token in block and block.startswith('The third:') for block in blocks),
                             f'the third `vs last` bullet lacks {token}')
+        for shape in (r'vs before: none \(no --before given\)',
+                      r'vs before <date> <sha8[^:]*: lost <n>, gained <n>'):
+            self.assertTrue(any(re.search(shape, block) and block.startswith('```') for block in blocks),
+                            f'no code block of the bench run section holds {shape}')
+        self.assertTrue(any('holdout looks: <n> since <date>' in block for block in blocks),
+                        'no block of the bench run section holds the holdout looks line')
         row = next(line for line in self.read('CONTEXT.md').splitlines() if line.startswith('| **A/B replay**'))
         avoid = row.rstrip().rstrip('|').rsplit('|', 1)[1]
         self.assertNotIn('bench run', avoid)

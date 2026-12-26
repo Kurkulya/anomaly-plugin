@@ -3215,10 +3215,10 @@ too, because only project settings load. Only the cases in the CLI's own plugin 
 Run this before you switch to a new model. Give the exact model id, not a word such as `opus`: the
 word can start to mean a newer model, so the word alone hides the change.
 
-1. First run both commands of step 2 on the current model (without `--model`, or with its exact
-   id), unless the latest complete call of each set and case, on its current files, is already of
-   the current model. The base of a compare is the latest complete call of any model, so a call of
-   another model can hide what it already lost.
+1. First run both commands of step 2 on the current model, unless the latest complete call of each
+   set and case, on its current files, is already of the current model. `bench run` may leave
+   `--model` out; give `bench skill` the exact current id. The base of a compare is the latest
+   complete call of any model, so a call of another model can hide what it already lost.
 2. Before the switch, run the bench sets and the eval cases on the new model, with the caps they
    need:
 
@@ -3229,7 +3229,8 @@ word can start to mean a newer model, so the word alone hides the change.
 
 3. Read the `vs last` lines (see [Bench run](#bench-run) and [Skill bench](#skill-bench)). A `none`
    line compares nothing, so it is no pass. The brackets name the model of the base, which must be
-   the current one.
+   the current one. A line of step 2 with no brackets does not show that the base is another
+   model, so it is no pass either.
 4. Wait with the switch on more than 1 lost planted defect in a set.
 5. Run a case with a lost check again and read its answers. The rerun is compared with the first
    call on the new model, so the check is back only when it is listed under `gained`;

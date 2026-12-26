@@ -2622,9 +2622,18 @@ stops the command with its file and line number, so a broken line cannot count a
   higher ends with `, recall 0%, precision n/a (0 findings)`.
 - A percentage is a whole number, and a half rounds up. A median percentage is taken on the
   unrounded values of the runs (the mean of the two for two runs) and then rounded. The median
-  block then prints `recall: <R>%` and `precision: <P>%`; the precision median is taken over the runs that
-  have a finding of Medium or higher. When some runs, not all, have none, the precision line ends
-  with ` (<k> of <N> runs had findings)`; when no run has one, it is `precision: n/a (0 findings)`.
+  block then prints `recall: <R>% (range <low>-<high>%)` and `precision: <P>% (range <low>-<high>%)`;
+  the precision median and range are taken over the runs that have a finding of Medium or higher.
+  When some runs, not all, have none, the precision line ends with
+  `(range <low>-<high>%; <m> of <k> runs had findings)`, or, when only one run has one,
+  `(range n/a; 1 of <k> runs had findings)`; when no run has one, it is
+  `precision: n/a (0 findings)`.
+- **k** is the number of scored runs. A **range** is the lowest and the highest run. It follows the
+  false High, recall and precision lines, as in `false High: 0 (range 0-1)`, and prints also when
+  all runs are equal. With one scored run it is `(range n/a)`.
+- Right after the precision line come `pass@<k>: <n> of <total> (<p>%)`, the planted defects found
+  in at least one run, and `pass^<k>: <n> of <total> (<p>%)`, those found in every run. With one
+  run both print, with the same numbers.
 - **Category right** (only when defects carry a `category`) counts the found defects whose
   matching finding names one of the defect's labels. The label is the first one in the finding's
   problem text, written `A03`, `OWASP-A03`, `A03:2021` or `A03-Injection` (a one-digit form
@@ -2639,7 +2648,8 @@ stops the command with its file and line number, so a broken line cannot count a
   `causes: <n> of <m> match (<p>%)`, or `causes: n/a (0 found defects)`. An entry that does not fit
   the set stops the command ([`load_answers`](../plugins/anomaly/anomaly_loop/bench_run.py)).
 - Give one to three findings files, one for each run. The output has one line for each run, then
-  the median of each number over the runs (the mean of the two for two runs). Pass bars are
+  the median block: the median of each number over the runs (the mean of the two for two runs),
+  with the ranges and the pass lines above. Pass bars are
   not printed; they belong to the agent's own acceptance criteria (see Reviewer agents).
 
 `bench score` scores any agent that prints the finding line, and only such an agent: no rule
@@ -2694,8 +2704,8 @@ Flags:
   `agent_sha` is that of the agent file in `<dir>`. Before any run, it is refused when the set is not
   a holdout set, `<dir>` has no file for the agent, that file is the same as the one that would run,
   or the history has no base; the message for the last one says which run to do first.
-- `--runs N`: 1 to `BENCH_MAX_RUNS` runs, default 1. The output scores their median. The
-  `run` of a row is 1 to N.
+- `--runs N`: 1 to `BENCH_MAX_RUNS` runs, default 3. The output scores them as `bench score` does
+  (median, range and pass lines; see [Benchmark](#benchmark)). The `run` of a row is 1 to N.
 - `--agent <name>`: the agent file `<plugin>/agents/<name>.md`. Required with `--fixture`.
 - `--fixture <dir>`: a fixture of your own, with the layouts below, run by `--agent`. Its set name
   is the `fixture` value of its `defects.json`. A layout other than `base/` and `change/` needs
@@ -2838,8 +2848,10 @@ finding line. The finding-line parser is not used. An answer matches an item by 
 defect: the planted file and a line within the planted range plus or minus 3. An expected fact is
 **found** when an answer matches it; a decoy is **hit** when an answer matches it, and each hit is
 named. The output has one line for each run (the facts found, the facts missed and the decoys hit,
-each with its ids), then the median over the runs of the found and decoy-hit counts. Give one to
-three answers files.
+each with its ids), then the median over the runs of the found and decoy-hit counts, each with its
+range, and pass@k and pass^k over the expected facts, as in [Benchmark](#benchmark):
+`found: 5 of 6 (range 4-6)`, `decoy hits: 0 (range 0-0)`, `pass@2: 6 of 6 (100%)`,
+`pass^2: 4 of 6 (67%)`. Give one to three answers files.
 
 Pass bar for the `explore` role: three runs on haiku and three on sonnet. Haiku passes when its
 median found count is at least sonnet's and no haiku run hits a decoy. Then `explore` defaults to
@@ -2869,7 +2881,7 @@ and prints the result. The frozen tickets, the snapshots and the bench home stay
 repository. It dispatches through the
 active host's plug-5 `ReplayRunner` (`host.replay`, currently `hosts/claude/replay.py`); hosts with
 `host.replay is None` (any non-Claude host) are refused before any scratch repository is created
-([`bench.py:1169`](../plugins/anomaly/anomaly_loop/bench.py#L1169), exit 2).
+([`bench.py:1192`](../plugins/anomaly/anomaly_loop/bench.py#L1192), exit 2).
 
 ```
 anomaly bench replay <config.json>

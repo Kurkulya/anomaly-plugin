@@ -38,6 +38,10 @@ the unrounded values.
 - causes: only for the defect list of a set of the plugin with an entry in the answer list
   (bench_run.load_answers): of the found defects, counted once per run over all runs, those whose first
   finding line that counts as the hit names an accepted cause.
+In the median block, with k the number of scored runs:
+- range: the lowest and the highest run, on the false High, recall and precision lines; `n/a` when only
+  one run has a value.
+- pass@k: the planted defects found in at least one run; pass^k: those found in every run.
 
 `bench facts` scores the answers of 1 to 3 runs of a reader agent against a facts list
 (`tests/bench/facts/facts.json`): `{"fixture": <name>, "questions": [...], "facts": [...],
@@ -46,8 +50,8 @@ and its `ask` text; an expected fact or a decoy (a plausible wrong answer) has a
 it answers and `places`, written as above. An answer line is `- <path>:<line> — <fact>`; a bullet
 that holds a `<path>:<digits>` place and an em dash but has another shape (a backticked path, a line
 range, bold) is refused; every other line is prose. An answer names a place of an item by the rule above, so the finding-line parser is
-not used. Per run: the expected facts found, the ones missed, and each decoy hit; with several runs
-the median of the counts.
+not used. Per run: the expected facts found, the ones missed, and each decoy hit; then the median of
+the counts with their range, and pass@k and pass^k over the expected facts.
 
 `bench replay` runs one frozen ticket set headless. Its config is a JSON object with every key of
 REPLAY_FIELDS and exactly one of `tickets` and `stories`; a missing or invalid key, or a home whose
@@ -421,10 +425,24 @@ def precision(run):
     return percent(100 * run.true_findings / run.findings) if run.findings else None
 
 
+def spread(values, unit=''):
+    """The lowest and the highest of the runs' whole numbers, `range n/a` for a single one."""
+    return f'range {min(values)}-{max(values)}{unit}' if len(values) > 1 else 'range n/a'
+
+
+def pass_lines(found_of_runs, total):
+    """pass@k and pass^k over the ids each of the k runs found: the ids of `total` found in at least one
+    run, and those found in every run."""
+    sets = [set(found) for found in found_of_runs]
+    return [f'pass{mark}{len(sets)}: {len(ids)} of {total} ({percent(100 * len(ids) / total)}%)'
+            for mark, ids in (('@', set.union(*sets)), ('^', set.intersection(*sets)))]
+
+
 def render(fixture, runs, answers):
     """The output lines: the fixture, one line for each run (false Highs indented under it), then the
-    median of each count, then, with `answers` (bench_run.load_answers), how many causes match. For a
-    holdout fixture a run line names no missed id and no false High line follows it."""
+    median block: the median of each count, with the range on the false High, recall and precision lines,
+    the pass lines and, with `answers` (bench_run.load_answers), how many causes match. For a holdout
+    fixture a run line names no missed id and no false High line follows it."""
     total = len(fixture.defects)
     lines = [f'fixture {fixture.name}: {flags.plural(total, "planted defect")}, '
              f'{flags.plural(len(fixture.decoys), "decoy")}']
@@ -448,14 +466,17 @@ def render(fixture, runs, answers):
     lines.append(f'found: {middle("found")} of {total}')
     lines.append(f'found at min severity: {middle("at_min")} of {total}')
     lines.append(f'missed: {middle("missed")} of {total}')
-    lines.append(f'false High: {middle("false_high")}')
-    lines.append(f'recall: {percent(median(100 * len(run.found) / total for run in runs))}%')
-    with_findings = [100 * run.true_findings / run.findings for run in runs if run.findings]
+    lines.append(f'false High: {middle("false_high")} ({spread([len(run.false_high) for run in runs])})')
+    lines.append(f'recall: {percent(median(100 * len(run.found) / total for run in runs))}% '
+                 f'({spread([recall(run, fixture) for run in runs], "%")})')
+    with_findings = [run for run in runs if run.findings]
     if not with_findings:
         lines.append('precision: n/a (0 findings)')
     else:
-        had = (f' ({len(with_findings)} of {len(runs)} runs had findings)' if len(with_findings) < len(runs) else '')
-        lines.append(f'precision: {percent(median(with_findings))}%{had}')
+        had = (f'; {len(with_findings)} of {len(runs)} runs had findings' if len(with_findings) < len(runs) else '')
+        lines.append(f'precision: {percent(median(100 * run.true_findings / run.findings for run in with_findings))}% '
+                     f'({spread([precision(run) for run in with_findings], "%")}{had})')
+    lines += pass_lines([run.found for run in runs], total)
     if any(defect.category for defect in fixture.defects):
         lines.append(f'category right: {middle("category_right")} of {total}')
     if answers is not None:
@@ -545,7 +566,8 @@ def score_facts(facts, answers):
 
 
 def render_facts(facts, runs):
-    """The output lines: the fixture, one line for each run, then the median of each count."""
+    """The output lines: the fixture, one line for each run, then the median block: the median and the range
+    of each count, and the pass lines over the expected facts."""
     total = len(facts.facts)
 
     def counted(word, ids):
@@ -562,8 +584,9 @@ def render_facts(facts, runs):
         return trends.plain(median(len(getattr(run, field)) for run in runs))
 
     lines.append(f'median of {flags.plural(len(runs), "run")}')
-    lines.append(f'found: {middle("found")} of {total}')
-    lines.append(f'decoy hits: {middle("decoy_hits")}')
+    lines.append(f'found: {middle("found")} of {total} ({spread([len(run.found) for run in runs])})')
+    lines.append(f'decoy hits: {middle("decoy_hits")} ({spread([len(run.decoy_hits) for run in runs])})')
+    lines += pass_lines([run.found for run in runs], total)
     return lines
 
 
@@ -1101,8 +1124,8 @@ def register(commands, common):
     run.add_argument('--all', action='store_true',
                      help='run every plugin set that needs no --holdout, in the order of the list')
     run.add_argument('--holdout', action='store_true', help='run the holdout sets: all of them, or the one named')
-    run.add_argument('--runs', type=int, default=1,
-                     help=f'run the set this many times, up to {BENCH_MAX_RUNS}, and score the median (default: 1)')
+    run.add_argument('--runs', type=int, default=3,
+                     help=f'run the set this many times, up to {BENCH_MAX_RUNS}, and score the median (default: 3)')
     run.add_argument('--agent', help="the agent to run, the file <--plugin folder>/agents/<name>.md "
                                      "(required with --fixture; a plugin set defaults to its own agent)")
     run.add_argument('--fixture', help="a fixture folder to run --agent on; its set name is the fixture value "

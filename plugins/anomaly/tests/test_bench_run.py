@@ -17,7 +17,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import bench, paths
+from anomaly_loop import bench, cli, paths
 from anomaly_loop.files import RecordError
 from tests.fixtures import BENCH, PLUGIN, TICKET_KEY, assistant, run_cli, ts, user, write_jsonl
 
@@ -539,7 +539,8 @@ class BenchRunCliTest(unittest.TestCase):
         environ = {paths.HOST_ENV: 'claude',
                    paths.ANOMALY_HOME_ENV: str(root / 'home'), paths.ANOMALY_DATA_ENV: str(root / 'data')}
         with mock.patch('subprocess.Popen', popen), mock.patch.object(tempfile, 'tempdir', str(root)):
-            code, out, err = run_cli('bench', 'run', 'code', '--max-usd', '1', '--max-minutes', '1', environ=environ)
+            code, out, err = run_cli('bench', 'run', 'code', '--runs', '1', '--max-usd', '1', '--max-minutes', '1',
+                                     environ=environ)
         self.assertEqual(code, 0, err)
         self.assertIn('fixture code: 13 planted defects, 4 decoys', out)
         self.assertIn('found: 1 of 13', out)
@@ -746,8 +747,9 @@ class HoldoutOutputTest(RunCase):
             'fixture own set: 2 planted defects, 1 decoy',
             'run 1: found 1, found at min severity 1, missed 1, false High 2, recall 50%, '
             'precision 33% (1 of 3 findings)',
-            'median of 1 run', 'found: 1 of 2', 'found at min severity: 1 of 2', 'missed: 1 of 2', 'false High: 2',
-            'recall: 50%', 'precision: 33%'])
+            'median of 1 run', 'found: 1 of 2', 'found at min severity: 1 of 2', 'missed: 1 of 2',
+            'false High: 2 (range n/a)', 'recall: 50% (range n/a)', 'precision: 33% (range n/a)',
+            'pass@1: 1 of 2 (50%)', 'pass^1: 1 of 2 (50%)'])
 
     def test_a_holdout_run_prints_the_no_before_line_and_no_vs_last_line_with_or_without_an_earlier_call(self):
         fixture_dir = self.own_set(holdout=True)
@@ -1203,7 +1205,8 @@ class DefaultModelCliTest(unittest.TestCase):
                    paths.ANOMALY_HOME_ENV: str(root / 'home'), paths.ANOMALY_DATA_ENV: str(root / 'data')}
         runner = FakeRunner()
         with mock.patch.object(replay.REPLAY, 'run', runner.run), mock.patch.object(tempfile, 'tempdir', str(root)):
-            code, out, err = run_cli('bench', 'run', 'code', '--max-usd', '1', '--max-minutes', '1', environ=environ)
+            code, out, err = run_cli('bench', 'run', 'code', '--runs', '1', '--max-usd', '1', '--max-minutes', '1',
+                                     environ=environ)
         self.assertEqual(code, 0, err)
         row, = (json.loads(line) for line in (root / 'home' / 'bench-runs.jsonl').read_text(encoding='utf-8').splitlines())
         self.assertEqual((row['model'], row['effort']), ('opus', 'high'))
@@ -1487,6 +1490,10 @@ class ChooseSetsTest(RunCase):
 
 
 class ListSetsCliTest(unittest.TestCase):
+    def test_the_parser_gives_bench_run_3_runs_and_bench_skill_1_run_by_default(self):
+        parser = cli.build_parser()
+        self.assertEqual([parser.parse_args(['bench', action]).runs for action in ('run', 'skill')], [3, 1])
+
     @contextlib.contextmanager
     def no_claude(self):
         """A temporary folder and an environment with its home and data inside it; starting `claude` fails."""

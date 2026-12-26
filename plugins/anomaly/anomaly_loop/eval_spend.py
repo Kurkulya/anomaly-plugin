@@ -1,11 +1,14 @@
 """The eval spend: the list-price dollars of the paid bench sessions of one calendar month, told by the scratch
-folder they started in, and the digest section that shows it against the eval cap."""
+folder they started in, the digest section that shows it against the eval cap, and the check against that cap
+that the bench commands make before their first run."""
 import re
+import sys
 from datetime import timedelta
 from typing import NamedTuple
 
-from . import ports, trends, worklog
-from .constants import EVAL_SCRATCH_PREFIXES
+from . import hosts, metrics, paths, ports, profile, trends, worklog
+from .constants import EVAL_SCRATCH_PREFIXES, METRICS_FILE
+from .files import RecordError, load_lines
 from .flags import plural
 
 # command -> one path part of its scratch folder: the prefix and the 8 characters tempfile.mkdtemp adds
@@ -52,6 +55,34 @@ def month_spend(rows, day, tz):
 def dollars_text(spend):
     """The dollars of a MonthSpend as the digest shows them: `at least` when a session has no full price."""
     return f'{"at least " if spend.unpriced else ""}${spend.total:,.2f}'
+
+
+def check_cap(command, *, home, data, host_name, now, over_cap, environ):
+    """The check of the bench command `command` against the eval cap of the profile in `home`: RecordError when
+    that profile value is refused, and when the eval spend of the month of `now` is at or above the cap. The
+    metrics of `home` are first refreshed from the transcripts of `host_name`; when that fails, one line on
+    standard error says why and the known rows are checked. `data` is the data option as paths.resolve_data takes
+    it: a folder, or None for the default; a folder it refuses is one such failure. With `over_cap` only the
+    profile value is checked."""
+    loaded = profile.load_profile(home)
+    setting, problems = ports.resolve_eval_month_usd(loaded.values)
+    if problems:
+        raise RecordError('; '.join(problems))
+    if over_cap:
+        return
+    try:
+        reason = metrics.refresh(home, paths.resolve_data(data, environ, home), hosts.get_host(host_name),
+                                 paths.resolve_projects(None, environ), loaded, now=now)[1]
+    except Exception as error:   # broad on purpose: no error of the refresh may stop the check of the known rows
+        reason = str(error)
+    if reason is not None:
+        print(f'eval spend: not refreshed ({reason}); using the last known numbers', file=sys.stderr)
+    rows = [row for row in load_lines(home / METRICS_FILE) if metrics.row_host(row) is not None]
+    spend = month_spend(rows, now.date(), now.tzinfo)
+    cap = float(setting.value)
+    if spend.total >= cap:
+        raise RecordError(f'{command}: the eval cap of {now:%B %Y} is used up ({dollars_text(spend)} of ${cap:,.2f}); '
+                          'add --over-cap to run anyway')
 
 
 def eval_spend_section(context):

@@ -106,7 +106,7 @@ The `data` folder holds throwaway state: the scan state (`measure-state.json`), 
 The data folder must not be inside `home`: throwaway state is never written into `home` (the one
 exception is `metrics.lock`, the lock of a `measure` run, because `home` is the one folder a hook
 run and a skill run share; [ADR-0026](adr/0026-measure-runs-on-a-start-hook-under-a-lock.md)), and a
-command stops with an error (`PathError`) if the data folder resolves inside `home`. `resolve_data` falls back to the OS cache outside `home` when unset. Keep `home` under version control if you want history; the commands that write records commit only the files they wrote (see the parts of the loop).
+command stops with an error (`PathError`) if the data folder resolves inside `home`; `bench replay` is the exception (see Eval cap under [Ports and the repo layer](#ports-and-the-repo-layer)). `resolve_data` falls back to the OS cache outside `home` when unset. Keep `home` under version control if you want history; the commands that write records commit only the files they wrote (see the parts of the loop).
 
 **5-plug `Host` contract (`plugins/anomaly/anomaly_loop/hosts/base.py`).** Every AI runtime integration in `anomaly_loop/hosts/<host>/` exports a pure-data `HOST` satisfying `hosts.base.Host` (zero `print()` or `sys.exit()` calls) across five plugs:
 
@@ -166,7 +166,7 @@ absent, blank or still a `<placeholder>` counts as missing.
 | `prompt_excerpts` | optional: `on` lets `measure` keep a short redacted excerpt of each typed prompt in the prompt cache, which the digest's repeated-prompts section reads. Unset or `off` (the core default): no excerpt is kept; any other value counts as `off` |
 | `session_names` | optional: `off` stops the stage starts and `worklog name` from printing the `session name:` line (see `worklog`). Unset or `on` (the core default): the line is printed. `profile set` accepts only `on` or `off`; the rule is `session_names` in `plugins/anomaly/anomaly_loop/profile.py` |
 | `finding_text` | optional: whether the text of review findings is saved. For every user, `raised collect` saves a row without text in `raised-findings.jsonl` for each new finding, and no key turns that off (its fields: `collect_rows` and `neutral_row` in `plugins/anomaly/anomaly_loop/raised.py`). `on` also saves the path, line, problem and fix in `raised-text.jsonl`, unless the privacy check refuses the line. Text is saved only for findings collected after the key is turned on: a transcript read while the key is not `on` is marked as read, and its findings are stored without text and get none later. Unset or `off` (the core default): no new text is saved; any other value counts as `off`. Only `raised batch` and `raised hand-sample` need `on` (else they print the `raised: off` line); `raised forget-text` removes stored text and is refused while the key is `on`. `profile set` accepts only `on` or `off`; the rule is `finding_text` in `plugins/anomaly/anomaly_loop/profile.py` ([ADR-0106](adr/0106-a-raised-finding-is-stored-by-default-without-its-text.md)) |
-| `eval_month_usd` | optional: the eval cap, a positive whole number of dollars (core default: see Eval cap). The digest shows the eval spend against it; `ports` prints it. Read from `profile.md` only; any other value stops `ports` with one `anomaly:` line |
+| `eval_month_usd` | optional: the eval cap, a positive whole number of dollars (core default: see Eval cap). The digest shows the eval spend against it; `ports` prints it; the bench commands stop at it. Read from `profile.md` only; any other value stops `ports` with one `anomaly:` line |
 
 After changing `ticket_key`, run `measure --full` so old rows are rescanned.
 
@@ -295,6 +295,27 @@ one calendar month (see The digest: trends); without it the cap is `EVAL_MONTH_D
 `mr_lines` takes; any other value stops `ports` with one `anomaly: profile key eval_month_usd: ...`
 line that names the value, and the digest then uses the core default. `ports` prints it as
 `budget eval_month_usd = <n> [core default]`, or `[profile]`, after the `budget mr_lines` line.
+
+`bench run`, `bench skill` and `bench replay` check the cap once per call, after the other checks of
+the call and before its first run; a call that only lists sets or cases does not. A call that starts
+below the cap does all its runs, also when they take the spend past it. The cap and the eval spend
+are those of your own home, for `bench replay` too, not of the `home` of its config. The check first
+refreshes the metrics of that home from the transcripts of the host that runs the call, as
+[measure](#measure) does, then sums the eval spend of this month (see
+[The digest: trends](#the-digest-trends)). At the cap or above it, no run starts and the command
+exits 2, naming itself:
+
+```
+anomaly: bench run: the eval cap of December 2026 is used up ($82.40 of $75.00); add --over-cap to run anyway
+```
+
+When a session has no full price, the amounts read `(at least $82.40 of $75.00)`. When the refresh
+fails, standard error gets `eval spend: not refreshed (<reason>); using the last known numbers` and
+the check goes on with the rows it has. The reason is `another run holds the metrics lock`,
+`the home is read-only`, `the transcript folder is missing`, or else the text of the error. A
+`metrics.jsonl` that is not UTF-8 text stops the call with exit 2. `--over-cap` skips the refresh and
+the check, but a refused `eval_month_usd` value still stops the call. The dollars are list prices and
+not a bill, and two calls started at the same time can both pass the check.
 
 **Repo layer.** The commands `verify` (the full verify), `e2e`, `install` and `codegen` run from
 the repository root. `hook_path` is not a command: it is a folder relative to the repository
@@ -704,7 +725,7 @@ read as `claude`. Every row must carry the 6 mandatory core fields (`host`, `ses
 and unobserved host capabilities are written as `None` (never `0` or `{}`). Nothing goes to a
 model, and a row holds only counts, normalized shapes and identifiers, never the text of your work.
 On a host without a transcript importer (`antigravity`, `codex`, `generic`), `measure` skips cleanly and reports that the host lacks a transcript importer (silent with `--quiet`; [`metrics.py:291`](../plugins/anomaly/anomaly_loop/metrics.py#L291), inside `run_measure`, [`metrics.py:283`](../plugins/anomaly/anomaly_loop/metrics.py#L283)).
-Under a denied home it skips too and prints `measure: skipped, home is read-only; the session-start hook measures` (nothing with `--quiet`; [`metrics.py:307`](../plugins/anomaly/anomaly_loop/metrics.py#L307)); the skill reports it as no failure.
+Under a denied home it skips too and prints `measure: skipped, home is read-only; the session-start hook measures` (nothing with `--quiet`; [`metrics.py:301`](../plugins/anomaly/anomaly_loop/metrics.py#L301)); the skill reports it as no failure.
 The scan is incremental; `measure --full` rereads everything (also needed after `ticket_key`
 changes). The skill is `anomaly:measure`; run it first on hosts with an importer, because the
 digest and `calibrate` read these rows (`calibrate` runs it for you).
@@ -2700,7 +2721,7 @@ findings with `bench score` and that set's `defects.json`. `bench run` does thes
 ```
 anomaly bench run [<set> | --all | --holdout [<set>] | --fixture <dir> --agent <name>] [--runs N]
                   [--model "<model> [<effort>]"] [--max-usd N] [--max-minutes N] [--plugin <dir>]
-                  [--mode <mode>] [--before <dir>]
+                  [--mode <mode>] [--before <dir>] [--over-cap]
 ```
 
 `bench run` starts one agent headless on one fixture set, scores its answer like `bench score`
@@ -2747,6 +2768,9 @@ Flags:
 - `--mode`: `ticket`, `rules`, `cumulative`, `docs`, `spec` or `tickets`. Default: the set's folder
   gives it (`feature/rules` is `rules`, `feature/cumulative` is `cumulative`, `docs` is `docs`,
   `plan/spec` is `spec`, `plan/tickets` is `tickets`, every other folder is `ticket`).
+- `--over-cap`: run also when the eval spend of this month has reached the eval cap, which otherwise
+  refuses the call before its first run (see Eval cap under [Ports and the repo
+  layer](#ports-and-the-repo-layer)).
 
 Set layouts (a fixture of your own uses the same three):
 
@@ -2837,8 +2861,8 @@ Exit codes:
   `--holdout` with a set that is not a holdout set, a holdout set without `--holdout`, a refusal of
   `--before` (see its flag), no headless runner for the host, an unknown set or mode, `--runs` out of
   range, no agent file, a bad agent name (not word characters and dashes), a set folder that holds a
-  symlink, a model of more than two words, a mode the set cannot serve, or no caps; during a call, a
-  `commits.md` that does not hold two code blocks.
+  symlink, a model of more than two words, a mode the set cannot serve, no caps, or the eval cap (see
+  `--over-cap`); during a call, a `commits.md` that does not hold two code blocks.
 - A run that raises: its finished rows are written as `crashed`; an error the CLI handles
   (RecordError, GitError, PathError, OSError) exits 2 with an `anomaly:` line, any other error is raised.
 
@@ -2911,11 +2935,14 @@ and prints the result. The frozen tickets, the snapshots and the bench home stay
 repository. It dispatches through the
 active host's plug-5 `ReplayRunner` (`host.replay`, currently `hosts/claude/replay.py`); hosts with
 `host.replay is None` (any non-Claude host) are refused before any scratch repository is created
-([`bench.py:1192`](../plugins/anomaly/anomaly_loop/bench.py#L1192), exit 2).
+([`bench.py:1196`](../plugins/anomaly/anomaly_loop/bench.py#L1196), exit 2).
 
 ```
-anomaly bench replay <config.json>
+anomaly bench replay <config.json> [--over-cap]
 ```
+
+Before its first run, a replay checks your eval cap; `--over-cap` runs it past the cap (see Eval cap
+under [Ports and the repo layer](#ports-and-the-repo-layer)).
 
 The config is a JSON object with every key of `REPLAY_FIELDS` (`anomaly_loop/bench.py`) and exactly one of
 `tickets` and `stories` (a config with neither or both is refused, before any repository is made):
@@ -3069,7 +3096,7 @@ text checks and prints the difference, the **plugin delta**
 
 ```
 anomaly bench skill [<case> | --all] [--runs N] [--max-total-usd N] [--max-minutes N]
-                    [--model <model>] [--plugin <dir>]
+                    [--model <model>] [--plugin <dir>] [--over-cap]
 ```
 
 - `<case>`: one case. `--all`: every case, in name order. Do not combine the two. With no case and
@@ -3084,6 +3111,8 @@ anomaly bench skill [<case> | --all] [--runs N] [--max-total-usd N] [--max-minut
 - `--plugin`: the plugin folder of the with-arm, default the one the CLI runs from. The cases always
   come from the latter, so two plugin versions run the same cases. A folder with no
   `.claude-plugin/plugin.json` file is refused before any run, with exit 2.
+- `--over-cap`: run also when the eval cap is used up (see Eval cap under [Ports and the repo
+  layer](#ports-and-the-repo-layer)).
 - `--home`, `--data`, `--host`: as for every command (see [Command line](#command-line)).
 
 Each run starts from a new scratch repository, a copy of the case's `repo/` in one commit, with a new
@@ -3251,6 +3280,9 @@ word can start to mean a newer model, so the word alone hides the change.
    anomaly bench run --all --runs 3 --model <new exact id>
    anomaly bench skill --all --runs 3 --model <new exact id> --max-total-usd <n>
    ```
+
+   Each command checks the eval cap before its runs and takes `--over-cap` (see Eval cap under
+   [Ports and the repo layer](#ports-and-the-repo-layer)).
 
 3. Read the `vs last` lines (see [Bench run](#bench-run) and [Skill bench](#skill-bench)). A `none`
    line compares nothing, so it is no pass. The brackets name the model of the base, which must be
@@ -4030,7 +4062,7 @@ The record commands `worklog add`, `lens tally add`, `lens tally sum` and `obser
 | `lens tally sum` | `saved later: lens sum <session>`, the session as it is; no batch path is printed, so no `observe apply` follows |
 | `observe apply` | `saved later: observe batch <absolute path of the batch file>`, made absolute without following symlinks |
 
-A saved-later line is no failure, and the command is never run again outside the sandbox: `backfill` rebuilds the record from the transcript at the next session start (see backfill). A non-denial errno keeps `anomaly: [Errno N]` and exit 2 in every caller, `assess` and `calibrate` included (`denied.require_writable` and `saved_later` raise it again); so does `observe apply --file -`, which leaves no file to run later, and so does `observe apply --lower`, because a replay of the saved batch without `--lower` would lose the lowering (`run_apply` in [`observe.py`](../plugins/anomaly/anomaly_loop/observe.py)). An `observe apply` write that is denied after the probe passed also keeps `anomaly: [Errno N]` and exit 2, and the Errno rule of backfill completes the batch. `measure` prints `measure: skipped, home is read-only; the session-start hook measures` and exits 0 when the probe of its files or its lock is denied, and nothing with `--quiet` ([`metrics.py:307`](../plugins/anomaly/anomaly_loop/metrics.py#L307)).
+A saved-later line is no failure, and the command is never run again outside the sandbox: `backfill` rebuilds the record from the transcript at the next session start (see backfill). A non-denial errno keeps `anomaly: [Errno N]` and exit 2 in every caller, `assess` and `calibrate` included (`denied.require_writable` and `saved_later` raise it again); so does `observe apply --file -`, which leaves no file to run later, and so does `observe apply --lower`, because a replay of the saved batch without `--lower` would lose the lowering (`run_apply` in [`observe.py`](../plugins/anomaly/anomaly_loop/observe.py)). An `observe apply` write that is denied after the probe passed also keeps `anomaly: [Errno N]` and exit 2, and the Errno rule of backfill completes the batch. `measure` prints `measure: skipped, home is read-only; the session-start hook measures` and exits 0 when the probe of its files or its lock is denied, and nothing with `--quiet` ([`metrics.py:301`](../plugins/anomaly/anomaly_loop/metrics.py#L301)).
 
 ## Bundle commands
 

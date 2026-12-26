@@ -357,6 +357,15 @@ class ElapsedAndDollarsSectionTest(DigestCase):
             self.closed('alpha', None, '2026-10-01 11:00'),
         ]), '- fix rounds 1.0 (n=1; 2+ rounds 0%) vs -')
 
+    def test_the_eval_spend_against_the_cap_follows_the_per_ticket_section(self):
+        self.write_units([self.build('recent', 'r1', '01', '2026-10-01 10:00', '2026-10-01 10:34')],
+                         {'r1': 6.0, 'bench': 1.5}, {'bench': {'cwd_first': '/tmp/anomaly-bench-ab12cd34'}})
+        lines = digest.render(self.context)
+        headings = [line for line in lines if line.startswith('## ')]
+        per_ticket = headings.index(worklog.per_ticket_section(self.context)[0])
+        self.assertEqual(headings[per_ticket + 1:][:1], ['## Eval spend: October 2026'], headings)
+        self.assertIn('- $1.50 of $75.00 (2%) · bench run 1.50', lines)
+
 
 class RecheckSectionTest(DigestCase):
     """AC-16 and AC-17: an addenda line whose target changed since the line was written, or whose target

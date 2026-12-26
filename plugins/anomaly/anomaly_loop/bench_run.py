@@ -381,11 +381,23 @@ def changed_ids(fixture, base_rows, rows):
     return [found for found in old if found not in new], [found for found in new if found not in old]
 
 
-def base_words(call, row, model):
-    """The words of a compare line that name its base call: the day, the sha of `row` (a row of that call) and its
-    model when it is not `model`."""
-    old_model = f' ({row["model"]})' if row.get('model') != model else ''
-    return f'{call[:10]} {(row.get("sha") or "no-git")[:8]}{old_model}'
+def row_ids(rows):
+    """The exact model ids of all of `rows`, from their `model_ids` lists; a value that is not a list, and an item
+    that is not text, give none."""
+    return {model for row in rows if isinstance(row.get('model_ids'), list)
+            for model in row['model_ids'] if isinstance(model, str)}
+
+
+def base_words(call, base_rows, ids, model):
+    """The words of a compare line that name its base call: the day, the sha of its first row and the brackets. With
+    ids in both calls (`ids` are those of this one), the brackets name the base ids when the two sets differ and are
+    left out when they are equal; else they name the base model word when it is not `model`."""
+    row, base_ids = base_rows[0], row_ids(base_rows)
+    if base_ids and ids:
+        brackets = f' ({", ".join(sorted(base_ids))})' if base_ids != set(ids) else ''
+    else:
+        brackets = f' ({row["model"]})' if row.get('model') != model else ''
+    return f'{call[:10]} {(row.get("sha") or "no-git")[:8]}{brackets}'
 
 
 def verdict_words(lost):
@@ -406,7 +418,7 @@ def compare_with_before(fixture, base, stamp, rows):
     """The `vs before` line of the written `rows` of this call against `base` (base_call): counts, no ids."""
     call, base_rows = base
     lost, gained = changed_ids(fixture, base_rows, rows)
-    return (f'vs before {base_words(call, base_rows[0], stamp["model"])}: lost {len(lost)}, '
+    return (f'vs before {base_words(call, base_rows, row_ids(rows), stamp["model"])}: lost {len(lost)}, '
             f'gained {len(gained)}{verdict_words(lost)}')
 
 
@@ -434,7 +446,7 @@ def compare_with_last(fixture, history, stamp, rows):
         return f'vs last: none ({word} changed since {latest[:10]}; no compare)', None
     call, base_rows = base
     lost, gained = changed_ids(fixture, base_rows, rows)
-    return (f'vs last {base_words(call, base_rows[0], stamp["model"])}: lost {" ".join(lost) or "none"}, '
+    return (f'vs last {base_words(call, base_rows, row_ids(rows), stamp["model"])}: lost {" ".join(lost) or "none"}, '
             f'gained {" ".join(gained) or "none"}{verdict_words(lost)}'), lost
 
 

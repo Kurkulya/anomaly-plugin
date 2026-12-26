@@ -2759,28 +2759,32 @@ call did not.
 ```
 vs last: none (first row for <set>, <agent>)
 vs last: none (fixture|prompt changed since <date>; no compare)
-vs last <date> <sha8|no-git>[ (<old model>)]: lost none|<ids>, gained none|<ids>[ (within noise)| — regression]
+vs last <date> <sha8|no-git>[ (<base model ids>|<old model>)]: lost none|<ids>, gained none|<ids>[ (within noise)| — regression]
 ```
 
 - The first line: no clean call of the set, agent and mode yet.
 - The second: such calls exist, but the latest one has another `fixture_sha` (the word is `fixture`)
   or another `prompt_sha` (the word is `prompt`); `<date>` is its day.
 - The third: `<date>` and `<sha8>` are the base's day and the first 8 characters of its `sha`
-  (`no-git` when it has none); `(<old model>)` shows only when the base used another model. One lost
-  defect adds ` (within noise)`; more than one adds ` — regression`; none adds nothing.
+  (`no-git` when it has none). One lost defect adds ` (within noise)`; more than one adds
+  ` — regression`; none adds nothing.
+- The brackets: when the base and this call both have `model_ids` (those of all their rows of the
+  set), they list the base ids, joined with a comma and a space, when the two sets of ids differ, and
+  are left out when the sets are equal, whatever the model words are. When either call has no id,
+  they show the base model word, only when it differs.
 
 A holdout set prints these lines in place of `vs last`, when the call was not capped and wrote a row:
 one of the two `vs before` lines, then the looks line.
 
 ```
 vs before: none (no --before given)
-vs before <date> <sha8|no-git>[ (<old model>)]: lost <n>, gained <n>[ (within noise)| — regression]
+vs before <date> <sha8|no-git>[ (<base model ids>|<old model>)]: lost <n>, gained <n>[ (within noise)| — regression]
 holdout looks: <n> since <date>
 ```
 
 - `vs before: none`: the call has no `--before`.
-- `vs before <date>`: the compare with the base of `--before`. The base's day, `sha`, model and the
-  verdict words are as in `vs last`. The two `<n>` count the lost and the gained defects; no id is
+- `vs before <date>`: the compare with the base of `--before`. The base's day, `sha`, the brackets
+  and the verdict words are as in `vs last`. The two `<n>` count the lost and the gained defects; no id is
   printed.
 - `holdout looks`: `<n>` counts the calls of this set on this `fixture_sha`, of any agent, that have
   at least one scored row, this call included; `<date>` is the day of the first. A capped or crashed

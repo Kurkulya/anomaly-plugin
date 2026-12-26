@@ -35,8 +35,8 @@ from pathlib import Path, PurePosixPath
 from . import files, flags, gitrepo, paths, ports, profile, records
 from .bench import (SCRATCH_BRANCH, SCRATCH_MESSAGE, TreeKillError, known_mean, percent, run_limited, scratch_commit,
                     session_cost, session_row, whole_run_minutes, write_record)
-from .bench_run import (BENCH_FOLDER, base_words, call_time, clean_calls, folder_sha, plugin_state,
-                        remove_tree)
+from .bench_run import (BENCH_FOLDER, base_words, call_time, clean_calls, folder_sha, held_names, lost_and_gained,
+                        plugin_state, remove_tree)
 from .constants import (BENCH_MAX_RUNS, BENCH_SKILL_MAX_DIFF_LINES, BENCH_SKILL_MAX_FILE_BYTES, BENCH_SKILL_MAX_FILES,
                         BENCH_SKILL_MIN_CHECKS, BENCH_SKILL_RUNS_FILE, BENCH_SKILL_WHERE)
 from .files import RecordError
@@ -494,11 +494,6 @@ def complete_call(rows, case_sha, names):
                                                           for arm in ('with', 'without')}
 
 
-def held_checks(names, checks):
-    """The `names`, in order, that passed in at least half of `checks`, the check results of the with-arm runs."""
-    return [name for name in names if 2 * sum(passed.get(name) is True for passed in checks) >= len(checks)]
-
-
 def vs_last_line(case, results, *, runs, history, case_sha, model, now):
     """The `vs last` line of `case`: the with-arm checks of its `results` of this call against its base in `history`,
     the latest complete call (complete_call) of the case before `now` with the same case hash."""
@@ -514,10 +509,11 @@ def vs_last_line(case, results, *, runs, history, case_sha, model, now):
     if not same:
         return f'{name}: none (case changed since {max(calls, key=call_time)[:10]}; no compare)'
     call = max(same, key=call_time)
-    old = held_checks(names, [row['checks'] for row in calls[call] if row['arm'] == 'with'])
-    new = held_checks(names, [result.checks for result in results if result.arm == 'with'])
-    lost = ', '.join(check for check in old if check not in new)
-    gained = ', '.join(check for check in new if check not in old)
+    base_arm = [row['checks'] for row in calls[call] if row['arm'] == 'with']
+    this_arm = [result.checks for result in results if result.arm == 'with']
+    old, new = (held_names(names, [{name for name, passed in checks.items() if passed is True} for checks in arm])
+                for arm in (base_arm, this_arm))
+    lost, gained = (', '.join(found) for found in lost_and_gained(old, new))
     return (f'{name} {base_words(call, calls[call], model_ids(results), model)}: lost {lost or "none"}, '
             f'gained {gained or "none"}')
 

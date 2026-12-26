@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -21,7 +22,7 @@ from pathlib import Path
 from unittest import mock
 
 import anomaly_loop.bench_skill as bench_skill
-from anomaly_loop import bench, constants, files, paths
+from anomaly_loop import bench, bench_run, constants, files, paths
 from anomaly_loop.hosts.claude.replay import ClaudeReplayRunner
 from tests.fixtures import (BENCH, NOW, PLUGIN, TICKET_KEY, GitFixture, assistant, run_cli, ts, write_jsonl,
                             write_text)
@@ -636,7 +637,10 @@ class RunFolderTests(BenchSkillCase):
             self.assertNotIn(Path(call['home']), (self.home, Path(call['data'])))
             self.assertEqual(str(uuid.UUID(call['session_id'])), call['session_id'])
         self.assert_folders_gone()
-        self.assertEqual(self.home_files(), before)
+        after = self.home_files()
+        self.assertIn('bench-skill-runs.jsonl', after)
+        del after['bench-skill-runs.jsonl']   # the history of the call, the one file it adds
+        self.assertEqual(after, before)
 
     def test_the_folders_of_a_failed_run_are_deleted_and_the_real_home_stays(self):
         before = self.home_files()
@@ -911,8 +915,8 @@ class ReportCase(BenchSkillCase):
         return out
 
     def line(self, out, start):
-        """The one output line that starts with `start`."""
-        lines = [line for line in out.splitlines() if line.startswith(start)]
+        """The one output line that starts with `start`, the `vs last` lines left out."""
+        lines = [line for line in out.splitlines() if line.startswith(start) and ': vs last' not in line]
         self.assertEqual(len(lines), 1, f'{start!r} in {out}')
         return lines[0]
 
@@ -966,7 +970,8 @@ class ReportLineTests(ReportCase):
                                                         '| plugin delta n/a | skill started 0 of 1')
         self.assertEqual(self.line(out, 'other-case: '), 'other-case: not started')
         self.assertEqual(self.line(out, 'mean plugin delta: '), 'mean plugin delta: n/a (0 of 2 cases)')
-        self.assertNotIn('no score', out + self.err)
+        self.assertEqual([line for line in (out + self.err).splitlines()
+                          if 'no score' in line and ': vs last' not in line], [])
         self.assertRegex(self.line(out, 'cost: '), r'^cost: at least \$0\.00 total, n/a per run\b.*; '
                                                    rf'1 run with unknown cost; models: {UNPRICED}$')
 
@@ -1001,7 +1006,7 @@ class EndReasonTests(ReportCase):
                                   steps=[step(GOOD), step(GOOD, **end), step(GOOD), step(HALF)])
                 self.assertEqual(len(self.runner.calls), 4)
                 self.assertEqual(self.stop_lines(out, self.err), [])
-                self.assertEqual([line for line in out.splitlines() if 'no score' in line],
+                self.assertEqual([line for line in out.splitlines() if 'no score' in line and ': vs last' not in line],
                                  [f'demo-case: run 1 without: no score ({reason})'])
                 self.assertIn('demo-case: with 100% (100, 100) | without 50% (-, 50) | plugin delta +50 '
                               '| skill started 0 of 2', out.splitlines())
@@ -1052,12 +1057,14 @@ class ResultFileTests(ReportCase):
                 self.assertEqual(self.result(out)[1]['plugin'], version)
 
     def test_a_call_that_a_later_run_breaks_off_still_writes_the_finished_runs(self):
-        out = self.report('demo-case', code=2, steps=[
+        out = self.report('demo-case', '--runs', '2', code=2, steps=[
             step(GOOD), step(error=files.RecordError('cannot run claude: boom'))])
         self.assertIn('cannot run claude: boom', self.err)
         _, result = self.result(out)
         self.assertEqual([(run['arm'], run['score'], run['end_reason']) for run in result['runs']],
                          [('with', 100, 'ok')])
+        self.assertEqual([(row['run'], row['runs'], row['arm'], row['score']) for row in history_rows(self.home)],
+                         [(1, 2, 'with', 100)])
 
     def test_two_calls_write_two_result_files(self):
         found = [self.result(self.report('demo-case', steps=[step(GOOD), step(answer)])) for answer in (HALF, NONE)]
@@ -1177,6 +1184,207 @@ class ResultFileTests(ReportCase):
     def test_a_skill_of_the_same_name_from_another_plugin_is_not_counted_as_started(self):
         out = self.report('demo-case', steps=[step(HALF, skills=('other:interview',)), step(HALF)])
         self.assertTrue(self.line(out, 'demo-case: ').endswith('| skill started 0 of 1'), out)
+
+
+def history_rows(home):
+    """The rows of the history file of `bench skill` in the anomaly home; none when there is no file."""
+    history = home / 'bench-skill-runs.jsonl'
+    if not history.is_file():
+        return []
+    return [json.loads(line) for line in history.read_text(encoding='utf-8').splitlines()]
+
+
+class HistoryRowTests(ReportCase):
+    KEYS = {'call', 'host', 'case', 'case_sha', 'skill', 'model', 'plugin', 'sha', 'dirty', 'runs', 'run', 'arm',
+            'score', 'checks', 'usd', 'minutes', 'end_reason', 'skipped', 'session', 'skill_started', 'model_ids'}
+
+    def read_only_history(self):
+        """A history file that can be read and not written."""
+        path = self.home / 'bench-skill-runs.jsonl'
+        write_text(path, '')
+        os.chmod(path, stat.S_IREAD)
+        self.addCleanup(os.chmod, path, stat.S_IREAD | stat.S_IWRITE)
+        if os.access(path, os.W_OK):
+            self.skipTest('a read-only file can still be written here')
+        return path
+
+    def test_each_run_appends_one_row_with_every_key_and_leaves_the_history_of_bench_run_alone(self):
+        sha = GitFixture(self.plugin).commit(['.claude-plugin', 'tests'], 'chore: plugin', NOW.date())
+        write_text(self.home / 'bench-runs.jsonl', '{"set": "code"}\n')
+        cost = self.run_cost()
+        self.report('demo-case', '--runs', '2', '--model', 'model-x', models=[(PRICED,), (PRICED, OTHER_PRICED)],
+                    steps=[step(GOOD, skills=('interview',)), step(HALF), step(HALF), step(NONE)])
+        rows = history_rows(self.home)
+        self.assertEqual([set(row) for row in rows], [self.KEYS] * 4)
+        self.assertEqual([(row['run'], row['arm'], row['score'], row['skill_started']) for row in rows],
+                         [(1, 'with', 100, True), (1, 'without', 50, None), (2, 'with', 50, False),
+                          (2, 'without', 0, None)])
+        self.assertEqual(len({row['call'] for row in rows}), 1)
+        self.assertEqual(bench_run.call_time(rows[0]['call']), NOW)
+        shared = {'host': 'claude', 'case': 'demo-case', 'case_sha': bench_run.folder_sha(self.cases / 'demo-case'),
+                  'skill': 'interview', 'model': 'model-x', 'plugin': '1.2.3', 'sha': sha, 'dirty': False, 'runs': 2,
+                  'minutes': 1.5, 'end_reason': 'ok', 'skipped': 0}
+        for row in rows:
+            self.assertEqual({key: row[key] for key in shared}, shared)
+        self.assertEqual([row['session'] for row in rows], [call['session_id'] for call in self.runner.calls])
+        self.assertEqual(rows[0]['checks'], {'alpha': True, 'beta': True})
+        self.assertAlmostEqual(rows[0]['usd'], cost)
+        self.assertEqual(rows[1]['model_ids'], sorted([PRICED, OTHER_PRICED]))
+        self.assertEqual((self.home / 'bench-runs.jsonl').read_text(encoding='utf-8'), '{"set": "code"}\n')
+
+    def test_a_row_that_cannot_be_written_names_the_path_stops_no_run_and_exits_2_after_the_report(self):
+        path = self.read_only_history()
+        out = self.report('demo-case', '--runs', '2', code=2, steps=[step(GOOD), step(HALF), step(GOOD), step(HALF)])
+        self.assertIn(str(path), self.err)
+        self.assertEqual(len(self.runner.calls), 4)
+        self.assertEqual(self.line(out, 'demo-case: '), 'demo-case: with 100% (100, 100) | without 50% (50, 50) '
+                                                        '| plugin delta +50 | skill started 0 of 2')
+        self.assertEqual(len(self.result(out)[1]['runs']), 4)
+
+    def test_a_row_that_cannot_be_written_does_not_hide_the_error_of_a_run_that_raises(self):
+        path = self.read_only_history()
+        self.report('demo-case', code=2, steps=[step(GOOD), step(error=files.RecordError('cannot run claude: boom'))])
+        self.assertIn(str(path), self.err)
+        self.assertEqual(self.err.splitlines()[-1], 'anomaly: cannot run claude: boom')
+
+
+class VsLastTests(ReportCase):
+    OLD = '2026-09-24T10:00:00+00:00'   # before NOW, the time of every call here
+    SHA = '4764a7ea0123456789'
+    FIRST = 'demo-case: vs last: none (first row for demo-case)'
+    NO_SCORE = 'demo-case: vs last: none (a run has no score; no compare)'
+
+    def past_call(self, call=OLD, *held, without=None, **changes):
+        """The history rows of an earlier call of demo-case: for each run, a with-arm row in which the checks of
+        that entry of `held` passed, and a without-arm row in which those of `without` passed."""
+        names = [found['name'] for found in
+                 json.loads((self.cases / 'demo-case' / 'case.json').read_text(encoding='utf-8'))['checks']]
+        held = held or (names,)
+        shared = {'call': call, 'host': 'claude', 'case': 'demo-case',
+                  'case_sha': bench_run.folder_sha(self.cases / 'demo-case'), 'skill': 'interview', 'model': 'opus',
+                  'plugin': '1.2.3', 'sha': self.SHA, 'dirty': False, 'runs': len(held), 'usd': 0.1,
+                  'minutes': 1.5, 'end_reason': 'ok', 'skipped': 0, 'session': 'past', 'skill_started': None,
+                  'model_ids': [], **changes}
+        return [{**shared, 'run': number, 'arm': arm, 'score': 100 * len(passed) / len(names),
+                 'checks': {name: name in passed for name in names}}
+                for number, with_passed in enumerate(held, 1)
+                for arm, passed in (('with', with_passed), ('without', without or ()))]
+
+    def unscored(self, rows):
+        """`rows` with the last run failed."""
+        return [*rows[:-1], {**rows[-1], 'score': None, 'checks': None, 'end_reason': 'time limit'}]
+
+    def seed(self, *calls):
+        write_jsonl(self.home / 'bench-skill-runs.jsonl', [row for rows in calls for row in rows])
+
+    def vs_lines(self, out):
+        return [line for line in out.splitlines() if ': vs last' in line]
+
+    def test_the_line_has_one_shape_for_each_state_of_the_history(self):
+        good, failed = [step(GOOD), step(GOOD)], [step(GOOD), step(GOOD, is_error=True)]
+        changed = self.past_call(case_sha='other')
+        later_incomplete = self.unscored(self.past_call('2026-09-26T10:00:00+00:00', case_sha='other'))
+        cases = {   # state -> (the history, the runs of this call, the exit code, the line)
+            'no history': ([], good, 0, self.FIRST),
+            'only a call with an unscored run': ([self.unscored(self.past_call())], good, 0, self.FIRST),
+            'only an incomplete call of another case hash': ([later_incomplete], good, 0, self.FIRST),
+            'case changed': ([changed, later_incomplete], good, 0,
+                             'demo-case: vs last: none (case changed since 2026-09-24; no compare)'),
+            'a run has no score': ([self.past_call()], failed, 1, self.NO_SCORE),
+            'a run has no score and no history': ([], failed, 1, self.NO_SCORE),
+            'a run has no score and the case changed': ([changed], failed, 1, self.NO_SCORE),
+            'compared': ([self.past_call()], good, 0,
+                         'demo-case: vs last 2026-09-24 4764a7ea: lost none, gained none'),
+            'compared with another model': ([self.past_call(model='sonnet')], [step(NONE), step(GOOD)], 0,
+                                            'demo-case: vs last 2026-09-24 4764a7ea (sonnet): lost alpha, beta, '
+                                            'gained none'),
+        }
+        for state, (history, steps, code, expected) in cases.items():
+            with self.subTest(state):
+                self.seed(*history)
+                out = self.report('demo-case', code=code, steps=steps)
+                self.assertEqual(self.vs_lines(out), [expected])
+
+    def test_the_line_follows_the_lines_of_its_case(self):
+        self.add_case('other-case')
+        out = self.report('--all', code=1, steps=[step(GOOD, is_error=True), step(GOOD), step(GOOD), step(GOOD)])
+        starts = [line.split(' with ')[0] for line in out.splitlines() if line.startswith(('demo-case: ', 'other-case: '))]
+        self.assertEqual(starts, ['demo-case:', 'demo-case: run 1 with: no score (error answer)', self.NO_SCORE,
+                                  'other-case:', 'other-case: vs last: none (first row for other-case)'])
+
+    def test_a_run_that_never_started_has_no_score_and_a_case_with_no_started_run_has_no_line(self):
+        self.add_case('other-case')
+        self.seed(self.past_call())
+        out = self.report('--all', code=1, models=[(UNPRICED,)], steps=[step(GOOD)])
+        self.assertEqual(self.vs_lines(out), [self.NO_SCORE])
+        self.assertIn('other-case: not started', out.splitlines())
+
+    def test_a_check_is_held_when_half_of_the_with_runs_passed_it_and_lost_and_gained_keep_the_case_order(self):
+        self.add_case('demo-case', checks=[check(word, word, 'answer') for word in ('zeta', 'alpha', 'mid')])
+        every = ('zeta', 'alpha', 'mid')
+        cases = {   # what -> (passed by each base with-run, by the base without-runs, this call's with and without
+                    #          answers, the end of the line)
+            '2 of 3 holds and 1 of 3 does not': (
+                (('zeta',), ('zeta',), ('alpha',)), (), ('zeta alpha', 'alpha', 'nothing'), ('nothing',) * 3,
+                'lost zeta, gained alpha'),
+            'a tie counts in the base': ((('zeta',), ()), (), ('nothing',) * 2, ('nothing',) * 2,
+                                         'lost zeta, gained none'),
+            'a tie counts in this call': (((), ()), (), ('zeta', 'nothing'), ('nothing',) * 2,
+                                          'lost none, gained zeta'),
+            'the without runs count for nothing lost': (((),), every, ('nothing',), ('nothing',),
+                                                        'lost none, gained none'),
+            'the without runs count for nothing gained': (((),), (), ('nothing',), ('zeta alpha mid',),
+                                                          'lost none, gained none'),
+            'several lost': ((every,), (), ('nothing',), ('zeta alpha mid',), 'lost zeta, alpha, mid, gained none'),
+            'several gained': (((),), every, ('mid alpha zeta',), ('nothing',), 'lost none, gained zeta, alpha, mid'),
+        }
+        for what, (held, without, with_answers, without_answers, end) in cases.items():
+            with self.subTest(what):
+                self.seed(self.past_call(self.OLD, *held, without=without))
+                steps = [step(answer) for pair in zip(with_answers, without_answers) for answer in pair]
+                out = self.report('demo-case', '--runs', str(len(with_answers)), steps=steps)
+                self.assertEqual(self.vs_lines(out), [f'demo-case: vs last 2026-09-24 4764a7ea: {end}'])
+
+    def test_the_base_is_the_latest_earlier_complete_call_of_the_case_by_call_time(self):
+        base = self.past_call('2026-09-24T23:00:00+00:00', model='sonnet', plugin='0.0.1')
+        wrong = {'sha': 'ffffffffffff'}
+        two_planned = self.past_call('2026-09-27T10:00:00+00:00', ('alpha', 'beta'), ('alpha', 'beta'), **wrong)
+        others = {   # what -> the rows of a call that is not the base, written after those of the base
+            'an older call': self.past_call('2026-09-20T10:00:00+00:00', **wrong),
+            'an older time with a greater string': self.past_call('2026-09-25T00:30:00+02:00', **wrong),
+            'a call with an unscored run': self.unscored(self.past_call('2026-09-26T10:00:00+00:00', **wrong)),
+            'a call with fewer rows than planned': two_planned[:-1],
+            'a call of another case': self.past_call('2026-09-28T10:00:00+00:00', case='other-case', **wrong),
+            'a call after this one': self.past_call('2027-01-01T10:00:00+00:00', **wrong),
+        }
+        for what, rows in others.items():
+            with self.subTest(what):
+                self.seed(base, rows)
+                out = self.report('demo-case', steps=[step(GOOD), step(GOOD)])
+                self.assertEqual(self.vs_lines(out),
+                                 ['demo-case: vs last 2026-09-24 4764a7ea (sonnet): lost none, gained none'])
+
+    def test_a_base_with_no_sha_prints_no_git(self):
+        self.seed(self.past_call(sha=None))
+        out = self.report('demo-case', steps=[step(GOOD), step(GOOD)])
+        self.assertEqual(self.vs_lines(out), ['demo-case: vs last 2026-09-24 no-git: lost none, gained none'])
+
+    def test_the_line_names_the_exact_model_ids_of_the_base_only_when_the_two_sets_of_ids_differ(self):
+        cases = [   # (the ids of each base run, the base model word, the ids of this call, the brackets)
+            (([OTHER_PRICED],), 'opus', (PRICED,), f' ({OTHER_PRICED})'),
+            (([OTHER_PRICED], [PRICED]), 'opus', (PRICED,), f' ({PRICED}, {OTHER_PRICED})'),
+            (([PRICED],), 'opus', (PRICED, OTHER_PRICED), f' ({PRICED})'),
+            (([PRICED],), 'sonnet', (PRICED,), ''),
+            ((None,), 'sonnet', (PRICED,), ' (sonnet)'),
+            (([],), 'opus', (PRICED,), ''),
+        ]
+        for base_ids, word, models, brackets in cases:
+            with self.subTest(base_ids=base_ids, word=word, models=models):
+                rows = self.past_call(self.OLD, *[('alpha', 'beta')] * len(base_ids), model=word)
+                self.seed([{**row, 'model_ids': base_ids[row['run'] - 1]} for row in rows])
+                out = self.report('demo-case', models=[models, models], steps=[step(GOOD), step(GOOD)])
+                self.assertEqual(self.vs_lines(out),
+                                 [f'demo-case: vs last 2026-09-24 4764a7ea{brackets}: lost none, gained none'])
 
 
 class ShippedCase(unittest.TestCase):

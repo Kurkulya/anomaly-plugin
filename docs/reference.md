@@ -302,8 +302,8 @@ below the cap does all its runs, also when they take the spend past it. The cap 
 are those of your own home, for `bench replay` too, not of the `home` of its config. The check first
 refreshes the metrics of that home from the transcripts of the host that runs the call, as
 [measure](#measure) does, then sums the eval spend of this month (see
-[The digest: trends](#the-digest-trends)). At the cap or above it, no run starts and the command
-exits 2, naming itself:
+[The digest: trends](#the-digest-trends)). When that sum, rounded to two decimals, is at the cap or
+above it, no run starts and the command exits 2, naming itself:
 
 ```
 anomaly: bench run: the eval cap of December 2026 is used up ($82.40 of $75.00); add --over-cap to run anyway
@@ -316,6 +316,15 @@ the check goes on with the rows it has. The reason is `another run holds the met
 `metrics.jsonl` that is not UTF-8 text stops the call with exit 2. `--over-cap` skips the refresh and
 the check, but a refused `eval_month_usd` value still stops the call. The dollars are list prices and
 not a bill, and two calls started at the same time can both pass the check.
+
+When a call goes on after the check, and the refresh could not read a session, or an eval session of
+this month has no full price, standard error gets one line with one of these three shapes:
+
+```
+eval spend: 2 sessions not readable; the amount can be too low
+eval spend: 2 runs without a price; the amount can be too low
+eval spend: 2 sessions not readable, 1 run without a price; the amount can be too low
+```
 
 **Repo layer.** The commands `verify` (the full verify), `e2e`, `install` and `codegen` run from
 the repository root. `hook_path` is not a command: it is a folder relative to the repository
@@ -724,8 +733,8 @@ read as `claude`. Every row must carry the 6 mandatory core fields (`host`, `ses
 `last_ts`, `wall_min`, `active_min`); malformed rows missing any core field are dropped on scan,
 and unobserved host capabilities are written as `None` (never `0` or `{}`). Nothing goes to a
 model, and a row holds only counts, normalized shapes and identifiers, never the text of your work.
-On a host without a transcript importer (`antigravity`, `codex`, `generic`), `measure` skips cleanly and reports that the host lacks a transcript importer (silent with `--quiet`; [`metrics.py:291`](../plugins/anomaly/anomaly_loop/metrics.py#L291), inside `run_measure`, [`metrics.py:283`](../plugins/anomaly/anomaly_loop/metrics.py#L283)).
-Under a denied home it skips too and prints `measure: skipped, home is read-only; the session-start hook measures` (nothing with `--quiet`; [`metrics.py:301`](../plugins/anomaly/anomaly_loop/metrics.py#L301)); the skill reports it as no failure.
+On a host without a transcript importer (`antigravity`, `codex`, `generic`), `measure` skips cleanly and reports that the host lacks a transcript importer (silent with `--quiet`; [`metrics.py:296`](../plugins/anomaly/anomaly_loop/metrics.py#L296), inside `run_measure`, [`metrics.py:288`](../plugins/anomaly/anomaly_loop/metrics.py#L288)).
+Under a denied home it skips too and prints `measure: skipped, home is read-only; the session-start hook measures` (nothing with `--quiet`; [`metrics.py:306`](../plugins/anomaly/anomaly_loop/metrics.py#L306)); the skill reports it as no failure.
 The scan is incremental; `measure --full` rereads everything (also needed after `ticket_key`
 changes). The skill is `anomaly:measure`; run it first on hosts with an importer, because the
 digest and `calibrate` read these rows (`calibrate` runs it for you).
@@ -1061,10 +1070,12 @@ computed from files, at no model cost:
   (`anomaly_loop/constants.py`) and the random characters that `SCRATCH_PARTS` in
   `anomaly_loop/eval_spend.py` matches. It counts for the month
   it started in, in the same clock as today's date; one without a usable start time counts for no
-  month.
+  month. That clock has the UTC offset of the day of the call, as the trends do, so after a clock
+  change (summer or winter time) a session within one hour of midnight at a month edge can count for
+  the neighbour month.
   `- $82.40 of $75.00 (110%), over the cap · bench run 61.11 · bench skill 9.77 · bench replay
-  11.52`: `over the cap` shows when the amount is equal to the cap or above it, and a command with no
-  session this month is left out of the split. When a session has no dollars or a call without a
+  11.52`: `over the cap` shows when the amount, rounded to two decimals, is equal to the cap or above
+  it, and a command with no session this month is left out of the split. When a session has no dollars or a call without a
   price, the amount starts with `at least`, the line ends with ` · 2 runs without a price`, and the
   known dollars count. A second line gives the month before: `- last month: $74.15`, with
   `at least` in the same case, or `- last month: none` when it has no eval session. With no eval
@@ -4062,7 +4073,7 @@ The record commands `worklog add`, `lens tally add`, `lens tally sum` and `obser
 | `lens tally sum` | `saved later: lens sum <session>`, the session as it is; no batch path is printed, so no `observe apply` follows |
 | `observe apply` | `saved later: observe batch <absolute path of the batch file>`, made absolute without following symlinks |
 
-A saved-later line is no failure, and the command is never run again outside the sandbox: `backfill` rebuilds the record from the transcript at the next session start (see backfill). A non-denial errno keeps `anomaly: [Errno N]` and exit 2 in every caller, `assess` and `calibrate` included (`denied.require_writable` and `saved_later` raise it again); so does `observe apply --file -`, which leaves no file to run later, and so does `observe apply --lower`, because a replay of the saved batch without `--lower` would lose the lowering (`run_apply` in [`observe.py`](../plugins/anomaly/anomaly_loop/observe.py)). An `observe apply` write that is denied after the probe passed also keeps `anomaly: [Errno N]` and exit 2, and the Errno rule of backfill completes the batch. `measure` prints `measure: skipped, home is read-only; the session-start hook measures` and exits 0 when the probe of its files or its lock is denied, and nothing with `--quiet` ([`metrics.py:301`](../plugins/anomaly/anomaly_loop/metrics.py#L301)).
+A saved-later line is no failure, and the command is never run again outside the sandbox: `backfill` rebuilds the record from the transcript at the next session start (see backfill). A non-denial errno keeps `anomaly: [Errno N]` and exit 2 in every caller, `assess` and `calibrate` included (`denied.require_writable` and `saved_later` raise it again); so does `observe apply --file -`, which leaves no file to run later, and so does `observe apply --lower`, because a replay of the saved batch without `--lower` would lose the lowering (`run_apply` in [`observe.py`](../plugins/anomaly/anomaly_loop/observe.py)). An `observe apply` write that is denied after the probe passed also keeps `anomaly: [Errno N]` and exit 2, and the Errno rule of backfill completes the batch. `measure` prints `measure: skipped, home is read-only; the session-start hook measures` and exits 0 when the probe of its files or its lock is denied, and nothing with `--quiet` ([`metrics.py:306`](../plugins/anomaly/anomaly_loop/metrics.py#L306)).
 
 ## Bundle commands
 

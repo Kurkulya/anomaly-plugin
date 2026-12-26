@@ -20,3 +20,12 @@ merge; so does a set that was capped or refused, until it is run again. A set wi
 from before the change is first run on the plugin from before the change. A set with no uncapped
 priced row in home for the same agent and model needs `--max-usd` and `--max-minutes`. With `--all`,
 every set is planned first, so one such set stops the whole call unless both are given.
+
+Before the merge of a change to the code or security agent, after the dev check, run
+`anomaly bench run --holdout <set> --runs 3 --plugin <changed dir> --before <old dir>` once for the
+set of each changed agent. More than 1 lost defect blocks the merge, and so does a set with a capped
+or refused run, until it is run again.
+
+Never read a holdout set or its saved answers to tune. After a failed holdout the plants stay closed.
+Only the user may open one, which then moves to the dev set and is replaced before the next holdout
+run.

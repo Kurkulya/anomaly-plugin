@@ -51,9 +51,11 @@
 | **fall-back** | A switch-over session that ran the new skill beside another build skill: it is in neither side of the comparison and is counted apart. | mixed session |
 | **rule ledger** | Per skill, every rule of the old text with its evidence and a verdict (keep, merge, drop, pending verdict); the input to a rewrite brief. | |
 | **finding line** | One line of a reviewer agent's output in the shape `- [<severity>] <path>:<line> — <problem> — fix: <fix> — <observed\|unverified>[ · cause: <cause>]`, severity from `FINDING_SEVERITIES` (in `anomaly_loop/constants.py`); the full shape is in `docs/reference.md`, Benchmark. `bench score` reads these; anything else in the output is prose. | anomaly |
-| **planted defect** | A fault put on purpose into a seeded-defect fixture (`tests/bench/<agent>/`), listed in its `defects.json` with a place or a rule id and a minimum severity. A reviewer **finds** it with a finding of at least `BENCH_FOUND_FLOOR` in its place (plus or minus `BENCH_WINDOW` lines) or quoting its rule id. | seeded bug |
+| **planted defect** | A fault put on purpose into a seeded-defect fixture (`tests/bench/<agent>/`, or `tests/bench/holdout/<agent>/` for a holdout set), listed in its `defects.json` with a place or a rule id and a minimum severity. A reviewer **finds** it with a finding of at least `BENCH_FOUND_FLOOR` in its place (plus or minus `BENCH_WINDOW` lines) or quoting its rule id. | seeded bug |
 | **decoy** | Correct code (or, in the plan fixture, correct text) in a fixture that looks wrong. A High on a decoy counts as a false High. | false positive (that is the result) |
-| **false High** | A Blocker or High finding that matches no planted defect; one that matches a decoy is named. | |
+| **false High** | A Blocker or High finding that matches no planted defect; one that matches a decoy is named, except in a holdout set. | |
+| **dev set** | A bench set that may be read and used to tune a reviewer. | training set, tuning set |
+| **holdout set** | A bench set used only to judge a reviewer change before its merge, never to tune. Its `defects.json` has `holdout` true. | test set, hidden set |
 | **recall** | The share of a fixture's planted defects that a run found. | coverage, hit rate |
 | **precision** | The share of a run's findings of Medium or higher that match a planted defect. | accuracy |
 | **defect class** | One kind of fault a lens must catch, named once per lens and planted once per fixture. | rule (that is a line of an agent file), category (that is the OWASP label of a security finding) |
@@ -121,7 +123,7 @@
 | **data scope** | The owner a record belongs to (a tenant, account, workspace or user), which decides who may read or change it; it holds for a one-user app too. | tenant isolation, multi-tenancy |
 | **bench run** | One headless start of one agent on one fixture set, scored and written as a history row by `anomaly bench run`. | eval run, bench score (that only scores findings files already made) |
 | **bench history** | The rows of `bench-runs.jsonl` in the anomaly home, one per bench run. | bench log, results file |
-| **lost defect** | A planted defect that the compare base found and this call missed. The base is the latest clean call (no capped, no crashed row) of the same set, agent, mode, `fixture_sha` and `prompt_sha`, of any model. | regression (that is the verdict when more than 1 is lost) |
+| **lost defect** | A planted defect that the compare base found and this call missed. The base is the latest clean call (no capped, no crashed row) of the same set, agent, mode, `fixture_sha` and `prompt_sha`, of any model. For a holdout set the base is there only with `--before`: the latest such call whose `agent_sha` is that of the old folder's agent file. | regression (that is the verdict when more than 1 is lost) |
 | **detach** | Move a started session to the top level, so its turn ends no longer reach the session that started it. A session a person opens by hand is never detached (ADR-0083). | unlink, un-nest, orphan |
 | **before run** | A bench run of today's unchanged agent on the rewritten fixture, recorded so a later rule change has a fair base to compare with. | baseline (that is the P2-05 snapshot) |
 | **class map** | The table in the guard test that maps each agent check key to the defect classes that cover it (ADR-0086). | coverage map, rule map |

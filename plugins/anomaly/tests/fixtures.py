@@ -263,11 +263,7 @@ def write_idea_file(home, slug='an-idea', **changes):
 def write_anomaly_with(home, signature, **fields):
     """Write a valid anomaly under home (default: an open problem, impact 1, seen once) with these
     fields changed, for example kind='win', target='deploy', occurrences=3; returns the Anomaly."""
-    values = dict(signature=signature, kind='problem', category='tool-economy', impact=1, occurrences=1,
-                  status='open', first_seen='2026-09-01', last_seen='2026-10-01', summary='What went wrong.',
-                  proposed_fix='Change the thing.', sightings=['2026-10-01 · demo · s1 · seen once'])
-    values.update(fields)
-    anomaly = records.Anomaly(**values)
+    anomaly = problem_record(signature, **fields)
     records.write_anomaly(home, anomaly)
     return anomaly
 

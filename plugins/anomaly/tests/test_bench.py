@@ -47,12 +47,12 @@ def defect(ident, file='a.py', lines=(10, 12), min_severity='High', **extra):
 
 
 def block(out):
-    """The lines under `median of ...` as {name: value}."""
+    """The lines under `median of ...` as {name: value}, without the `(range n/a)` of a single run."""
     lines = out.splitlines()
     starts = [number for number, line in enumerate(lines) if line.startswith('median of')]
     if not starts:
         raise AssertionError(f'no median block in the output: {out!r}')
-    return dict(line.split(': ', 1) for line in lines[starts[0] + 1:])
+    return dict(line.removesuffix(' (range n/a)').split(': ', 1) for line in lines[starts[0] + 1:])
 
 
 class ScoreCase(unittest.TestCase):
@@ -103,7 +103,8 @@ class FoundTest(ScoreCase):
     def test_a_finding_in_the_planted_range_is_found_at_the_min_severity(self):
         result = self.scored([defect('D1')], finding('High', 'a.py', 11))
         self.assertEqual(result, {'found': '1 of 1', 'found at min severity': '1 of 1',
-                                  'missed': '0 of 1', 'false High': '0', 'recall': '100%', 'precision': '100%'})
+                                  'missed': '0 of 1', 'false High': '0', 'recall': '100%', 'precision': '100%',
+                                  'pass@1': '1 of 1 (100%)', 'pass^1': '1 of 1 (100%)'})
 
     def test_the_window_is_three_lines_on_each_side_of_the_range(self):
         window = constants.BENCH_WINDOW
@@ -312,7 +313,9 @@ class CategoryTest(ScoreCase):
         code, out, err = self.score(self.write_list(self.PLANTED),
                                     self.write_run(finding('Blocker', 'a.py', 11, problem='A03 Injection')))
         self.assertEqual(code, 0, err)
-        self.assertEqual(out.splitlines()[-3:], ['recall: 50%', 'precision: 100%', 'category right: 1 of 2'])
+        self.assertEqual(out.splitlines()[-5:], ['recall: 50% (range n/a)', 'precision: 100% (range n/a)',
+                                                 'pass@1: 1 of 2 (50%)', 'pass^1: 1 of 2 (50%)',
+                                                 'category right: 1 of 2'])
 
     def test_a_list_without_categories_prints_no_category_line(self):
         self.assertNotIn('category right', self.scored([defect('D1')], finding('High', 'a.py', 11)))
@@ -492,8 +495,23 @@ class MedianTest(ScoreCase):
         self.assertIn('run 3: found 3, found at min severity 3, missed 2 (D3, D4), false High 2, '
                       'recall 60%, precision 60% (3 of 5 findings)', lines)
         self.assertEqual(lines[lines.index('median of 3 runs') + 1:],
-                         ['found: 3 of 5', 'found at min severity: 3 of 5', 'missed: 2 of 5', 'false High: 1',
-                          'recall: 60%', 'precision: 83%'])
+                         ['found: 3 of 5', 'found at min severity: 3 of 5', 'missed: 2 of 5',
+                          'false High: 1 (range 0-2)', 'recall: 60% (range 40-100%)',
+                          'precision: 83% (range 60-100%)', 'pass@3: 5 of 5 (100%)', 'pass^3: 2 of 5 (40%)'])
+
+    def test_the_pass_lines_count_defects_found_in_any_run_and_in_every_run_and_equal_runs_still_print_a_range(self):
+        """Each run finds two of eight defects, not the same two: D1 alone is in every run, D0 to D3 are in one
+        at least. One of eight is 12.5%, which rounds up."""
+        defects = [defect(f'D{n}', file=f'f{n}.py') for n in range(8)]
+        paths_of_runs = [self.write_run(*(finding('High', f'f{n}.py', 11) for n in found), name=f'run{number}.txt')
+                         for number, found in enumerate(((0, 1), (1, 2), (1, 3)), 1)]
+        code, out, err = self.score(self.write_list(defects), *paths_of_runs)
+        self.assertEqual(code, 0, err)
+        lines = out.splitlines()
+        self.assertEqual(lines[lines.index('median of 3 runs') + 1:],
+                         ['found: 2 of 8', 'found at min severity: 2 of 8', 'missed: 6 of 8',
+                          'false High: 0 (range 0-0)', 'recall: 25% (range 25-25%)',
+                          'precision: 100% (range 100-100%)', 'pass@3: 4 of 8 (50%)', 'pass^3: 1 of 8 (13%)'])
 
     def test_a_half_in_the_median_of_two_runs_rounds_up(self):
         """Runs of 50% and 75% precision give 62.5%; the runs' recall of 20% and 60% gives 40%."""
@@ -503,7 +521,8 @@ class MedianTest(ScoreCase):
                                 finding('High', 'other.py', 1), name='run2.txt')
         code, out, err = self.score(self.write_list(defects, [], 'five'), first, second)
         self.assertEqual(code, 0, err)
-        self.assertEqual((block(out)['recall'], block(out)['precision']), ('40%', '63%'))
+        self.assertEqual((block(out)['recall'], block(out)['precision']),
+                         ('40% (range 20-60%)', '63% (range 50-75%)'))
 
     def test_the_precision_median_skips_runs_without_a_finding_and_says_how_many_had_one(self):
         defects = [defect('D1'), defect('D2', lines=(30, 30))]
@@ -514,13 +533,18 @@ class MedianTest(ScoreCase):
         self.assertEqual(code, 0, err)
         self.assertIn('run 3: found 0, found at min severity 0, missed 2 (D1, D2), false High 0, '
                       'recall 0%, precision n/a (0 findings)', out.splitlines())
-        self.assertEqual((block(out)['recall'], block(out)['precision']), ('50%', '75% (2 of 3 runs had findings)'))
+        self.assertEqual((block(out)['recall'], block(out)['precision']),
+                         ('50% (range 0-50%)', '75% (range 50-100%; 2 of 3 runs had findings)'))
+        one = [runs[0], runs[2], self.write_run('fine: nothing to report', name='run4.txt')]
+        code, out, err = self.score(self.write_list(defects), *one)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(block(out)['precision'], '100% (range n/a; 1 of 3 runs had findings)')
 
     def test_no_run_with_a_finding_prints_precision_n_a(self):
         runs = [self.write_run('fine', name='run1.txt'), self.write_run(finding('Low', 'a.py', 11), name='run2.txt')]
         code, out, err = self.score(self.write_list([defect('D1')]), *runs)
         self.assertEqual(code, 0, err)
-        self.assertEqual((block(out)['recall'], block(out)['precision']), ('0%', 'n/a (0 findings)'))
+        self.assertEqual((block(out)['recall'], block(out)['precision']), ('0% (range 0-0%)', 'n/a (0 findings)'))
 
     def test_the_median_is_not_the_mean(self):
         self.assertEqual(block(self.runs(0, 0, 5)[1])['found'], '0 of 5')
@@ -530,8 +554,11 @@ class MedianTest(ScoreCase):
 
     def test_one_run_is_its_own_median(self):
         out = self.runs(4)[1]
-        self.assertIn('median of 1 run', out.splitlines())
-        self.assertEqual(block(out)['found'], '4 of 5')
+        lines = out.splitlines()
+        self.assertEqual(lines[lines.index('median of 1 run') + 1:],
+                         ['found: 4 of 5', 'found at min severity: 4 of 5', 'missed: 1 of 5',
+                          'false High: 0 (range n/a)', 'recall: 80% (range n/a)', 'precision: 100% (range n/a)',
+                          'pass@1: 4 of 5 (80%)', 'pass^1: 4 of 5 (80%)'])
 
     def test_the_runs_are_scored_in_the_order_given(self):
         out = self.runs(1, 4, 2)[1]
@@ -1949,6 +1976,24 @@ class FactsCommandTest(FactsCase):
         code, out, err = run_cli('bench', 'facts', str(self.write_facts()), str(answers))
         self.assertEqual((code, err), (0, ''))
         self.assertIn('run 1: found 1 (F1), missed 1 (F2), decoy hits 1 (X1)', out)
+        lines = out.splitlines()
+        self.assertEqual(lines[lines.index('median of 1 run') + 1:],
+                         ['found: 1 of 2 (range n/a)', 'decoy hits: 1 (range n/a)',
+                          'pass@1: 1 of 2 (50%)', 'pass^1: 1 of 2 (50%)'])
+
+    def test_bench_facts_of_several_runs_prints_the_ranges_and_the_facts_found_in_any_run_and_in_every_run(self):
+        more = [{'id': ident, 'question': 'Q1', 'places': [{'file': file, 'lines': [1, 1]}]}
+                for ident, file in (('F3', 'c.py'), ('F4', 'd.py'))]
+        facts = self.write_facts(facts=[self.FACT_A, self.FACT_B, *more])
+        first, second, both = self.answer('a.py', 11), self.answer('c.py', 1), self.answer('b.py', 20)
+        runs = [self.write_run(*lines, name=f'answers{number}.txt') for number, lines in
+                enumerate(((first, both, self.answer('old.py', 30)), (both, second), (both,)), 1)]
+        code, out, err = run_cli('bench', 'facts', str(facts), *map(str, runs))
+        self.assertEqual((code, err), (0, ''))
+        lines = out.splitlines()
+        self.assertEqual(lines[lines.index('median of 3 runs') + 1:],
+                         ['found: 2 of 4 (range 1-2)', 'decoy hits: 0 (range 0-1)',
+                          'pass@3: 3 of 4 (75%)', 'pass^3: 1 of 4 (25%)'])
 
 
 REAL_RUN = subprocess.run   # kept before a test fakes `subprocess.Popen`, for the git and test commands that must run for real

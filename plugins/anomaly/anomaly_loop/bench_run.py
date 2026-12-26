@@ -345,7 +345,7 @@ def job_plan(name, *, host, runner, plugin=None, home, models, mode=None, model=
         old_sha = file_sha(old_file)
         if old_sha == file_sha(agent_file):
             raise RecordError(f'bench run: --before: {old_file} is the same as {agent_file}')
-        same = dict(zip(BASE_KEYS, (label, agent, mode, folder_sha(folder), prompt_sha(mode))))
+        same = dict(zip(BASE_KEYS, (label, agent, mode, folder_sha(folder), prompt_sha(mode)), strict=True))
         base = base_call(files.load_lines(Path(home) / BENCH_RUNS_FILE), {**same, 'agent_sha': old_sha})
         if base is None:
             flag = '--holdout' if fixture_dir is None else '--fixture'

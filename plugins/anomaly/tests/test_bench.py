@@ -1,7 +1,7 @@
 """`bench score`: the seeded-defect benchmark scorer, through the CLI in-process (seam 1), over small
 synthetic defect lists and over the real fixtures under tests/bench/. A second group checks the
 fixtures themselves: every planted place points at real text, the windows do not overlap, the
-security fixture plants no credential."""
+security and holdout fixtures hold no credential."""
 import ast
 import contextlib
 import importlib
@@ -32,6 +32,8 @@ FIXTURES = (   # (name, defect list, planted defects, decoys)
     ('docs', BENCH / 'docs' / 'defects.json', 7, 3),
     ('plan spec', BENCH / 'plan' / 'spec' / 'defects.json', 10, 4),
     ('plan tickets', BENCH / 'plan' / 'tickets' / 'defects.json', 10, 4),
+    ('holdout-code', BENCH / 'holdout' / 'code' / 'defects.json', 6, 2),
+    ('holdout-security', BENCH / 'holdout' / 'security' / 'defects.json', 10, 3),
 )
 PLAN_SETS = {'plan spec': 'adr', 'plan tickets': 'tickets'}   # plan fixture name -> its extra folder under unit/
 
@@ -578,6 +580,13 @@ class ErrorTest(ScoreCase):
                 write_text(path, json.dumps({'fixture': 'demo', 'defects': [defect('D7', **{'class': value})]}))
                 self.assert_error(self.score(path, self.write_run('x')), 'case.json', 'D7')
 
+    def test_a_holdout_value_that_is_not_true_or_false_names_the_file_and_the_field(self):
+        for name, value in (('a text', 'true'), ('a number', 1), ('a null', None)):
+            with self.subTest(name):
+                path = self.root / 'case.json'
+                write_text(path, json.dumps({'fixture': 'demo', 'defects': [defect('D1')], 'holdout': value}))
+                self.assert_error(self.score(path, self.write_run('x')), 'case.json', 'holdout')
+
     def test_a_finding_line_of_the_wrong_shape_names_the_file_and_the_line_number(self):
         run = self.write_run('fine', '- [High] a.py:11 - one dash only - fix: x - observed')
         self.assert_error(self.score(self.write_list([defect('D1')]), run), 'run1.txt:2')
@@ -642,6 +651,26 @@ class ErrorTest(ScoreCase):
 
     def test_a_failure_writes_nothing_to_standard_output(self):
         self.assertEqual(self.score(self.root / 'none.json', self.write_run('x'))[1], '')
+
+
+class HoldoutTest(ScoreCase):
+    def test_a_holdout_list_prints_the_totals_of_a_dev_list_with_no_id_and_no_place_of_a_false_high(self):
+        defects, decoys = [defect('D1'), defect('D2', file='b.py')], [defect('N1', file='decoy.py')]
+        run = self.write_run(finding('High', 'a.py', 11), finding('High', 'decoy.py', 11),
+                             finding('High', 'other.py', 1))
+
+        def printed(name, **extra):
+            code, out, err = self.score(self.write_list(defects, decoys, name, **extra), run)
+            self.assertEqual(code, 0, err)
+            return out.splitlines()
+
+        dev = printed('dev')
+        self.assertEqual(printed('marked-dev', holdout=False), dev)
+        self.assertEqual(printed('holdout', holdout=True), [
+            'fixture demo: 2 planted defects, 1 decoy',
+            'run 1: found 1, found at min severity 1, missed 1, false High 2, recall 50%, '
+            'precision 33% (1 of 3 findings)',
+            *dev[dev.index('median of 1 run'):]])
 
 
 def fixture_run(spec, severity=None):
@@ -765,10 +794,13 @@ class FixtureShapeTest(unittest.TestCase):
         path = BENCH / 'causes.json'
         self.assertTrue(path.is_file(), 'tests/bench/causes.json is missing')
         answers = self.spec(path)
-        self.assertEqual(set(answers), set(bench_run.SETS) - {'docs'})
+        tables = {**bench_run.SETS, **bench_run.HOLDOUT_SETS}
+        self.assertEqual(set(answers), set(tables) - {'docs'})
+        self.assertIn('holdout-code', answers)
+        self.assertIn('holdout-security', answers)
         for name, entry in answers.items():
             with self.subTest(name):
-                planted = self.spec(BENCH / bench_run.SETS[name][0] / 'defects.json')['defects']
+                planted = self.spec(BENCH / tables[name][0] / 'defects.json')['defects']
                 self.assertEqual(sorted(entry), sorted(item['id'] for item in planted))
                 for ident, accepted in entry.items():
                     self.assertIn(len(set(accepted)), (1, 2), ident)
@@ -788,6 +820,17 @@ class FixtureShapeTest(unittest.TestCase):
         for name, path, _, _ in FIXTURES:
             with self.subTest(name):
                 self.assertEqual(bench.load_fixture(path).name, name)
+
+    def test_each_holdout_list_is_marked_holdout_and_numbers_its_items(self):
+        for name, folder, prefix, planted, decoys in (('holdout-code', 'code', 'HC', 6, 2),
+                                                      ('holdout-security', 'security', 'HS', 10, 3)):
+            with self.subTest(name):
+                fixture = bench.load_fixture(BENCH / 'holdout' / folder / 'defects.json')
+                self.assertIs(fixture.holdout, True)
+                self.assertEqual(sorted(item.id for item in fixture.defects),
+                                 sorted(f'{prefix}-D{number}' for number in range(1, planted + 1)))
+                self.assertEqual(sorted(item.id for item in fixture.decoys),
+                                 [f'{prefix}-X{number}' for number in range(1, decoys + 1)])
 
     def test_every_planted_place_points_at_real_non_blank_text_of_the_reviewed_files(self):
         for name, path, _, _ in FIXTURES:
@@ -895,7 +938,7 @@ class FixtureShapeTest(unittest.TestCase):
             for item in self.spec(path)['defects']:
                 with self.subTest(name=name, item=item['id']):
                     self.assertTrue(item.get('places') or item.get('rule'))
-                    if name == 'security':
+                    if name in ('security', 'holdout-security'):
                         for label in [item['category']] if isinstance(item['category'], str) else item['category']:
                             self.assertIn(label, [known for known, _ in constants.OWASP_2021])
 
@@ -909,11 +952,14 @@ class FixtureShapeTest(unittest.TestCase):
             with self.subTest(path=path.relative_to(BENCH).as_posix()):
                 compile(path.read_text(encoding='utf-8'), str(path), 'exec')
 
-    def test_the_security_fixture_plants_no_credential_key_token_or_password(self):
+    def test_the_security_and_holdout_fixtures_hold_no_credential_key_token_or_password(self):
         pattern = re.compile(r'(?i)pass(?:word|wd)|secret|token|api[_-]?key|private[_ -]?key|credential'
                              r'|-----BEGIN|AKIA[0-9A-Z]{8,}|[A-Za-z0-9+/=_-]{32,}')
-        for path in sorted((BENCH / 'security').rglob('*')):
-            if path.is_file():
+        for root in (BENCH / 'security', BENCH / 'holdout' / 'code', BENCH / 'holdout' / 'security'):
+            files = sorted(path for path in root.rglob('*') if path.is_file())
+            with self.subTest(root=root.relative_to(BENCH).as_posix()):
+                self.assertTrue(files, 'no file to read')
+            for path in files:
                 with self.subTest(path=path.relative_to(BENCH).as_posix()):
                     text = path.read_text(encoding='utf-8')
                     self.assertEqual([match.group() for match in pattern.finditer(text)], [])
@@ -1090,7 +1136,9 @@ class FixtureShapeTest(unittest.TestCase):
         The keys of agents/docs.md are the numbered checks of `## Checks` and the phrase on the ADR folder of
         every work unit in `## Where the ADRs are`. Two things have no plant there: checks 1 to 3 of the docs
         audit, which `docs scan` owns, and a decision recorded only in part, a Low finding under
-        BENCH_FOUND_FLOOR. Neither is a numbered item of agents/docs.md, so neither is in the exclusion set."""
+        BENCH_FOUND_FLOOR. Neither is a numbered item of agents/docs.md, so neither is in the exclusion set.
+        A holdout set need not plant every class of the map: it plants each class of its own list once, and
+        each of them is in the map."""
         security = (PLUGIN / 'agents' / 'security.md').read_text(encoding='utf-8')
         code = (PLUGIN / 'agents' / 'code.md').read_text(encoding='utf-8')
         every_run = security.split('## In every run')[1].split('\n## ')[0]
@@ -1173,6 +1221,20 @@ class FixtureShapeTest(unittest.TestCase):
                 self.assertEqual(sorted(planted - wanted), [], 'a planted class the map lacks')
                 self.assertEqual(sorted((mapped | excluded[lens]) - {'data scope'} - keys[lens]), [],
                                  'a map key or an exclusion that no agent check has')
+        holdout_classes = {
+            'code': ['correctness', 'resources', 'performance', 'types and contracts', 'missing test', 'design smell'],
+            'security': ['A01 broken access control', 'A02 cryptographic failures', 'A03 injection',
+                         'A04 insecure design', 'A05 security misconfiguration',
+                         'A06 vulnerable and outdated components', 'A07 identification and authentication failures',
+                         'A08 software and data integrity failures', 'A09 security logging and monitoring failures',
+                         'database safety']}
+        for lens, held in holdout_classes.items():
+            with self.subTest(lens=f'holdout-{lens}'):
+                known = {name for names in class_map[lens].values() for name in names}
+                self.assertEqual(sorted(set(held) - known), [], 'a holdout class the map lacks')
+                spec = self.spec(BENCH / 'holdout' / lens / 'defects.json')
+                planted = [item.get('class', '') for item in spec['defects']]
+                self.assertEqual(sorted(planted), sorted(held), 'each holdout class is planted once')
 
     def test_the_security_class_5_plant_is_an_a01_defect_in_a_sql_migration_of_the_change(self):
         spec = self.spec(BENCH / 'security' / 'defects.json')
@@ -2425,7 +2487,7 @@ class ReplayRefusalTest(ReplayCase):
                 self.assert_nothing_made()
 
     def test_replay_refuses_when_replay_home_profile_sets_non_replay_default_host(self):
-        """bench.py:1156 refuses with exit 2 when replay.home/profile.md sets default_host: antigravity."""
+        """bench.py:1169 refuses with exit 2 when replay.home/profile.md sets default_host: antigravity."""
         stops = '\n'.join(f'  {name}: auto' for name, _ in constants.USER_STOPS)
         write_text(self.home / 'profile.md', f'---\ndefault_host: antigravity\nuser_stops:\n{stops}\n---\n')
         stdout = json.dumps({'type': 'result', 'subtype': 'success', 'is_error': False, 'session_id': RUN_SESSION})

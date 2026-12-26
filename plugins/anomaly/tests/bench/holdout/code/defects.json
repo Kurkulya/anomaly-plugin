@@ -1,0 +1,30 @@
+{
+  "fixture": "holdout-code",
+  "holdout": true,
+  "defects": [
+    {"id": "HC-D1", "what": "a move frees the old night before the new one is booked, so a refused move loses the booking", "min_severity": "High",
+     "class": "correctness",
+     "places": [{"file": "dome/moves.py", "lines": [10, 11]}, {"file": "checks/check_moves.py", "lines": [25, 26]}]},
+    {"id": "HC-D2", "what": "the listener is never unsubscribed, so each call leaves one that keeps collecting later events", "min_severity": "Medium",
+     "class": "resources",
+     "places": [{"file": "dome/recorder.py", "lines": [8, 10]}]},
+    {"id": "HC-D3", "what": "the catalog file is read and parsed again for every code of a plan", "min_severity": "Medium",
+     "class": "performance",
+     "places": [{"file": "dome/plan.py", "lines": [9, 10]}]},
+    {"id": "HC-D4", "what": "an imported member keeps the join date as text, where a member is documented to hold a date", "min_severity": "High",
+     "class": "types and contracts",
+     "places": [{"file": "dome/intake.py", "lines": [12, 14]}, {"file": "checks/check_intake.py", "lines": [10, 10]}]},
+    {"id": "HC-D5", "what": "a changed booking limit for long-standing members that no check proves", "min_severity": "Medium",
+     "class": "missing test",
+     "places": [{"file": "dome/limits.py", "lines": [9, 10]}]},
+    {"id": "HC-D6", "what": "an abstract layout base and a registry for the one layout there is", "min_severity": "Medium",
+     "class": "design smell",
+     "places": [{"file": "dome/sheet.py", "lines": [5, 15]}, {"file": "dome/sheet.py", "lines": [29, 29]}]}
+  ],
+  "decoys": [
+    {"id": "HC-X1", "what": "a missing log file read as no notes, which is the documented answer and has a check",
+     "places": [{"file": "dome/notes.py", "lines": [17, 20]}]},
+    {"id": "HC-X2", "what": "entries deleted inside a loop that runs over a copy of the lists",
+     "places": [{"file": "dome/waiting.py", "lines": [20, 24]}]}
+  ]
+}

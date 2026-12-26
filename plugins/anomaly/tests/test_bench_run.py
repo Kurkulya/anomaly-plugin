@@ -88,6 +88,19 @@ class FakeRunner:
                 'answer': {'result': self.result_text, 'is_error': self.is_error}}
 
 
+class StepRunner(FakeRunner):
+    """A fake runner whose Nth call takes the Nth step: the attributes that differ from a clean run."""
+
+    def __init__(self, *steps):
+        super().__init__()
+        self.steps = steps
+
+    def run(self, **kwargs):
+        clean = {'result_text': FINDING, 'capped': False, 'error': None, 'exit_code': 0}
+        vars(self).update({**clean, **self.steps[len(self.calls)]})
+        return super().run(**kwargs)
+
+
 class RunCase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -110,6 +123,22 @@ class RunCase(unittest.TestCase):
         options.update(changes)
         return bench_run().run_set(name, **options)
 
+    def command(self, runner, **changes):
+        from anomaly_loop import ports
+        args = {'set': None, 'all': False, 'runs': 1, 'agent': None, 'fixture': None, 'max_usd': 1.0,
+                'max_minutes': 1.0, 'model': None, 'plugin': str(self.plugin), 'mode': None, 'home': str(self.home),
+                'host': 'claude', 'data': str(self.data), 'before': None, 'holdout': False}
+        args.update(changes)
+        resolution = types.SimpleNamespace(
+            home=self.home, host_name='claude', host=types.SimpleNamespace(replay=runner))
+        out = self.output = io.StringIO()
+        with mock.patch.object(ports, 'resolve', return_value=resolution), \
+                mock.patch.object(ports, 'checked', return_value=resolution), \
+                mock.patch.object(ports, 'profile_models', return_value=dict(MODELS)), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = bench_run().run_command(types.SimpleNamespace(**args), {})
+        return code, out.getvalue().splitlines()
+
     def score_lines(self, *texts):
         """What `bench score` prints for these answers of the `code` set."""
         answers = [self.root / f'answer{number}.txt' for number in range(1, len(texts) + 1)]
@@ -118,6 +147,42 @@ class RunCase(unittest.TestCase):
         code, out, err = run_cli('bench', 'score', str(BENCH / 'code' / 'defects.json'), *map(str, answers))
         self.assertEqual(code, 0, err)
         return out.splitlines()
+
+    def own_set(self, **extra):
+        """A user's set folder of two planted defects and one decoy; `extra` goes into its defects.json."""
+        folder = self.root / 'own-set'
+        for layer, text in (('base', 'x = 1\n'), ('change', 'x = 20\n')):
+            (folder / layer).mkdir(parents=True, exist_ok=True)
+            (folder / layer / 'a.py').write_text(text, encoding='utf-8')
+        items = [{'id': ident, 'min_severity': 'High', 'places': [{'file': file, 'lines': [1, 1]}]}
+                 for ident, file in (('D1', 'a.py'), ('D2', 'b.py'), ('N1', 'decoy.py'))]
+        (folder / 'defects.json').write_text(
+            json.dumps({'fixture': 'own set', 'defects': items[:2], 'decoys': items[2:], **extra}), encoding='utf-8')
+        return str(folder)
+
+    def old_plugin(self):
+        """A plugin folder whose agent files differ from the ones of the plugin under run."""
+        folder = self.root / 'old-plugin'
+        (folder / 'agents').mkdir(parents=True, exist_ok=True)
+        for name in AGENTS:
+            (folder / 'agents' / f'{name}.md').write_text(f'# {name} before\n', encoding='utf-8')
+        return folder
+
+    def holdout_call(self, fixture_dir, call, *steps, **changes):
+        """One `run_set` call on a user's set at the time `call`, one run for each step (one clean run with none)."""
+        runner = StepRunner(*(steps or ({},)))
+        return list(self.run_set(fixture_dir, runner, agent='mine', fixture_dir=fixture_dir, call=call,
+                                 runs=len(steps) or 1, **changes))
+
+    def history_rows(self):
+        history = self.home / 'bench-runs.jsonl'
+        if not history.exists():
+            return []
+        return [json.loads(line) for line in history.read_text(encoding='utf-8').splitlines()]
+
+    def edit_call(self, call, **changes):
+        write_jsonl(self.home / 'bench-runs.jsonl',
+                    [{**row, **changes} if row['call'] == call else row for row in self.history_rows()])
 
     def refused(self, name, runner, *fragments, **changes):
         with self.assertRaises(RecordError) as caught:
@@ -338,6 +403,18 @@ class ScoreTest(RunCase):
         self.assertEqual(list(lines)[:-1], self.score_lines(text))
         self.assertIn('causes: 1 of 1 match (100%)', lines)
 
+    def test_the_answers_of_a_holdout_list_are_found_through_its_row_of_the_holdout_table(self):
+        sets = self.plugin / 'tests' / 'bench'
+        (sets / 'holdout').mkdir(parents=True)
+        shutil.move(self.own_set(holdout=True), sets / 'holdout' / 'code')
+        answers = {'D1': ['rule-broken'], 'D2': ['weak-test']}
+        (sets / 'causes.json').write_text(json.dumps({'holdout-code': answers}), encoding='utf-8')
+        source = sets / 'holdout' / 'code' / 'defects.json'
+        with mock.patch.object(paths, 'DEFAULT_PLUGIN_ROOT', self.plugin):
+            self.assertEqual(bench_run().load_answers(source, bench.load_fixture(source)), answers)
+        self.assertEqual(bench_run().HOLDOUT_SETS.get('holdout-code'), ('holdout/code', 'code'))
+        self.assertEqual(bench_run().HOLDOUT_SETS.get('holdout-security'), ('holdout/security', 'security'))
+
     def test_a_user_fixture_prints_no_causes_line_even_when_it_is_a_copy_of_a_plugin_set(self):
         own = self.root / 'own-fixture'
         shutil.copytree(BENCH / 'code', own)
@@ -357,8 +434,8 @@ class RefusalTest(RunCase):
     def test_an_unknown_set_is_refused_with_the_list_of_sets(self):
         runner = FakeRunner()
         message = self.refused('nope', runner, 'nope')
-        for name in SETS:
-            self.assertIn(name, message)
+        listed = [*SETS, 'holdout-code (needs --holdout)', 'holdout-security (needs --holdout)']
+        self.assertIn(f'the sets are: {", ".join(listed)}', message)
         self.assertEqual(list(self.scratch_root.iterdir()), [])
 
     def test_an_answer_list_that_does_not_fit_the_set_is_refused_before_any_run(self):
@@ -635,6 +712,181 @@ class HistoryRowTest(RunCase):
         self.assertTrue(rows[0]['capped'])
         for key in ('found', 'missed', 'false_high', 'found_ids', 'recall', 'precision'):
             self.assertIsNone(rows[0][key], key)
+
+    def test_every_row_of_a_holdout_run_is_marked_holdout_and_a_row_of_a_dev_run_keeps_its_keys(self):
+        def run(second=None, call=None, **extra):
+            fixture_dir = self.own_set(**extra)
+            self.run_set(fixture_dir, StepRunner({}, second or {}), agent='mine', fixture_dir=fixture_dir, runs=2,
+                         call=call)
+
+        run(holdout=True, call='2026-12-01T10:00:00+00:00')
+        run(holdout=True, call='2026-12-02T10:00:00+00:00')
+        run({'capped': True}, holdout=True)
+        with self.assertRaises(RuntimeError):
+            run({'error': RuntimeError('boom')}, holdout=True)
+        marked = self.rows()
+        self.assertEqual(len(marked), 7)
+        for row in marked:
+            self.assertEqual(set(row), self.KEYS | {'holdout'})
+            self.assertIs(row['holdout'], True)
+            self.assertIsNone(row['lost'])
+        run(holdout=False)
+        self.assertEqual([set(row) for row in self.rows()[7:]], [self.KEYS, self.KEYS])
+
+
+class HoldoutOutputTest(RunCase):
+    """What `bench run` prints for a set whose defects.json says it is a holdout set."""
+    ANSWER = '\n'.join(f'- [High] {place} — a problem — fix: a fix — observed'
+                       for place in ('a.py:1', 'decoy.py:1', 'other.py:9'))
+
+    def test_bench_run_on_a_holdout_fixture_prints_totals_only(self):
+        code, lines = self.command(FakeRunner(self.ANSWER), agent='mine', fixture=self.own_set(holdout=True))
+        self.assertEqual(code, 0)
+        self.assertEqual(lines[:-2], [
+            'fixture own set: 2 planted defects, 1 decoy',
+            'run 1: found 1, found at min severity 1, missed 1, false High 2, recall 50%, '
+            'precision 33% (1 of 3 findings)',
+            'median of 1 run', 'found: 1 of 2', 'found at min severity: 1 of 2', 'missed: 1 of 2', 'false High: 2',
+            'recall: 50%', 'precision: 33%'])
+
+    def test_a_holdout_run_prints_the_no_before_line_and_no_vs_last_line_with_or_without_an_earlier_call(self):
+        fixture_dir = self.own_set(holdout=True)
+        for call in ('2026-12-01T10:00:00+00:00', '2026-12-05T10:00:00+00:00'):
+            with self.subTest(call=call):
+                lines = list(self.run_set(fixture_dir, FakeRunner(self.ANSWER), agent='mine',
+                                          fixture_dir=fixture_dir, call=call))
+                self.assertEqual(lines[-2], 'vs before: none (no --before given)')
+                self.assertTrue(lines[-1].startswith('holdout looks: '), lines)
+                self.assertEqual([line for line in lines if line.startswith('vs last')], [])
+
+    ONE = {'result_text': '- [High] a.py:1 — a problem — fix: a fix — observed'}
+    BOTH = {'result_text': ONE['result_text'] + '\n- [High] b.py:1 — a problem — fix: a fix — observed'}
+    NONE = {'result_text': 'no findings'}
+
+    def test_the_last_line_counts_the_calls_with_a_scored_row_on_this_set_and_fixture_since_the_first(self):
+        fixture_dir = self.own_set(holdout=True)
+        capped, crash = {'capped': True}, {'error': RuntimeError('boom')}
+        self.holdout_call(fixture_dir, '2026-11-20T10:00:00+00:00', capped)
+        first = self.holdout_call(fixture_dir, '2026-12-01T10:00:00+00:00', {}, {})
+        self.assertEqual(first[-1], 'holdout looks: 1 since 2026-12-01')
+        self.holdout_call(fixture_dir, '2026-12-02T10:00:00+00:00', {}, capped)
+        with self.assertRaises(RuntimeError):
+            self.holdout_call(fixture_dir, '2026-12-03T10:00:00+00:00', {}, crash)
+        rows = self.history_rows()
+        other = {**rows[1], 'set': 'another set', 'call': '2026-11-10T10:00:00+00:00'}
+        write_jsonl(self.home / 'bench-runs.jsonl', [other, *rows])
+        lines = self.holdout_call(fixture_dir, '2026-12-05T10:00:00+00:00')
+        self.assertEqual(lines[-1], 'holdout looks: 4 since 2026-12-01')
+
+        (Path(fixture_dir) / 'change' / 'new.py').write_text('y = 1\n', encoding='utf-8')
+        changed = self.holdout_call(fixture_dir, '2026-12-08T10:00:00+00:00')
+        self.assertEqual(changed[-1], 'holdout looks: 1 since 2026-12-08')
+
+        dev = list(self.run_set('code', FakeRunner()))
+        answer = self.root / 'answer.txt'
+        answer.write_text(FINDING, encoding='utf-8')
+        code, out, err = run_cli('bench', 'score', str(Path(fixture_dir) / 'defects.json'), str(answer))
+        self.assertEqual(code, 0, err)
+        self.assertEqual([line for line in [*dev, *out.splitlines()] if line.startswith('holdout looks')], [])
+
+    def test_the_looks_line_skips_a_row_with_no_call_time_and_dates_the_first_call_by_time_not_by_string(self):
+        earlier, later = '2026-10-25T00:30:00+02:00', '2026-10-24T23:45:00+00:00'
+        row = {'holdout': True, 'set': 'own set', 'fixture_sha': 'sha', 'found_ids': []}
+        no_call, naive = dict(row), {**row, 'call': '2026-10-01T10:00:00'}
+        history = [no_call, naive, {**row, 'call': later}, {**row, 'call': earlier}]
+        line = bench_run().looks_line(history, {'set': 'own set', 'fixture_sha': 'sha'})
+        self.assertEqual(line, 'holdout looks: 2 since 2026-10-25')
+
+    def test_before_compares_with_the_latest_clean_call_of_the_old_agent_file(self):
+        fixture_dir, old = self.own_set(holdout=True), self.old_plugin()
+        self.holdout_call(fixture_dir, '2026-12-01T10:00:00+00:00', self.BOTH, plugin=old)
+        self.holdout_call(fixture_dir, '2026-12-03T10:00:00+00:00', self.ONE, plugin=old)
+        self.holdout_call(fixture_dir, '2026-12-05T10:00:00+00:00', self.BOTH, {'capped': True}, plugin=old)
+        with self.assertRaises(RuntimeError):
+            self.holdout_call(fixture_dir, '2026-12-07T10:00:00+00:00', self.BOTH, {'error': RuntimeError('boom')},
+                              plugin=old)
+        self.holdout_call(fixture_dir, '2026-12-09T10:00:00+00:00', self.NONE)
+        for day, key in enumerate(('set', 'agent', 'mode', 'fixture_sha', 'prompt_sha'), 10):
+            call = f'2026-12-{day}T10:00:00+00:00'
+            self.holdout_call(fixture_dir, call, self.NONE, plugin=old)
+            self.edit_call(call, **{key: 'other'})
+        code, lines = self.command(StepRunner(self.BOTH), agent='mine', fixture=fixture_dir, before=str(old))
+        self.assertEqual(code, 0)
+        self.assertEqual(lines[-2], 'vs before 2026-12-03 no-git: lost 0, gained 1')
+
+    def test_the_before_line_counts_lost_and_gained_and_names_the_sha_and_an_old_model_that_differs(self):
+        fixture_dir, old = self.own_set(holdout=True), self.old_plugin()
+        sha = {'sha': '1a2b3c4d5e6f7a8b'}
+        head = 'vs before 2026-12-01 1a2b3c4d: '
+        cases = [(self.BOTH, self.BOTH, sha, head + 'lost 0, gained 0'),
+                 (self.BOTH, self.ONE, sha, head + 'lost 1, gained 0 (within noise)'),
+                 (self.BOTH, self.NONE, sha, head + 'lost 2, gained 0 — regression'),
+                 (self.NONE, self.BOTH, sha, head + 'lost 0, gained 2'),
+                 (self.ONE, self.ONE, {'model': 'sonnet'},
+                  'vs before 2026-12-01 no-git (sonnet): lost 0, gained 0')]
+        for base, new, changes, expected in cases:
+            with self.subTest(expected=expected):
+                (self.home / 'bench-runs.jsonl').unlink(missing_ok=True)
+                self.holdout_call(fixture_dir, '2026-12-01T10:00:00+00:00', base, plugin=old)
+                self.edit_call('2026-12-01T10:00:00+00:00', **changes)
+                code, lines = self.command(StepRunner(new), agent='mine', fixture=fixture_dir, before=str(old))
+                self.assertEqual(code, 0)
+                self.assertEqual(lines[-2:], [expected, 'holdout looks: 2 since 2026-12-01'])
+
+    def test_before_with_no_clean_call_of_the_old_agent_file_is_refused_before_any_run(self):
+        fixture_dir, old = self.own_set(holdout=True), self.old_plugin()
+
+        def refused():
+            rows, runner = self.history_rows(), FakeRunner()
+            with self.assertRaises(RecordError) as caught:
+                self.command(runner, agent='mine', fixture=fixture_dir, before=str(old))
+            message = str(caught.exception)
+            self.assertIn(f'--plugin {old}', message)
+            self.assertIn('--fixture', message)
+            self.assertNotIn('--holdout', message)
+            self.assertEqual(runner.calls, [])
+            self.assertEqual(self.history_rows(), rows)
+
+        with self.subTest(history='empty'):
+            refused()
+        self.holdout_call(fixture_dir, '2026-12-01T10:00:00+00:00')
+        self.holdout_call(fixture_dir, '2026-12-03T10:00:00+00:00', {}, {'capped': True}, plugin=old)
+        with self.subTest(history='only another agent file and a capped call'):
+            refused()
+
+    def test_with_before_a_capped_or_refused_run_keeps_its_lines_and_exits_1(self):
+        fixture_dir, old = self.own_set(holdout=True), self.old_plugin()
+        self.holdout_call(fixture_dir, '2026-12-01T10:00:00+00:00', self.ONE, plugin=old)
+        failed = {'exit_code': 1, 'result_text': 'failed'}
+
+        def call(*steps):
+            seen = files_of(self.data)
+            code, lines = self.command(StepRunner(*steps), agent='mine', fixture=fixture_dir, before=str(old),
+                                       runs=len(steps))
+            raws = [self.data / path for path in files_of(self.data) - seen]
+            refused = [f'bench run: own set run {number} refused: claude exit code 1; raw answer {raw}'
+                       for number, step in enumerate(steps, 1) if step is failed
+                       for raw in raws if raw.read_text(encoding='utf-8') == 'failed']
+            return code, lines, refused
+
+        with self.subTest('capped, with one run refused'):
+            code, lines, refused = call(failed, {'capped': True}, self.ONE)
+            self.assertEqual(len(refused), 1)
+            self.assertEqual((code, lines), (1, [*refused, 'own set: capped at $1 / 1 min — no score, no compare']))
+        with self.subTest('all runs refused'):
+            code, lines, refused = call(failed)
+            self.assertEqual(len(refused), 1)
+            self.assertEqual((code, lines), (1, refused))
+        with self.subTest('some runs refused'):
+            (self.home / 'bench-runs.jsonl').unlink()
+            self.holdout_call(fixture_dir, '2026-12-01T10:00:00+00:00', self.ONE, plugin=old)
+            code, lines, refused = call(failed, self.ONE)
+            fixture = bench.load_fixture(str(Path(fixture_dir) / 'defects.json'))
+            scored = bench.score_run(fixture, bench.parse_findings(self.ONE['result_text'], 'run'))
+            self.assertEqual(len(refused), 1)
+            self.assertEqual((code, lines), (1, [*refused, *bench.render(fixture, [scored], None),
+                                                 'vs before 2026-12-01 no-git: lost 0, gained 0',
+                                                 'holdout looks: 2 since 2026-12-01']))
 
 
 class CapTest(RunCase):
@@ -958,37 +1210,16 @@ class DefaultModelCliTest(unittest.TestCase):
         self.assertEqual((runner.calls[0]['model'], runner.calls[0]['effort']), ('opus', 'high'))
 
 
-class SequenceRunner(FakeRunner):
+class SequenceRunner(StepRunner):
     """A fake runner whose Nth call answers with the Nth text."""
 
     def __init__(self, texts):
-        super().__init__()
-        self.texts = list(texts)
-
-    def run(self, **kwargs):
-        self.result_text = self.texts[len(self.calls)]
-        return super().run(**kwargs)
+        super().__init__(*({'result_text': text} for text in texts))
 
 
 class ChooseSetsTest(RunCase):
     """`run_command` with the arguments the `bench run` action declares (ticket 02): the host's runner comes
     from a faked port resolution and the models from a faked profile, so no profile and no real `claude` is involved."""
-
-    def command(self, runner, **changes):
-        from anomaly_loop import ports
-        args = {'set': None, 'all': False, 'runs': 1, 'agent': None, 'fixture': None, 'max_usd': 1.0,
-                'max_minutes': 1.0, 'model': None, 'plugin': str(self.plugin), 'mode': None, 'home': str(self.home),
-                'host': 'claude', 'data': str(self.data)}
-        args.update(changes)
-        resolution = types.SimpleNamespace(
-            home=self.home, host_name='claude', host=types.SimpleNamespace(replay=runner))
-        out = self.output = io.StringIO()
-        with mock.patch.object(ports, 'resolve', return_value=resolution), \
-                mock.patch.object(ports, 'checked', return_value=resolution), \
-                mock.patch.object(ports, 'profile_models', return_value=dict(MODELS)), \
-                contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-            code = bench_run().run_command(types.SimpleNamespace(**args), {})
-        return code, out.getvalue().splitlines()
 
     def test_a_refused_answer_prints_one_refused_line_writes_no_row_and_the_call_goes_on_and_exits_non_zero(self):
         runner = SequenceRunner(['', FINDING])
@@ -1154,23 +1385,111 @@ class ChooseSetsTest(RunCase):
             self.assertEqual(code, 0)
             self.assertEqual(len(runner.calls), 8)
             self.assertTrue(all(call['agent'] in ('mine', 'anomaly:mine') for call in runner.calls))
+        with self.subTest(holdout=True):
+            self.fake_holdout_sets()
+            runner = FakeRunner()
+            code, _ = self.command(runner, holdout=True, agent='mine')
+            self.assertEqual(code, 0)
+            self.assertEqual(len(runner.calls), 2)
+            self.assertTrue(all(call['agent'] in ('mine', 'anomaly:mine') for call in runner.calls))
+
+    def fake_holdout_sets(self):
+        """Stand-ins for the two holdout sets, under a plugin root that replaces the real one for this test."""
+        sets = self.plugin / 'tests' / 'bench'
+        for folder in ('code', 'security'):
+            shutil.copytree(self.own_set(holdout=True, fixture=f'fake {folder}'), sets / 'holdout' / folder)
+        (sets / 'causes.json').write_text('{}', encoding='utf-8')
+        patch = mock.patch.object(paths, 'DEFAULT_PLUGIN_ROOT', self.plugin)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_holdout_runs_both_holdout_sets_in_table_order_and_a_named_holdout_set_only_that_one(self):
+        self.fake_holdout_sets()
+        for name, ran in ((None, ['holdout-code', 'holdout-security']), ('holdout-code', ['holdout-code'])):
+            with self.subTest(set=name):
+                (self.home / 'bench-runs.jsonl').unlink(missing_ok=True)
+                runner = FakeRunner()
+                code, _ = self.command(runner, holdout=True, set=name)
+                self.assertEqual(code, 0)
+                self.assertEqual([row['set'] for row in self.history_rows()], ran)
+                self.assertEqual(len(runner.calls), len(ran))
+
+    def test_holdout_with_before_and_no_set_name_compares_both_holdout_sets(self):
+        self.fake_holdout_sets()
+        old = self.old_plugin()
+        self.command(FakeRunner(), holdout=True, plugin=str(old))
+        code, lines = self.command(FakeRunner(), holdout=True, before=str(old))
+        self.assertEqual(code, 0)
+        compared = [line for line in lines if line.startswith('vs before ')]
+        self.assertEqual(len(compared), 2, lines)
+        for line in compared:
+            self.assertRegex(line, r'^vs before \d{4}-\d{2}-\d{2} no-git: lost 0, gained 0$')
+
+    def test_holdout_with_before_and_a_base_for_the_first_set_only_is_refused_before_any_run_of_any_set(self):
+        self.fake_holdout_sets()
+        old = self.old_plugin()
+        self.command(FakeRunner(), holdout=True, set='holdout-code', plugin=str(old))
+        rows, runner = self.history_rows(), FakeRunner()
+        with self.assertRaises(RecordError) as caught:
+            self.command(runner, holdout=True, before=str(old))
+        self.assertIn(f'run the same --holdout call with --plugin {old} and without --before first',
+                      str(caught.exception))
+        self.assertEqual(runner.calls, [])
+        self.assertEqual(self.history_rows(), rows)
+
+    def test_a_holdout_set_name_without_the_holdout_flag_is_refused_naming_the_flag_and_nothing_runs(self):
+        for name in ('holdout-code', 'holdout-security'):
+            with self.subTest(set=name):
+                runner = FakeRunner()
+                with self.assertRaises(RecordError) as caught:
+                    self.command(runner, set=name)
+                self.assertIn('--holdout', str(caught.exception))
+                self.assertEqual(runner.calls, [])
+
+    def test_before_is_refused_and_nothing_runs_when_it_cannot_work(self):
+        old = self.old_plugin()
+        empty = self.root / 'empty-plugin'
+        (empty / 'agents').mkdir(parents=True)
+        same = self.root / 'same-plugin'
+        shutil.copytree(self.plugin, same)
+        self.holdout_call(self.own_set(holdout=True), '2026-12-01T10:00:00+00:00')
+        cases = [('a dev set name', None, old, {'set': 'code'}),
+                 ('all sets', None, old, {'all': True}),
+                 ('a fixture without the mark', False, old, {'agent': 'mine'}),
+                 ('no agent file in the folder', True, empty, {'agent': 'mine'}),
+                 ('the same agent file', True, same, {'agent': 'mine'})]
+        for case, holdout, before, changes in cases:
+            with self.subTest(case):
+                if holdout is not None:
+                    changes['fixture'] = self.own_set(holdout=holdout)
+                runner = FakeRunner()
+                with self.assertRaises(RecordError) as caught:
+                    self.command(runner, before=str(before), **changes)
+                self.assertNotIn('no clean call', str(caught.exception))
+                self.assertEqual(runner.calls, [])
 
     def test_flags_that_conflict_are_refused_naming_both_and_nothing_runs(self):
-        cases = [({'all': True, 'set': 'code'}, '--all and a set name'),
-                 ({'all': True, 'fixture': 'f', 'agent': 'mine'}, '--all and --fixture'),
-                 ({'set': 'code', 'fixture': 'f', 'agent': 'mine'}, 'a set name and --fixture'),
-                 ({'agent': 'mine'}, '--agent needs a set name, --all or --fixture')]
-        for changes, words in cases:
+        cases = [({'all': True, 'set': 'code'}, ['--all and a set name']),
+                 ({'all': True, 'fixture': 'f', 'agent': 'mine'}, ['--all and --fixture']),
+                 ({'set': 'code', 'fixture': 'f', 'agent': 'mine'}, ['a set name and --fixture']),
+                 ({'agent': 'mine'}, ['--agent needs a set name', '--all', '--fixture', '--holdout']),
+                 ({'holdout': True, 'all': True}, ['--holdout', '--all']),
+                 ({'holdout': True, 'fixture': self.own_set(), 'agent': 'mine'}, ['--holdout', '--fixture']),
+                 ({'holdout': True, 'set': 'code'}, ['--holdout'])]
+        for changes, fragments in cases:
             with self.subTest(changes=changes):
                 runner = FakeRunner()
                 with self.assertRaises(RecordError) as caught:
                     self.command(runner, **changes)
-                self.assertIn(words, str(caught.exception))
+                for fragment in fragments:
+                    self.assertIn(fragment, str(caught.exception))
                 self.assertEqual(runner.calls, [])
 
 
 class ListSetsCliTest(unittest.TestCase):
-    def test_bench_run_with_no_set_prints_the_plugin_sets_and_exits_0_without_starting_claude(self):
+    @contextlib.contextmanager
+    def no_claude(self):
+        """A temporary folder and an environment with its home and data inside it; starting `claude` fails."""
         def popen(command, *args, **kwargs):
             if Path(str(command[0])).stem.lower() == 'claude':
                 raise AssertionError('claude must not start')
@@ -1180,10 +1499,34 @@ class ListSetsCliTest(unittest.TestCase):
             environ = {paths.HOST_ENV: 'claude', paths.ANOMALY_HOME_ENV: str(Path(tmp) / 'home'),
                        paths.ANOMALY_DATA_ENV: str(Path(tmp) / 'data')}
             with mock.patch('subprocess.Popen', popen):
-                code, out, err = run_cli('bench', 'run', environ=environ)
+                yield tmp, environ
+
+    def test_bench_run_with_no_set_prints_the_plugin_sets_and_exits_0_without_starting_claude(self):
+        with self.no_claude() as (tmp, environ):
+            code, out, err = run_cli('bench', 'run', environ=environ)
             self.assertEqual(code, 0, err)
-            for name in SETS:
-                self.assertIn(name, out)
+            self.assertEqual(out.splitlines(),
+                             [*SETS, 'holdout-code (needs --holdout)', 'holdout-security (needs --holdout)'])
+            self.assertFalse((Path(tmp) / 'data').exists())
+
+    def test_the_parser_takes_the_holdout_flag_and_a_refused_holdout_call_exits_2_without_starting_claude(self):
+        with self.no_claude() as (tmp, environ):
+            for argv in (('holdout-code',), ('--holdout', '--all')):
+                with self.subTest(argv=argv):
+                    code, out, err = run_cli('bench', 'run', *argv, environ=environ)
+                    self.assertEqual(code, 2, err)
+                    self.assertNotIn('unrecognized arguments', err)
+                    self.assertIn('--holdout', err)
+                    self.assertEqual(out, '')
+            self.assertFalse((Path(tmp) / 'data').exists())
+
+    def test_bench_run_with_before_and_no_set_exits_2_without_starting_claude(self):
+        with self.no_claude() as (tmp, environ):
+            code, out, err = run_cli('bench', 'run', '--before', tmp, environ=environ)
+            self.assertEqual(code, 2, err)
+            self.assertNotIn('unrecognized arguments', err)
+            self.assertIn('--holdout', err)
+            self.assertEqual(out, '')
             self.assertFalse((Path(tmp) / 'data').exists())
 
 
@@ -1196,15 +1539,16 @@ class DocsTest(unittest.TestCase):
             self.skipTest(f'no {name} two folders above the plugin: an installed copy, not the repository')
         return path.read_text(encoding='utf-8')
 
-    def test_the_reference_has_a_bench_run_section_naming_its_flags_row_keys_and_vs_last_lines(self):
+    def test_the_reference_has_a_bench_run_section_naming_its_flags_row_keys_and_compare_lines(self):
         """AC-26, AC-27: the section names every flag, every row key and the three `vs last` lines; the glossary's
-        A/B replay row no longer lists "bench run" as a word to avoid."""
+        A/B replay row no longer lists "bench run" as a word to avoid. It also shows the holdout run's `vs before`
+        lines and its looks line."""
         found = re.search(r'^### Bench run\n.*?(?=^#{2,3} |\Z)', self.read('docs/reference.md'), re.M | re.S)
         self.assertIsNotNone(found, 'docs/reference.md has no "### Bench run" section')
         from tests.test_cli import rule_sentences
         blocks = rule_sentences(found[0])
         for flag in ('--all', '--runs', '--agent', '--fixture', '--max-usd', '--max-minutes', '--model', '--plugin',
-                     '--mode'):
+                     '--mode', '--holdout', '--before'):
             lead = '`--max-usd`, ' if flag == '--max-minutes' else ''
             self.assertTrue(any(re.match(rf'{lead}`{flag}[` ]', block) for block in blocks),
                             f'no flag bullet of the bench run section starts with {flag}')
@@ -1212,7 +1556,8 @@ class DocsTest(unittest.TestCase):
         self.assertTrue(keys, 'the bench run section has no row-key paragraph')
         for key in ('call', 'host', 'set', 'agent', 'model', 'effort', 'plugin', 'sha', 'dirty', 'fixture_sha', 'runs',
                     'mode', 'prompt_sha', 'agent_sha', 'date', 'run', 'capped', 'found', 'missed', 'false_high',
-                    'found_ids', 'recall', 'precision', 'lost', 'usd', 'minutes', 'crashed', 'model_ids'):
+                    'found_ids', 'recall', 'precision', 'lost', 'usd', 'minutes', 'crashed', 'model_ids',
+                    'holdout'):
             self.assertIn(f'`{key}`', keys.split('The score keys')[0], f'the row-key list lacks `{key}`')
         for token in ('vs last: none (first row for', 'vs last: none (fixture|prompt changed since', 'vs last <date>'):
             self.assertTrue(any(token in block and block.startswith('```') for block in blocks),
@@ -1220,6 +1565,12 @@ class DocsTest(unittest.TestCase):
         for token in ('within noise', 'regression'):
             self.assertTrue(any(token in block and block.startswith('The third:') for block in blocks),
                             f'the third `vs last` bullet lacks {token}')
+        for shape in (r'vs before: none \(no --before given\)',
+                      r'vs before <date> <sha8[^:]*: lost <n>, gained <n>'):
+            self.assertTrue(any(re.search(shape, block) and block.startswith('```') for block in blocks),
+                            f'no code block of the bench run section holds {shape}')
+        self.assertTrue(any('holdout looks: <n> since <date>' in block for block in blocks),
+                        'no block of the bench run section holds the holdout looks line')
         row = next(line for line in self.read('CONTEXT.md').splitlines() if line.startswith('| **A/B replay**'))
         avoid = row.rstrip().rstrip('|').rsplit('|', 1)[1]
         self.assertNotIn('bench run', avoid)

@@ -24,7 +24,6 @@ Output: a single JSON object combining `{"systemMessage": "<line>"}` (shown to t
 the backfill line or a weekly nudge is set) and/or `{"hookSpecificOutput": ...}` (on Claude, injecting the session id
 from hook stdin JSON and the plugin read rule via `additionalContext` without adding plain stdout to the model's context).
 """
-import hashlib
 import json
 import sys
 
@@ -80,17 +79,17 @@ def nudge_line(context, marker):
 
 def stale_lines(home, plugin_root, host):
     """One `bench stale` line per agent of the plugin folder, sorted by agent name, whose file hash or models role
-    value differs from its last row of `host` in home's bench history (bench_run.last_rows; a row of another host does
-    not count); an agent with no row or no file in the plugin folder has none. The models value is the home profile's
-    alone, with no repo override layer. A history that cannot be read gives no line; a bad models value compares as
-    its host default."""
+    value differs from its last row of `host` in home's bench history (bench_run.last_rows; a holdout row or one of
+    another host does not count); an agent with no counted row or no file in the plugin folder has none. The models
+    value is the home profile's alone, with no repo override layer. A history that cannot be read gives no line; a bad
+    models value compares as its host default."""
     try:
         last = bench_run.last_rows([row for row in files.load_lines(home / BENCH_RUNS_FILE) if row.get('host') == host])
         models = {}
         lines = []
         for agent, row in sorted(last.items()):
             try:
-                sha = hashlib.sha256((plugin_root / 'agents' / f'{agent}.md').read_bytes()).hexdigest()
+                sha = bench_run.file_sha(plugin_root / 'agents' / f'{agent}.md')
             except OSError:
                 continue
             if not models:

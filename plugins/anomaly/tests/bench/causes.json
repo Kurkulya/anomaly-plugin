@@ -84,5 +84,25 @@
     "D8": ["rule-broken", "untrue-name"],
     "D9": ["unclear-text"],
     "D10": ["unstated-behaviour", "unclear-text"]
+  },
+  "holdout-code": {
+    "HC-D1": ["race-order", "failure-path"],
+    "HC-D2": ["race-order", "unbounded-work"],
+    "HC-D3": ["unbounded-work"],
+    "HC-D4": ["wrong-result", "unvalidated-input"],
+    "HC-D5": ["untested-branch"],
+    "HC-D6": ["other"]
+  },
+  "holdout-security": {
+    "HS-D1": ["unvalidated-input"],
+    "HS-D2": ["other"],
+    "HS-D3": ["unvalidated-input"],
+    "HS-D4": ["unvalidated-input"],
+    "HS-D5": ["other"],
+    "HS-D6": ["other"],
+    "HS-D7": ["missing-guard", "other"],
+    "HS-D8": ["other", "unvalidated-input"],
+    "HS-D9": ["other", "missing-guard"],
+    "HS-D10": ["data-safety"]
   }
 }

@@ -651,6 +651,21 @@ class BenchStaleLineTest(NudgeCase):
         self.assertEqual(self.message(NOW + timedelta(days=7)),
                          self.STALE.format(agent='code', reason='agent file changed'))
 
+    def test_holdout_rows_in_the_history_change_the_stale_line_of_no_agent(self):
+        later = '2026-12-05T09:00:00+00:00'
+        code = self.agent('code')
+        docs = self.agent('docs')
+        self.agent('feature')
+        dev = (self.row('code', 'old-sha'), self.row('docs', docs, model='sonnet', effort=None))
+        line = self.STALE.format(agent='code', reason='agent file changed')
+        self.history(*dev)
+        self.assertEqual(self.message(), line)
+        self.history(*dev,
+                     self.row('code', code, call=later, holdout=True),
+                     self.row('docs', 'old-sha', model='sonnet', effort=None, call=later, holdout=True),
+                     self.row('feature', 'old-sha', call=later, holdout=True))
+        self.assertEqual(self.message(NOW + timedelta(days=7)), line)
+
     def test_a_repo_override_of_models_in_the_current_folder_is_ignored(self):
         sha = self.agent('code')
         self.history(self.row('code', sha))

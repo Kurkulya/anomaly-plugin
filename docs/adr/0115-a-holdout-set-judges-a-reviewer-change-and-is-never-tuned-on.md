@@ -4,7 +4,7 @@ Status: Proposed; extends ADR-0078 (one optional field), ADR-0085 (two flags, on
 
 Decision: the code and security reviewers each get a holdout set beside their dev set. `bench run --all` never runs it; `bench run --holdout` runs it once, just before the merge of a reviewer change. A set is a holdout set when its `defects.json` has `"holdout": true`; `bench score` and `bench run` then print totals only. `--before <dir>` compares the run with an earlier run of the agent file from before the change, not with the latest run. After a failed holdout the change does not merge and the plants stay closed.
 Why: every bench set can be read while a prompt is tuned, so a higher score can mean that the prompt learned the test. A set that is never used for tuning shows whether the reviewer got better.
-Revisit: when a holdout set has 10 looks; when a second reviewer lens needs a holdout set; when a session is seen tuning on a holdout plant; or 2027-03-25.
+Revisit: when a holdout set has 10 looks; when a reviewer lens other than code and security needs a holdout set; when a session is seen tuning on a holdout plant; or 2027-03-25.
 
 ## Context
 

@@ -101,7 +101,7 @@ Runtime paths, host selection, and session identity are resolved in `plugins/ano
 | `user_config` (`--user-config`) | `--user-config` → `ANOMALY_USER_CONFIG` | `~/.claude` |
 | `plugin_root` | option → `CLAUDE_PLUGIN_ROOT` | package root (`plugins/anomaly`) |
 
-The `data` folder holds throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, filled only with `prompt_excerpts: on` in the profile, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the `bench stale` marker (`BENCH_STALE_MARKER_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see [The weekly nudge](#the-weekly-nudge)), the raw answer of each `bench run` run (the `bench-run/` folder, named by [`RAW_FOLDER`](../plugins/anomaly/anomaly_loop/bench_run.py#L52)), the result file of each `bench skill` call (the `bench-skill/` folder; see [Skill bench](#skill-bench); a result file there is the only record of its runs until someone copies it), the last seen version (`last-seen-version`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), and the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`). Per-session skill files (`observe-batch-<session>.json`, `assess-source-<session>.txt`, `assess-body-<session>.txt`) are written to `<temp>/anomaly` via `anomaly scratch <name>`.
+The `data` folder holds throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, filled only with `prompt_excerpts: on` in the profile, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the `bench stale` marker (`BENCH_STALE_MARKER_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see [The weekly nudge](#the-weekly-nudge)), the raw answer of each `bench run` run (the `bench-run/` folder, named by [`RAW_FOLDER`](../plugins/anomaly/anomaly_loop/bench_run.py#L52)), the result file of each `bench skill` call (the `bench-skill/` folder; see [Skill bench](#skill-bench); each run is also a row of `bench-skill-runs.jsonl` in home), the last seen version (`last-seen-version`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), and the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`). Per-session skill files (`observe-batch-<session>.json`, `assess-source-<session>.txt`, `assess-body-<session>.txt`) are written to `<temp>/anomaly` via `anomaly scratch <name>`.
 
 The data folder must not be inside `home`: throwaway state is never written into `home` (the one
 exception is `metrics.lock`, the lock of a `measure` run, because `home` is the one folder a hook
@@ -3215,7 +3215,10 @@ too, because only project settings load. Only the cases in the CLI's own plugin 
 Run this before you switch to a new model. Give the exact model id, not a word such as `opus`: the
 word can start to mean a newer model, so the word alone hides the change.
 
-1. Before the switch, run the bench sets and the eval cases on the new model, with the caps they
+1. When the history holds no complete call of the current model on the current set and case files,
+   first run both commands of step 2 on the current model (without `--model`, or with its exact
+   id).
+2. Before the switch, run the bench sets and the eval cases on the new model, with the caps they
    need:
 
    ```
@@ -3223,15 +3226,19 @@ word can start to mean a newer model, so the word alone hides the change.
    anomaly bench skill --all --runs 3 --model <new exact id> --max-total-usd <n>
    ```
 
-2. Read the `vs last` lines (see [Bench run](#bench-run) and [Skill bench](#skill-bench)).
-3. Wait with the switch on more than 1 lost planted defect in a set.
-4. Run a case with a lost check again and read its answers. Wait with the switch if the check is
-   still lost.
+3. Read the `vs last` lines (see [Bench run](#bench-run) and [Skill bench](#skill-bench)). A `none`
+   line compares nothing, so it is no pass.
+4. Wait with the switch on more than 1 lost planted defect in a set.
+5. Run a case with a lost check again and read its answers. The rerun is compared with the first
+   call on the new model, so the check is back only when it is listed under `gained`;
+   `lost none, gained none` means it is still lost. Wait with the switch if it is.
 
 A set with no earlier uncapped priced row for that model word needs `--max-usd` and `--max-minutes`
 for `bench run` (see its flags). `bench skill` always needs `--max-total-usd`.
 
-The check does not cover the model that writes code, or an alias that changes between two runs.
+The check does not cover the model that writes code. The weekly `bench stale` line does not notice
+when a word such as `opus` starts to mean a newer model; the brackets of a compare line show it
+only on the next run.
 
 ## The build skill
 

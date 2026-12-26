@@ -201,8 +201,9 @@ def has_set_layout(folder):
 
 def folder_sha(folder):
     """The sha256 of the whole set folder: its files by sorted relative path, each path and its bytes; a subfolder
-    that is itself a set (holds its own defects.json and a set layout) is left out. The order ignores letter case,
-    so it is the same on every system (`Path` order is not)."""
+    that is itself a set (holds its own defects.json and a set layout) is left out. The order compares the path
+    text part by part without letter case, then the exact text, so it is the same on every system (`Path` order is
+    not)."""
     nested = [found.parent for found in folder.rglob('defects.json')
               if found.parent != folder and has_set_layout(found.parent)]
     digest = hashlib.sha256()

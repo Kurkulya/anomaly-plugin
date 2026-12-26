@@ -3,7 +3,7 @@ import subprocess
 import time
 from unittest import mock
 
-from allotment import accounts, auth, db,frost, printing, public, server, shed
+from allotment import accounts, auth, db, frost, printing, public, server, shed
 from support import MEMBER, STEWARD, Call, Case
 from tools import leaflet
 

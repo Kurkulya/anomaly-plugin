@@ -17,7 +17,7 @@ CHURN_MIN_COMMITS = 3                # needs-rework: this many commits ...
 CHURN_WINDOW_DAYS = 28               # ... within this many days
 REWORK_MIN_OPEN_PROBLEMS = 3         # needs-rework: or this many open or reopened problems about one target
 CHURN_GRACE_DAYS = 14                # targets created or rewritten this recently are exempt
-STALE_DAYS = 21                      # one-sighting problems older than this are offered as stale (ADR-0032)
+STALE_DAYS = 21                      # one-sighting problems quiet for longer are offered as stale (ADR-0032)
 UNUSED_DAYS = 56                     # a plugin skill unused this long is proposed for removal
 TREND_WINDOW_DAYS = 14               # digest trends: last window against the one before
 EXPERIMENT_CHECK_SESSIONS = 20       # default check: this many sessions of the relevant kind ...
@@ -460,3 +460,7 @@ MEASURE_UNREADABLE_SHOWN = 5         # measure's `not readable:` line names this
 VERDICT_MIN_TICKETS = 20             # fix rounds per ticket: this many counted tickets before the fix and since ...
 VERDICT_MIN_UNITS = 5                # ... from this many work units on each side
 EXPERIMENT_CHECK_TICKETS = 40        # due after this many counted tickets since the fix, from VERDICT_MIN_UNITS units
+
+# ---------- stale: repeated problems ----------
+
+STALE_REPEATED_DAYS = 60             # problems seen 2 or more times and quiet for longer are offered as stale

@@ -28,8 +28,10 @@ spell with new work, so one rule covers "created" and "rewritten". Steady patchi
 run, which is exactly what is flagged. A target with no history has no grace. The grace never
 hides open problems: REWORK_MIN_OPEN_PROBLEMS or more open or reopened problems always flag the target.
 
-Stale: open or reopened problems seen once whose last_seen is more than STALE_DAYS days
-old are offered as `stale`, a closed status that a later sighting reopens. Wins are never offered.
+Stale: open or reopened problems are offered as `stale`, a closed status that a later sighting
+reopens, when last_seen is more than STALE_DAYS days old for a problem seen once, or more than
+STALE_REPEATED_DAYS days old for one seen 2 or more times. Wins are never offered, nor is a problem
+whose experiment has no verdict yet or whose last_seen is not a date (may_be_offered).
 
 Near-duplicates: two open or reopened anomalies of the same kind are paired when they share a
 non-blank target and category and their summaries or their proposed fixes overlap by at least
@@ -64,7 +66,7 @@ from . import gitrepo, hosts, metrics, paths, privacy, records, trends
 from . import lens as lens_module
 from .constants import (CHURN_GRACE_DAYS, CHURN_MIN_COMMITS, CHURN_RUN_GAP_DAYS, CHURN_WINDOW_DAYS,
                         FINDING_SEVERITIES, FLAGS_SHOW, NEAR_DUPLICATE_MIN_OVERLAP, NEAR_DUPLICATE_MIN_TEXT_OVERLAP,
-                        REWORK_MIN_OPEN_PROBLEMS, STALE_DAYS, UNUSED_DAYS)
+                        REWORK_MIN_OPEN_PROBLEMS, STALE_DAYS, STALE_REPEATED_DAYS, UNUSED_DAYS)
 
 TEXT_WORD = re.compile(r'[a-z][a-z0-9_]{3,}')
 SKILL_FILE = 'SKILL.md'
@@ -235,14 +237,22 @@ def needs_rework(context):
 
 # ---------- stale and near-duplicates ----------
 
+def may_be_offered(anomaly):
+    """True when this anomaly may be offered for closing as `stale`: an active problem with a readable
+    last_seen date, and no experiment or one with a verdict."""
+    return (anomaly.active and anomaly.kind == 'problem' and records.is_date(anomaly.last_seen)
+            and (anomaly.experiment is None or records.has_verdict(anomaly.experiment)))
+
+
 def stale(context):
     lines = []
     for a in sorted(context.anomalies, key=lambda a: (a.last_seen, a.signature)):
-        if not (a.active and a.kind == 'problem' and a.occurrences == 1 and records.is_date(a.last_seen)):
+        if not (may_be_offered(a) and records.is_whole(a.occurrences) and a.occurrences >= 1):
             continue
         age = (context.today - date.fromisoformat(a.last_seen)).days
-        if age > STALE_DAYS:
-            lines.append(f'- {a.signature}: seen once, last on {a.last_seen} ({age} days ago); offer stale')
+        if age > (STALE_DAYS if a.occurrences == 1 else STALE_REPEATED_DAYS):
+            seen = 'once' if a.occurrences == 1 else f'{a.occurrences} times'
+            lines.append(f'- {a.signature}: seen {seen}, last on {a.last_seen} ({age} days ago); offer stale')
     return ['## Stale anomalies'] + lines if lines else []
 
 

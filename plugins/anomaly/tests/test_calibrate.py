@@ -1444,12 +1444,15 @@ class BatchTest(CalibrateCase):
 
     def test_the_plan_lists_housekeeping_from_the_flag_and_due_owners(self):
         write_anomaly_with(self.home, 'lonely', last_seen='2026-07-01')
+        write_anomaly_with(self.home, 'recurring', last_seen='2026-07-01', occurrences=3)
         write_anomaly_with(self.home, 'slow-check-twice', scope='s', target='scripts/x.sh')
         write_anomaly_with(self.home, 'slow-check-again', scope='s', target='scripts/x.sh')
         write_experiment_anomaly(self.home, 'due-one', status='fixed', fixed_by=FIX, check_by='2026-10-01')
         text = '\n'.join(calibrate.plan_lines(self.ctx()))
         self.assertIn('## Housekeeping', text)
-        self.assertIn('## Stale anomalies', text)
+        self.assertIn('### Stale anomalies\n'
+                      '- lonely: seen once, last on 2026-07-01 (95 days ago); offer stale\n'
+                      '- recurring: seen 3 times, last on 2026-07-01 (95 days ago); offer stale\n', text)
         self.assertIn('## Near-duplicates', text)
         self.assertIn('## Experiments due', text)
         self.assertIn('fix rounds per ticket',

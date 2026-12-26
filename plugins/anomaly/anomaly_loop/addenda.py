@@ -14,7 +14,7 @@ import re
 from collections import namedtuple
 from pathlib import Path
 
-from . import files, flags, gitrepo, hosts, paths, ports
+from . import files, flags, gitrepo, hosts, paths, ports, records
 from .constants import (ADDENDA_DIR, ADDENDA_MAX_LINES, FIXED_BY_SEPARATOR, PLUGIN_AGENTS_DIR,
                         REVIEWERS_KEY, SECURITY_LENS, SKILL_AGENTS, SKILL_PORT_AGENTS)
 from .files import RecordError
@@ -133,12 +133,6 @@ def log_lines(anomaly):
         if name.lower() == LOG_HEADING.lower():
             return [line[2:].strip() for line in content.splitlines() if line.startswith('- ')]
     return []
-
-
-def has_verdict(experiment):
-    """True when the experiment has a verdict. A blank or `inconclusive` result is none: the experiment is still
-    in flight (ADR-0002), so its line is not dropped yet."""
-    return experiment is not None and experiment.result not in ('', 'inconclusive')
 
 
 def addenda_files(home):
@@ -289,7 +283,7 @@ def scan_rechecks(home, plugin_root):
 
 def recheck_section(context):
     """The addenda lines to re-check (scan_rechecks), each with `calibrate drop` once its experiment has a verdict
-    (has_verdict), else with its check date; a line whose signature names no anomaly says so. Then each line
+    (records.has_verdict), else with its check date; a line whose signature names no anomaly says so. Then each line
     that print hides (split_tagged), with why, unless it is already listed above: a line both stale and hidden
     is listed once, under stale."""
     anomalies = {anomaly.signature: anomaly for anomaly in context.anomalies}
@@ -303,7 +297,7 @@ def recheck_section(context):
             experiment = anomaly.experiment if anomaly is not None else None
             if anomaly is None:
                 then = f'no anomaly {signature} in home'
-            elif has_verdict(experiment):
+            elif records.has_verdict(experiment):
                 then = f"`calibrate drop {signature} --reason '<text>'`"
             else:
                 then = f'no verdict yet, check by {(experiment.check_by if experiment else "") or "?"}'

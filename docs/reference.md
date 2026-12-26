@@ -101,7 +101,7 @@ Runtime paths, host selection, and session identity are resolved in `plugins/ano
 | `user_config` (`--user-config`) | `--user-config` → `ANOMALY_USER_CONFIG` | `~/.claude` |
 | `plugin_root` | option → `CLAUDE_PLUGIN_ROOT` | package root (`plugins/anomaly`) |
 
-The `data` folder holds throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, filled only with `prompt_excerpts: on` in the profile, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the `bench stale` marker (`BENCH_STALE_MARKER_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see [The weekly nudge](#the-weekly-nudge)), the raw answer of each `bench run` run (the `bench-run/` folder, named by [`RAW_FOLDER`](../plugins/anomaly/anomaly_loop/bench_run.py#L48)), the result file of each `bench skill` call (the `bench-skill/` folder; see [Skill bench](#skill-bench); a result file there is the only record of its runs until someone copies it), the last seen version (`last-seen-version`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), and the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`). Per-session skill files (`observe-batch-<session>.json`, `assess-source-<session>.txt`, `assess-body-<session>.txt`) are written to `<temp>/anomaly` via `anomaly scratch <name>`.
+The `data` folder holds throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, filled only with `prompt_excerpts: on` in the profile, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the `bench stale` marker (`BENCH_STALE_MARKER_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see [The weekly nudge](#the-weekly-nudge)), the raw answer of each `bench run` run (the `bench-run/` folder, named by [`RAW_FOLDER`](../plugins/anomaly/anomaly_loop/bench_run.py#L52)), the result file of each `bench skill` call (the `bench-skill/` folder; see [Skill bench](#skill-bench); a result file there is the only record of its runs until someone copies it), the last seen version (`last-seen-version`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), and the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`). Per-session skill files (`observe-batch-<session>.json`, `assess-source-<session>.txt`, `assess-body-<session>.txt`) are written to `<temp>/anomaly` via `anomaly scratch <name>`.
 
 The data folder must not be inside `home`: throwaway state is never written into `home` (the one
 exception is `metrics.lock`, the lock of a `measure` run, because `home` is the one folder a hook
@@ -1161,7 +1161,7 @@ count); otherwise nothing. The week is marked in
 `nudge-week` in the data folder the first time it runs, even when there was nothing to say.
 After the weekly line it adds `bench stale: <agent> (agent file changed|model changed|agent file and model changed) since <date>; run anomaly bench run`, one line per agent of the plugin folder (`--plugin-root`), sorted by agent name,
 when the hash of the agent file differs from the `agent_sha` of the agent's last row in the bench history in home (the file `BENCH_RUNS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`), or the agent's `models` role value differs from that row's `model` word or `effort` word (null when none).
-The check reads only the rows whose `host` is the nudge's host (a row of another host does not count) and takes the `models` value from the home profile alone, with no repo override layer. The last row of an agent is the row of its latest call (by call time, across all sets) that has no capped or crashed row of the same set and agent (a capped set does not hide the clean rows of another agent of that call); `<date>` is that call's day. A row with no `agent_sha`, no call time with a timezone or an agent that is not a plain name (word characters and dashes only), an agent with no row and an agent with no file in the plugin folder give no line. Rows carry no plugin path, so the rows of a `bench run --plugin <dir>` run, or of another copy of the plugin, count too and can show a stale line. These lines show outside the score gate and
+The check reads only the rows whose `host` is the nudge's host (a row of another host does not count) and takes the `models` value from the home profile alone, with no repo override layer. The last row of an agent is the row of its latest call (by call time, across all sets) that has no capped or crashed row of the same set and agent (a capped set does not hide the clean rows of another agent of that call); `<date>` is that call's day. A row of a holdout run is skipped, so a holdout run never clears a stale line. A row with no `agent_sha`, no call time with a timezone or an agent that is not a plain name (word characters and dashes only), an agent with no row and an agent with no file in the plugin folder give no line. Rows carry no plugin path, so the rows of a `bench run --plugin <dir>` run, or of another copy of the plugin, count too and can show a stale line. These lines show outside the score gate and
 at most once per ISO week, and claim their own week marker (the file `BENCH_STALE_MARKER_FILE` in `constants.py`) in the data folder, only when they print a line, so a quiet start does not hide an agent change made later in the week; a start in a week already marked reads no history. A history file that cannot be read gives no line.
 At every start, whatever the week (except a `clear` or `compact` start, which leaves the backfill line out), it first adds a backfill line from the status `backfill` keeps in home
 (the file `BACKFILL_STATUS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`): `anomaly: backfill failed: <reason>` after a failed run or commit; else, while there are any, `anomaly: backfill saved <n> records from sandboxed sessions` (`<n>` is `unshown` in the status: the records rebuilt that no start has shown yet), `anomaly: backfill found <m> failed
@@ -2458,11 +2458,15 @@ anomaly mr cleanup  [<work unit folder>] [--repo <dir>] [--home <dir>]
 
 ## Benchmark
 
-Each reviewer agent has one small seeded-defect fixture under `plugins/anomaly/tests/bench/`
-(`code/`, `feature/`, `security/`, `docs/` for the docs agent, and `plan/` for the plan agent,
-with a `spec/` and a `tickets/` set). A reviewer change is judged by running the agent on the
-fixture by hand and scoring what it printed with `bench score`; it needs no home and no profile.
-`bench run` (see [Bench run](#bench-run)) starts the agent for you, scores it and keeps a history.
+Each reviewer agent has one small seeded-defect fixture for tuning, its **dev set**, under
+`plugins/anomaly/tests/bench/` (`code/`, `feature/`, `security/`, `docs/` for the docs agent, and
+`plan/` for the plan agent, with a `spec/` and a `tickets/` set). The code and security agents also
+have a **holdout set** each, under `holdout/`, which only judges a change before its merge and is
+never used to tune
+([ADR-0115](adr/0115-a-holdout-set-judges-a-reviewer-change-and-is-never-tuned-on.md)). A reviewer
+change is judged by running the agent on the fixture by hand and scoring what it printed with
+`bench score`; it needs no home and no profile. `bench run` (see [Bench run](#bench-run)) starts the
+agent for you, scores it and keeps a history.
 
 ```
 anomaly bench score <defects.json> <findings> [<findings> [<findings>]]
@@ -2501,7 +2505,13 @@ or fix text matches the defect at any place. `class` is text only: `bench score`
 is text and never matches a finding on it, so a class word in a finding does not raise recall.
 The format is stable: a user can write a fixture of this shape for their own reviewer. A decoy
 is correct code (for the plan fixture, correct text) that looks wrong: an `id` and `places` or a
-`rule`. Planted defects: code 13 (4 decoys; one per code
+`rule`.
+
+The optional field `holdout` of `defects.json` (true or false; false when absent) marks a holdout
+set. For such a set `bench score` and `bench run`, `--fixture` included, print totals only: a run
+line names no missed id, and no false High line (with its place and decoy) follows it.
+
+Planted defects: code 13 (4 decoys; one per code
 class, with [data scope](../CONTEXT.md) among them),
 feature 10 (3 decoys), 6 in rules mode (2 decoys) and 5 in cumulative mode (2 decoys; F-C5, a
 characterization check that mocks internals, is one of the five), security 18 (6 decoys; one per
@@ -2510,7 +2520,10 @@ class), plan spec 10 (4 decoys) and plan tickets 10 (4 decoys). The classes of t
 `code/`, `security/`, `feature/`, `feature/rules/`, `feature/cumulative/` and `docs/` sets are the class map of
 `test_the_class_map_covers_every_check_key_of_the_security_code_feature_and_docs_agents_and_every_class_is_planted`
 in `plugins/anomaly/tests/test_bench.py`
-([ADR-0086](adr/0086-a-defect-class-is-one-check-group-guarded-by-a-class-map.md)).
+([ADR-0086](adr/0086-a-defect-class-is-one-check-group-guarded-by-a-class-map.md)). The holdout sets
+have 6 planted defects (2 decoys) in `holdout-code` and 10 (3 decoys) in `holdout-security`. They
+plant classes of the same map, each once, and need not plant all of them (same test). Dev and holdout
+scores are never compared with each other, because the two plant other kinds.
 
 Each findings file is the text of one run. A finding is one line in the shape every reviewer agent prints:
 
@@ -2537,7 +2550,7 @@ stops the command with its file and line number, so a broken line cannot count a
   one marked unverified), and found **at min severity** when such a finding is at least the
   defect's `min_severity`. **Missed** is every other defect.
 - A Blocker or High that matches no planted defect is a **false High**; a hit on a decoy counts
-  and is named in the run's output.
+  and, in a dev set, is named in the run's output.
 - **Recall** is the planted defects found, divided by all planted defects. **Precision** is the
   share of the run's findings of `BENCH_FOUND_FLOOR` (Medium) or higher that match a planted defect. A run line ends
   with `, recall <R>%, precision <P>% (<t> of <n> findings)`: `n` counts the findings of Medium
@@ -2589,31 +2602,43 @@ findings with `bench score` and that set's `defects.json`. `bench run` does thes
 ### Bench run
 
 ```
-anomaly bench run [<set> | --all | --fixture <dir> --agent <name>] [--runs N] [--model "<model> [<effort>]"]
-                  [--max-usd N] [--max-minutes N] [--plugin <dir>] [--mode <mode>]
+anomaly bench run [<set> | --all | --holdout [<set>] | --fixture <dir> --agent <name>] [--runs N]
+                  [--model "<model> [<effort>]"] [--max-usd N] [--max-minutes N] [--plugin <dir>]
+                  [--mode <mode>] [--before <dir>]
 ```
 
 `bench run` starts one agent headless on one fixture set, scores its answer like `bench score`
 and writes one row per run to the **bench history**, `bench-runs.jsonl` in the anomaly home. It
 does the hand-run steps above: the scratch repository, the prompt, the run and the score. It
 needs the headless runner of the host; for a host with none, it stops with exit 2 and you run the
-set by hand. With no set, no `--all` and no `--fixture`, it
-prints the set names and exits 0, and starts nothing. The prompt of a `rules`, `spec` or `tickets`
-run names the mode doc of the `review` skill as an absolute path in the plugin folder
+set by hand. With no set, no `--all`, no `--holdout` and no `--fixture`, it
+prints the set names, each holdout set's with `(needs --holdout)`, and exits 0, and starts nothing.
+The prompt of a `rules`, `spec` or `tickets` run names the mode doc of the `review` skill as an absolute path in the plugin folder
 (`MODE_DOCS` in [`bench_run.py`](../plugins/anomaly/anomaly_loop/bench_run.py)).
 
 Flags:
 
 - `<set>`: one of `code`, `security`, `feature`, `feature-rules`, `feature-cumulative`, `docs`,
-  `plan-spec`, `plan-tickets`. A plugin set runs its own agent (`feature-*` run `feature`, `plan-*`
-  run `plan`).
-- `--all`: every plugin set, in the order of that list. Do not combine it with a set or `--fixture`.
+  `plan-spec`, `plan-tickets`, or, with `--holdout`, `holdout-code`, `holdout-security`. A plugin
+  set runs its own agent (`feature-*` run `feature`, `plan-*` run `plan`, `holdout-code` runs `code`
+  and `holdout-security` runs `security`).
+- `--all`: every dev set, in the order of that list; it runs no holdout set. Do not combine it with a
+  set, `--holdout` or `--fixture`.
+- `--holdout`: both holdout sets, or the one named. Only these two named sets need the flag: a
+  fixture of your own marked `holdout` runs with `--fixture` and no flag, and the two flags together
+  are refused.
+- `--before <dir>`: the plugin folder from before a change, for a holdout set only, with a set name,
+  `--fixture` or `--holdout`. The run is compared with its base: the latest clean call (no capped, no
+  crashed row) of the same set, agent, mode, `fixture_sha` and `prompt_sha`, of any model, whose
+  `agent_sha` is that of the agent file in `<dir>`. Before any run, it is refused when the set is not
+  a holdout set, `<dir>` has no file for the agent, that file is the same as the one that would run,
+  or the history has no base; the message for the last one says which run to do first.
 - `--runs N`: 1 to `BENCH_MAX_RUNS` runs, default 1. The output scores their median. The
   `run` of a row is 1 to N.
 - `--agent <name>`: the agent file `<plugin>/agents/<name>.md`. Required with `--fixture`.
 - `--fixture <dir>`: a fixture of your own, with the layouts below, run by `--agent`. Its set name
   is the `fixture` value of its `defects.json`. A layout other than `base/` and `change/` needs
-  `--mode`.
+  `--mode`. With `holdout` true in its `defects.json` it is a holdout set.
 - `--max-usd`, `--max-minutes`: the caps of one run. Default: `REPLAY_CAP_FACTOR` times the
   dollars, or the minutes, of the first uncapped priced row of the same set, agent and model. With
   no such row, the run needs both flags.
@@ -2647,13 +2672,14 @@ nested set is left out), `runs`, `mode`, `prompt_sha`, `agent_sha`, `date`, `run
 `found`, `missed`, `false_high`, `found_ids`, `recall`, `precision`, `lost`, `usd`, `minutes`,
 `model_ids` (the sorted exact model ids of the run's transcript, subagent files included, priced or
 not; empty when it holds no model call, null when measure gives no row for the run; `model` is the word
-that was asked for) and
-`crashed`. The score keys (`found`, `missed`, `false_high`, `found_ids`, `recall`, `precision`) are
-null in a capped row. `lost` is null when the call has no compare, else a list (empty when none is
-lost); every row of one set in a call holds the same `lost`. `crashed` is true on the rows written before a run
-raised. A run whose answer the scorer refuses writes no row.
+that was asked for),
+`crashed` and, in a row of a holdout set only, `holdout` (true). The score keys (`found`, `missed`,
+`false_high`, `found_ids`, `recall`, `precision`) are null in a capped row. `lost` is null when the
+call has no compare and in every row of a holdout set, with `--before` too; else it is a list (empty
+when none is lost); every row of one set in a call holds the same `lost`. `crashed` is true on the
+rows written before a run raised. A run whose answer the scorer refuses writes no row.
 
-After the `bench score` lines of the median, each set of a call that was not capped and wrote a row prints one `vs last` line.
+After the `bench score` lines of the median, each dev set of a call that was not capped and wrote a row prints one `vs last` line.
 Its base is the latest call (by `call` time) of the same set, agent, mode, `fixture_sha` and
 `prompt_sha`, of any model, that has no capped and no crashed row. A call's found defects are those
 found in at least half of its rows (a tie counts). A **lost defect** is one the base found and this
@@ -2672,22 +2698,44 @@ vs last <date> <sha8|no-git>[ (<old model>)]: lost none|<ids>, gained none|<ids>
   (`no-git` when it has none); `(<old model>)` shows only when the base used another model. One lost
   defect adds ` (within noise)`; more than one adds ` — regression`; none adds nothing.
 
+A holdout set prints these lines in place of `vs last`, when the call was not capped and wrote a row:
+one of the two `vs before` lines, then the looks line.
+
+```
+vs before: none (no --before given)
+vs before <date> <sha8|no-git>[ (<old model>)]: lost <n>, gained <n>[ (within noise)| — regression]
+holdout looks: <n> since <date>
+```
+
+- `vs before: none`: the call has no `--before`.
+- `vs before <date>`: the compare with the base of `--before`. The base's day, `sha`, model and the
+  verdict words are as in `vs last`. The two `<n>` count the lost and the gained defects; no id is
+  printed.
+- `holdout looks`: `<n>` counts the calls of this set on this `fixture_sha`, of any agent, that have
+  at least one scored row, this call included; `<date>` is the day of the first. A capped or crashed
+  call with a scored run counts too. When the fixture changes, the count starts again at 1. After 10
+  looks, new plants are advised; nothing blocks.
+
 A capped call prints `<set>: capped at $<max-usd> / <max-minutes> min — no score, no compare`
 instead; its rows are written, with no compare. A run whose answer is refused prints `bench run:
 <set> run <n> refused: <error>; raw answer <file>` to standard error, and the call goes on with the
 next run; a `claude` run that exits non-zero or answers with an error gets the same line (`claude exit
-code <n>` or `claude answered with an error` as the error) and writes no row.
+code <n>` or `claude answered with an error` as the error) and writes no row. A capped call of a
+holdout set, or one whose runs were all refused, prints no `vs before` line and no looks line.
 
 The `bench stale` line of the session start, which tells you an agent changed since its last row,
-is described in [The weekly nudge](#the-weekly-nudge).
+is described in [The weekly nudge](#the-weekly-nudge). A holdout row never clears it.
 
 Exit codes:
 
 - 0: the runs finished (a regression included), or the set names were printed.
 - 1: a run was refused or capped.
 - 2: a refusal (`anomaly:` message): before any run, for every job of the call, a flag clash
-  (`--all` with a set or `--fixture`, a set with `--fixture`, `--agent` alone, `--fixture` without
-  `--agent`), no headless runner for the host, an unknown set or mode, `--runs` out of range, no
+  (`--all` with a set, `--holdout` or `--fixture`, a set or `--holdout` with `--fixture`, `--agent`
+  alone, `--fixture` without `--agent`, `--before` without a set name, `--fixture` or `--holdout`),
+  `--holdout` with a set that is not a holdout set, a holdout set without `--holdout`, a refusal of
+  `--before` (see its flag), no headless runner for the host, an unknown set or mode, `--runs` out of
+  range, no
   agent file, a bad agent name (not word characters and dashes), a set folder that holds a symlink,
   a model of more than two words, a mode the set cannot serve, or no caps; during a call, a `commits.md` that does not
   hold two code blocks.

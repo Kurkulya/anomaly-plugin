@@ -11,6 +11,35 @@ A release starts with a pull request that sets the new number in both files and 
 release-only key, whose public half is in `.github/allowed_signers`, and publishes a GitHub
 Release with that section as its notes (ADR-0068).
 
+## v0.20.0 — 2026-12-26
+
+Added:
+
+- A bench report of several runs shows the lowest and the highest run
+  beside false High, recall and precision. Two new lines count the planted
+  defects: `pass@k` for those found in at least one run, `pass^k` for those
+  found in every run. `anomaly bench facts` shows the same for its expected
+  facts. See
+  [ADR-0077](docs/adr/0077-bench-score-prints-recall-and-precision-at-the-medium-floor.md).
+
+Changed:
+
+- `anomaly bench run` does 3 runs by default, up from 1, so a call without
+  `--runs` costs about three times more. Pass `--runs 1` for one run.
+  `anomaly bench skill` still does 1.
+
+Fixed:
+
+- The plan reviewer no longer numbers two files as one text, which gave
+  findings with a line number that does not exist.
+- The bench gives a test set the same fingerprint on Windows, Linux and
+  Mac. On Linux and Mac, the first run of most sets after the update is not
+  compared with your older runs, and `--before` can ask for a new run of
+  the old version.
+- The `plan-tickets` set accepts one more correct line for a planted
+  defect. Its first run after the update is not compared with your older
+  runs.
+
 ## v0.19.0 — 2026-12-26
 
 Breaking changes (action needed):

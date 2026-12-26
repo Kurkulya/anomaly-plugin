@@ -145,3 +145,6 @@
 | **without-arm** | The run of an eval case with the plugin off, started by `anomaly bench skill`. | baseline (that is the P2-05 snapshot), **before run** |
 | **plugin delta** | An eval case's score with the plugin minus its score in the **without-arm**. | lift, vs last (that compares with an earlier call) |
 | **lost check** | A **grader** that the compare base of an **eval case** holds (at least half of its with-arm runs passed it) and this call does not. The base is in `docs/reference.md`, Skill bench. | lost defect (that is **bench run**), regression |
+| **eval session** | One paid headless session started by `bench run`, `bench skill` or `bench replay`. How one is recognised is in `docs/reference.md`, The digest: trends. | eval run, bench run (that is one kind of it) |
+| **eval spend** | The **list-price dollars** of all eval sessions of one calendar month; not what a plan bills. | eval cost, eval bill |
+| **eval cap** | The **eval spend** at which the bench commands refuse to start; the key and the override are in `docs/reference.md`, Ports and the repo layer. | eval budget, **actor budget** (that is a byte limit), dollar cap (that limits one run or one call) |

@@ -30,7 +30,7 @@ import sys
 
 from . import bench_run, digest, files, hosts, paths, ports, profile, records, trends, upgrade
 from .hosts.claude import backfill, session_name
-from .constants import (BACKLOG_LIMIT, BENCH_RUNS_FILE, BENCH_STALE_MARKER_FILE,LAST_SEEN_VERSION_FILE, NUDGE_MARKER_FILE,
+from .constants import (BACKLOG_LIMIT, BENCH_RUNS_FILE, BENCH_STALE_MARKER_FILE, LAST_SEEN_VERSION_FILE, NUDGE_MARKER_FILE,
                         NUDGE_MIN_SCORE)
 from .files import RecordError, write_lines
 from .flags import backlog_size, plural

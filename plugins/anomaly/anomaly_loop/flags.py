@@ -64,7 +64,7 @@ from pathlib import Path
 
 from . import gitrepo, hosts, metrics, paths, privacy, records, trends
 from . import lens as lens_module
-from .constants import (BACKLOG_LIMIT, CHURN_GRACE_DAYS,CHURN_MIN_COMMITS, CHURN_RUN_GAP_DAYS, CHURN_WINDOW_DAYS,
+from .constants import (BACKLOG_LIMIT, CHURN_GRACE_DAYS, CHURN_MIN_COMMITS, CHURN_RUN_GAP_DAYS, CHURN_WINDOW_DAYS,
                         FINDING_SEVERITIES, FLAGS_SHOW, NEAR_DUPLICATE_MIN_OVERLAP, NEAR_DUPLICATE_MIN_TEXT_OVERLAP,
                         REWORK_MIN_OPEN_PROBLEMS, STALE_DAYS, STALE_REPEATED_DAYS, UNUSED_DAYS)
 

@@ -1630,10 +1630,12 @@ class BatchTest(CalibrateCase):
         found = [problem_record('c-high', impact=3, last_seen='2026-09-19'),
                  problem_record('a-twice', occurrences=2, last_seen='2026-08-16'),
                  problem_record('b-low', last_seen='2026-09-18'), problem_record('a-low', last_seen='2026-09-18'),
-                 problem_record('z-oldest', last_seen='2026-09-14')] + bulk_problems(149)
+                 problem_record('z-oldest', last_seen='2026-09-14'),
+                 problem_record('y-compact', last_seen='20260915')] + bulk_problems(149)
         lines = calibrate.plan_lines(context_of(self.home, found))
         self.assertEqual(self.backlog_section(lines)[2:],
                          ['- z-oldest: score 1, last on 2026-09-14 (20 days ago); offer stale',
+                          '- y-compact: score 1, last on 20260915 (19 days ago); offer stale',
                           '- a-low: score 1, last on 2026-09-18 (16 days ago); offer stale',
                           '- b-low: score 1, last on 2026-09-18 (16 days ago); offer stale',
                           '- a-twice: score 2, last on 2026-08-16 (49 days ago); offer stale'])
@@ -1677,8 +1679,10 @@ class BatchTest(CalibrateCase):
                 section = self.backlog_section(calibrate.plan_lines(ctx))
                 self.assertEqual(section[0], f'effort: {count} first seen in the last 30 days')
 
-    def test_the_effort_line_takes_no_damaged_date_and_no_unknown_effort(self):
+    def test_the_effort_line_takes_no_unreadable_old_or_future_date_and_no_unknown_effort(self):
         found = [problem_record('no-date', first_seen='soon', effort='S'),
+                 problem_record('old-compact', first_seen='20260101', effort='S'),
+                 problem_record('tomorrow', first_seen=(TODAY + timedelta(days=1)).isoformat(), effort='S'),
                  problem_record('odd-effort', first_seen=TODAY.isoformat(), effort='XL')]
         section = self.backlog_section(calibrate.plan_lines(context_of(self.home, found)))
         self.assertEqual(section[0], 'effort: 0 of 1 problem first seen in the last 30 days')

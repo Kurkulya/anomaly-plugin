@@ -1029,9 +1029,9 @@ def register(commands, common):
 
 def effort_line(context):
     """How many of the problems first seen in the last EFFORT_WINDOW_DAYS days, of any status, have an effort."""
-    since = trends.window_start(context.today, EFFORT_WINDOW_DAYS).isoformat()
-    new = [a for a in context.anomalies
-           if a.kind == 'problem' and records.is_date(a.first_seen) and a.first_seen >= since]
+    since = trends.window_start(context.today, EFFORT_WINDOW_DAYS)
+    new = [a for a in context.anomalies if a.kind == 'problem' and records.is_date(a.first_seen)
+           and since <= date.fromisoformat(a.first_seen) <= context.today]
     count = (f'{sum(a.effort in EFFORTS for a in new)} of {flags.plural(len(new), "problem")}' if new
              else 'no problems')
     return f'effort: {count} first seen in the last {EFFORT_WINDOW_DAYS} days'
@@ -1049,7 +1049,7 @@ def backlog_lines(context):
     wanted = max(0, over - len(stale))
     quiet = sorted((a for a in context.anomalies if flags.may_be_offered(a) and a.signature not in stale
                     and flags.quiet_days(context, a) > BACKLOG_QUIET_DAYS),
-                   key=lambda a: (a.score, a.last_seen, a.signature))
+                   key=lambda a: (a.score, -flags.quiet_days(context, a), a.signature))
     offered = quiet[:wanted]
     line += f': {over} over; '
     if not wanted:

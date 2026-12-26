@@ -582,7 +582,7 @@ Run the fast suite first.
 - `kind` is `problem` or `win`; a problem has a `## Proposed fix` section.
 - `target` is the skill, agent, hook, rule or file the anomaly is about; it may stay blank.
 - `impact` is 1 to 3; `occurrences` is the number of sightings.
-- `effort` is `S` (an hour or less), `M` (a session), `L` (more) or blank. `observe apply` and `assess record` require it for a new problem; an older record, or one that `backfill` rebuilt, may be blank. A later sighting fills a blank one and never changes a stored one; `calibrate effort` and `calibrate declare --effort` set or change it.
+- `effort` is `S`, `M`, `L` or blank ([calibrate](../plugins/anomaly/skills/calibrate/SKILL.md) says how big each one is). `observe apply` and `assess record` require it for a new problem; an older record, or one that `backfill` rebuilt, may be blank. A later sighting fills a blank one and never changes a stored one; `calibrate effort` and `calibrate declare --effort` set or change it.
 - `status` is one of `STATUSES` in `anomaly_loop/constants.py`: `open` and `reopened` are active;
   of the closed ones, a later sighting reopens `fixed` and `stale` but not `wontfix` (see observe).
 - `fixed_by` stays blank until the fix lands; `calibrate fix` then writes it as

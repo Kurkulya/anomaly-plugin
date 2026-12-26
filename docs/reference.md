@@ -1070,7 +1070,9 @@ computed from files, at no model cost:
   (`anomaly_loop/constants.py`) and the random characters that `SCRATCH_PARTS` in
   `anomaly_loop/eval_spend.py` matches. It counts for the month
   it started in, in the same clock as today's date; one without a usable start time counts for no
-  month.
+  month. That clock has the UTC offset of the day of the call, as the trends do, so after a clock
+  change (summer or winter time) a session within one hour of midnight at a month edge can count for
+  the neighbour month.
   `- $82.40 of $75.00 (110%), over the cap · bench run 61.11 · bench skill 9.77 · bench replay
   11.52`: `over the cap` shows when the amount, rounded to two decimals, is equal to the cap or above
   it, and a command with no session this month is left out of the split. When a session has no dollars or a call without a

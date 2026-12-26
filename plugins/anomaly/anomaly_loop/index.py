@@ -17,7 +17,7 @@ def cell(value):
 
 def backlog_summary(anomalies, separator=' · '):
     """'N open · M closed', plus ' (K stale)' when K of the closed are stale: the one place that counts
-    the backlog."""
+    open and closed anomalies of every kind; `flags.backlog_size` counts the open problems against the limit."""
     done = records.closed(anomalies)
     stale = sum(a.status == 'stale' for a in done)
     return (f'{len(records.ranked(anomalies))} open{separator}{len(done)} closed'

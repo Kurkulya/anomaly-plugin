@@ -8,7 +8,7 @@ Revisit: when more than one closed problem in five comes back within a month, wh
 
 ## Context
 
-ADR-0032 closes problems seen once after 21 quiet days. On 2026-12-26 one profile held 124 active problems and 60 active wins. 14 of the problems were seen 2 or more times and quiet for more than 60 days, and no rule offered them.
+ADR-0032 offers problems seen once for closing after 21 quiet days. On 2026-12-26 one profile held 124 active problems and 60 active wins. 14 of the problems were seen 2 or more times and quiet for more than 60 days, and no rule offered them.
 
 ## Decision
 

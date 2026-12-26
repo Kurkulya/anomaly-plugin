@@ -920,6 +920,17 @@ class FixtureShapeTest(unittest.TestCase):
         ticket_text = (BENCH / 'plan' / 'tickets' / 'unit' / texts[0][0]).read_text(encoding='utf-8')
         self.assertRegex(ticket_text, re.compile(r'^- D-\d+: .*`Your pantry list is new\.`', re.M))
 
+    def test_the_plan_tickets_shared_helper_defect_is_found_at_the_blocker_line_of_the_csv_ticket(self):
+        fixture = bench.load_fixture(BENCH / 'plan' / 'tickets' / 'defects.json')
+        csv_ticket = 'tickets/03-csv-export.md'
+        for severity, path, line in (('Medium', csv_ticket, 3), ('High', csv_ticket, 3),
+                                     ('High', 'tickets/02-report-date-column.md', 10), ('High', csv_ticket, 10)):
+            with self.subTest(severity=severity, path=path, line=line):
+                scored = bench.score_run(fixture, bench.parse_findings(finding(severity, path, line), 'run'))
+                self.assertEqual((list(scored.found), len(scored.false_high)), (['D3'], 0))
+        _, texts = self.plan_lines('D3', 'tickets')
+        self.assertEqual([file for file, text in texts if text.startswith('Blocked by:')], [csv_ticket])
+
     def test_every_plan_spec_place_holds_the_text_its_what_describes(self):
         """A new line above a placed line moves it; each entry must still sit on its own text."""
         anchors = {

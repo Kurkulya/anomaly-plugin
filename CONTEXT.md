@@ -123,7 +123,7 @@
 | **touched tests** | The test files an agent changed or added, plus every test file that names a file the agent changed. The run rule is in `plugins/anomaly/skills/build/BRIEFS.md`. | affected tests, related tests |
 | **data scope** | The owner a record belongs to (a tenant, account, workspace or user), which decides who may read or change it; it holds for a one-user app too. | tenant isolation, multi-tenancy |
 | **bench run** | One headless start of one agent on one fixture set, scored and written as a history row by `anomaly bench run`. | eval run, bench score (that only scores findings files already made) |
-| **bench history** | The rows of `bench-runs.jsonl` in the anomaly home, one per bench run. | bench log, results file |
+| **bench history** | The rows of `bench-runs.jsonl` (one per bench run) and of `bench-skill-runs.jsonl` (one per run of an **eval case**) in the anomaly home. | bench log, results file |
 | **lost defect** | A planted defect that the compare base found and this call missed. The base is the latest clean call (no capped, no crashed row) of the same set, agent, mode, `fixture_sha` and `prompt_sha`, of any model. For a holdout set the base is there only with `--before`: the latest such call whose `agent_sha` is that of the old folder's agent file. | regression (that is the verdict when more than 1 is lost) |
 | **detach** | Move a started session to the top level, so its turn ends no longer reach the session that started it. A session a person opens by hand is never detached (ADR-0083). | unlink, un-nest, orphan |
 | **before run** | A bench run of today's unchanged agent on the rewritten fixture, recorded so a later rule change has a fair base to compare with. | baseline (that is the P2-05 snapshot) |
@@ -143,4 +143,5 @@
 | **eval case** | One folder under `plugins/anomaly/tests/bench/skill/` with a prompt and its **graders**, run by `anomaly bench skill`, not by `claude plugin eval` (ADR-0112). The folder's format is in `docs/reference.md`, Skill bench. | test case, bench set, fixture |
 | **grader** | One automatic check of an eval case's run: a text pattern, with no judge model (ADR-0112). The code and `case.json` call it a `check` (`anomaly_loop/bench_skill.py`). | assertion, scorer |
 | **without-arm** | The run of an eval case with the plugin off, started by `anomaly bench skill`. | baseline (that is the P2-05 snapshot), **before run** |
-| **plugin delta** | An eval case's score with the plugin minus its score in the **without-arm**. | lift, vs last (that is **bench run**) |
+| **plugin delta** | An eval case's score with the plugin minus its score in the **without-arm**. | lift, vs last (that compares with an earlier call) |
+| **lost check** | A **grader** that the compare base of an **eval case** holds (at least half of its with-arm runs passed it) and this call does not. The base is in `docs/reference.md`, Skill bench. | lost defect (that is **bench run**), regression |

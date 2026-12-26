@@ -101,7 +101,7 @@ Runtime paths, host selection, and session identity are resolved in `plugins/ano
 | `user_config` (`--user-config`) | `--user-config` → `ANOMALY_USER_CONFIG` | `~/.claude` |
 | `plugin_root` | option → `CLAUDE_PLUGIN_ROOT` | package root (`plugins/anomaly`) |
 
-The `data` folder holds throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, filled only with `prompt_excerpts: on` in the profile, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the `bench stale` marker (`BENCH_STALE_MARKER_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see [The weekly nudge](#the-weekly-nudge)), the raw answer of each `bench run` run (the `bench-run/` folder, named by [`RAW_FOLDER`](../plugins/anomaly/anomaly_loop/bench_run.py#L52)), the result file of each `bench skill` call (the `bench-skill/` folder; see [Skill bench](#skill-bench); a result file there is the only record of its runs until someone copies it), the last seen version (`last-seen-version`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), and the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`). Per-session skill files (`observe-batch-<session>.json`, `assess-source-<session>.txt`, `assess-body-<session>.txt`) are written to `<temp>/anomaly` via `anomaly scratch <name>`.
+The `data` folder holds throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, filled only with `prompt_excerpts: on` in the profile, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the `bench stale` marker (`BENCH_STALE_MARKER_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see [The weekly nudge](#the-weekly-nudge)), the raw answer of each `bench run` run (the `bench-run/` folder, named by [`RAW_FOLDER`](../plugins/anomaly/anomaly_loop/bench_run.py#L52)), the result file of each `bench skill` call (the `bench-skill/` folder; see [Skill bench](#skill-bench); each run is also a row of `bench-skill-runs.jsonl` in home), the last seen version (`last-seen-version`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), and the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`). Per-session skill files (`observe-batch-<session>.json`, `assess-source-<session>.txt`, `assess-body-<session>.txt`) are written to `<temp>/anomaly` via `anomaly scratch <name>`.
 
 The data folder must not be inside `home`: throwaway state is never written into `home` (the one
 exception is `metrics.lock`, the lock of a `measure` run, because `home` is the one folder a hook
@@ -536,6 +536,7 @@ Everything under `home`:
 | `repos/<repo>.md` | optional: the personal override file of one repository: commands, base branch, app facts, risk patterns and port adapters (see Ports and the repo layer); never committed to that repository |
 | `addenda/<skill>.md`, `addenda/agents/<agent>.md` | optional: your extra rules for one skill or agent of this plugin, at most 5 lines, written by `calibrate fix --addendum` (format below) |
 | `bench-runs.jsonl` | the bench history: one row per run of one set, written by `bench run` (`BENCH_RUNS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; row keys under [Bench run](#bench-run)) |
+| `bench-skill-runs.jsonl` | the history of the eval cases: one row per run of `bench skill` (`BENCH_SKILL_RUNS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; row keys under [Skill bench](#skill-bench)) |
 | `REPLAY_RECORD_FILE`, `REPLAY_ARM_RECORD_FILE`, `REPLAY_REVIEW_FILE` (`anomaly_loop/bench.py`) | a bench home only: the run records of `bench replay` and a review answer it refused (see Replay bench) |
 | `raised-findings.jsonl` | one row without text per finding line of the reviewer reports, written by `raised collect` for every user; a repeated finding gives no row (`RAISED_FINDINGS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see raised, [ADR-0099](adr/0099-every-raised-finding-is-recorded-in-home-from-reviewer-transcripts.md), [ADR-0106](adr/0106-a-raised-finding-is-stored-by-default-without-its-text.md)) |
 | `raised-text.jsonl` | the path, line, problem and fix of a stored finding, by its id. `raised collect` writes it for new findings only with `finding_text: on`; with any value it moves the text of rows an older version stored into it. `raised forget-text --write` removes it (`RAISED_TEXT_FILE`; [ADR-0106](adr/0106-a-raised-finding-is-stored-by-default-without-its-text.md)) |
@@ -2759,28 +2760,32 @@ call did not.
 ```
 vs last: none (first row for <set>, <agent>)
 vs last: none (fixture|prompt changed since <date>; no compare)
-vs last <date> <sha8|no-git>[ (<old model>)]: lost none|<ids>, gained none|<ids>[ (within noise)| — regression]
+vs last <date> <sha8|no-git>[ (<base model ids>|<old model>)]: lost none|<ids>, gained none|<ids>[ (within noise)| — regression]
 ```
 
 - The first line: no clean call of the set, agent and mode yet.
 - The second: such calls exist, but the latest one has another `fixture_sha` (the word is `fixture`)
   or another `prompt_sha` (the word is `prompt`); `<date>` is its day.
 - The third: `<date>` and `<sha8>` are the base's day and the first 8 characters of its `sha`
-  (`no-git` when it has none); `(<old model>)` shows only when the base used another model. One lost
-  defect adds ` (within noise)`; more than one adds ` — regression`; none adds nothing.
+  (`no-git` when it has none). One lost defect adds ` (within noise)`; more than one adds
+  ` — regression`; none adds nothing.
+- The brackets: when the base and this call both have `model_ids` (those of all their rows of the
+  set), they list the base ids, joined with a comma and a space, when the two sets of ids differ, and
+  are left out when the sets are equal, whatever the model words are. When either call has no id,
+  they show the base model word, only when it differs.
 
 A holdout set prints these lines in place of `vs last`, when the call was not capped and wrote a row:
 one of the two `vs before` lines, then the looks line.
 
 ```
 vs before: none (no --before given)
-vs before <date> <sha8|no-git>[ (<old model>)]: lost <n>, gained <n>[ (within noise)| — regression]
+vs before <date> <sha8|no-git>[ (<base model ids>|<old model>)]: lost <n>, gained <n>[ (within noise)| — regression]
 holdout looks: <n> since <date>
 ```
 
 - `vs before: none`: the call has no `--before`.
-- `vs before <date>`: the compare with the base of `--before`. The base's day, `sha`, model and the
-  verdict words are as in `vs last`. The two `<n>` count the lost and the gained defects; no id is
+- `vs before <date>`: the compare with the base of `--before`. The base's day, `sha`, the brackets
+  and the verdict words are as in `vs last`. The two `<n>` count the lost and the gained defects; no defect id is
   printed.
 - `holdout looks`: `<n>` counts the calls of this set on this `fixture_sha`, of any agent, that have
   at least one scored row, this call included; `<date>` is the day of the first. A capped or crashed
@@ -3097,6 +3102,7 @@ scored runs. A text check can miss a correct answer in unusual words.
 ```
 interview: with 83% (100, 100, 50) | without 50% (50, -, 50) | plugin delta +33 | skill started 3 of 3
 interview: run 2 without: no score (time limit)
+interview: vs last: none (a run has no score; no compare)
 ```
 
 - The plugin delta is the with score minus the without score. Zero or below is a valid result: the
@@ -3105,9 +3111,46 @@ interview: run 2 without: no score (time limit)
   `money limit`, `exit code <n>` or `error answer`.
 - An arm whose runs all have no score reads like `with n/a (-)`, an arm with no started run like
   `without n/a (none)`; either gives `plugin delta n/a`. A case with no started run prints only
-  `interview: not started`. A run that never started is in no list and has no reason line.
+  `interview: not started`, with no `vs last` line. A run that never started is in no list and has no
+  reason line.
 - `skill started` counts the with-arm runs whose transcript calls the skill, outside the score.
   ` (1 unknown)` follows when one with-arm run has no transcript to tell by.
+
+**The `vs last` line.** Right after the lines of each case that started comes one line, which compares
+the checks of the with-arm with those of an earlier call. It has no verdict word:
+
+```
+interview: vs last: none (a run has no score; no compare)
+interview: vs last: none (first row for interview)
+interview: vs last: none (case changed since 2026-12-24; no compare)
+interview: vs last 2026-12-24 4764a7ea: lost none, gained none
+interview: vs last 2026-12-24 4764a7ea (claude-opus-5-5): lost asks about the timing, gained none
+```
+
+- A call **holds** a check when at least half of its with-arm runs passed it (a tie counts). A
+  **lost check** is one the base holds and this call does not; a gained check is the reverse. Several
+  checks are joined with a comma and a space, in the order of `case.json`.
+- The base is the latest earlier call, by call time, of the same case with the same case hash, of any
+  model and any plugin version, whose planned runs of the case, both arms, all have a score. A row
+  edited by hand with a missing field or one of another type makes its call no base.
+- The lines, in this order of precedence: a planned run of this call has no score, a run that never
+  started included; no complete earlier call of the case; no complete earlier call with this case
+  hash (the day is that of the latest complete one); the compare.
+- The day, the 8 characters of `sha` (`no-git` when the base has none) and the brackets are as in the
+  `vs last` line of [Bench run](#bench-run); the ids of a call are those of all its rows of the case,
+  both arms.
+
+**History.** Each run appends one row to `bench-skill-runs.jsonl` in the anomaly home as soon as it
+is recorded, so a call that breaks off keeps its paid runs. It never writes to `bench-runs.jsonl`. A
+row holds `call` (the start time of the command with its timezone, shared by the rows of the call),
+`host`, `case`, `case_sha` (a hash of the case folder, made as `fixture_sha` of
+[Bench run](#bench-run)), `skill`, `model` (the word asked for), `plugin`, `sha` and `dirty` (as in
+the result file below), `runs` (planned runs per arm), `run`, `arm`, `score`, `checks`, `usd`,
+`minutes`, `end_reason`, `skipped`, `session`, `skill_started` and `model_ids` (the sorted exact
+model ids of the run). The history is read once, before any run, so the rows of a call are never its
+own base. A missing file is an empty history and a line that is not a JSON object is skipped; a file
+that is not UTF-8 stops the call with exit 2 before any run. A row that cannot be written is said on
+standard error with the path: the runs go on, the report prints and the call exits 2.
 
 Then come the mean of the deltas there are, the cost and the path of the result file:
 
@@ -3158,13 +3201,47 @@ Exit codes:
 - 0: every run has a score and the call did not stop early, or the case names were printed.
 - 1: the call stopped early, or a run has no score.
 - 2: an `anomaly:` line: a refusal before any run (such as a bad flag, an unknown case or a case
-  file that does not fit), a run that raises an error the CLI handles, or a result file that cannot
-  be written.
+  file that does not fit), a history that is not UTF-8, a run that raises an error the CLI handles,
+  or a result file that cannot be written. A history row that cannot be written exits 2 too, with its
+  `bench skill:` line.
 
 **No sandbox.** The runs have no sandbox and work with your rights; the scratch repository is where a
 run starts, not a boundary, as in `bench run`. Your personal deny rules and hooks are most likely off
 too, because only project settings load. Only the cases in the CLI's own plugin folder run
 ([ADR-0112](adr/0112-our-own-command-compares-a-skill-with-and-without-the-plugin.md)).
+
+### Model upgrade check
+
+Run this before you switch to a new model. Give the exact model id, not a word such as `opus`: the
+word can start to mean a newer model, so the word alone hides the change.
+
+1. First run both commands of step 2 on the current model, unless the latest complete call of each
+   set and case, on its current files, is already of the current model. `bench run` may leave
+   `--model` out; give `bench skill` the exact current id. The base of a compare is the latest
+   complete call of any model, so a call of another model can hide what it already lost.
+2. Before the switch, run the bench sets and the eval cases on the new model, with the caps they
+   need:
+
+   ```
+   anomaly bench run --all --runs 3 --model <new exact id>
+   anomaly bench skill --all --runs 3 --model <new exact id> --max-total-usd <n>
+   ```
+
+3. Read the `vs last` lines (see [Bench run](#bench-run) and [Skill bench](#skill-bench)). A `none`
+   line compares nothing, so it is no pass. The brackets name the model of the base, which must be
+   the current one. A line of step 2 with no brackets does not show that the base is another
+   model, so it is no pass either.
+4. Wait with the switch on more than 1 lost planted defect in a set.
+5. Run a case with a lost check again and read its answers. The rerun is compared with the first
+   call on the new model, so the check is back only when it is listed under `gained`;
+   `lost none, gained none` means it is still lost. Wait with the switch if it is.
+
+A set with no earlier uncapped priced row for that model word needs `--max-usd` and `--max-minutes`
+for `bench run` (see its flags). `bench skill` always needs `--max-total-usd`.
+
+The check does not cover the model that writes code. The weekly `bench stale` line does not notice
+when a word such as `opus` starts to mean a newer model; the brackets of a compare line show it
+only on the next run.
 
 ## The build skill
 

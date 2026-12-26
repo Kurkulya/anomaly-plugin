@@ -197,6 +197,14 @@ class RunCase(unittest.TestCase):
         return list(self.run_set(fixture_dir, runner, agent='mine', fixture_dir=fixture_dir, call=call,
                                  runs=len(steps) or 1, **changes))
 
+    def transcript(self, *models):
+        """The transcript of the fake runner's session with one call for each of `models`; none with no models."""
+        path = self.root / 'projects' / 'project' / 's.jsonl'
+        path.unlink(missing_ok=True)
+        if models:
+            write_jsonl(path, [assistant(ts(number), f's-{number}', model=model)
+                               for number, model in enumerate(models, 1)])
+
     def history_rows(self):
         history = self.home / 'bench-runs.jsonl'
         if not history.exists():
@@ -885,6 +893,27 @@ class HoldoutOutputTest(RunCase):
                 self.assertEqual(code, 0)
                 self.assertEqual(lines[-2:], [expected, 'holdout looks: 2 since 2026-12-01'])
 
+    def test_the_before_line_names_the_exact_model_ids_of_the_base_only_when_the_two_sets_of_ids_differ(self):
+        fixture_dir, old = self.own_set(holdout=True), self.old_plugin()
+        opus, newer = 'claude-opus-5-5', 'claude-opus-5-6'
+        cases = [   # (what the base rows hold, the ids of this call, the brackets)
+            ({'model_ids': [newer]}, (opus,), f' ({newer})'),
+            ({'model_ids': [opus, newer]}, (opus,), f' ({opus}, {newer})'),
+            ({'model_ids': [opus], 'model': 'sonnet'}, (opus,), ''),
+            ({'model_ids': None, 'model': 'sonnet'}, (opus,), ' (sonnet)'),
+            ({'model_ids': [opus], 'model': 'sonnet'}, (), ' (sonnet)'),
+            ({'model_ids': [newer]}, (), ''),
+        ]
+        for changes, models, brackets in cases:
+            with self.subTest(base=changes, models=models):
+                (self.home / 'bench-runs.jsonl').unlink(missing_ok=True)
+                self.transcript()
+                self.holdout_call(fixture_dir, '2026-12-01T10:00:00+00:00', self.ONE, plugin=old)
+                self.edit_call('2026-12-01T10:00:00+00:00', **changes)
+                self.transcript(*models)
+                lines = self.holdout_call(fixture_dir, '2026-12-05T10:00:00+00:00', self.ONE, before=str(old))
+                self.assertEqual(lines[-2], f'vs before 2026-12-01 no-git{brackets}: lost 0, gained 0')
+
     def test_before_with_no_clean_call_of_the_old_agent_file_is_refused_before_any_run(self):
         fixture_dir, old = self.own_set(holdout=True), self.old_plugin()
 
@@ -1069,6 +1098,25 @@ class CompareTest(RunCase):
     def test_a_base_of_another_model_is_compared_and_names_its_model(self):
         base = self.call_rows(self.OLD, ['D1', 'D3'], model='sonnet')
         self.assertEqual(self.compare(base), 'vs last 2026-12-01 1a2b3c4d (sonnet): lost D3, gained none (within noise)')
+
+    def test_the_line_names_the_exact_model_ids_of_the_base_only_when_the_two_sets_of_ids_differ(self):
+        opus, newer = 'claude-opus-5-5', 'claude-opus-5-6'
+        cases = [   # (the ids of each base run, the base model word, the ids of this call, the brackets)
+            (([newer],), 'm-code', (opus,), f' ({newer})'),
+            (([newer], [opus]), 'm-code', (opus,), f' ({opus}, {newer})'),
+            (([opus],), 'm-code', (opus, newer), f' ({opus})'),
+            (([opus],), 'sonnet', (opus,), ''),
+            ((None,), 'sonnet', (opus,), ' (sonnet)'),
+            (([],), 'm-code', (opus,), ''),
+            (([opus],), 'sonnet', (), ' (sonnet)'),
+            (([newer],), 'm-code', (), ''),
+        ]
+        for base_ids, word, models, brackets in cases:
+            with self.subTest(base_ids=base_ids, word=word, models=models):
+                rows = self.call_rows(self.OLD, *[['D1'] for _ in base_ids], model=word)
+                self.transcript(*models)
+                seeded = [{**row, 'model_ids': ids} for row, ids in zip(rows, base_ids)]
+                self.assertEqual(self.compare(seeded), f'vs last 2026-12-01 1a2b3c4d{brackets}: lost none, gained none')
 
     def test_the_base_is_the_matching_call_with_the_greatest_call_key(self):
         older, newer = self.call_rows(self.OLD, ['D1', 'D3', 'D5']), self.call_rows(self.NEWER, ['D1', 'D3'])

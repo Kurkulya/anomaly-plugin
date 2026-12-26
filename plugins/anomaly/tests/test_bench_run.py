@@ -413,6 +413,7 @@ class ScoreTest(RunCase):
         with mock.patch.object(paths, 'DEFAULT_PLUGIN_ROOT', self.plugin):
             self.assertEqual(bench_run().load_answers(source, bench.load_fixture(source)), answers)
         self.assertEqual(bench_run().HOLDOUT_SETS.get('holdout-code'), ('holdout/code', 'code'))
+        self.assertEqual(bench_run().HOLDOUT_SETS.get('holdout-security'), ('holdout/security', 'security'))
 
     def test_a_user_fixture_prints_no_causes_line_even_when_it_is_a_copy_of_a_plugin_set(self):
         own = self.root / 'own-fixture'

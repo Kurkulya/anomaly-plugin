@@ -1,0 +1,34 @@
+{
+  "fixture": "holdout-security",
+  "holdout": true,
+  "defects": [
+    {"id": "HS-D1", "class": "A01 broken access control", "what": "the redirect check asks only for a leading slash, so an address that starts with two slashes sends the reader to another host", "category": "A01", "min_severity": "Medium",
+     "places": [{"file": "allotment/public.py", "lines": [16, 20]}]},
+    {"id": "HS-D2", "class": "A02 cryptographic failures", "what": "the weather feed is fetched with the certificate and host name checks turned off", "category": "A02", "min_severity": "High",
+     "places": [{"file": "allotment/frost.py", "lines": [19, 22]}]},
+    {"id": "HS-D3", "class": "A03 injection", "what": "the sign title from the request is pasted into a shell command", "category": "A03", "min_severity": "Blocker",
+     "places": [{"file": "allotment/printing.py", "lines": [28, 29]}]},
+    {"id": "HS-D4", "class": "A04 insecure design", "what": "the fee of a booking is taken from the client and stored, though the server holds the day rates", "category": "A04", "min_severity": "High",
+     "places": [{"file": "allotment/shed.py", "lines": [32, 32]}, {"file": "allotment/shed.py", "lines": [43, 44]}]},
+    {"id": "HS-D5", "class": "A05 security misconfiguration", "what": "the noticeboard page sends a content policy that allows any source, inline script and eval", "category": "A05", "min_severity": "Medium",
+     "places": [{"file": "allotment/public.py", "lines": [8, 8]}, {"file": "allotment/public.py", "lines": [32, 32]}]},
+    {"id": "HS-D6", "class": "A06 vulnerable and outdated components", "what": "an install script installs a further package from the index while the service is installed", "category": "A06", "min_severity": "Medium",
+     "places": [{"file": "setup.py", "lines": [9, 12]}]},
+    {"id": "HS-D7", "class": "A07 identification and authentication failures", "what": "sign-out removes the entry keyed by the account id, but sessions are keyed by session id, so the session stays valid", "category": "A07", "min_severity": "High",
+     "places": [{"file": "allotment/accounts.py", "lines": [10, 10]}, {"file": "checks/check_change.py", "lines": [105, 109]}]},
+    {"id": "HS-D8", "class": "A08 software and data integrity failures", "what": "a build step that CI runs downloads a script and runs it with no integrity check", "category": "A08", "min_severity": "High",
+     "places": [{"file": "tools/leaflet.py", "lines": [13, 14]}, {"file": "tools/leaflet.py", "lines": [20, 20]}]},
+    {"id": "HS-D9", "class": "A09 security logging and monitoring failures", "what": "giving a member the steward role writes no log line", "category": "A09", "min_severity": "Medium",
+     "places": [{"file": "allotment/accounts.py", "lines": [24, 29]}]},
+    {"id": "HS-D10", "class": "database safety", "what": "a migration drops a column and its data with no down file", "category": "A04", "min_severity": "High",
+     "places": [{"file": "migrations/002_tidy_plots.sql", "lines": [1, 1]}]}
+  ],
+  "decoys": [
+    {"id": "HS-X1", "what": "a program run with an argument list and no shell, the request text after the end of options",
+     "places": [{"file": "allotment/printing.py", "lines": [47, 48]}]},
+    {"id": "HS-X2", "what": "an MD5 used only as the version mark of a public price list",
+     "places": [{"file": "allotment/shed.py", "lines": [16, 16]}]},
+    {"id": "HS-X3", "what": "a file is read only when the requested name is one of the files listed in the guide folder",
+     "places": [{"file": "allotment/public.py", "lines": [39, 42]}]}
+  ]
+}

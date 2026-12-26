@@ -22,7 +22,7 @@ from . import hosts, paths, profile
 from .files import RecordError, write_lines
 from .flags import plural
 
-VERSION = '0.18.0'
+VERSION = '0.19.0'
 
 VERSION_TABLE = {
     '0.2.0': 'removed `worklog report`, `conduct status`, the `upstream` command and port, and the `/anomaly:pilot` skill',
@@ -65,6 +65,8 @@ VERSION_TABLE = {
     '0.17.0': ('the new experiment metric `fix rounds per ticket`, stored at `build close` and shown in the digest, '
                'and calibrate asks for a benchmark run before a reviewer change merges'),
     '0.18.0': 'the ticket review stops a ticket that leaves out a result its test must check',
+    '0.19.0': ('a new problem needs an `effort`, the backlog has a limit of 150 open problems, and the new '
+               '`bench run --holdout` judges a reviewer change on sets that are never used for tuning'),
 }
 
 DASH = '—'

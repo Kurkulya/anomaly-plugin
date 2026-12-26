@@ -11,6 +11,46 @@ A release starts with a pull request that sets the new number in both files and 
 release-only key, whose public half is in `.github/allowed_signers`, and publishes a GitHub
 Release with that section as its notes (ADR-0068).
 
+## v0.19.0 — 2026-12-26
+
+Breaking changes (action needed):
+
+- A new problem needs an `effort`: `S` (an hour or less), `M` (a session)
+  or `L` (more). `anomaly observe apply` refuses a new problem without it
+  and refuses `effort` on a win. `anomaly assess record --verdict adopt`
+  refuses a new anomaly without `--impact` and `--effort`. The skills of
+  this version send these values. Add them to your own batches and
+  scripts. Your stored records stay valid.
+
+Added:
+
+- The backlog has a limit of 150 open problems. Above it, `anomaly
+  calibrate plan` offers to close the quiet problems with the lowest
+  score, and the weekly message names the excess. Nothing is refused, and
+  nothing closes without your yes. See
+  [ADR-0116](docs/adr/0116-the-backlog-has-a-limit-that-offers-closings.md).
+- `anomaly calibrate plan` shows how many problems of the last 30 days
+  have an effort.
+- `anomaly bench run --holdout` runs two new test sets, `holdout-code` and
+  `holdout-security`. They only judge a change to a reviewer and are never
+  used to improve it, so they print totals and never the name of a planted
+  defect. Each run costs money, as every `bench run` does. See
+  [ADR-0115](docs/adr/0115-a-holdout-set-judges-a-reviewer-change-and-is-never-tuned-on.md).
+- `anomaly bench run --before <dir>` compares a holdout run with the last
+  run of the reviewer file in an older plugin folder.
+
+Changed:
+
+- A problem seen 2 or more times is now offered as `stale` after more than
+  60 quiet days. Before, only a problem seen once was offered.
+- `/anomaly:observe` shows the effort of each problem in its table.
+- `/anomaly:calibrate` has a new rule: before you merge a change to the
+  code or security reviewer, run its holdout set. More than 1 lost defect
+  blocks the merge.
+- The `feature`, `feature-rules`, `feature-cumulative` and `docs` sets of
+  `anomaly bench` are rewritten to match what these reviewers check today.
+  Their first run after the update is not compared with your older runs.
+
 ## v0.18.0 — 2026-12-25
 
 Changed:

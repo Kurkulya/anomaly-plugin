@@ -127,7 +127,7 @@ class RunCase(unittest.TestCase):
         from anomaly_loop import ports
         args = {'set': None, 'all': False, 'runs': 1, 'agent': None, 'fixture': None, 'max_usd': 1.0,
                 'max_minutes': 1.0, 'model': None, 'plugin': str(self.plugin), 'mode': None, 'home': str(self.home),
-                'host': 'claude', 'data': str(self.data), 'before': None}
+                'host': 'claude', 'data': str(self.data), 'before': None, 'holdout': False}
         args.update(changes)
         resolution = types.SimpleNamespace(
             home=self.home, host_name='claude', host=types.SimpleNamespace(replay=runner))
@@ -847,7 +847,10 @@ class HoldoutOutputTest(RunCase):
             rows, runner = self.history_rows(), FakeRunner()
             with self.assertRaises(RecordError) as caught:
                 self.command(runner, agent='mine', fixture=fixture_dir, before=str(old))
-            self.assertIn('--holdout --plugin ', str(caught.exception))
+            message = str(caught.exception)
+            self.assertIn(f'--plugin {old}', message)
+            self.assertIn('--fixture', message)
+            self.assertNotIn('--holdout', message)
             self.assertEqual(runner.calls, [])
             self.assertEqual(self.history_rows(), rows)
 
@@ -1389,6 +1392,65 @@ class ChooseSetsTest(RunCase):
             self.assertEqual(code, 0)
             self.assertEqual(len(runner.calls), 8)
             self.assertTrue(all(call['agent'] in ('mine', 'anomaly:mine') for call in runner.calls))
+        with self.subTest(holdout=True):
+            self.fake_holdout_sets()
+            runner = FakeRunner()
+            code, _ = self.command(runner, holdout=True, agent='mine')
+            self.assertEqual(code, 0)
+            self.assertEqual(len(runner.calls), 2)
+            self.assertTrue(all(call['agent'] in ('mine', 'anomaly:mine') for call in runner.calls))
+
+    def fake_holdout_sets(self):
+        """Stand-ins for the two holdout sets, under a plugin root that replaces the real one for this test."""
+        sets = self.plugin / 'tests' / 'bench'
+        for folder in ('code', 'security'):
+            shutil.copytree(self.own_set(holdout=True, fixture=f'fake {folder}'), sets / 'holdout' / folder)
+        (sets / 'causes.json').write_text('{}', encoding='utf-8')
+        patch = mock.patch.object(paths, 'DEFAULT_PLUGIN_ROOT', self.plugin)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_holdout_runs_both_holdout_sets_in_table_order_and_a_named_holdout_set_only_that_one(self):
+        self.fake_holdout_sets()
+        for name, ran in ((None, ['holdout-code', 'holdout-security']), ('holdout-code', ['holdout-code'])):
+            with self.subTest(set=name):
+                (self.home / 'bench-runs.jsonl').unlink(missing_ok=True)
+                runner = FakeRunner()
+                code, _ = self.command(runner, holdout=True, set=name)
+                self.assertEqual(code, 0)
+                self.assertEqual([row['set'] for row in self.history_rows()], ran)
+                self.assertEqual(len(runner.calls), len(ran))
+
+    def test_holdout_with_before_and_no_set_name_compares_both_holdout_sets(self):
+        self.fake_holdout_sets()
+        old = self.old_plugin()
+        self.command(FakeRunner(), holdout=True, plugin=str(old))
+        code, lines = self.command(FakeRunner(), holdout=True, before=str(old))
+        self.assertEqual(code, 0)
+        compared = [line for line in lines if line.startswith('vs before ')]
+        self.assertEqual(len(compared), 2, lines)
+        for line in compared:
+            self.assertRegex(line, r'^vs before \d{4}-\d{2}-\d{2} no-git: lost 0, gained 0$')
+
+    def test_holdout_with_before_and_a_base_for_the_first_set_only_is_refused_before_any_run_of_any_set(self):
+        self.fake_holdout_sets()
+        old = self.old_plugin()
+        self.command(FakeRunner(), holdout=True, set='holdout-code', plugin=str(old))
+        rows, runner = self.history_rows(), FakeRunner()
+        with self.assertRaises(RecordError) as caught:
+            self.command(runner, holdout=True, before=str(old))
+        self.assertIn(f'run --holdout --plugin {old} first', str(caught.exception))
+        self.assertEqual(runner.calls, [])
+        self.assertEqual(self.history_rows(), rows)
+
+    def test_a_holdout_set_name_without_the_holdout_flag_is_refused_naming_the_flag_and_nothing_runs(self):
+        for name in ('holdout-code', 'holdout-security'):
+            with self.subTest(set=name):
+                runner = FakeRunner()
+                with self.assertRaises(RecordError) as caught:
+                    self.command(runner, set=name)
+                self.assertIn('--holdout', str(caught.exception))
+                self.assertEqual(runner.calls, [])
 
     def test_before_is_refused_and_nothing_runs_when_it_cannot_work(self):
         old = self.old_plugin()
@@ -1409,20 +1471,24 @@ class ChooseSetsTest(RunCase):
                 runner = FakeRunner()
                 with self.assertRaises(RecordError) as caught:
                     self.command(runner, before=str(before), **changes)
-                self.assertNotIn('--holdout --plugin', str(caught.exception))
+                self.assertNotIn('no clean call', str(caught.exception))
                 self.assertEqual(runner.calls, [])
 
     def test_flags_that_conflict_are_refused_naming_both_and_nothing_runs(self):
-        cases = [({'all': True, 'set': 'code'}, '--all and a set name'),
-                 ({'all': True, 'fixture': 'f', 'agent': 'mine'}, '--all and --fixture'),
-                 ({'set': 'code', 'fixture': 'f', 'agent': 'mine'}, 'a set name and --fixture'),
-                 ({'agent': 'mine'}, '--agent needs a set name, --all or --fixture')]
-        for changes, words in cases:
+        cases = [({'all': True, 'set': 'code'}, ['--all and a set name']),
+                 ({'all': True, 'fixture': 'f', 'agent': 'mine'}, ['--all and --fixture']),
+                 ({'set': 'code', 'fixture': 'f', 'agent': 'mine'}, ['a set name and --fixture']),
+                 ({'agent': 'mine'}, ['--agent needs a set name', '--all', '--fixture', '--holdout']),
+                 ({'holdout': True, 'all': True}, ['--holdout', '--all']),
+                 ({'holdout': True, 'fixture': self.own_set(), 'agent': 'mine'}, ['--holdout', '--fixture']),
+                 ({'holdout': True, 'set': 'code'}, ['--holdout'])]
+        for changes, fragments in cases:
             with self.subTest(changes=changes):
                 runner = FakeRunner()
                 with self.assertRaises(RecordError) as caught:
                     self.command(runner, **changes)
-                self.assertIn(words, str(caught.exception))
+                for fragment in fragments:
+                    self.assertIn(fragment, str(caught.exception))
                 self.assertEqual(runner.calls, [])
 
 
@@ -1439,8 +1505,26 @@ class ListSetsCliTest(unittest.TestCase):
             with mock.patch('subprocess.Popen', popen):
                 code, out, err = run_cli('bench', 'run', environ=environ)
             self.assertEqual(code, 0, err)
-            for name in SETS:
-                self.assertIn(name, out)
+            self.assertEqual(out.splitlines(),
+                             [*SETS, 'holdout-code (needs --holdout)', 'holdout-security (needs --holdout)'])
+            self.assertFalse((Path(tmp) / 'data').exists())
+
+    def test_the_parser_takes_the_holdout_flag_and_a_refused_holdout_call_exits_2_without_starting_claude(self):
+        def popen(command, *args, **kwargs):
+            if Path(str(command[0])).stem.lower() == 'claude':
+                raise AssertionError('claude must not start')
+            return REAL_POPEN(command, *args, **kwargs)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            environ = {paths.HOST_ENV: 'claude', paths.ANOMALY_HOME_ENV: str(Path(tmp) / 'home'),
+                       paths.ANOMALY_DATA_ENV: str(Path(tmp) / 'data')}
+            for argv in (('holdout-code',), ('--holdout', '--all')):
+                with self.subTest(argv=argv), mock.patch('subprocess.Popen', popen):
+                    code, out, err = run_cli('bench', 'run', *argv, environ=environ)
+                    self.assertEqual(code, 2, err)
+                    self.assertNotIn('unrecognized arguments', err)
+                    self.assertIn('--holdout', err)
+                    self.assertEqual(out, '')
             self.assertFalse((Path(tmp) / 'data').exists())
 
     def test_bench_run_with_before_and_no_set_exits_2_without_starting_claude(self):
@@ -1456,6 +1540,7 @@ class ListSetsCliTest(unittest.TestCase):
                 code, out, err = run_cli('bench', 'run', '--before', tmp, environ=environ)
             self.assertEqual(code, 2, err)
             self.assertNotIn('unrecognized arguments', err)
+            self.assertIn('--holdout', err)
             self.assertEqual(out, '')
             self.assertFalse((Path(tmp) / 'data').exists())
 

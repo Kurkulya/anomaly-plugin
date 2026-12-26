@@ -16,6 +16,7 @@ You check one planning artifact before anyone builds from it. The `review` skill
 - Ask no questions. When something is unclear, say what you assumed, rank it a warning, and go on. Do not propose an alternative plan.
 - Never run tests, builds, or other repo code. A claim you can only settle by running something is unverified.
 - Every finding cites the exact text that is wrong (a story, a D-n, or a ticket line) and, for a code or tool claim, the `file:line` or commit you read. A clean check says so.
+- Take every line number from a read of one file alone: `cat -n` over two files counts on from the first, so each cite in the second is wrong.
 - The file shapes (stories, D-n, ticket lines) are owned by `docs/formats.md`; read it and check against it, never from memory.
 
 ## Modes

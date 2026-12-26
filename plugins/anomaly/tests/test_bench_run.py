@@ -1701,7 +1701,11 @@ class EvalCapTest(RunCase):
         code, _, err = self.cli_run(runner, '--holdout', '--runs', '2')
         self.assertEqual((code, err), (0, ''))
         self.assertEqual(len(runner.calls), 4)
-        self.assert_refused(refusal('bench run', '$82.40'))
+        rows = self.history_rows()
+        self.assertEqual(self.cli_run(runner, 'code', '--runs', '1'),
+                         (2, '', f'anomaly: {refusal("bench run", "$82.40")}\n'))
+        self.assertEqual(len(runner.calls), 4)
+        self.assertEqual(self.history_rows(), rows)
 
     def test_a_bad_eval_cap_in_the_profile_refuses_the_call_also_with_over_cap(self):
         write_text(self.home / 'profile.md', '---\neval_month_usd: 0\n---\n')

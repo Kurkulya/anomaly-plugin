@@ -714,23 +714,16 @@ class HistoryRowTest(RunCase):
             self.assertIsNone(rows[0][key], key)
 
     def test_every_row_of_a_holdout_run_is_marked_holdout_and_a_row_of_a_dev_run_keeps_its_keys(self):
-        class Second(FakeRunner):
-            def run(self, **kwargs):
-                if len(self.calls) == 1:
-                    self.capped, self.error = self.second_capped, self.second_error
-                return super().run(**kwargs)
-
-        def run(capped=False, error=None, call=None, **extra):
-            runner = Second()
-            runner.second_capped, runner.second_error = capped, error
+        def run(second=None, call=None, **extra):
             fixture_dir = self.own_set(**extra)
-            self.run_set(fixture_dir, runner, agent='mine', fixture_dir=fixture_dir, runs=2, call=call)
+            self.run_set(fixture_dir, StepRunner({}, second or {}), agent='mine', fixture_dir=fixture_dir, runs=2,
+                         call=call)
 
         run(holdout=True, call='2026-12-01T10:00:00+00:00')
         run(holdout=True, call='2026-12-02T10:00:00+00:00')
-        run(holdout=True, capped=True)
+        run({'capped': True}, holdout=True)
         with self.assertRaises(RuntimeError):
-            run(holdout=True, error=RuntimeError('boom'))
+            run({'error': RuntimeError('boom')}, holdout=True)
         marked = self.rows()
         self.assertEqual(len(marked), 7)
         for row in marked:
@@ -1439,7 +1432,8 @@ class ChooseSetsTest(RunCase):
         rows, runner = self.history_rows(), FakeRunner()
         with self.assertRaises(RecordError) as caught:
             self.command(runner, holdout=True, before=str(old))
-        self.assertIn(f'run --holdout --plugin {old} first', str(caught.exception))
+        self.assertIn(f'run the same --holdout call with --plugin {old} and without --before first',
+                      str(caught.exception))
         self.assertEqual(runner.calls, [])
         self.assertEqual(self.history_rows(), rows)
 

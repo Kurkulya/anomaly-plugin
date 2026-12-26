@@ -2520,8 +2520,9 @@ class), plan spec 10 (4 decoys) and plan tickets 10 (4 decoys). The classes of t
 `code/`, `security/`, `feature/`, `feature/rules/`, `feature/cumulative/` and `docs/` sets are the class map of
 `test_the_class_map_covers_every_check_key_of_the_security_code_feature_and_docs_agents_and_every_class_is_planted`
 in `plugins/anomaly/tests/test_bench.py`
-([ADR-0086](adr/0086-a-defect-class-is-one-check-group-guarded-by-a-class-map.md)). The holdout sets
-have 6 planted defects (2 decoys) in `holdout-code` and 10 (3 decoys) in `holdout-security`. They
+([ADR-0086](adr/0086-a-defect-class-is-one-check-group-guarded-by-a-class-map.md)). The holdout sets,
+`holdout-code` ([`defects.json`](../plugins/anomaly/tests/bench/holdout/code/defects.json)) and
+`holdout-security` ([`defects.json`](../plugins/anomaly/tests/bench/holdout/security/defects.json)),
 plant classes of the same map, each once, and need not plant all of them (same test). Dev and holdout
 scores are never compared with each other, because the two plant other kinds.
 

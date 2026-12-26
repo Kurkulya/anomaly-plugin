@@ -8,7 +8,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, constants, digest, ideas, index, profile, records, worklog
+from anomaly_loop import addenda, constants, digest, ideas, index, metrics, profile, records, worklog
 from tests.fixtures import anomaly_text, context, run_cli, value_in, write_experiment_anomaly, write_text
 
 
@@ -61,7 +61,7 @@ class RegistryTest(DigestCase):
     def test_each_kind_of_record_is_loaded_once(self):
         loaders = {'anomalies': (records, 'load_anomalies'), 'ideas': (ideas, 'load_ideas'),
                    'lenses': (records, 'load_lenses'), 'session_kinds': (records, 'load_session_kinds'),
-                   'profile': (profile, 'load_profile'), 'metrics_rows': (digest, 'load_lines'),
+                   'profile': (profile, 'load_profile'), 'metrics_rows': (metrics, 'load_lines'),
                    'rechecks': (addenda, 'scan_rechecks')}
         for attribute, (module, name) in loaders.items():
             with self.subTest(attribute=attribute), \

@@ -112,6 +112,11 @@ def row_host(row):
     return host.strip().lower() if isinstance(host, str) and host.strip() else None
 
 
+def all_host_rows(home):
+    """The metrics rows of `home`, of every host, without those that name no host (row_host)."""
+    return [row for row in load_lines(home / METRICS_FILE) if row_host(row) is not None]
+
+
 def normalize_row(row):
     """Validate the 6 core fields of `row` and return a row with `host` populated (legacy -> 'claude'),
     or None if any core field is missing or malformed."""

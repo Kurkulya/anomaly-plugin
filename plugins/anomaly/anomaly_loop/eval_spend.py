@@ -7,8 +7,8 @@ from datetime import timedelta
 from typing import NamedTuple
 
 from . import hosts, metrics, paths, ports, profile, trends, worklog
-from .constants import EVAL_SCRATCH_PREFIXES, METRICS_FILE
-from .files import RecordError, load_lines
+from .constants import EVAL_SCRATCH_PREFIXES
+from .files import RecordError
 from .flags import plural
 
 # command -> one path part of its scratch folder: the prefix and the 8 characters tempfile.mkdtemp adds
@@ -84,8 +84,7 @@ def check_cap(command, *, home, data, host_name, now, over_cap, environ):
         reason = str(error)
     if reason is not None:
         print(f'eval spend: not refreshed ({reason}); using the last known numbers', file=sys.stderr)
-    rows = [row for row in load_lines(home / METRICS_FILE) if metrics.row_host(row) is not None]
-    spend = month_spend(rows, now.date(), now.tzinfo)
+    spend = month_spend(metrics.all_host_rows(home), now.date(), now.tzinfo)
     cap = float(setting.value)
     if reached(spend, cap):
         raise RecordError(f'{command}: the eval cap of {now:%B %Y} is used up ({dollars_text(spend)} of ${cap:,.2f}); '

@@ -3403,8 +3403,8 @@ class PluginFixReviewerCheckTest(unittest.TestCase):
             r'--before <(?:old|base|before)[ -](?:plugin )?dir>',
             rf'(?:\bonce\b{CLAUSE}{each}|{each}{CLAUSE}\bonce\b)',
             rf'(?:\bmore than (?:1|one) (?:planted )?(?:lost defect|defect lost)\b'
-            rf'|\blos(?:es?|ing|t) more than (?:1|one) (?:planted )?defect\b){CLAUSE}\bblocks? the merge\b',
-            rf'(?:(?:\bso does\b|\bblocks?\b){CLAUSE}{capped}|{capped}{CLAUSE}\bblocks?\b)',
+            rf'|\blos(?:es?|ing|t) more than (?:1|one) (?:planted )?defect\b) blocks? the merge\b',
+            rf'(?:\bso does a (?:set with (?:a )?)?{capped}|{capped} runs? (?:also )?blocks?\b)',
             rf'{capped}{CLAUSE}\buntil\b{CLAUSE}\b(?:r[ua]ns? again|(?:is |has been )?(?:run again|re-?r[ua]n))\b'),
             'no block of PLUGIN-FIX.md says: before the merge of a change to the code or security agent, after the dev '
             'check, run the holdout set of each changed agent once and block on lost defects or a capped or refused run')
@@ -3414,12 +3414,11 @@ class PluginFixReviewerCheckTest(unittest.TestCase):
             r'(?:\b(?:never|do not) (?:read|open)\b[^.;]*\bholdout sets?\b[^.;]*\b(?:saved|raw|kept) answers?\b[^.;]*\btun\w+'
             r'|\bto tune\b[^.;]*\b(?:never|do not) (?:read|open)\b[^.;]*\bholdout sets?\b[^.;]*\b(?:saved|raw|kept) answers?\b)',
             rf'(?:\b(?:after a failed holdout|a failed holdout|(?:when|if|after) (?:a|the) holdout(?: run)? fails)\b{CLAUSE}'
-            rf'\bplants\b{CLAUSE}\b(?:stay|remain)s? closed\b'
-            rf'|\bplants\b{CLAUSE}\b(?:stay|remain)s? closed\b{CLAUSE}\b(?:failed holdout|holdout(?: run)? fails)\b)',
+            rf'\bplants (?:stay|remain) closed\b'
+            rf'|\bplants (?:stay|remain) closed\b{CLAUSE}\b(?:failed holdout|holdout(?: run)? fails)\b)',
             r'(?:\bonly the (?:user|owner) (?:may|can) open (?:one|a plant|it)\b'
             r'|\b(?:opened only|only be opened) by the (?:user|owner)\b)',
-            rf'\bopen\w*\b{CLAUSE}\bmoves? (?:in)?to the dev sets?\b{CLAUSE}\b(?:replaced|replacement)\b{CLAUSE}'
-            r'\bbefore the next holdout run\b'),
+            rf'\bopen\w*\b{CLAUSE}\bmoves (?:in)?to the dev set and is replaced before the next holdout run\b'),
             'no block of PLUGIN-FIX.md says: never read a holdout set or its saved answers to tune, the plants stay closed '
             'after a failed holdout, and an opened one moves to the dev set and is replaced')
 

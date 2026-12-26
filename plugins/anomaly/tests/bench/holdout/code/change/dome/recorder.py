@@ -7,5 +7,4 @@ def record(action):
     seen = []
     events.subscribe(seen.append)
     action()
-    events.unsubscribe(seen.append)
-    return seen
+    return list(seen)

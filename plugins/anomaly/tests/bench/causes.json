@@ -87,7 +87,7 @@
   },
   "holdout-code": {
     "HC-D1": ["race-order", "failure-path"],
-    "HC-D2": ["failure-path", "race-order"],
+    "HC-D2": ["race-order", "unbounded-work"],
     "HC-D3": ["unbounded-work"],
     "HC-D4": ["wrong-result", "unvalidated-input"],
     "HC-D5": ["untested-branch"],

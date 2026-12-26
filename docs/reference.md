@@ -166,11 +166,12 @@ absent, blank or still a `<placeholder>` counts as missing.
 | `prompt_excerpts` | optional: `on` lets `measure` keep a short redacted excerpt of each typed prompt in the prompt cache, which the digest's repeated-prompts section reads. Unset or `off` (the core default): no excerpt is kept; any other value counts as `off` |
 | `session_names` | optional: `off` stops the stage starts and `worklog name` from printing the `session name:` line (see `worklog`). Unset or `on` (the core default): the line is printed. `profile set` accepts only `on` or `off`; the rule is `session_names` in `plugins/anomaly/anomaly_loop/profile.py` |
 | `finding_text` | optional: whether the text of review findings is saved. For every user, `raised collect` saves a row without text in `raised-findings.jsonl` for each new finding, and no key turns that off (its fields: `collect_rows` and `neutral_row` in `plugins/anomaly/anomaly_loop/raised.py`). `on` also saves the path, line, problem and fix in `raised-text.jsonl`, unless the privacy check refuses the line. Text is saved only for findings collected after the key is turned on: a transcript read while the key is not `on` is marked as read, and its findings are stored without text and get none later. Unset or `off` (the core default): no new text is saved; any other value counts as `off`. Only `raised batch` and `raised hand-sample` need `on` (else they print the `raised: off` line); `raised forget-text` removes stored text and is refused while the key is `on`. `profile set` accepts only `on` or `off`; the rule is `finding_text` in `plugins/anomaly/anomaly_loop/profile.py` ([ADR-0106](adr/0106-a-raised-finding-is-stored-by-default-without-its-text.md)) |
+| `eval_month_usd` | optional: the eval cap, a positive whole number of dollars (core default: see Eval cap). The digest shows the eval spend against it; `ports` prints it. Read from `profile.md` only; any other value stops `ports` with one `anomaly:` line |
 
 After changing `ticket_key`, run `measure --full` so old rows are rescanned.
 
 The required keys (`tracker` to `issue_source`) are `PROFILE_KEYS` and the optional ones
-(`build_skills` to `finding_text`, including `default_host` and `models.<host>`) are `OPTIONAL_KEYS`, both in `plugins/anomaly/anomaly_loop/profile.py`.
+(`build_skills` to `eval_month_usd`, including `default_host` and `models.<host>`) are `OPTIONAL_KEYS`, both in `plugins/anomaly/anomaly_loop/profile.py`.
 The pipeline reads some of them as ports (see Ports and the repo layer). A repository's override
 file may set those port keys, `models` / `models.<host>:`, and `user_stops` (see User stops) for that repository alone;
 the missing keys are still counted from `profile.md` only.
@@ -287,6 +288,13 @@ time; without it the limit is `PARALLEL_TICKETS_DEFAULT` in
 `profile.md` only and takes the values `mr_lines` takes; any other value stops `ports` with one
 `anomaly: profile key parallel_tickets: ...` line that names the value. `ports` prints it as
 `budget parallel_tickets = <n> [core default]`, or `[profile]`, before the `budget mr_lines` line.
+
+**Eval cap.** `eval_month_usd` sets the cap for the list-price dollars of the paid bench sessions of
+one calendar month (see The digest: trends); without it the cap is `EVAL_MONTH_DEFAULT` in
+`plugins/anomaly/anomaly_loop/constants.py`. It is read from `profile.md` only and takes the values
+`mr_lines` takes; any other value stops `ports` with one `anomaly: profile key eval_month_usd: ...`
+line that names the value, and the digest then uses the core default. `ports` prints it as
+`budget eval_month_usd = <n> [core default]`, or `[profile]`, after the `budget mr_lines` line.
 
 **Repo layer.** The commands `verify` (the full verify), `e2e`, `install` and `codegen` run from
 the repository root. `hook_path` is not a command: it is a folder relative to the repository
@@ -462,6 +470,7 @@ host subagent_resume = true [claude]
 host nested_subagents = true [claude]
 budget parallel_tickets = 4 [core default]
 budget mr_lines = 1500 [core default]
+budget eval_month_usd = 75 [core default]
 ```
 
 `ports --for <stage>` prints only the `port` and `model` lines the stage uses, in the same shape, from
@@ -953,7 +962,8 @@ anomaly observe apply [--home <dir>] --file <batch.json | -> [--lower]
 runtimes are never pooled together (`trends.py`, `alarm.py`, and `verdict.py` read `context.metrics_rows`,
 which filters by `context.host`; `metrics.row_host` normalizes legacy rows without `host` as `claude`,
 and unobserved `None` capability fields are skipped). The ticket sides of `fix rounds per ticket`
-and the digest's `- fix rounds` line read `work-units.jsonl` with no host filter. Seven sections
+and the digest's `- fix rounds` line read `work-units.jsonl` with no host filter; Eval spend reads
+the rows of every host. Eight sections
 come first (the quality alarm is the second, after Trends; it is described below the list), all
 computed from files, at no model cost:
 
@@ -1023,6 +1033,21 @@ computed from files, at no model cost:
   window where no ticket has a count shows `none (n=0; 5 tickets without a count left out)`, and
   one with no merged ticket shows `-`. The line is a display; the experiment metric `fix rounds per
   ticket` picks its tickets by its own rule (see Verdict).
+- **Eval spend**: the list-price dollars of the eval sessions (the paid sessions of `bench run`,
+  `bench skill` and `bench replay`) of this calendar month against the eval cap (see Eval cap),
+  under `## Eval spend: December 2026` (`anomaly_loop/eval_spend.py`). A session is an eval session
+  when a part of its first folder (`cwd_first`) is a prefix of `EVAL_SCRATCH_PREFIXES`
+  (`anomaly_loop/constants.py`) and the random characters that `SCRATCH_PARTS` in
+  `anomaly_loop/eval_spend.py` matches. It counts for the month
+  it started in, in the same clock as today's date; one without a usable start time counts for no
+  month.
+  `- $82.40 of $75.00 (110%), over the cap · bench run 61.11 · bench skill 9.77 · bench replay
+  11.52`: `over the cap` shows when the amount is equal to the cap or above it, and a command with no
+  session this month is left out of the split. When a session has no dollars or a call without a
+  price, the amount starts with `at least`, the line ends with ` · 2 runs without a price`, and the
+  known dollars count. A second line gives the month before: `- last month: $74.15`, with
+  `at least` in the same case, or `- last month: none` when it has no eval session. With no eval
+  session in any month the section is left out.
 
 A section with nothing to show is left out, except Experiment results, which always shows.
 
@@ -4061,7 +4086,7 @@ its name.
 - `subagent-note`: the SubagentStart hook: print the plugin read rule as context for the subagent
 - `calibrate plan|effort|declare|fix|verify|decide|close|merge|drop|usage`: plan, declare, fix and verify experiments for the weekly review
 - `ticket show|gate|set-status|built|result|open|reviewed|verified|green|red|proof|amend|adhoc`: read and edit .anomaly tickets: the one writer of ticket lines
-- `ports`: print the adapter of every port, the repo-layer commands, the model roles, the user stops, the MR size budget and the ticket limit
+- `ports`: print the adapter of every port, the repo-layer commands, the model roles, the user stops, the MR size budget, the ticket limit and the eval cap
 - `host install`: install host-ready skills and agents for an AI runtime host
 - `profile set|explain`: write the profile one key at a time, or explain a key
 - `bench score|facts|replay|run|skill`: score a reviewer or reader agent against a bench fixture, or replay frozen tickets headless under a plugin snapshot, or run plugin sets or a user fixture headless, or run skill eval cases with and without the plugin

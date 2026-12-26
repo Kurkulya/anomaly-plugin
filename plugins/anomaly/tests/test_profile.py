@@ -524,7 +524,7 @@ class ProfileExplainTest(unittest.TestCase):
     def test_values_and_format_labels_print_for_the_keys_d26_lists_and_no_other(self):
         """AC-9 (D-26)."""
         values = {'mr_tool': 'gh or glab', 'prompt_excerpts': 'on or off', 'session_names': 'on or off',
-                  'finding_text': 'on or off'}
+                  'finding_text': 'on or off', 'eval_month_usd': 'a positive whole number'}
         values_only = ('default_host', 'mr_lines')
         per_line = ('implementers', 'test_writers', 'conventions', 'models', 'models.claude', 'models.antigravity',
                     'models.codex', 'models.cursor', 'models.generic', 'user_stops')
@@ -534,6 +534,7 @@ class ProfileExplainTest(unittest.TestCase):
                 lines = self.card(key)
                 self.assertIn(values[key], self.label_line(lines, 'Values:'))
                 self.assertFalse([line for line in lines if line.startswith('Format:')])
+        self.assertIn('75', self.label_line(self.card('eval_month_usd'), 'Default:'))
         for key in values_only:
             with self.subTest(key=key):
                 self.label_line(self.card(key), 'Values:')
@@ -763,7 +764,7 @@ class ProfileExplainTest(unittest.TestCase):
         rows = self.rows(lines, profile.OPTIONAL_KEYS)
         self.assertCellsInOrder(lines[1], '', ['key', 'meaning', 'now', 'default'])
         self.assertTrue(lines[1].rstrip().endswith('default'), 'default is the last header word')
-        self.assertEqual(len(rows), 24)
+        self.assertEqual(len(rows), 25)
         now = {'build_skills': 'none', 'mr_lines': '900', 'models.claude': 'explore: sonnet; build: opus'}
         for key, row in rows.items():
             with self.subTest(key=key):
@@ -773,6 +774,8 @@ class ProfileExplainTest(unittest.TestCase):
         self.assertEqual(profile.KEY_CARDS['mr_lines'].default, '1500')
         self.assertIn('parallel_tickets', rows)
         self.assertEqual(profile.KEY_CARDS['parallel_tickets'].default, '4')
+        self.assertIn('eval_month_usd', rows)
+        self.assertEqual(profile.KEY_CARDS['eval_month_usd'].default, '75')
         self.assertNotIn('suggestion', '\n'.join(lines).lower())
         self.assertFalse([key for key in profile.PROFILE_KEYS if key in rows], 'no required key row')
 
@@ -795,6 +798,7 @@ class ProfileSetRefusalsTest(unittest.TestCase):
             before = (home / 'profile.md').read_bytes()
             for key, value in (('mr_lines', 'abc'), ('models', 'explore: x huge'), ('user_stops', 'foo: maybe'),
                                ('parallel_tickets', '0'), ('parallel_tickets', 'abc'),
+                               ('eval_month_usd', '0'), ('eval_month_usd', '12.5'), ('eval_month_usd', 'abc'),
                                ('models.antigravity', 'explore: sonnet medium'), ('models.codex', 'explore: bad effort level'),
                                ('default_host', 'unknown-ai'), ('mr_tool', '""'), ('mr_tool', '"   "'), ('mr_tool', '"<glab or gh>"'),
                                ('tracker', '---'), ('tracker', '# note'), ('implementers', 'a: b\n---')):
@@ -805,7 +809,7 @@ class ProfileSetRefusalsTest(unittest.TestCase):
                     self.assertEqual((home / 'profile.md').read_bytes(), before)
             for key, value in (('mr_lines', '900'), ('models', 'explore: sonnet high'),
                                ('models.antigravity', 'explore: flash'), ('default_host', 'antigravity'),
-                               ('user_stops', 'context_stop: ask')):
+                               ('user_stops', 'context_stop: ask'), ('eval_month_usd', '120')):
                 with self.subTest(key=key, value=value):
                     self.assertEqual(run_cli('profile', 'set', key, value, '--home', tmp)[0], 0)
 

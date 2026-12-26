@@ -31,6 +31,7 @@ SECTIONS = (
     ('trends', 'experiment_results_section'),
     ('trends', 'reverted_section'),
     ('worklog', 'per_ticket_section'),
+    ('eval_spend', 'eval_spend_section'),
     ('index', 'digest_section'),
     ('assess', 'digest_section'),
     ('flags', 'plugin_repo_notice'),

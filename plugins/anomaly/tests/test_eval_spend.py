@@ -94,6 +94,7 @@ class EvalSpendSectionTest(DigestCase):
         others = ('/w', '/tmp/anomaly-bench-notes', '/tmp/anomaly-bench-abcdefghi', '/tmp/anomaly-bench-ABCD1234',
                   '/tmp/anomaly-replay-abcd-123', '/tmp/my-anomaly-bench-abcd1234')
         rows = [session(f'x{number}', folder, 5.0) for number, folder in enumerate(others)]
+        rows += [session('no-start', RUN, 5.0, first_ts=None), session('no-folder', None, 5.0)]
         self.assertEqual(self.section(rows), [])
         self.assertEqual(self.section(rows + [session('r', RUN, 1.0)])[1:],
                          ['- $1.00 of $75.00 (1%) · bench run 1.00', '- last month: none'])

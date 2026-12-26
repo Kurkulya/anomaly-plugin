@@ -56,6 +56,7 @@ COMMIT_BLOCK = re.compile(r'^```\n(.*?)\n```$', re.M | re.S)
 SPEC_MODES = ('ticket', 'cumulative')        # the modes whose prompt names the spec and ticket files of the scratch repository
 SPEC_FILE = re.compile(r'specs/[^/]+/spec\.md|tickets/[^/]+\.md')
 AGENT_NAME = re.compile(r'[\w-]+')           # an agent name is one file name: `agents/<name>.md`
+BASE_KEYS = ('set', 'agent', 'mode', 'fixture_sha', 'prompt_sha')   # equal in a call and in the base of its compare
 
 COMMON = ('Main checkout: {scratch}\n'
           'Return every answer through your host hand-back tool if available, else as your final message.')
@@ -344,9 +345,8 @@ def job_plan(name, *, host, runner, plugin=None, home, models, mode=None, model=
         old_sha = file_sha(old_file)
         if old_sha == file_sha(agent_file):
             raise RecordError(f'bench run: --before: {old_file} is the same as {agent_file}')
-        base = base_call(files.load_lines(Path(home) / BENCH_RUNS_FILE),
-                         {'set': label, 'agent': agent, 'mode': mode, 'fixture_sha': folder_sha(folder),
-                          'prompt_sha': prompt_sha(mode), 'agent_sha': old_sha})
+        same = dict(zip(BASE_KEYS, (label, agent, mode, folder_sha(folder), prompt_sha(mode))))
+        base = base_call(files.load_lines(Path(home) / BENCH_RUNS_FILE), {**same, 'agent_sha': old_sha})
         if base is None:
             flag = '--holdout' if fixture_dir is None else '--fixture'
             raise RecordError(f'bench run: --before: no clean call of {label} with the agent file in {before}; '
@@ -419,20 +419,19 @@ def looks_line(history, stamp):
 
 def compare_with_last(fixture, history, stamp, rows):
     """(the `vs last` line, the lost ids or None) of the written `rows` of this call against `history`: the base is
-    the uncapped call of the same set, agent, mode, fixture_sha and prompt_sha with the greatest call key."""
-    uncapped = clean_calls(
-        past for past in history if all(past.get(key) == stamp[key] for key in ('set', 'agent', 'mode')))
-    same = [key for key, group in uncapped.items()
-            if group[0].get('fixture_sha') == stamp['fixture_sha'] and group[0].get('prompt_sha') == stamp['prompt_sha']]
-    if not same:
+    that of base_call for the BASE_KEYS values of `stamp`."""
+    base = base_call(history, {key: stamp[key] for key in BASE_KEYS})
+    if base is None:
+        uncapped = clean_calls(
+            past for past in history if all(past.get(key) == stamp[key] for key in BASE_KEYS[:3]))
         if not uncapped:
             return f'vs last: none (first row for {stamp["set"]}, {stamp["agent"]})', None
         latest = max(uncapped, key=call_time)
         word = 'fixture' if uncapped[latest][0].get('fixture_sha') != stamp['fixture_sha'] else 'prompt'
         return f'vs last: none ({word} changed since {latest[:10]}; no compare)', None
-    base = max(same, key=call_time)
-    lost, gained = changed_ids(fixture, uncapped[base], rows)
-    return (f'vs last {base_words(base, uncapped[base][0], stamp["model"])}: lost {" ".join(lost) or "none"}, '
+    call, base_rows = base
+    lost, gained = changed_ids(fixture, base_rows, rows)
+    return (f'vs last {base_words(call, base_rows[0], stamp["model"])}: lost {" ".join(lost) or "none"}, '
             f'gained {" ".join(gained) or "none"}{verdict_words(lost)}'), lost
 
 

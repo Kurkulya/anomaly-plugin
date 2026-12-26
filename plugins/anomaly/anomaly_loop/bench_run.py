@@ -36,6 +36,7 @@ SETS = {                                     # set name -> (folder under tests/b
 }
 HOLDOUT_SETS = {                             # the same row shape, for the sets kept apart from SETS
     'holdout-code': ('holdout/code', 'code'),
+    'holdout-security': ('holdout/security', 'security'),
 }
 FOLDER_MODES = {'plan/spec': 'spec', 'plan/tickets': 'tickets', 'feature/rules': 'rules',
                 'feature/cumulative': 'cumulative', 'docs': 'docs'}   # every other folder is ticket mode

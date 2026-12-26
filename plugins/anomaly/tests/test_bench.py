@@ -1,7 +1,7 @@
 """`bench score`: the seeded-defect benchmark scorer, through the CLI in-process (seam 1), over small
 synthetic defect lists and over the real fixtures under tests/bench/. A second group checks the
 fixtures themselves: every planted place points at real text, the windows do not overlap, the
-security and holdout code fixtures hold no credential."""
+security and holdout fixtures hold no credential."""
 import ast
 import contextlib
 import importlib
@@ -33,6 +33,7 @@ FIXTURES = (   # (name, defect list, planted defects, decoys)
     ('plan spec', BENCH / 'plan' / 'spec' / 'defects.json', 10, 4),
     ('plan tickets', BENCH / 'plan' / 'tickets' / 'defects.json', 10, 4),
     ('holdout-code', BENCH / 'holdout' / 'code' / 'defects.json', 6, 2),
+    ('holdout-security', BENCH / 'holdout' / 'security' / 'defects.json', 10, 3),
 )
 PLAN_SETS = {'plan spec': 'adr', 'plan tickets': 'tickets'}   # plan fixture name -> its extra folder under unit/
 
@@ -796,6 +797,7 @@ class FixtureShapeTest(unittest.TestCase):
         tables = {**bench_run.SETS, **bench_run.HOLDOUT_SETS}
         self.assertEqual(set(answers), set(tables) - {'docs'})
         self.assertIn('holdout-code', answers)
+        self.assertIn('holdout-security', answers)
         for name, entry in answers.items():
             with self.subTest(name):
                 planted = self.spec(BENCH / tables[name][0] / 'defects.json')['defects']
@@ -819,11 +821,16 @@ class FixtureShapeTest(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(bench.load_fixture(path).name, name)
 
-    def test_the_holdout_code_list_is_marked_holdout_and_numbers_its_items(self):
-        fixture = bench.load_fixture(BENCH / 'holdout' / 'code' / 'defects.json')
-        self.assertIs(fixture.holdout, True)
-        self.assertEqual(sorted(item.id for item in fixture.defects), [f'HC-D{number}' for number in range(1, 7)])
-        self.assertEqual(sorted(item.id for item in fixture.decoys), ['HC-X1', 'HC-X2'])
+    def test_each_holdout_list_is_marked_holdout_and_numbers_its_items(self):
+        for name, folder, prefix, planted, decoys in (('holdout-code', 'code', 'HC', 6, 2),
+                                                      ('holdout-security', 'security', 'HS', 10, 3)):
+            with self.subTest(name):
+                fixture = bench.load_fixture(BENCH / 'holdout' / folder / 'defects.json')
+                self.assertIs(fixture.holdout, True)
+                self.assertEqual(sorted(item.id for item in fixture.defects),
+                                 sorted(f'{prefix}-D{number}' for number in range(1, planted + 1)))
+                self.assertEqual(sorted(item.id for item in fixture.decoys),
+                                 [f'{prefix}-X{number}' for number in range(1, decoys + 1)])
 
     def test_every_planted_place_points_at_real_non_blank_text_of_the_reviewed_files(self):
         for name, path, _, _ in FIXTURES:
@@ -931,7 +938,7 @@ class FixtureShapeTest(unittest.TestCase):
             for item in self.spec(path)['defects']:
                 with self.subTest(name=name, item=item['id']):
                     self.assertTrue(item.get('places') or item.get('rule'))
-                    if name == 'security':
+                    if name in ('security', 'holdout-security'):
                         for label in [item['category']] if isinstance(item['category'], str) else item['category']:
                             self.assertIn(label, [known for known, _ in constants.OWASP_2021])
 
@@ -945,10 +952,10 @@ class FixtureShapeTest(unittest.TestCase):
             with self.subTest(path=path.relative_to(BENCH).as_posix()):
                 compile(path.read_text(encoding='utf-8'), str(path), 'exec')
 
-    def test_the_security_and_holdout_code_fixtures_hold_no_credential_key_token_or_password(self):
+    def test_the_security_and_holdout_fixtures_hold_no_credential_key_token_or_password(self):
         pattern = re.compile(r'(?i)pass(?:word|wd)|secret|token|api[_-]?key|private[_ -]?key|credential'
                              r'|-----BEGIN|AKIA[0-9A-Z]{8,}|[A-Za-z0-9+/=_-]{32,}')
-        for root in (BENCH / 'security', BENCH / 'holdout' / 'code'):
+        for root in (BENCH / 'security', BENCH / 'holdout' / 'code', BENCH / 'holdout' / 'security'):
             files = sorted(path for path in root.rglob('*') if path.is_file())
             with self.subTest(root=root.relative_to(BENCH).as_posix()):
                 self.assertTrue(files, 'no file to read')
@@ -1214,12 +1221,20 @@ class FixtureShapeTest(unittest.TestCase):
                 self.assertEqual(sorted(planted - wanted), [], 'a planted class the map lacks')
                 self.assertEqual(sorted((mapped | excluded[lens]) - {'data scope'} - keys[lens]), [],
                                  'a map key or an exclusion that no agent check has')
-        with self.subTest(lens='holdout-code'):
-            held = ['correctness', 'resources', 'performance', 'types and contracts', 'missing test', 'design smell']
-            known = {name for names in class_map['code'].values() for name in names}
-            self.assertEqual(sorted(set(held) - known), [], 'a holdout class the map lacks')
-            planted = [item.get('class', '') for item in self.spec(BENCH / 'holdout' / 'code' / 'defects.json')['defects']]
-            self.assertEqual(sorted(planted), sorted(held), 'each holdout class is planted once')
+        holdout_classes = {
+            'code': ['correctness', 'resources', 'performance', 'types and contracts', 'missing test', 'design smell'],
+            'security': ['A01 broken access control', 'A02 cryptographic failures', 'A03 injection',
+                         'A04 insecure design', 'A05 security misconfiguration',
+                         'A06 vulnerable and outdated components', 'A07 identification and authentication failures',
+                         'A08 software and data integrity failures', 'A09 security logging and monitoring failures',
+                         'database safety']}
+        for lens, held in holdout_classes.items():
+            with self.subTest(lens=f'holdout-{lens}'):
+                known = {name for names in class_map[lens].values() for name in names}
+                self.assertEqual(sorted(set(held) - known), [], 'a holdout class the map lacks')
+                spec = self.spec(BENCH / 'holdout' / lens / 'defects.json')
+                planted = [item.get('class', '') for item in spec['defects']]
+                self.assertEqual(sorted(planted), sorted(held), 'each holdout class is planted once')
 
     def test_the_security_class_5_plant_is_an_a01_defect_in_a_sql_migration_of_the_change(self):
         spec = self.spec(BENCH / 'security' / 'defects.json')

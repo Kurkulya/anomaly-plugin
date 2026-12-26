@@ -1,7 +1,7 @@
 import unittest
 from datetime import date
 
-from dome import bookings, roster
+from dome import bookings, events, roster
 
 TODAY = date(2026, 5, 1)
 
@@ -25,3 +25,32 @@ class BookingsTest(unittest.TestCase):
         bookings.book('Caro', date(2026, 5, 7), 'south', TODAY)
         bookings.cancel(date(2026, 5, 7), 'south')
         self.assertIsNone(bookings.holder(date(2026, 5, 7), 'south'))
+
+    def test_a_past_night_is_refused(self):
+        roster.add_member('Rosa', date(2026, 1, 1))
+        with self.assertRaises(ValueError):
+            bookings.book('Rosa', date(2026, 4, 30), 'north', TODAY)
+
+    def test_an_unknown_name_is_refused(self):
+        with self.assertRaises(ValueError):
+            bookings.book('Nobody', date(2026, 5, 8), 'north', TODAY)
+
+    def test_a_free_night_stays_quiet(self):
+        seen = []
+        events.subscribe(seen.append)
+        self.addCleanup(events.unsubscribe, seen.append)
+        bookings.cancel(date(2026, 5, 9), 'north')
+        self.assertEqual(seen, [])
+
+    def test_a_night_sorts_by_telescope(self):
+        roster.add_member('Pia', date(2026, 1, 1))
+        roster.add_member('Quin', date(2026, 1, 1))
+        bookings.book('Pia', date(2026, 5, 10), 'west', TODAY)
+        bookings.book('Quin', date(2026, 5, 10), 'east', TODAY)
+        self.assertEqual(bookings.on_night(date(2026, 5, 10)), [('east', 'Quin'), ('west', 'Pia')])
+
+    def test_a_later_join_holds_one(self):
+        roster.add_member('Sami', date(2027, 1, 1))
+        bookings.book('Sami', date(2026, 5, 11), 'north', TODAY)
+        with self.assertRaises(ValueError):
+            bookings.book('Sami', date(2026, 5, 12), 'north', TODAY)

@@ -16,7 +16,7 @@ def waiting(night, telescope):
 
 
 def withdraw(name):
-    """Take `name` off every waiting list; a list that gets empty is dropped."""
+    """Take `name` off every waiting list."""
     for key, names in list(_WAITING.items()):
         if name in names:
             names.remove(name)

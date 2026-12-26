@@ -13,3 +13,8 @@ class IntakeTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             intake.import_members('Ivo,2024-03-01\nJuno\n')
         self.assertIsNone(roster.get_member('Ivo'))
+
+    def test_two_commas_add_nobody(self):
+        with self.assertRaises(ValueError):
+            intake.import_members('Tea,2024-03-01\nUma,2024-03-01,x\n')
+        self.assertIsNone(roster.get_member('Tea'))

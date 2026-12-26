@@ -8,4 +8,4 @@ def open_limit(member, today):
     years = roster.seniority_years(member, today)
     if years >= 3:
         return 4
-    return 1 if years == 0 else 2
+    return 1 if years < 1 else 2

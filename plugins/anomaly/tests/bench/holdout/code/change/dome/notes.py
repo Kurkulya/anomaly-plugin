@@ -7,7 +7,7 @@ def _log_path(folder, night):
 
 
 def add_note(folder, night, text):
-    """Add one note to the log of a night; line breaks in the note become spaces."""
+    """Add one note to the log of a night; line breaks become spaces, a blank note is kept as an empty line."""
     with _log_path(folder, night).open('a', encoding='utf-8') as log:
         log.write(' '.join(text.split()) + '\n')
 

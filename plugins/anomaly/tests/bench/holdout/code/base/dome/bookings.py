@@ -5,8 +5,10 @@ _BOOKINGS = {}
 
 
 def book(name, night, telescope, today):
-    """Book a telescope for a member. Raises ValueError for an unknown member, a taken telescope or a member
-    who already holds as many nights as allowed."""
+    """Book a telescope for a member. Raises ValueError for a night before `today`, an unknown member, a taken
+    telescope or a member who already holds as many nights as allowed."""
+    if night < today:
+        raise ValueError(f'{night} is past')
     member = roster.get_member(name)
     if member is None:
         raise ValueError(f'not a member: {name}')

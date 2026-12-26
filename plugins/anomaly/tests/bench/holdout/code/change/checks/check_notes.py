@@ -15,3 +15,8 @@ class NotesTest(unittest.TestCase):
     def test_a_quiet_night_has_no_notes(self):
         with tempfile.TemporaryDirectory() as folder:
             self.assertEqual(notes.read_notes(folder, date(2026, 8, 2)), [])
+
+    def test_a_blank_note_is_kept(self):
+        with tempfile.TemporaryDirectory() as folder:
+            notes.add_note(folder, date(2026, 8, 3), ' \n ')
+            self.assertEqual(notes.read_notes(folder, date(2026, 8, 3)), [''])

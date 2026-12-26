@@ -79,6 +79,11 @@ def mode_of(folder):
     return FOLDER_MODES.get(folder, 'ticket')
 
 
+def listed_sets():
+    """Every set name in table order, a holdout set's with the flag it needs."""
+    return [*SETS, *(f'{name} (needs --holdout)' for name in HOLDOUT_SETS)]
+
+
 def load_answers(source, fixture):
     """Defect id -> its accepted causes, from ANSWER_FILE, when `source` is the defect list of a set of the plugin
     (SETS or HOLDOUT_SETS) that has an entry there; else None. An entry that does not fit `fixture` raises RecordError."""
@@ -300,7 +305,7 @@ def job_plan(name, *, host, runner, plugin=None, home, models, mode=None, model=
         raise RecordError(f'bench run: no headless runner for host {host}; run the set by hand (docs/reference.md)')
     sets = {**SETS, **HOLDOUT_SETS}
     if fixture_dir is None and name not in sets:
-        raise RecordError(f'bench run: unknown set {name}; the sets are: {", ".join(SETS)}')
+        raise RecordError(f'bench run: unknown set {name}; the sets are: {", ".join(listed_sets())}')
     if mode is not None and mode not in MODES:
         raise RecordError(f'bench run: unknown mode {mode}; the modes are: {", ".join(MODES)}')
     if not 1 <= runs <= BENCH_MAX_RUNS:
@@ -567,10 +572,8 @@ def run_command(args, environ):
     if args.before is not None and not chosen:
         raise RecordError('bench run: --before needs a set name, --fixture or --holdout')
     if not chosen:
-        for name in SETS:
-            print(name)
-        for name in HOLDOUT_SETS:
-            print(f'{name} (needs --holdout)')
+        for line in listed_sets():
+            print(line)
         return 0
     resolution = ports.checked(ports.resolve(paths.resolve_home(args.home, environ), host=args.host, environ=environ))
     home = resolution.home

@@ -434,8 +434,8 @@ class RefusalTest(RunCase):
     def test_an_unknown_set_is_refused_with_the_list_of_sets(self):
         runner = FakeRunner()
         message = self.refused('nope', runner, 'nope')
-        for name in SETS:
-            self.assertIn(name, message)
+        listed = [*SETS, 'holdout-code (needs --holdout)', 'holdout-security (needs --holdout)']
+        self.assertIn(f'the sets are: {", ".join(listed)}', message)
         self.assertEqual(list(self.scratch_root.iterdir()), [])
 
     def test_an_answer_list_that_does_not_fit_the_set_is_refused_before_any_run(self):

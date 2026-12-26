@@ -206,10 +206,10 @@ def folder_sha(folder):
     nested = [found.parent for found in folder.rglob('defects.json')
               if found.parent != folder and has_set_layout(found.parent)]
     digest = hashlib.sha256()
-    files = {path.relative_to(folder).as_posix(): path for path in folder.rglob('*')
-             if path.is_file() and not any(parent in nested for parent in path.parents)}
-    for name in sorted(files, key=lambda name: (name.lower().split('/'), name)):
-        data = files[name].read_bytes()
+    by_name = {path.relative_to(folder).as_posix(): path for path in folder.rglob('*')
+               if path.is_file() and not any(parent in nested for parent in path.parents)}
+    for name in sorted(by_name, key=lambda name: (name.lower().split('/'), name)):
+        data = by_name[name].read_bytes()
         digest.update(f'{name}\0{len(data)}\0'.encode('utf-8') + data)
     return digest.hexdigest()
 

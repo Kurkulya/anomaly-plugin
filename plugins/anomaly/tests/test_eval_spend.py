@@ -210,6 +210,36 @@ class CheckCapTest(unittest.TestCase):
         self.assertIn('the eval cap of December 2026 is used up', refused or '')
         self.assertEqual(err, '')
 
+    def refreshed_with(self, unreadable):
+        """A refresh of the metrics that could not read `unreadable` sessions."""
+        result = {'unreadable': [(f'broken{number}', 'ValueError') for number in range(unreadable)]}
+        return mock.patch.object(metrics, 'refresh', return_value=(result, None, None))
+
+    def test_a_call_that_goes_on_says_on_one_line_why_the_amount_can_be_too_low(self):
+        unpriced = [spend_row(None, 'u1'), spend_row(1.0, 'u2', unpriced=1)]
+        for unreadable, rows, gaps in (
+                (2, [spend_row(1.0)], '2 sessions not readable'),
+                (1, [spend_row(1.0)], '1 session not readable'),
+                (0, unpriced, '2 runs without a price'),
+                (2, unpriced[:1], '2 sessions not readable, 1 run without a price'),
+                (0, [spend_row(1.0), spend_row(None, 'old', day='2026-11-30')], None)):
+            with self.subTest(gaps=gaps):
+                write_metrics_rows(self.home, rows)
+                line = f'eval spend: {gaps}; the amount can be too low\n' if gaps else ''
+                with self.refreshed_with(unreadable):
+                    self.assertEqual(self.check(), (None, line))
+
+    def test_a_refused_call_does_not_say_that_the_amount_can_be_too_low(self):
+        write_metrics_rows(self.home, [spend_row(82.40), spend_row(None, 'unpriced')])
+        with self.refreshed_with(2):
+            self.assertEqual(self.check(), (refusal('bench run', 'at least $82.40'), ''))
+
+    def test_after_a_failed_refresh_a_missing_price_is_still_said_on_its_own_line(self):
+        write_metrics_rows(self.home, [spend_row(None, 'unpriced')])
+        self.assertEqual(self.check(projects=self.root / 'none'), (None, (
+            'eval spend: not refreshed (the transcript folder is missing); using the last known numbers\n'
+            'eval spend: 1 run without a price; the amount can be too low\n')))
+
     def assert_old_rows_judged(self, reason, **check):
         line = f'eval spend: not refreshed ({reason}); using the last known numbers\n'
         for dollars, refused in ((82.40, refusal('bench run', '$82.40')), (1.0, None)):

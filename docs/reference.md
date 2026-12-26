@@ -317,6 +317,15 @@ the check goes on with the rows it has. The reason is `another run holds the met
 the check, but a refused `eval_month_usd` value still stops the call. The dollars are list prices and
 not a bill, and two calls started at the same time can both pass the check.
 
+When a call goes on after the check, and the refresh could not read a session, or an eval session of
+this month has no full price, standard error gets one line with one of these three shapes:
+
+```
+eval spend: 2 sessions not readable; the amount can be too low
+eval spend: 2 runs without a price; the amount can be too low
+eval spend: 2 sessions not readable, 1 run without a price; the amount can be too low
+```
+
 **Repo layer.** The commands `verify` (the full verify), `e2e`, `install` and `codegen` run from
 the repository root. `hook_path` is not a command: it is a folder relative to the repository
 root (for example a folder of hook shims), which `build` passes as

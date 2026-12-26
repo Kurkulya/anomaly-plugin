@@ -64,20 +64,22 @@ def reached(spend, cap):
 
 def check_cap(command, *, home, data, host_name, now, over_cap, environ):
     """The check of the bench command `command` against the eval cap of the profile in `home`: RecordError when
-    that profile value is refused, and when the eval spend of the month of `now` is at or above the cap. The
+    that profile value is refused, and when the eval spend of the month of `now` reaches the cap (`reached`). The
     metrics of `home` are first refreshed from the transcripts of `host_name`; when that fails, one line on
-    standard error says why and the known rows are checked. `data` is the data option as paths.resolve_data takes
-    it: a folder, or None for the default; a folder it refuses is one such failure. With `over_cap` only the
-    profile value is checked."""
+    standard error says why and the known rows are checked. A call that may go on says on one more such line
+    when the refresh could not read a session or a session of the month has no full price. `data` is the data
+    option as paths.resolve_data takes it: a folder, or None for the default; a folder it refuses is one such
+    failure of the refresh. With `over_cap` only the profile value is checked."""
     loaded = profile.load_profile(home)
     setting, problems = ports.resolve_eval_month_usd(loaded.values)
     if problems:
         raise RecordError('; '.join(problems))
     if over_cap:
         return
+    result = None
     try:
-        reason = metrics.refresh(home, paths.resolve_data(data, environ, home), hosts.get_host(host_name),
-                                 paths.resolve_projects(None, environ), loaded, now=now)[1]
+        result, reason, _ = metrics.refresh(home, paths.resolve_data(data, environ, home), hosts.get_host(host_name),
+                                            paths.resolve_projects(None, environ), loaded, now=now)
     except Exception as error:   # broad on purpose: no error of the refresh may stop the check of the known rows
         reason = str(error)
     if reason is not None:
@@ -88,6 +90,12 @@ def check_cap(command, *, home, data, host_name, now, over_cap, environ):
     if reached(spend, cap):
         raise RecordError(f'{command}: the eval cap of {now:%B %Y} is used up ({dollars_text(spend)} of ${cap:,.2f}); '
                           'add --over-cap to run anyway')
+    unreadable = result['unreadable'] if result else []
+    gaps = [f'{plural(len(unreadable), "session")} not readable'] if unreadable else []
+    if spend.unpriced:
+        gaps.append(f'{plural(spend.unpriced, "run")} without a price')
+    if gaps:
+        print(f'eval spend: {", ".join(gaps)}; the amount can be too low', file=sys.stderr)
 
 
 def eval_spend_section(context):

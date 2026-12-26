@@ -14,7 +14,7 @@ import subprocess
 import tempfile
 import types
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from unittest import mock
 
 from anomaly_loop import bench, cli, paths
@@ -64,6 +64,29 @@ def names_reachable(prompt):
         if path.is_dir():
             names.update(child.name for child in path.iterdir())
     return names
+
+
+class LinuxOrder(type(Path())):
+    """A path that sorts as on Linux, on every system."""
+
+    def __lt__(self, other):
+        return PurePosixPath(self.as_posix()) < PurePosixPath(other.as_posix())
+
+
+class WindowsOrder(type(Path())):
+    """A path that sorts as on Windows, on every system."""
+
+    def __lt__(self, other):
+        return PureWindowsPath(self.as_posix()) < PureWindowsPath(other.as_posix())
+
+
+def sha_in_order(folder, names):
+    """The `folder_sha` digest of these files of `folder`, read in this order."""
+    digest = hashlib.sha256()
+    for name in names:
+        data = (folder / name).read_bytes()
+        digest.update(f'{name}\0{len(data)}\0'.encode('utf-8') + data)
+    return digest.hexdigest()
 
 
 class FakeRunner:
@@ -660,6 +683,33 @@ class HistoryRowTest(RunCase):
         inside.write_bytes(b'[ ]')
         self.run_set('code', FakeRunner(), bench_dir=folder)
         self.assertNotEqual(self.rows()[0]['fixture_sha'], self.rows()[1]['fixture_sha'])
+
+    def test_fixture_sha_is_the_same_with_windows_and_with_linux_path_order(self):
+        folder = self.root / 'set'
+        names = ('a/rules.md', 'a-b/rules.md', 'docs/rules.md', 'README.md')   # part by part, letter case ignored
+        for name in names:
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (folder / name).write_bytes(name.encode('utf-8'))
+        expected = sha_in_order(folder, names)
+        self.assertEqual([bench_run().folder_sha(kind(folder)) for kind in (WindowsOrder, LinuxOrder)],
+                         [expected, expected])
+
+    def test_fixture_sha_reads_two_names_that_differ_only_in_case_in_one_order(self):
+        folder = self.root / 'set'
+        folder.mkdir()
+        names = ('B.md', 'b.md')
+        for name in names:
+            (folder / name).write_bytes(name.encode('utf-8'))
+        if len(list(folder.iterdir())) < len(names):
+            self.skipTest('the file system cannot hold two names that differ only in case')
+        expected = sha_in_order(folder, names)
+        for reverse in (False, True):
+            class Listed(WindowsOrder):
+                def rglob(self, pattern):
+                    return sorted(super().rglob(pattern), key=str, reverse=reverse)
+
+            with self.subTest(reverse=reverse):
+                self.assertEqual(bench_run().folder_sha(Listed(folder)), expected)
 
     def test_usd_is_the_list_price_dollars_of_the_run_session_transcript(self):
         projects = self.root / 'projects'

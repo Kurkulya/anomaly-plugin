@@ -1075,11 +1075,11 @@ computed from files, at no model cost:
   the neighbour month.
   `- $82.40 of $75.00 (110%), over the cap · bench run 61.11 · bench skill 9.77 · bench replay
   11.52`: `over the cap` shows when the amount, rounded to two decimals, is equal to the cap or above
-  it, and a command with no session this month is left out of the split. When a session has no dollars or a call without a
-  price, the amount starts with `at least`, the line ends with ` · 2 runs without a price`, and the
-  known dollars count. A second line gives the month before: `- last month: $74.15`, with
-  `at least` in the same case, or `- last month: none` when it has no eval session. With no eval
-  session in any month the section is left out.
+  it, and a command with no session this month is left out of the split. When a session has no
+  dollars or a call without a price, the amount starts with `at least`, the line ends with
+  ` · 2 runs without a price`, and the known dollars count. A second line gives the month before:
+  `- last month: $74.15`, with `at least` in the same case, or `- last month: none` when it has no
+  eval session. With no eval session in any month the section is left out.
 
 A section with nothing to show is left out, except Experiment results, which always shows.
 

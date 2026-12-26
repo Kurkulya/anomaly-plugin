@@ -1172,7 +1172,7 @@ class ForStageTest(PortsCase):
     -> the port names and model-role names that stage uses (a tuple per stage, empty when it uses none)."""
 
     NOT_MENTIONS = {   # stage -> {backticked known name that is not a port or role mention: why}
-        'observe': {'review': 'the skill anomaly:review, not the model role (observe/SKILL.md:174)'},
+        'observe': {'review': 'the skill anomaly:review, not the model role (observe/SKILL.md:178)'},
         'review': {'implement': 'a ticket Model: value in plan-tickets.md, not a model role the stage uses',
                    'implement_wide': 'a ticket Model: value in plan-tickets.md, not a model role the stage uses'},
         'explore': {'explore': 'the worklog stage name, not the model role (explore/SKILL.md:46)'},

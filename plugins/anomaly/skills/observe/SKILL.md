@@ -47,7 +47,7 @@ through standard input or a heredoc. Every key is optional:
     "signature": "slow-check-runs-twice", "text": "what happened in this session, one line",
     "session": "<session id>", "repo": "<repository folder name>",
     "kind": "problem", "category": "automated-checks", "target": "scripts/check.sh",
-    "scope": "repo:demo", "impact": 2,
+    "scope": "repo:demo", "impact": 2, "effort": "M",
     "summary": "the problem or the win, one short paragraph, one line",
     "fix": "the proposed fix, one line (problems only)"
   }],
@@ -56,10 +56,12 @@ through standard input or a heredoc. Every key is optional:
 }
 ```
 
-- For a signature that already exists, only `signature`, `text`, `session`, `repo` and `impact`
-  matter. The script adds the sighting and keeps the anomaly's own text. For a new one it needs
-  `signature`, `kind`, `category`, `scope`, `impact`, `summary`, and `fix` when it is a problem
-  (`target` may stay empty). `summary` and `fix` are one line each.
+- For a signature that already exists, only `signature`, `text`, `session`, `repo`, `impact` and
+  `effort` matter. The script adds the sighting and keeps the anomaly's own text; `effort` fills
+  a blank stored one and never changes a stored one. For a new one it needs
+  `signature`, `kind`, `category`, `scope`, `impact`, `summary`, and `fix` and `effort` when it
+  is a problem (`target` may stay empty). A win takes no `effort`. `summary` and `fix` are one
+  line each.
 - Use the current session id from `SessionStart` or the host environment. If none is set, ask
   the user for a session id before building the file name; never invent one.
 - `repo`, `session` and every `lens` name are single words (letters, digits and `. _ : -`), no
@@ -134,12 +136,14 @@ script refuses a text, reword it and run again (auto mode: drop it); do not try 
      process it is about; may stay empty), `scope` (`global`, `repo:<name>` or `plugin:<name>`)
    - `impact`: 1 wasted tokens or a little time, 2 real lost time or a wrong turn, 3 wrong output
      shipped or work blocked; for a win, how much it saved
+   - `effort` (problems only): `S` an hour or less, `M` a session, `L` more
    - Match against the `list` output by root cause. The same cause counts as a match however
      differently it is worded. A match uses the existing signature and shows `matches (n seen)`;
      otherwise it is `new`. An existing match that is `fixed` or `stale` will reopen, and a `wontfix` keeps
      its status; the script tells you both.
 9. Show **one table** and ask **one question**. Columns, in this order: signature, kind,
-   category, target, scope, impact, `new` or `matches (n seen)`. Mark a "both" row with
+   category, target, scope, impact, effort, `new` or `matches (n seen)`. A win shows `-` as its
+   effort. Mark a "both" row with
    `+ memory` after the signature. A memory-only lesson is a row whose signature cell reads
    `(memory) <short name>`, with `-` in the other cells and `memory only` in the last. Under the
    table add one line for the lens stats (see below) when there are any; they are recorded with

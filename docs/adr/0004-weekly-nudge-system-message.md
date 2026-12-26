@@ -40,3 +40,5 @@ If the first live run misbehaves, or Claude Code changes how `SessionStart` outp
 
 Commits aae220f, 9628f7d, c2fe731. Design spec AC-32 (kept outside git, in
 `.scratch/anomaly-loop/spec.md`).
+
+Amended 2026-12-26: ADR-0116 adds a part to the weekly message. When the open problems are over the backlog limit, the message starts with that count, and this alone is enough for a message.

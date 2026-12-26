@@ -17,7 +17,7 @@ CHURN_MIN_COMMITS = 3                # needs-rework: this many commits ...
 CHURN_WINDOW_DAYS = 28               # ... within this many days
 REWORK_MIN_OPEN_PROBLEMS = 3         # needs-rework: or this many open or reopened problems about one target
 CHURN_GRACE_DAYS = 14                # targets created or rewritten this recently are exempt
-STALE_DAYS = 21                      # one-sighting problems older than this are offered as stale (ADR-0032)
+STALE_DAYS = 21                      # one-sighting problems quiet for longer are offered as stale (ADR-0032)
 UNUSED_DAYS = 56                     # a plugin skill unused this long is proposed for removal
 TREND_WINDOW_DAYS = 14               # digest trends: last window against the one before
 EXPERIMENT_CHECK_SESSIONS = 20       # default check: this many sessions of the relevant kind ...
@@ -126,7 +126,6 @@ IDEA_QUOTE_MAX_WORDS = 15            # an idea's body holds at most one quote, t
 TEXT_KEY_PREFIX = 'text:'            # idea source for an assessed text or opinion: prefix + digest of its words
 TEXT_KEY_LENGTH = 12                 # hex characters of that digest
 ASSESS_DEFAULT_SCOPE = 'global'      # scope of an anomaly that `assess record` creates for an adopted idea
-ASSESS_DEFAULT_IMPACT = 1            # impact of that anomaly unless given
 LINK_DIGEST_LENGTH = 8               # hex characters of the digest that stands for a link's query or routing fragment
 LINK_TRACKING_PARAMS = ('fbclid', 'gclid', 'ref')   # query parameters that do not make a different page ...
 LINK_TRACKING_PREFIXES = ('utm_',)                  # ... and the prefixes of such parameters
@@ -461,3 +460,13 @@ MEASURE_UNREADABLE_SHOWN = 5         # measure's `not readable:` line names this
 VERDICT_MIN_TICKETS = 20             # fix rounds per ticket: this many counted tickets before the fix and since ...
 VERDICT_MIN_UNITS = 5                # ... from this many work units on each side
 EXPERIMENT_CHECK_TICKETS = 40        # due after this many counted tickets since the fix, from VERDICT_MIN_UNITS units
+
+# ---------- stale: repeated problems ----------
+
+STALE_REPEATED_DAYS = 60             # problems seen 2 or more times and quiet for longer are offered as stale
+
+# ---------- the backlog limit ----------
+
+BACKLOG_LIMIT = 150                  # open or reopened problems; above it calibrate offers to close some as stale
+BACKLOG_QUIET_DAYS = 14              # ... only problems quiet for longer than this
+EFFORT_WINDOW_DAYS = 30              # the plan's effort line: problems first seen in this many days, today included

@@ -490,6 +490,17 @@ class ObserveBatchTest(BackfillCase):
                 self.assertEqual(sorted(p.stem for p in (self.home / constants.ANOMALIES_DIR).glob('*.md')),
                                  ['slow-check'])
 
+    def test_a_saved_batch_with_a_new_problem_and_no_effort_is_rebuilt_whole_with_a_blank_effort(self):
+        sighting = {key: value for key, value in observed().items() if key != 'effort'}
+        self.session(self.denied_apply(batch_text(
+            sighting, lenses=[{'session': SID, 'lens': 'plan', 'accepted': 1, 'rejected': 0}],
+            kind={'session': SID, 'kind': 'build'})))
+        self.run_ok()
+        self.assertEqual(self.anomaly().effort, '')
+        self.assertEqual([(line['session_id'], line['lens'], line['accepted'])
+                          for line in records.load_lenses(self.home)], [(SID, 'plan', 1)])
+        self.assertEqual(records.load_session_kinds(self.home)[SID]['kind'], 'build')
+
     def test_a_write_after_the_denied_call_is_not_the_batch(self):
         """AC-6: only a Write before the call counts."""
         self.session([*self.denied_apply(batch_text(observed('slow-check'))),

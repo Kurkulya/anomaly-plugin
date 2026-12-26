@@ -3418,7 +3418,7 @@ class PluginFixReviewerCheckTest(unittest.TestCase):
             rf'|\bplants (?:stay|remain) closed\b{CLAUSE}\b(?:failed holdout|holdout(?: run)? fails)\b)',
             r'(?:\bonly the (?:user|owner) (?:may|can) open (?:one|a plant|it)\b'
             r'|\b(?:opened only|only be opened) by the (?:user|owner)\b)',
-            rf'\bopen\w*\b{CLAUSE}\bmoves (?:in)?to the dev set and is replaced before the next holdout run\b'),
+            r'\bopen\w*\b(?: one| a plant| it)?, which (?:then )?moves (?:in)?to the dev set and is replaced before the next holdout run\b'),
             'no block of PLUGIN-FIX.md says: never read a holdout set or its saved answers to tune, the plants stay closed '
             'after a failed holdout, and an opened one moves to the dev set and is replaced')
 

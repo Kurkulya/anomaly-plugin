@@ -64,7 +64,7 @@ from pathlib import Path
 
 from . import gitrepo, hosts, metrics, paths, privacy, records, trends
 from . import lens as lens_module
-from .constants import (CHURN_GRACE_DAYS, CHURN_MIN_COMMITS, CHURN_RUN_GAP_DAYS, CHURN_WINDOW_DAYS,
+from .constants import (BACKLOG_LIMIT, CHURN_GRACE_DAYS,CHURN_MIN_COMMITS, CHURN_RUN_GAP_DAYS, CHURN_WINDOW_DAYS,
                         FINDING_SEVERITIES, FLAGS_SHOW, NEAR_DUPLICATE_MIN_OVERLAP, NEAR_DUPLICATE_MIN_TEXT_OVERLAP,
                         REWORK_MIN_OPEN_PROBLEMS, STALE_DAYS, STALE_REPEATED_DAYS, UNUSED_DAYS)
 
@@ -243,6 +243,12 @@ def may_be_offered(anomaly):
     return (anomaly.active and anomaly.kind == 'problem' and records.is_date(anomaly.last_seen)
             and records.is_whole(anomaly.occurrences) and anomaly.occurrences >= 1
             and (anomaly.experiment is None or records.has_verdict(anomaly.experiment)))
+
+
+def backlog_size(anomalies):
+    """(open or reopened problems, how many of them are over BACKLOG_LIMIT)."""
+    count = sum(a.kind == 'problem' and a.active for a in anomalies)
+    return count, max(0, count - BACKLOG_LIMIT)
 
 
 def quiet_days(context, anomaly):

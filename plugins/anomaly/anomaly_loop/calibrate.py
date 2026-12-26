@@ -2,7 +2,7 @@
 module ranks, records and judges, so the numbers never depend on the conversation.
 
   plan     housekeeping (near-duplicates, stale anomalies, due experiments, unused plugin skills,
-           each from its owner's digest section) and the open problems grouped by scope
+           each from its owner's digest section), the backlog limit (backlog_lines) and the open problems by scope
   effort   set the effort of one or more anomalies (`--set signature=S`)
   declare  write the experiment BEFORE the change: expect, one metric, one guard, check_by, kind,
            and for a switch-over the new skill (ADR-0013); several `--signature` values make one batch
@@ -62,7 +62,8 @@ from statistics import median
 
 from . import (addenda, alarm, denied, digest, files, flags, gitrepo, hosts, observe, privacy, profile, records, scans,
                trends, verdict, worklog)
-from .constants import (ADDENDA_DIR, ALARM_GUARDS, BASELINE_DAYS, COMMIT_SCOPE, EFFORTS, EXPERIMENT_CHECK_DAYS,
+from .constants import (ADDENDA_DIR, ALARM_GUARDS, BACKLOG_LIMIT, BACKLOG_QUIET_DAYS, BASELINE_DAYS, COMMIT_SCOPE,
+                        EFFORT_WINDOW_DAYS, EFFORTS, EXPERIMENT_CHECK_DAYS,
                         EXPERIMENT_CHECK_SESSIONS, EXPERIMENT_CHECK_TICKETS, FIXED_BY_SEPARATOR, GUARD_HELP,
                         IMPACT_RANGE, PLUGIN_CODE, QUALITY_GUARDS, RARE_EVENT_RULE, SESSION_KINDS, SHARED_GUARD_RULE,
                         SIGHTING_MAX_CHARS, USAGE_DAYS, USAGE_FILE, USAGE_MEDIAN_MIN_LINES, USAGE_PCT_RANGE,
@@ -177,7 +178,8 @@ def plan_lines(context):
     lines = ['## Housekeeping']
     tidy = digest.render(context, HOUSEKEEPING)
     lines += [f'#{line}' if line.startswith('## ') else line for line in tidy] or ['- nothing to tidy']
-    lines += ['', '## Batches (summed score of the problems that can be fixed now)']
+    lines += ['', '## Backlog', *backlog_lines(context),
+              '', '## Batches (summed score of the problems that can be fixed now)']
     found = batches(context)
     plugin = gitrepo.plugin_repo(context.plugin_root, context.profile)
     for number, batch in enumerate(found, start=1):
@@ -1021,4 +1023,47 @@ def register(commands, common):
                                        "the week's /usage plan percentage")
     usage.add_argument('--pct', type=int, help=f'the /usage plan percentage of the week, {USAGE_PCT_RANGE[0]} to '
                                                f'{USAGE_PCT_RANGE[1]}; one line in {USAGE_FILE} in home')
+
+
+# ---------- the backlog section of the plan ----------
+
+def effort_line(context):
+    """How many of the problems first seen in the last EFFORT_WINDOW_DAYS days, of any status, have an effort."""
+    since = trends.window_start(context.today, EFFORT_WINDOW_DAYS).isoformat()
+    new = [a for a in context.anomalies
+           if a.kind == 'problem' and records.is_date(a.first_seen) and a.first_seen >= since]
+    count = (f'{sum(a.effort in EFFORTS for a in new)} of {flags.plural(len(new), "problem")}' if new
+             else 'no problems')
+    return f'effort: {count} first seen in the last {EFFORT_WINDOW_DAYS} days'
+
+
+def backlog_lines(context):
+    """The effort line, the backlog line and, over BACKLOG_LIMIT, one line per problem to offer as `stale` besides
+    those of the stale section: quiet for more than BACKLOG_QUIET_DAYS days, lowest score then longest quiet first,
+    and no more than the excess less the stale section's."""
+    problems, over = flags.backlog_size(context.anomalies)
+    line = f'backlog: {flags.plural(problems, "open problem")}, limit {BACKLOG_LIMIT}'
+    if not over:
+        return [effort_line(context), line]
+    stale = {a.signature for a in flags.stale_problems(context)}
+    wanted = max(0, over - len(stale))
+    quiet = sorted((a for a in context.anomalies if flags.may_be_offered(a) and a.signature not in stale
+                    and flags.quiet_days(context, a) > BACKLOG_QUIET_DAYS),
+                   key=lambda a: (a.score, a.last_seen, a.signature))
+    offered = quiet[:wanted]
+    line += f': {over} over; '
+    if not wanted:
+        line += f'the {len(stale)} offered as stale above {"is" if len(stale) == 1 else "are"} enough'
+    else:
+        if stale:
+            line += f'{len(stale)} {"is" if len(stale) == 1 else "are"} offered as stale above; '
+        if not offered:
+            line += 'no other can be offered yet' if stale else 'none can be offered yet'
+        else:
+            if len(offered) < wanted:
+                line += f'only {len(offered)}{" more" if stale else ""} can be offered; '
+            line += f'offer to close the {len(offered)} below as stale'
+    return [effort_line(context), line] + [
+        f'- {a.signature}: score {a.score}, last on {a.last_seen} ({flags.quiet_days(context, a)} days ago); '
+        'offer stale' for a in offered]
 

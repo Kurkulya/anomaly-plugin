@@ -1677,6 +1677,12 @@ class BatchTest(CalibrateCase):
                 section = self.backlog_section(calibrate.plan_lines(ctx))
                 self.assertEqual(section[0], f'effort: {count} first seen in the last 30 days')
 
+    def test_the_effort_line_takes_no_damaged_date_and_no_unknown_effort(self):
+        found = [problem_record('no-date', first_seen='soon', effort='S'),
+                 problem_record('odd-effort', first_seen=TODAY.isoformat(), effort='XL')]
+        section = self.backlog_section(calibrate.plan_lines(context_of(self.home, found)))
+        self.assertEqual(section[0], 'effort: 0 of 1 problem first seen in the last 30 days')
+
     def test_the_plan_command_prints_the_backlog_between_housekeeping_and_batches(self):
         for anomaly in bulk_problems(150):
             records.write_anomaly(self.home, anomaly)

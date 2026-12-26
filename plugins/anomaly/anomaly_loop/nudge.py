@@ -5,8 +5,9 @@ hooks, it adds the upgrade notice (upgrade.claim_version, upgrade.notice_line) o
 its marker LAST_SEEN_VERSION_FILE sits in the data folder beside the week marker, a separate line from the weekly one.
 
 The plugin's SessionStart hook (hooks/hooks.json, startup|resume|clear|compact) runs `anomaly nudge`. It says
-something when an open or reopened problem has a score of NUDGE_MIN_SCORE or more, or an
-experiment is due (trends.experiment_due, the same rule as the digest), and otherwise prints
+something when an open or reopened problem has a score of NUDGE_MIN_SCORE or more, an
+experiment is due (trends.experiment_due, the same rule as the digest), or the open and reopened
+problems are over BACKLOG_LIMIT (the line then starts with the excess), and otherwise prints
 nothing. No model is involved. The question is asked of a digest Context, so the anomalies, the
 metrics rows and the session kinds are read only when the week is new.
 
@@ -29,10 +30,10 @@ import sys
 
 from . import bench_run, digest, files, hosts, paths, ports, profile, records, trends, upgrade
 from .hosts.claude import backfill, session_name
-from .constants import (BENCH_RUNS_FILE, BENCH_STALE_MARKER_FILE, LAST_SEEN_VERSION_FILE, NUDGE_MARKER_FILE,
+from .constants import (BACKLOG_LIMIT, BENCH_RUNS_FILE, BENCH_STALE_MARKER_FILE,LAST_SEEN_VERSION_FILE, NUDGE_MARKER_FILE,
                         NUDGE_MIN_SCORE)
 from .files import RecordError, write_lines
-from .flags import plural
+from .flags import backlog_size, plural
 
 
 def iso_week(day):
@@ -62,7 +63,8 @@ def summary_line(context):
     once (records.one_per_batch)."""
     hot = [a for a in records.ranked(context.anomalies) if a.kind == 'problem' and a.score >= NUDGE_MIN_SCORE]
     due = records.one_per_batch(a for a, _ in trends.due_experiments(context))
-    parts = []
+    problems, over = backlog_size(context.anomalies)
+    parts = [f'{problems} open problems, {over} over the limit of {BACKLOG_LIMIT}'] if over else []
     if hot:
         parts.append(f'{plural(len(hot), "open problem")} with score >= {NUDGE_MIN_SCORE} '
                      f'(top: {hot[0].signature} ({hot[0].score}))')

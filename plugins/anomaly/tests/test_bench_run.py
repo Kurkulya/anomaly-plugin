@@ -1493,7 +1493,9 @@ class ChooseSetsTest(RunCase):
 
 
 class ListSetsCliTest(unittest.TestCase):
-    def test_bench_run_with_no_set_prints_the_plugin_sets_and_exits_0_without_starting_claude(self):
+    @contextlib.contextmanager
+    def no_claude(self):
+        """A temporary folder and an environment with its home and data inside it; starting `claude` fails."""
         def popen(command, *args, **kwargs):
             if Path(str(command[0])).stem.lower() == 'claude':
                 raise AssertionError('claude must not start')
@@ -1503,23 +1505,20 @@ class ListSetsCliTest(unittest.TestCase):
             environ = {paths.HOST_ENV: 'claude', paths.ANOMALY_HOME_ENV: str(Path(tmp) / 'home'),
                        paths.ANOMALY_DATA_ENV: str(Path(tmp) / 'data')}
             with mock.patch('subprocess.Popen', popen):
-                code, out, err = run_cli('bench', 'run', environ=environ)
+                yield tmp, environ
+
+    def test_bench_run_with_no_set_prints_the_plugin_sets_and_exits_0_without_starting_claude(self):
+        with self.no_claude() as (tmp, environ):
+            code, out, err = run_cli('bench', 'run', environ=environ)
             self.assertEqual(code, 0, err)
             self.assertEqual(out.splitlines(),
                              [*SETS, 'holdout-code (needs --holdout)', 'holdout-security (needs --holdout)'])
             self.assertFalse((Path(tmp) / 'data').exists())
 
     def test_the_parser_takes_the_holdout_flag_and_a_refused_holdout_call_exits_2_without_starting_claude(self):
-        def popen(command, *args, **kwargs):
-            if Path(str(command[0])).stem.lower() == 'claude':
-                raise AssertionError('claude must not start')
-            return REAL_POPEN(command, *args, **kwargs)
-
-        with tempfile.TemporaryDirectory() as tmp:
-            environ = {paths.HOST_ENV: 'claude', paths.ANOMALY_HOME_ENV: str(Path(tmp) / 'home'),
-                       paths.ANOMALY_DATA_ENV: str(Path(tmp) / 'data')}
+        with self.no_claude() as (tmp, environ):
             for argv in (('holdout-code',), ('--holdout', '--all')):
-                with self.subTest(argv=argv), mock.patch('subprocess.Popen', popen):
+                with self.subTest(argv=argv):
                     code, out, err = run_cli('bench', 'run', *argv, environ=environ)
                     self.assertEqual(code, 2, err)
                     self.assertNotIn('unrecognized arguments', err)
@@ -1528,16 +1527,8 @@ class ListSetsCliTest(unittest.TestCase):
             self.assertFalse((Path(tmp) / 'data').exists())
 
     def test_bench_run_with_before_and_no_set_exits_2_without_starting_claude(self):
-        def popen(command, *args, **kwargs):
-            if Path(str(command[0])).stem.lower() == 'claude':
-                raise AssertionError('claude must not start')
-            return REAL_POPEN(command, *args, **kwargs)
-
-        with tempfile.TemporaryDirectory() as tmp:
-            environ = {paths.HOST_ENV: 'claude', paths.ANOMALY_HOME_ENV: str(Path(tmp) / 'home'),
-                       paths.ANOMALY_DATA_ENV: str(Path(tmp) / 'data')}
-            with mock.patch('subprocess.Popen', popen):
-                code, out, err = run_cli('bench', 'run', '--before', tmp, environ=environ)
+        with self.no_claude() as (tmp, environ):
+            code, out, err = run_cli('bench', 'run', '--before', tmp, environ=environ)
             self.assertEqual(code, 2, err)
             self.assertNotIn('unrecognized arguments', err)
             self.assertIn('--holdout', err)

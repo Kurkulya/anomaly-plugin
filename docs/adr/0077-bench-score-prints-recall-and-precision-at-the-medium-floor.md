@@ -39,8 +39,10 @@ The reviewer acceptance rate in the work-unit records says how many findings the
 ## Accepted risks
 
 - Precision counts findings and recall counts defects, so the two fractions have different numerators. The run line prints `(<t> of <n> findings)` to show it.
-- With about 10 planted defects, one missed defect moves recall by about 10 points. Repeat runs are a later decision: TODO(VK, revisit 2026-12-22): set the run count (P2-03).
+- With about 10 planted defects, one missed defect moves recall by about 10 points. Repeat runs show how much it moves (see the Amended line below).
 - Scores from before this change hold no recall or precision and cannot be compared.
+
+Amended 2026-12-26: `bench run` does 3 runs by default. The median block adds the range (the lowest and the highest run) to the false High, recall and precision lines, and two pass lines over the k scored runs: pass@k, the planted defects found in at least one run, and pass^k, those found in every run.
 
 ## Sources
 

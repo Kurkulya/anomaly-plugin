@@ -1111,12 +1111,13 @@ existed (older rows lack it; `measure --full` adds it for transcripts still on d
 
 **Stale, near-duplicates, lenses.** Open and reopened problems are offered as `stale`
 (`offer stale`), a closed status that their next sighting reopens, when they were seen once and
-last seen more than `STALE_DAYS` (21) days ago, or seen 2 or more times and last seen more than
-`STALE_REPEATED_DAYS` (60) days ago
-([ADR-0032](adr/0032-stale-status-reopens-on-a-sighting.md),
+last seen more than `STALE_DAYS` days ago, or seen 2 or more times and last seen more than
+`STALE_REPEATED_DAYS` days ago (both in `plugins/anomaly/anomaly_loop/constants.py`;
+[ADR-0032](adr/0032-stale-status-reopens-on-a-sighting.md),
 [ADR-0116](adr/0116-the-backlog-has-a-limit-that-offers-closings.md)). Never offered: a win, a
-problem with an experiment that has no verdict yet (a blank or `inconclusive` result), and a
-problem whose `occurrences` is not a whole number of 1 or more. Two open
+problem with an experiment that has no verdict yet (a blank or `inconclusive` result), a problem
+whose `last_seen` is not a date, and a problem whose `occurrences` is not a whole number of 1 or
+more. Two open
 anomalies of the same kind are near-duplicates when they share a target and category and their
 summaries or proposed fixes share at least 30% of their words, or when their signatures share at least 60% of their words; records that are linked this way are printed
 as one group, 5 groups at most. Each lens (a review lens, `model_pick` or `model_pick_wide`)
@@ -1307,10 +1308,29 @@ score of the problems that can be fixed now; inside a batch the order is score, 
 effort (`S`, `M`, `L`, then not set). The plan ends with the metric names, the allowed guards
 and the number of sessions per kind in the last 28 days.
 
+Marks on a problem:
+
+- `waits`: a problem in a workflow category (`rework`, `late-catch`, `handoff-loss`,
+  `manual-step`, `blocked`, `pipeline-fit`) is fixed only with score 4 or more, or impact 3.
+  Below that it is listed but adds nothing to its group's score, and `declare` refuses it.
+- `tried before`: an experiment on this anomaly or on the same target was reverted earlier.
+- `protected`: a win with 2 or more sightings is about this target; it is not proposed for
+  removal unless you override that explicitly.
+- `experiment drafted`: an adopted idea left a draft experiment; `declare` completes it and keeps
+  the drafted values you do not replace.
+- `fix home: addenda/<skill>.md` (or `addenda/agents/<agent>.md`): only with no plugin checkout,
+  for a target that is one skill or agent of this plugin. The fix is one line in that addenda
+  file, written with `fix --addendum`. `fix home: none, measure takes no addenda` means that skill
+  takes none. `fix home: none, not one skill or agent of the plugin` (`calibrate.NO_PART` in
+  `anomaly_loop/calibrate.py`) marks a plugin target that is not a single skill or agent of this
+  plugin (plugin code/docs, or an `anomaly:<name>` target whose name is no skill or agent): there
+  is no addenda file to fix.
+
 **Backlog limit.** The `## Backlog` section of `calibrate plan` stands between the housekeeping
 and the batches. The digest does not print it; the digest's own backlog section is a different
-one. Its first line is the effort line: of the problems of any status first seen in the last
-`EFFORT_WINDOW_DAYS` (30) days, today included, how many have an effort.
+one. Its limits are in `plugins/anomaly/anomaly_loop/constants.py`. Its first line is the effort
+line: of the problems of any status first seen in the last `EFFORT_WINDOW_DAYS` days, today
+included, how many have an effort.
 
 ```
 effort: 9 of 12 problems first seen in the last 30 days
@@ -1319,7 +1339,7 @@ effort: no problems first seen in the last 30 days
 ```
 
 Its second line, the backlog line, counts the open and reopened problems (never wins) against
-`BACKLOG_LIMIT` (150). At or under the limit it reads:
+`BACKLOG_LIMIT`. At or under the limit it reads:
 
 ```
 backlog: 124 open problems, limit 150
@@ -1344,30 +1364,12 @@ backlog: 151 open problems, limit 150: 1 over; the 1 offered as stale above is e
 ```
 
 The list holds the problems that may be offered as `stale` (see Stale above), are not in the
-stale section, and were last seen more than `BACKLOG_QUIET_DAYS` (14) days ago. It is ordered by
+stale section, and were last seen more than `BACKLOG_QUIET_DAYS` days ago. It is ordered by
 lowest score, then longest quiet, then signature, and is no longer than the excess less the
 number in the stale section. Each line reads
 `- <signature>: score <score>, last on <date> (<n> days ago); offer stale`. Nothing is refused
 and nothing closes by itself: after your yes, `calibrate close --stale` closes the chosen ones
 ([ADR-0116](adr/0116-the-backlog-has-a-limit-that-offers-closings.md)).
-
-Marks on a problem:
-
-- `waits`: a problem in a workflow category (`rework`, `late-catch`, `handoff-loss`,
-  `manual-step`, `blocked`, `pipeline-fit`) is fixed only with score 4 or more, or impact 3.
-  Below that it is listed but adds nothing to its group's score, and `declare` refuses it.
-- `tried before`: an experiment on this anomaly or on the same target was reverted earlier.
-- `protected`: a win with 2 or more sightings is about this target; it is not proposed for
-  removal unless you override that explicitly.
-- `experiment drafted`: an adopted idea left a draft experiment; `declare` completes it and keeps
-  the drafted values you do not replace.
-- `fix home: addenda/<skill>.md` (or `addenda/agents/<agent>.md`): only with no plugin checkout,
-  for a target that is one skill or agent of this plugin. The fix is one line in that addenda
-  file, written with `fix --addendum`. `fix home: none, measure takes no addenda` means that skill
-  takes none. `fix home: none, not one skill or agent of the plugin` (`calibrate.NO_PART` in
-  `anomaly_loop/calibrate.py`) marks a plugin target that is not a single skill or agent of this
-  plugin (plugin code/docs, or an `anomaly:<name>` target whose name is no skill or agent): there
-  is no addenda file to fix.
 
 **Declare, then change, then record.** `declare` writes the experiment before the change: the
 expected effect, exactly one primary metric, exactly one guard, the session kind, `declared_on`

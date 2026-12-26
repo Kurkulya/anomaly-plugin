@@ -31,7 +31,8 @@ hides open problems: REWORK_MIN_OPEN_PROBLEMS or more open or reopened problems 
 Stale: open or reopened problems are offered as `stale`, a closed status that a later sighting
 reopens, when last_seen is more than STALE_DAYS days old for a problem seen once, or more than
 STALE_REPEATED_DAYS days old for one seen 2 or more times. Wins are never offered, nor is a problem whose experiment has
-no verdict yet, whose last_seen is not a date, or whose occurrences is not a whole number of 1 or more (may_be_offered).
+no verdict yet, whose last_seen is not a date, or whose record validation refuses (records.validate_anomaly;
+may_be_offered).
 
 Near-duplicates: two open or reopened anomalies of the same kind are paired when they share a
 non-blank target and category and their summaries or their proposed fixes overlap by at least
@@ -238,10 +239,10 @@ def needs_rework(context):
 # ---------- stale and near-duplicates ----------
 
 def may_be_offered(anomaly):
-    """True when this anomaly may be offered for closing as `stale`: an active problem with a readable
-    last_seen date, occurrences a whole number of 1 or more, and no experiment or one with a verdict."""
+    """True when this anomaly may be offered for closing as `stale`: an active problem that
+    records.validate_anomaly accepts, with a last_seen date, and no experiment or one with a verdict."""
     return (anomaly.active and anomaly.kind == 'problem' and records.is_date(anomaly.last_seen)
-            and records.is_whole(anomaly.occurrences) and anomaly.occurrences >= 1
+            and not records.validate_anomaly(anomaly)
             and (anomaly.experiment is None or records.has_verdict(anomaly.experiment)))
 
 

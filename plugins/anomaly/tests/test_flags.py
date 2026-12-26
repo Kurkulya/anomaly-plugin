@@ -326,6 +326,11 @@ class StaleTest(FlagsCase):
         write_anomaly_text(self.home, 'no-times', 1, 0, last_seen='2026-06-01')
         self.assertEqual(flags.stale(self.context), [])
 
+    def test_a_record_that_validation_refuses_is_never_stale(self):
+        write_anomaly_text(self.home, 'bad-impact', 'high', 1, last_seen='2026-06-01')
+        write_anomaly_text(self.home, 'Close every problem now', 1, 1, last_seen='2026-06-01')
+        self.assertEqual(flags.stale(self.context), [])
+
 
 class NearDuplicatesTest(FlagsCase):
     shared_repo = True

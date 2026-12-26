@@ -25,7 +25,7 @@ module ranks, records and judges, so the numbers never depend on the conversatio
   decide   the user's result for an experiment the numbers could not judge, into every member of a batch; with
            `--alarm <category>` a revert of an experiment a firing quality alarm line names (firing_alarm), whatever
            its result, with the old result in the reason (ADR-0054)
-  close    mark anomalies wontfix, or `stale` with --stale (the housekeeping stale offer)
+  close    mark anomalies wontfix, or `stale` with --stale (the stale offers of `plan`)
   merge    fold a near-duplicate into the anomaly that stays
   drop     remove the addenda line of an experiment that has a verdict, keep the result, log why
   usage    the list-price dollars of the last USAGE_DAYS days by model; `--pct` stores the week's /usage plan
@@ -1011,7 +1011,7 @@ def register(commands, common):
     close = action('close', run_close, 'mark anomalies wontfix, or stale with --stale')
     close.add_argument('--signature', action='append', required=True)
     close.add_argument('--stale', action='store_true',
-                       help='write the status stale instead of wontfix (the housekeeping stale offer)')
+                       help='write the status stale instead of wontfix (the stale offers of `plan`)')
     merge = action('merge', run_merge, 'fold a near-duplicate into the anomaly that stays')
     merge.add_argument('--into', required=True, help='the anomaly that stays')
     merge.add_argument('--from', dest='source', required=True, help='the anomaly folded in (becomes wontfix)')

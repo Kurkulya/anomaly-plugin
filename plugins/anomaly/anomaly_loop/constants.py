@@ -464,3 +464,9 @@ EXPERIMENT_CHECK_TICKETS = 40        # due after this many counted tickets since
 # ---------- stale: repeated problems ----------
 
 STALE_REPEATED_DAYS = 60             # problems seen 2 or more times and quiet for longer are offered as stale
+
+# ---------- the backlog limit ----------
+
+BACKLOG_LIMIT = 150                  # open or reopened problems; above it calibrate offers to close some as stale
+BACKLOG_QUIET_DAYS = 14              # ... only problems quiet for longer than this
+EFFORT_WINDOW_DAYS = 30              # the plan's effort line: problems first seen in this many days, today included

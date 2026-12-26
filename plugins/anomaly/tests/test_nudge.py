@@ -15,7 +15,8 @@ from unittest import mock
 from anomaly_loop import constants, nudge, paths, records, upgrade
 from anomaly_loop.hosts.claude import backfill, hooks
 from tests.fixtures import (NOW, SID, GitFixture, assistant, context, metrics_row, posix_terminal, result, run_cli,
-                            ts, write_anomaly_with, write_build_skills_profile, write_jsonl, write_metrics_rows)
+                            ts, write_anomaly_with, write_build_skills_profile, write_jsonl, write_metrics_rows,
+                            bulk_problems, context_of, problem_record)
 
 HOOKS_FILE = Path(__file__).resolve().parents[1] / 'hooks' / 'hooks.json'
 PLUGIN_FILE = Path(__file__).resolve().parents[1] / '.claude-plugin' / 'plugin.json'
@@ -137,6 +138,31 @@ class NudgeLineTest(NudgeCase):
         self.marker.write_bytes(b'\xff\xfe not a week')
         self.assertIsNotNone(self.line(MONDAY))
         self.assertIsNone(self.line(TUESDAY))
+
+    def test_above_the_limit_the_line_names_the_excess_once_a_week(self):
+        ctx = context_of(self.home, bulk_problems(163), today=MONDAY)
+        self.assertEqual(nudge.nudge_line(ctx, self.marker),
+                         f'anomaly: 163 open problems, 13 over the limit of 150. {REVIEW}')
+        self.assertIsNone(nudge.nudge_line(context_of(self.home, bulk_problems(163), today=TUESDAY), self.marker))
+
+    def test_above_the_limit_the_excess_comes_before_todays_parts(self):
+        experiment = records.Experiment(expect='faster', metric='active minutes', guard='rework',
+                                        check_by='2026-10-01')
+        found = bulk_problems(149) + [problem_record('big', impact=2, occurrences=2),
+                                      problem_record('back', status='reopened'),
+                                      problem_record('slow-fix', status='fixed', fixed_by='a change',
+                                                     experiment=experiment),
+                                      problem_record('a-win', kind='win', proposed_fix='')]
+        self.assertEqual(nudge.summary_line(context_of(self.home, found, today=MONDAY)),
+                         'anomaly: 151 open problems, 1 over the limit of 150; 1 open problem with score >= 4 '
+                         f'(top: big (4)); 1 experiment due. {REVIEW}')
+
+    def test_at_the_limit_the_line_is_unchanged(self):
+        closed = [problem_record('dropped', status='wontfix'), problem_record('a-win', kind='win', proposed_fix='')]
+        self.assertIsNone(nudge.summary_line(context_of(self.home, bulk_problems(150) + closed, today=MONDAY)))
+        hot = bulk_problems(149) + [problem_record('big', impact=2, occurrences=2)] + closed
+        self.assertEqual(nudge.summary_line(context_of(self.home, hot, today=MONDAY)),
+                         f'anomaly: 1 open problem with score >= 4 (top: big (4)). {REVIEW}')
 
 
 PINNED_VERSION = '0.2.0'

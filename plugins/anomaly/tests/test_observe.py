@@ -10,8 +10,8 @@ from pathlib import Path
 from unittest import mock
 
 from anomaly_loop import addenda, constants, observe, preflight, records
-from tests.fixtures import (NOW, SID, GitFixture, anomaly_text, denied_writes, observed, run_cli, write_anomaly_text,
-                            write_batch, write_experiment_anomaly, write_text)
+from tests.fixtures import (NOW, SID, GitFixture, anomaly_text, bulk_problems, denied_writes, observed, run_cli,
+                            write_anomaly_text, write_batch, write_experiment_anomaly, write_text)
 
 TODAY = NOW.date().isoformat()
 OTHER_SID = '22222222-aaaa-bbbb-cccc-000000000002'
@@ -114,6 +114,14 @@ class NewAnomalyTest(ObserveCase):
         self.assertEqual(code, 2)
         self.assertIn('check_by', err)
         self.assertEqual(self.anomaly().occurrences, 1)
+
+    def test_a_backlog_over_the_limit_still_takes_a_new_problem(self):
+        for anomaly in bulk_problems(151):
+            records.write_anomaly(self.home, anomaly)
+        code, out, err = self.apply(observed('one-more'))
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('logged: one-more (new)', out.splitlines())
+        self.assertEqual(self.anomaly('one-more').status, 'open')
 
 
 class SeenAgainTest(ObserveCase):

@@ -14,7 +14,8 @@ from anomaly_loop import (addenda, calibrate, cli, constants, files, gitrepo, ho
                           trends)
 from anomaly_loop.hosts.base import PackagingSpec
 from tests.fixtures import (NOW, PLUGIN, GitFixture, assert_cli_error, context, metrics_row, run_cli, write_anomaly_with,
-                            posix_terminal, write_build_skills_profile, write_experiment_anomaly, write_metrics_rows, write_text)
+                            posix_terminal, write_build_skills_profile, write_experiment_anomaly, write_metrics_rows, write_text,
+                            bulk_problems, context_of, problem_record)
 
 TODAY = NOW.date()
 FIX = '2026-09-20 · abc1234'
@@ -1559,6 +1560,147 @@ class BatchTest(CalibrateCase):
             with self.subTest(doc=name):
                 text = (PLUGIN / 'skills' / 'calibrate' / name).read_text(encoding='utf-8')
                 self.assertNotIn('upstream', text.lower())
+
+    def backlog_section(self, lines):
+        """The lines of the plan's `## Backlog` section, blank lines left out."""
+        self.assertIn('## Backlog', lines)
+        start = lines.index('## Backlog') + 1
+        end = next(n for n in range(start, len(lines)) if lines[n].startswith('## '))
+        return [line for line in lines[start:end] if line]
+
+    def check_backlog_lines(self, cases):
+        """Each case: (open problems, of them offered as stale, of them quiet enough to offer, the backlog line after
+        `limit 150: `, the number of listed problems)."""
+        for total, stale, quiet, tail, listed in cases:
+            with self.subTest(total=total, stale=stale, quiet=quiet):
+                old = [problem_record(f'old-{n}', last_seen='2026-09-01') for n in range(stale)]
+                if len(old) > 1:   # one of them is stale by the rule for repeated problems
+                    old[0] = problem_record('old-0', occurrences=2, last_seen='2026-07-01')
+                waiting = [problem_record(f'quiet-{n:02d}', last_seen='2026-09-19') for n in range(quiet)]
+                found = old + waiting + bulk_problems(total - stale - quiet)
+                section = self.backlog_section(calibrate.plan_lines(context_of(self.home, found)))
+                self.assertEqual(section[1], f'backlog: {total} open problems, limit 150: {tail}')
+                self.assertEqual(len(section[2:]), listed, section)
+                for line in section[2:]:
+                    self.assertTrue(line.startswith('- quiet-'), line)
+
+    def test_at_or_under_the_limit_the_backlog_line_counts_active_problems_only(self):
+        quiet = dict(last_seen='2026-09-19')
+        others = [problem_record(f'closed-{status}', status=status, **quiet)
+                  for status in ('fixed', 'wontfix', 'stale')]
+        others += [problem_record(f'win-{n}', kind='win', proposed_fix='', **quiet) for n in range(30)]
+        cases = (('1 open problem', [problem_record('alone')]),
+                 ('124 open problems', bulk_problems(122) + [problem_record('quiet', **quiet),
+                                                             problem_record('back', status='reopened')] + others),
+                 ('150 open problems', bulk_problems(149) + [problem_record('quiet', **quiet)]))
+        for count, found in cases:
+            with self.subTest(count):
+                section = self.backlog_section(calibrate.plan_lines(context_of(self.home, found)))
+                self.assertEqual(section[1:], [f'backlog: {count}, limit 150'])
+
+    def test_above_the_limit_the_line_says_how_many_can_be_offered(self):
+        self.check_backlog_lines((
+            (163, 0, 20, '13 over; offer to close the 13 below as stale', 13),
+            (163, 0, 13, '13 over; offer to close the 13 below as stale', 13),
+            (163, 0, 8, '13 over; only 8 can be offered; offer to close the 8 below as stale', 8),
+            (163, 0, 1, '13 over; only 1 can be offered; offer to close the 1 below as stale', 1),
+            (163, 0, 0, '13 over; none can be offered yet', 0),
+            (151, 0, 2, '1 over; offer to close the 1 below as stale', 1)))
+
+    def test_above_the_limit_the_line_counts_the_problems_the_stale_section_offers(self):
+        above = '13 over; 5 are offered as stale above; '
+        self.check_backlog_lines((
+            (163, 5, 20, above + 'offer to close the 8 below as stale', 8),
+            (163, 5, 8, above + 'offer to close the 8 below as stale', 8),
+            (163, 5, 2, above + 'only 2 more can be offered; offer to close the 2 below as stale', 2),
+            (163, 5, 1, above + 'only 1 more can be offered; offer to close the 1 below as stale', 1),
+            (163, 5, 0, above + 'no other can be offered yet', 0),
+            (163, 15, 3, '13 over; the 15 offered as stale above are enough', 0),
+            (163, 13, 3, '13 over; the 13 offered as stale above are enough', 0)))
+
+    def test_one_problem_in_the_stale_section_reads_in_the_singular(self):
+        above = '13 over; 1 is offered as stale above; '
+        self.check_backlog_lines((
+            (163, 1, 20, above + 'offer to close the 12 below as stale', 12),
+            (163, 1, 2, above + 'only 2 more can be offered; offer to close the 2 below as stale', 2),
+            (163, 1, 0, above + 'no other can be offered yet', 0),
+            (151, 1, 3, '1 over; the 1 offered as stale above is enough', 0)))
+
+    def test_the_over_limit_list_is_ordered_by_score_then_longest_quiet_then_signature(self):
+        found = [problem_record('c-high', impact=3, last_seen='2026-09-19'),
+                 problem_record('a-twice', occurrences=2, last_seen='2026-08-16'),
+                 problem_record('b-low', last_seen='2026-09-18'), problem_record('a-low', last_seen='2026-09-18'),
+                 problem_record('z-oldest', last_seen='2026-09-14'),
+                 problem_record('y-compact', last_seen='20260915')] + bulk_problems(149)
+        lines = calibrate.plan_lines(context_of(self.home, found))
+        self.assertEqual(self.backlog_section(lines)[2:],
+                         ['- z-oldest: score 1, last on 2026-09-14 (20 days ago); offer stale',
+                          '- y-compact: score 1, last on 20260915 (19 days ago); offer stale',
+                          '- a-low: score 1, last on 2026-09-18 (16 days ago); offer stale',
+                          '- b-low: score 1, last on 2026-09-18 (16 days ago); offer stale',
+                          '- a-twice: score 2, last on 2026-08-16 (49 days ago); offer stale'])
+
+    def test_the_over_limit_list_never_offers_a_problem_the_rules_keep_out(self):
+        def quiet(signature, **fields):
+            return problem_record(signature, **{'last_seen': '2026-09-19', **fields})
+
+        def tried(signature, result):
+            return quiet(signature, experiment=records.Experiment(expect='faster', metric='active minutes',
+                                                                  guard='rework', result=result))
+
+        counted = [quiet('just-15'), tried('judged', 'keep'), quiet('day-14', last_seen='2026-09-20'),
+                   tried('drafted', ''), tried('unsure', 'inconclusive'), quiet('no-date', last_seen='soon'),
+                   quiet('seen-zero', occurrences=0), quiet('seen-text', occurrences='twice')]
+        not_counted = [quiet('a-win', kind='win', proposed_fix='')]
+        not_counted += [quiet(f'closed-{status}', status=status) for status in ('fixed', 'wontfix', 'stale')]
+        ctx = context_of(self.home, counted + not_counted + bulk_problems(155))
+        section = self.backlog_section(calibrate.plan_lines(ctx))
+        self.assertEqual(section[1], 'backlog: 163 open problems, limit 150: 13 over; only 2 can be offered; '
+                                     'offer to close the 2 below as stale')
+        self.assertEqual([line.split(':')[0] for line in section[2:]], ['- judged', '- just-15'])
+
+    def test_the_effort_line_counts_problems_first_seen_in_the_last_30_days(self):
+        def new(number=0, **fields):
+            return problem_record(f'new-{number}', **{'first_seen': TODAY.isoformat(), 'effort': 'M', **fields})
+
+        statuses = ('open', 'reopened', 'fixed', 'wontfix', 'stale')
+        every = [new(n, status=statuses[n % 5], effort='SML'[n % 3]) for n in range(12)]
+        none = 'no problems'
+        cases = (('no new problem', [], none), ('every status', every, '12 of 12 problems'),
+                 ('one without', [new(0), new(1, effort='S'), new(2, effort='')], '2 of 3 problems'),
+                 ('one problem', [new()], '1 of 1 problem'),
+                 ('a closed one', [new(status='fixed')], '1 of 1 problem'),
+                 ('a win', [new(kind='win', proposed_fix='')], none),
+                 ('day 30', [new(first_seen='2026-09-05')], '1 of 1 problem'),
+                 ('day 31', [new(first_seen='2026-09-04')], none))
+        for name, found, count in cases:
+            with self.subTest(name):
+                ctx = context_of(self.home, found + bulk_problems(3))
+                section = self.backlog_section(calibrate.plan_lines(ctx))
+                self.assertEqual(section[0], f'effort: {count} first seen in the last 30 days')
+
+    def test_the_effort_line_takes_no_unreadable_old_or_future_date_and_no_unknown_effort(self):
+        found = [problem_record('no-date', first_seen='soon', effort='S'),
+                 problem_record('old-compact', first_seen='20260101', effort='S'),
+                 problem_record('tomorrow', first_seen=(TODAY + timedelta(days=1)).isoformat(), effort='S'),
+                 problem_record('odd-effort', first_seen=TODAY.isoformat(), effort='XL')]
+        section = self.backlog_section(calibrate.plan_lines(context_of(self.home, found)))
+        self.assertEqual(section[0], 'effort: 0 of 1 problem first seen in the last 30 days')
+
+    def test_the_plan_command_prints_the_backlog_between_housekeeping_and_batches(self):
+        for anomaly in bulk_problems(150):
+            records.write_anomaly(self.home, anomaly)
+        write_anomaly_with(self.home, 'gone-quiet', first_seen='2026-09-19', last_seen='2026-09-19', effort='S')
+        code, out, err = self.cli('plan')
+        self.assertEqual((code, err), (0, ''))
+        lines = out.splitlines()
+        self.assertEqual(self.backlog_section(lines),
+                         ['effort: 1 of 1 problem first seen in the last 30 days',
+                          'backlog: 151 open problems, limit 150: 1 over; offer to close the 1 below as stale',
+                          '- gone-quiet: score 1, last on 2026-09-19 (15 days ago); offer stale'])
+        batches_at = next(n for n, line in enumerate(lines) if line.startswith('## Batches'))
+        self.assertLess(lines.index('## Housekeeping'), lines.index('## Backlog'))
+        self.assertLess(lines.index('## Backlog'), batches_at)
 
 
 class HousekeepingCommandTest(CalibrateCase):

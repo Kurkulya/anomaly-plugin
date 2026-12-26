@@ -2,7 +2,7 @@
 module ranks, records and judges, so the numbers never depend on the conversation.
 
   plan     housekeeping (near-duplicates, stale anomalies, due experiments, unused plugin skills,
-           each from its owner's digest section) and the open problems grouped by scope
+           each from its owner's digest section), the backlog limit (backlog_lines) and the open problems by scope
   effort   set the effort of one or more anomalies (`--set signature=S`)
   declare  write the experiment BEFORE the change: expect, one metric, one guard, check_by, kind,
            and for a switch-over the new skill (ADR-0013); several `--signature` values make one batch
@@ -25,7 +25,7 @@ module ranks, records and judges, so the numbers never depend on the conversatio
   decide   the user's result for an experiment the numbers could not judge, into every member of a batch; with
            `--alarm <category>` a revert of an experiment a firing quality alarm line names (firing_alarm), whatever
            its result, with the old result in the reason (ADR-0054)
-  close    mark anomalies wontfix, or `stale` with --stale (the housekeeping stale offer)
+  close    mark anomalies wontfix, or `stale` with --stale (the stale offers of `plan`)
   merge    fold a near-duplicate into the anomaly that stays
   drop     remove the addenda line of an experiment that has a verdict, keep the result, log why
   usage    the list-price dollars of the last USAGE_DAYS days by model; `--pct` stores the week's /usage plan
@@ -62,7 +62,8 @@ from statistics import median
 
 from . import (addenda, alarm, denied, digest, files, flags, gitrepo, hosts, observe, privacy, profile, records, scans,
                trends, verdict, worklog)
-from .constants import (ADDENDA_DIR, ALARM_GUARDS, BASELINE_DAYS, COMMIT_SCOPE, EFFORTS, EXPERIMENT_CHECK_DAYS,
+from .constants import (ADDENDA_DIR, ALARM_GUARDS, BACKLOG_LIMIT, BACKLOG_QUIET_DAYS, BASELINE_DAYS, COMMIT_SCOPE,
+                        EFFORT_WINDOW_DAYS, EFFORTS, EXPERIMENT_CHECK_DAYS,
                         EXPERIMENT_CHECK_SESSIONS, EXPERIMENT_CHECK_TICKETS, FIXED_BY_SEPARATOR, GUARD_HELP,
                         IMPACT_RANGE, PLUGIN_CODE, QUALITY_GUARDS, RARE_EVENT_RULE, SESSION_KINDS, SHARED_GUARD_RULE,
                         SIGHTING_MAX_CHARS, USAGE_DAYS, USAGE_FILE, USAGE_MEDIAN_MIN_LINES, USAGE_PCT_RANGE,
@@ -177,7 +178,8 @@ def plan_lines(context):
     lines = ['## Housekeeping']
     tidy = digest.render(context, HOUSEKEEPING)
     lines += [f'#{line}' if line.startswith('## ') else line for line in tidy] or ['- nothing to tidy']
-    lines += ['', '## Batches (summed score of the problems that can be fixed now)']
+    lines += ['', '## Backlog', *backlog_lines(context),
+              '', '## Batches (summed score of the problems that can be fixed now)']
     found = batches(context)
     plugin = gitrepo.plugin_repo(context.plugin_root, context.profile)
     for number, batch in enumerate(found, start=1):
@@ -364,7 +366,7 @@ def check_declarable(context, anomaly, approved):
     if gate:
         raise RecordError(f'{label}: {anomaly.category} is a workflow category, score {anomaly.score}; {gate}')
     current = anomaly.experiment
-    if current is not None and not addenda.has_verdict(current) and anomaly.fixed_by.strip():
+    if current is not None and not records.has_verdict(current) and anomaly.fixed_by.strip():
         raise RecordError(in_flight_text(label, anomaly))
     if changes_this_plugin(context, anomaly.target) and not approved:
         raise RecordError(f'{label}: {anomaly.target} is part of this plugin; change it only after the '
@@ -380,7 +382,7 @@ def archive_for_declare(home, anomaly):
     label = f'experiment for {anomaly.signature}'
     path = addenda.addendum_file(home, anomaly)
     if path is not None and addenda.tagged_line(path, anomaly.signature) is not None:
-        if not addenda.has_verdict(current):
+        if not records.has_verdict(current):
             raise RecordError(in_flight_text(label, anomaly))
         held = addenda.home_relative(home, path)
         raise RecordError(f'{label}: {held} still holds the line of the last experiment; '
@@ -862,7 +864,7 @@ def run_drop(args, environ):
         raise RecordError(f'{label}: no addenda line is tagged with {anomaly.signature} in the file its fix names '
                           f'({anomaly.fixed_by or "none"})')
     experiment = anomaly.experiment
-    if not addenda.has_verdict(experiment):
+    if not records.has_verdict(experiment):
         check_by = (experiment.check_by if experiment else '') or '?'
         raise RecordError(f'{label}: the experiment has no verdict yet; an experiment ends with a verdict, so judge '
                           f'it with `calibrate verify` once its check date {check_by} has come')
@@ -1009,7 +1011,7 @@ def register(commands, common):
     close = action('close', run_close, 'mark anomalies wontfix, or stale with --stale')
     close.add_argument('--signature', action='append', required=True)
     close.add_argument('--stale', action='store_true',
-                       help='write the status stale instead of wontfix (the housekeeping stale offer)')
+                       help='write the status stale instead of wontfix (the stale offers of `plan`)')
     merge = action('merge', run_merge, 'fold a near-duplicate into the anomaly that stays')
     merge.add_argument('--into', required=True, help='the anomaly that stays')
     merge.add_argument('--from', dest='source', required=True, help='the anomaly folded in (becomes wontfix)')
@@ -1021,4 +1023,47 @@ def register(commands, common):
                                        "the week's /usage plan percentage")
     usage.add_argument('--pct', type=int, help=f'the /usage plan percentage of the week, {USAGE_PCT_RANGE[0]} to '
                                                f'{USAGE_PCT_RANGE[1]}; one line in {USAGE_FILE} in home')
+
+
+# ---------- the backlog section of the plan ----------
+
+def effort_line(context):
+    """How many of the problems first seen in the last EFFORT_WINDOW_DAYS days, of any status, have an effort."""
+    since = trends.window_start(context.today, EFFORT_WINDOW_DAYS)
+    new = [a for a in context.anomalies if a.kind == 'problem' and records.is_date(a.first_seen)
+           and since <= date.fromisoformat(a.first_seen) <= context.today]
+    count = (f'{sum(a.effort in EFFORTS for a in new)} of {flags.plural(len(new), "problem")}' if new
+             else 'no problems')
+    return f'effort: {count} first seen in the last {EFFORT_WINDOW_DAYS} days'
+
+
+def backlog_lines(context):
+    """The effort line, the backlog line and, over BACKLOG_LIMIT, one line per problem to offer as `stale` besides
+    those of the stale section: quiet for more than BACKLOG_QUIET_DAYS days, lowest score then longest quiet first,
+    and no more than the excess less the stale section's."""
+    problems, over = flags.backlog_size(context.anomalies)
+    line = f'backlog: {flags.plural(problems, "open problem")}, limit {BACKLOG_LIMIT}'
+    if not over:
+        return [effort_line(context), line]
+    stale = {a.signature for a in flags.stale_problems(context)}
+    wanted = max(0, over - len(stale))
+    quiet = sorted((a for a in context.anomalies if flags.may_be_offered(a) and a.signature not in stale
+                    and flags.quiet_days(context, a) > BACKLOG_QUIET_DAYS),
+                   key=lambda a: (a.score, -flags.quiet_days(context, a), a.signature))
+    offered = quiet[:wanted]
+    line += f': {over} over; '
+    if not wanted:
+        line += f'the {len(stale)} offered as stale above {"is" if len(stale) == 1 else "are"} enough'
+    else:
+        if stale:
+            line += f'{len(stale)} {"is" if len(stale) == 1 else "are"} offered as stale above; '
+        if not offered:
+            line += 'no other can be offered yet' if stale else 'none can be offered yet'
+        else:
+            if len(offered) < wanted:
+                line += f'only {len(offered)}{" more" if stale else ""} can be offered; '
+            line += f'offer to close the {len(offered)} below as stale'
+    return [effort_line(context), line] + [
+        f'- {a.signature}: score {a.score}, last on {a.last_seen} ({flags.quiet_days(context, a)} days ago); '
+        'offer stale' for a in offered]
 

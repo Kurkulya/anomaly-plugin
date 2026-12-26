@@ -105,6 +105,7 @@ class Anomaly:
     proposed_fix: str = ''
     sightings: list = field(default_factory=list)
     sections: list = field(default_factory=list)
+    misnamed: bool = False   # read from a file that its signature does not name; never written
 
     @property
     def score(self):
@@ -316,7 +317,9 @@ def validate_anomaly(anomaly):
 
 def read_anomaly(path):
     path = Path(path)
-    return parse_anomaly(read_input(path), path.stem)
+    anomaly = parse_anomaly(read_input(path), path.stem)
+    anomaly.misnamed = anomaly.signature != path.stem
+    return anomaly
 
 
 def load_anomalies(home, strict=False):
@@ -326,7 +329,7 @@ def load_anomalies(home, strict=False):
     for path in sorted((Path(home) / ANOMALIES_DIR).glob('*.md')):
         anomaly = read_anomaly(path)
         problems = validate_anomaly(anomaly) if strict else []
-        if strict and anomaly.signature != path.stem:
+        if strict and anomaly.misnamed:
             problems.append(f'signature {anomaly.signature!r} differs from the file name')
         if problems:
             invalid.append(f'{path}: ' + '; '.join(problems))
@@ -353,6 +356,12 @@ def ranked(anomalies):
 
 def closed(anomalies):
     return [a for a in anomalies if not a.active]
+
+
+def has_verdict(experiment):
+    """True when the experiment has a verdict. A blank or `inconclusive` result is none: the experiment is still
+    in flight (ADR-0002), so `calibrate drop` keeps its addenda line."""
+    return experiment is not None and experiment.result not in ('', 'inconclusive')
 
 
 def is_due(anomaly, today):

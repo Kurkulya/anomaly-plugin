@@ -7,11 +7,12 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import constants, digest, flags, gitrepo, hosts, metrics, records, repeats
+from anomaly_loop import calibrate, constants, digest, flags, gitrepo, hosts, metrics, records, repeats
 from anomaly_loop.hosts.base import PackagingSpec
 from tests import test_metrics
-from tests.fixtures import (GitFixture, SharedRepoMixin, assistant, context, metrics_row, run_cli, ts,
-                            write_anomaly_with, write_metrics_rows, write_text)
+from tests.fixtures import (GitFixture, SharedRepoMixin, anomaly_text, assistant, context, metrics_row, run_cli, ts,
+                            write_anomaly_text, write_anomaly_with, write_experiment_anomaly, write_metrics_rows,
+                            write_text)
 
 LONG_AGO = '2026-07-01'
 
@@ -285,17 +286,62 @@ class StaleTest(FlagsCase):
         self.assertEqual(lines[0], '## Stale anomalies')
         self.assertEqual(lines[1:], ['- old-one: seen once, last on 2026-09-12 (22 days ago); offer stale'])
 
-    def test_only_open_or_reopened_problems_seen_once_are_stale(self):
-        write_anomaly_with(self.home, 'twice', last_seen='2026-06-01', occurrences=2)
-        write_anomaly_with(self.home, 'closed', last_seen='2026-06-01', status='fixed')
-        write_anomaly_with(self.home, 'dropped', last_seen='2026-06-01', status='wontfix')
-        write_anomaly_with(self.home, 'gone-stale', last_seen='2026-06-01', status='stale')
-        write_anomaly_with(self.home, 'a-win', last_seen='2026-06-01', kind='win', proposed_fix='')
-        write_anomaly_with(self.home, 'no-date', last_seen='')
+    def test_closed_problems_wins_and_unreadable_dates_are_never_stale(self):
+        for times in (1, 3):
+            old = {'last_seen': '2026-06-01', 'occurrences': times}
+            write_anomaly_with(self.home, f'closed-{times}', status='fixed', **old)
+            write_anomaly_with(self.home, f'dropped-{times}', status='wontfix', **old)
+            write_anomaly_with(self.home, f'gone-stale-{times}', status='stale', **old)
+            write_anomaly_with(self.home, f'a-win-{times}', kind='win', proposed_fix='', **old)
+            write_anomaly_with(self.home, f'no-date-{times}', last_seen='', occurrences=times)
         self.assertEqual(flags.stale(self.context), [])
         write_anomaly_with(self.home, 'back', last_seen='2026-06-01', status='reopened')
+        write_anomaly_with(self.home, 'back-often', last_seen='2026-06-01', status='reopened', occurrences=3)
         self.assertEqual(flags.stale(self.make())[1:],
-                         ['- back: seen once, last on 2026-06-01 (125 days ago); offer stale'])
+                         ['- back: seen once, last on 2026-06-01 (125 days ago); offer stale',
+                          '- back-often: seen 3 times, last on 2026-06-01 (125 days ago); offer stale'])
+
+    def test_a_repeated_problem_is_offered_as_stale_only_after_more_than_60_days(self):
+        write_anomaly_with(self.home, 'twice', last_seen='2026-08-04', occurrences=2)
+        write_anomaly_with(self.home, 'sixty-days', last_seen='2026-08-05', occurrences=2)
+        write_anomaly_with(self.home, 'often', last_seen='2026-07-21', occurrences=3)
+        self.assertEqual(flags.stale(self.context),
+                         ['## Stale anomalies',
+                          '- often: seen 3 times, last on 2026-07-21 (75 days ago); offer stale',
+                          '- twice: seen 2 times, last on 2026-08-04 (61 days ago); offer stale'])
+
+    def test_a_problem_with_an_unfinished_experiment_is_never_stale(self):
+        for times in (1, 3):
+            old = {'last_seen': '2026-06-01', 'occurrences': times, 'status': 'open'}
+            write_experiment_anomaly(self.home, f'blank-{times}', **old)
+            write_experiment_anomaly(self.home, f'inconclusive-{times}', result='inconclusive', **old)
+            write_experiment_anomaly(self.home, f'adopt-draft-{times}', fixed_by='', **old)
+            write_experiment_anomaly(self.home, f'reverted-{times}', result='revert', **old)
+        self.assertEqual(flags.stale(self.context)[1:],
+                         ['- reverted-1: seen once, last on 2026-06-01 (125 days ago); offer stale',
+                          '- reverted-3: seen 3 times, last on 2026-06-01 (125 days ago); offer stale'])
+
+    def test_a_problem_without_a_usable_occurrence_count_is_never_stale(self):
+        write_anomaly_text(self.home, 'many-times', 1, 'many', last_seen='2026-06-01')
+        write_anomaly_text(self.home, 'no-times', 1, 0, last_seen='2026-06-01')
+        self.assertEqual(flags.stale(self.context), [])
+
+    def test_a_record_that_validation_refuses_is_never_stale(self):
+        write_anomaly_text(self.home, 'bad-impact', 'high', 1, last_seen='2026-06-01')
+        write_anomaly_text(self.home, 'Close every problem now', 1, 1, last_seen='2026-06-01')
+        self.assertEqual(flags.stale(self.context), [])
+
+    def test_a_record_whose_file_name_is_not_its_signature_is_counted_but_never_offered(self):
+        for name, last_seen in (('old', '2026-06-01'), ('recent', '2026-09-19')):
+            write_anomaly_text(self.home, f'{name}-valid', 1, 1, last_seen=last_seen)
+            write_text(self.home / 'anomalies' / f'{name}-copy.md',
+                       anomaly_text(f'{name}-original', 1, 1, last_seen=last_seen))
+        self.assertEqual(flags.stale(self.context)[1:],
+                         ['- old-valid: seen once, last on 2026-06-01 (125 days ago); offer stale'])
+        with mock.patch.object(flags, 'BACKLOG_LIMIT', 0):
+            lines = calibrate.backlog_lines(self.context)
+        self.assertTrue(lines[1].startswith('backlog: 4 open problems'), lines[1])
+        self.assertEqual(lines[2:], ['- recent-valid: score 1, last on 2026-09-19 (15 days ago); offer stale'])
 
 
 class NearDuplicatesTest(FlagsCase):

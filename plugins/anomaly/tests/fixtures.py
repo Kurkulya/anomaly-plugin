@@ -207,6 +207,8 @@ def observed(signature='slow-check', **changes):
                   scope='repo:demo', impact=2, summary='The check runs every test twice.',
                   fix='Run the fast suite first.', text='the check took long again', repo='demo', session=SID)
     values.update(changes)
+    if values['kind'] == 'problem':
+        values.setdefault('effort', 'M')
     return values
 
 
@@ -261,11 +263,7 @@ def write_idea_file(home, slug='an-idea', **changes):
 def write_anomaly_with(home, signature, **fields):
     """Write a valid anomaly under home (default: an open problem, impact 1, seen once) with these
     fields changed, for example kind='win', target='deploy', occurrences=3; returns the Anomaly."""
-    values = dict(signature=signature, kind='problem', category='tool-economy', impact=1, occurrences=1,
-                  status='open', first_seen='2026-09-01', last_seen='2026-10-01', summary='What went wrong.',
-                  proposed_fix='Change the thing.', sightings=['2026-10-01 · demo · s1 · seen once'])
-    values.update(fields)
-    anomaly = records.Anomaly(**values)
+    anomaly = problem_record(signature, **fields)
     records.write_anomaly(home, anomaly)
     return anomaly
 
@@ -321,3 +319,25 @@ def denied_writes(*folders, number=30, platform='linux', probe=True):
             stack.enter_context(mock.patch('anomaly_loop.preflight.writable', refuse_probe))
         stack.enter_context(mock.patch('sys.platform', platform))
         yield
+
+
+def problem_record(signature, **fields):
+    """An Anomaly in memory (default: an open problem, impact 1, seen once, last seen 2026-10-01), not validated, so
+    a damaged hand edit can be given too."""
+    values = dict(signature=signature, kind='problem', category='tool-economy', impact=1, occurrences=1,
+                  status='open', first_seen='2026-09-01', last_seen='2026-10-01', summary='What went wrong.',
+                  proposed_fix='Change the thing.', sightings=['2026-10-01 · demo · s1 · seen once'])
+    values.update(fields)
+    return records.Anomaly(**values)
+
+
+def bulk_problems(count):
+    """`count` open problems that only fill the backlog: seen once, a few days before NOW, so no list offers them."""
+    return [problem_record(f'bulk-{n:03d}') for n in range(count)]
+
+
+def context_of(home, anomalies, **overrides):
+    """A context() that holds these anomalies in memory in place of the files under home."""
+    found = context(home, **overrides)
+    found.__dict__['anomalies'] = tuple(anomalies)
+    return found

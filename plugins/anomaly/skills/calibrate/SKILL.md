@@ -29,7 +29,7 @@ The `calibrate` actions:
 
 | Action | Options | What it does |
 |---|---|---|
-| `plan` | | housekeeping, then the open problems in batches, then the metric names, the allowed guards and the sessions per kind |
+| `plan` | | housekeeping, the backlog section, then the open problems in batches, then the metric names, the allowed guards and the sessions per kind |
 | `effort` | `--set <signature>=S\|M\|L` (repeat) | sets the effort of anomalies |
 | `declare` | `--signature` (repeat), `--expect`, `--metric`, `--guard`, `--kind`, optional `--check-by`, `--effort`, `--approved` | writes the experiment, before the change; several signatures make one batch experiment, the same block with one `batch:` id in each anomaly |
 | `fix` | `--signature`, `--ref <commit or file>` or `--addendum '<line>'`, optional `--date`, `--budget '<text>'` | records the change, after it landed, in every anomaly of a batch; with `--addendum` it writes the line to the target's addenda file itself; a commit that adds more lines than it removes in a plugin `SKILL.md` is refused without `--budget` |
@@ -68,7 +68,7 @@ Run `calibrate plan`. If its output has a line that starts with exactly `profile
 `profile file:` line, which only gives the path), repeat that line once as it is and carry on; the
 review works without a profile, it only cannot name every fix home.
 
-Work through the `## Housekeeping` part, one kind at a time, and ask before each write. Before a decision, say what it is about from zero (which part, what it does today, what goes wrong) and why the user's call is needed, and give the reason for your pick:
+Work through the `## Housekeeping` part and the `## Backlog` section, one kind at a time, and ask before each write. Before a decision, say what it is about from zero (which part, what it does today, what goes wrong) and why the user's call is needed, and give the reason for your pick:
 
 - **Experiments due**: run `verify` once per experiment. The digest lists each anomaly of a batch,
   but they share one verdict: one `verify` with any of their signatures judges the batch and writes
@@ -90,9 +90,13 @@ Work through the `## Housekeeping` part, one kind at a time, and ask before each
   --result revert`. When a line ends in `+N`, the full list is on the `all named:` line after it.
 - **Near-duplicates**: propose which record stays (usually the one seen more often) and, after a
   yes, run `merge`. The folded record becomes `wontfix` and says where it went.
-- **Stale anomalies**: problems seen once and not seen for longer than the stale limit (the
-  digest gives each age). Offer to close them as `stale`; after a yes, run `close --stale` with
-  every chosen signature. A later sighting reopens one.
+- **Stale anomalies**: problems seen once and not seen for more than 21 days, and problems seen
+  2 or more times and not seen for more than 60 days (the digest gives each age). Offer to close
+  them as `stale`; after a yes, run `close --stale` with every chosen signature. A later sighting
+  reopens one.
+- **Backlog**: `calibrate plan` prints a `## Backlog` section after `## Housekeeping`. Show its
+  `backlog:` line, offer the problems it lists below that line, and run `close --stale` only for
+  those the user approves. Nothing is refused or closed by itself.
 - **Unused plugin skills**: propose removal as an anomaly about that skill (see step 5); a line
   that says it is protected by a win is not proposed.
 - **Addenda to re-check**: the digest's `## Addenda to re-check` section lists addenda lines whose

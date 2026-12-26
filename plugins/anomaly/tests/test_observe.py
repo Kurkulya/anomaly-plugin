@@ -10,8 +10,8 @@ from pathlib import Path
 from unittest import mock
 
 from anomaly_loop import addenda, constants, observe, preflight, records
-from tests.fixtures import (NOW, SID, GitFixture, anomaly_text, denied_writes, observed, run_cli, write_anomaly_text,
-                            write_batch, write_experiment_anomaly, write_text)
+from tests.fixtures import (NOW, SID, GitFixture, anomaly_text, bulk_problems, denied_writes, observed, run_cli,
+                            write_anomaly_text, write_batch, write_experiment_anomaly, write_text)
 
 TODAY = NOW.date().isoformat()
 OTHER_SID = '22222222-aaaa-bbbb-cccc-000000000002'
@@ -33,6 +33,10 @@ class ObserveCase(unittest.TestCase):
     def anomaly(self, signature='slow-check'):
         return records.read_anomaly(records.anomaly_path(self.home, signature))
 
+    def stored(self):
+        """Every file under home with its bytes."""
+        return {path: path.read_bytes() for path in self.home.rglob('*') if path.is_file()}
+
 
 
 class CategorySplitTest(unittest.TestCase):
@@ -48,24 +52,35 @@ class CategorySplitTest(unittest.TestCase):
 
 class NewAnomalyTest(ObserveCase):
     def test_a_new_signature_creates_one_anomaly_with_one_sighting(self):
-        code, out, err = self.apply(observed())
+        code, out, err = self.apply(observed(), observed('small-one', effort=' S '), observed('large-one', effort='L'))
         self.assertEqual((code, err), (0, ''))
         self.assertIn('logged: slow-check (new)', out.splitlines())
         found = self.anomaly()
         self.assertEqual((found.kind, found.category, found.target, found.scope, found.impact),
                          ('problem', 'automated-checks', 'scripts/check.sh', 'repo:demo', 2))
-        self.assertEqual((found.occurrences, found.status, found.effort, found.fixed_by), (1, 'open', '', ''))
+        self.assertEqual((found.occurrences, found.status, found.effort, found.fixed_by), (1, 'open', 'M', ''))
+        self.assertEqual((self.anomaly('small-one').effort, self.anomaly('large-one').effort), ('S', 'L'))
         self.assertEqual((found.first_seen, found.last_seen), (TODAY, TODAY))
         self.assertEqual((found.summary, found.proposed_fix),
                          ('The check runs every test twice.', 'Run the fast suite first.'))
         self.assertEqual(found.sightings, [f'{TODAY} · demo · {SID} · the check took long again'])
 
-    def test_a_new_win_needs_no_fix(self):
+    def test_a_new_win_needs_no_fix_and_no_effort(self):
         code, _, _ = self.apply(observed('review-caught-race', kind='win', category='late-catch', fix='',
                                          summary='The review found a race before merge.'))
         self.assertEqual(code, 0)
         found = self.anomaly('review-caught-race')
-        self.assertEqual((found.kind, found.proposed_fix), ('win', ''))
+        self.assertEqual((found.kind, found.proposed_fix, found.effort), ('win', '', ''))
+
+    def test_a_new_problem_without_an_effort_is_refused_and_nothing_is_written(self):
+        bare = {key: value for key, value in observed('no-effort').items() if key != 'effort'}
+        code, out, err = self.apply(observed('a-first'), bare,
+                                    lenses=[dict(session=SID, lens='reviewer-a', accepted=1, rejected=0)],
+                                    kind=dict(session=SID, kind='build'))
+        self.assertEqual(code, 2, out)
+        self.assertTrue(err.startswith('anomaly: '), err)
+        self.assertIn('effort is required for a new problem', err)
+        self.assertFalse(self.home.exists())
 
     def test_a_new_problem_without_a_fix_is_refused_and_nothing_is_written(self):
         code, out, err = self.apply(observed('a-first'), observed('no-fix', fix=''))
@@ -99,6 +114,14 @@ class NewAnomalyTest(ObserveCase):
         self.assertEqual(code, 2)
         self.assertIn('check_by', err)
         self.assertEqual(self.anomaly().occurrences, 1)
+
+    def test_a_backlog_over_the_limit_still_takes_a_new_problem(self):
+        for anomaly in bulk_problems(151):
+            records.write_anomaly(self.home, anomaly)
+        code, out, err = self.apply(observed('one-more'))
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('logged: one-more (new)', out.splitlines())
+        self.assertEqual(self.anomaly('one-more').status, 'open')
 
 
 class SeenAgainTest(ObserveCase):
@@ -168,6 +191,57 @@ class SeenAgainTest(ObserveCase):
     def test_a_new_signature_twice_in_one_batch_creates_it_once_then_counts_the_second_session(self):
         self.apply(observed('fresh-one'), observed('fresh-one', session=OTHER_SID))
         self.assertEqual(self.anomaly('fresh-one').occurrences, 2)
+
+    def test_an_effort_that_is_not_allowed_is_refused_with_the_allowed_ones_named_and_nothing_is_written(self):
+        before = self.stored()
+        for signature in ('fresh-one', 'slow-check'):
+            for value in ('XL', 1):
+                with self.subTest(signature=signature, value=value):
+                    code, out, err = self.apply(observed('a-first'), observed(signature, effort=value),
+                                                lenses=[dict(session=SID, lens='reviewer-a', accepted=1, rejected=0)],
+                                                kind=dict(session=SID, kind='build'))
+                    self.assertEqual(code, 2, out)
+                    self.assertTrue(err.startswith('anomaly: '), err)
+                    for allowed in constants.EFFORTS:
+                        self.assertRegex(err, rf'\b{allowed}\b')
+                    self.assertEqual(self.stored(), before)
+
+    def test_an_effort_on_a_win_is_refused_and_nothing_is_written(self):
+        write_anomaly_text(self.home, 'good-call', 1, 1, kind='win', category='late-catch')
+        before = self.stored()
+        new_win = observed('new-win', kind='win', category='late-catch', effort='S')
+        seen_win = observed('good-call', kind='win', effort='S')
+        no_kind = {key: value for key, value in seen_win.items() if key != 'kind'}
+        called_a_problem = observed('good-call', effort='S')   # the stored kind decides, not the sighting's
+        for name, sighting in (('new', new_win), ('existing', seen_win), ('no kind', no_kind),
+                               ('called a problem', called_a_problem)):
+            with self.subTest(name):
+                code, out, err = self.apply(observed('a-first'), sighting,
+                                            lenses=[dict(session=SID, lens='reviewer-a', accepted=1, rejected=0)],
+                                            kind=dict(session=SID, kind='build'))
+                self.assertEqual(code, 2, out)
+                self.assertTrue(err.startswith('anomaly: '), err)
+                self.assertIn('effort is only for a problem', err)
+                self.assertEqual(self.stored(), before)
+
+    def test_a_counted_sighting_fills_a_blank_effort_and_never_changes_a_stored_one(self):
+        def sighting(session, effort=None):
+            """A sighting of the existing problem as it can be handed over: no `kind`, `effort` only when given."""
+            values = observed(session=session, effort=effort)
+            del values['kind']
+            if effort is None:
+                del values['effort']
+            return values
+
+        for label, session, effort, expected in (('without effort', SID, None, (3, '')),
+                                                 ('skipped', 's2', 'L', (3, '')),
+                                                 ('fills', OTHER_SID, 'S', (4, 'S')),
+                                                 ('keeps', 's4', 'L', (5, 'S'))):
+            with self.subTest(label):
+                code, out, err = self.apply(sighting(session, effort))
+                self.assertEqual((code, err), (0, ''), out)
+                found = self.anomaly()
+                self.assertEqual((found.occurrences, found.effort), expected)
 
 
 class PrivacyTest(ObserveCase):

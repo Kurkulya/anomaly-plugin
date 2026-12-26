@@ -31,6 +31,11 @@ class BookingsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             bookings.book('Rosa', date(2026, 4, 30), 'north', TODAY)
 
+    def test_tonight_can_be_booked(self):
+        roster.add_member('Rosa', date(2026, 1, 1))
+        bookings.book('Rosa', TODAY, 'north', TODAY)
+        self.assertEqual(bookings.holder(TODAY, 'north'), 'Rosa')
+
     def test_an_unknown_name_is_refused(self):
         with self.assertRaises(ValueError):
             bookings.book('Nobody', date(2026, 5, 8), 'north', TODAY)

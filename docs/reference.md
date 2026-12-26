@@ -302,8 +302,8 @@ below the cap does all its runs, also when they take the spend past it. The cap 
 are those of your own home, for `bench replay` too, not of the `home` of its config. The check first
 refreshes the metrics of that home from the transcripts of the host that runs the call, as
 [measure](#measure) does, then sums the eval spend of this month (see
-[The digest: trends](#the-digest-trends)). At the cap or above it, no run starts and the command
-exits 2, naming itself:
+[The digest: trends](#the-digest-trends)). When that sum, rounded to two decimals, is at the cap or
+above it, no run starts and the command exits 2, naming itself:
 
 ```
 anomaly: bench run: the eval cap of December 2026 is used up ($82.40 of $75.00); add --over-cap to run anyway
@@ -1063,8 +1063,8 @@ computed from files, at no model cost:
   it started in, in the same clock as today's date; one without a usable start time counts for no
   month.
   `- $82.40 of $75.00 (110%), over the cap · bench run 61.11 · bench skill 9.77 · bench replay
-  11.52`: `over the cap` shows when the amount is equal to the cap or above it, and a command with no
-  session this month is left out of the split. When a session has no dollars or a call without a
+  11.52`: `over the cap` shows when the amount, rounded to two decimals, is equal to the cap or above
+  it, and a command with no session this month is left out of the split. When a session has no dollars or a call without a
   price, the amount starts with `at least`, the line ends with ` · 2 runs without a price`, and the
   known dollars count. A second line gives the month before: `- last month: $74.15`, with
   `at least` in the same case, or `- last month: none` when it has no eval session. With no eval

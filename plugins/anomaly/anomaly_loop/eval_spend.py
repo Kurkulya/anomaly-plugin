@@ -57,6 +57,11 @@ def dollars_text(spend):
     return f'{"at least " if spend.unpriced else ""}${spend.total:,.2f}'
 
 
+def reached(spend, cap):
+    """True when the dollars of a MonthSpend, rounded to the two decimals they print with, are at or above `cap`."""
+    return round(spend.total, 2) >= cap
+
+
 def check_cap(command, *, home, data, host_name, now, over_cap, environ):
     """The check of the bench command `command` against the eval cap of the profile in `home`: RecordError when
     that profile value is refused, and when the eval spend of the month of `now` is at or above the cap. The
@@ -80,7 +85,7 @@ def check_cap(command, *, home, data, host_name, now, over_cap, environ):
     rows = [row for row in load_lines(home / METRICS_FILE) if metrics.row_host(row) is not None]
     spend = month_spend(rows, now.date(), now.tzinfo)
     cap = float(setting.value)
-    if spend.total >= cap:
+    if reached(spend, cap):
         raise RecordError(f'{command}: the eval cap of {now:%B %Y} is used up ({dollars_text(spend)} of ${cap:,.2f}); '
                           'add --over-cap to run anyway')
 
@@ -95,7 +100,7 @@ def eval_spend_section(context):
     spend = month_spend(rows, context.today, tz)
     before = month_spend(rows, context.today.replace(day=1) - timedelta(days=1), tz)
     parts = [f'- {dollars_text(spend)} of ${cap:,.2f} ({100 * spend.total / cap:.0f}%)'
-             + (', over the cap' if spend.total >= cap else '')]
+             + (', over the cap' if reached(spend, cap) else '')]
     parts += [f'{command} {dollars:,.2f}' for command, dollars in spend.split.items()]
     if spend.unpriced:
         parts.append(f'{plural(spend.unpriced, "run")} without a price')

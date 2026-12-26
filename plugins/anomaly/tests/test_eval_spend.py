@@ -93,6 +93,7 @@ class EvalSpendSectionTest(DigestCase):
                  '- $82.40 of $75.00 (110%), over the cap · bench run 61.11 · bench skill 9.77 · bench replay 11.52'),
                 ([session('r', RUN, 75.0)], '- $75.00 of $75.00 (100%), over the cap · bench run 75.00'),
                 ([session('r', RUN, 74.99)], '- $74.99 of $75.00 (100%) · bench run 74.99'),
+                ([session('r', RUN, 74.996)], '- $75.00 of $75.00 (100%), over the cap · bench run 75.00'),
                 ([session('r', RUN, 61.11), *others, session('a', RUN, None), session('b', SKILL, None)],
                  '- at least $82.40 of $75.00 (110%), over the cap · bench run 61.11 · bench skill 9.77 '
                  '· bench replay 11.52 · 2 runs without a price')):
@@ -189,6 +190,7 @@ class CheckCapTest(unittest.TestCase):
         for command, rows, amount in (
                 ('bench run', [spend_row(75.0)], '$75.00'),
                 ('bench run', [spend_row(74.99)], None),
+                ('bench run', [spend_row(74.996)], '$75.00'),
                 ('bench skill', split, '$82.40'),
                 ('bench replay', [*split, spend_row(None, 'unpriced')], 'at least $82.40'),
                 ('bench run', [spend_row(82.40, day='2026-11-30')], None)):

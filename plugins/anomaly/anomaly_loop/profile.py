@@ -12,7 +12,8 @@ from pathlib import Path
 
 from . import frontmatter
 from .constants import (BUILD_SKILLS, CI_ADAPTERS, DEFAULT_HOST_KEY, DEFAULT_TICKET_KEY, EVAL_MONTH_DEFAULT,
-                        GLOSSARY_FILE_CORE, MR_ADAPTERS, MR_LINES_DEFAULT, PARALLEL_TICKETS_DEFAULT, PORTS, PROFILE_FILE)
+                        GLOSSARY_FILE_CORE, MR_ADAPTERS, MR_LINES_DEFAULT, PARALLEL_TICKETS_DEFAULT, PORTS,
+                        PROFILE_FILE)
 from .files import RecordError, read_input
 from .paths import DEFAULT_HOST
 

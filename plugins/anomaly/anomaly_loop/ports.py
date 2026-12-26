@@ -56,8 +56,8 @@ from pathlib import Path
 
 from . import frontmatter, gitrepo, glab, hosts, paths, profile, repolayer
 from .constants import (ADD, EVAL_MONTH_DEFAULT, EVAL_MONTH_KEY, MODEL_FALLBACKS, MODEL_ROLES, MODELS_KEY,
-                        MR_LINES_DEFAULT, MR_LINES_KEY, NAMEABLE_LENSES, OVERRIDE_NONE, PARALLEL_TICKETS_DEFAULT, PARALLEL_TICKETS_KEY,
-                        PER_STACK_PORTS, PORTS, REPLACE, REVIEWERS_KEY, USER_STOP_VALUES, USER_STOPS, USER_STOPS_KEY)
+                        MR_LINES_DEFAULT, MR_LINES_KEY, NAMEABLE_LENSES, OVERRIDE_NONE, PARALLEL_TICKETS_DEFAULT,
+                        PARALLEL_TICKETS_KEY, PER_STACK_PORTS, PORTS, REPLACE, REVIEWERS_KEY, USER_STOP_VALUES, USER_STOPS, USER_STOPS_KEY)
 from .files import RecordError
 from .profile import is_set, list_names, one_line
 from .repolayer import Setting
@@ -157,8 +157,8 @@ def _combine_profile_models(values, model_keys):
 
 def resolve(home, folder=None, host=None, environ=None):
     """The ports, model roles, user stops, host capabilities, MR size budget, ticket limit and eval cap from the
-    profile in `home` with the adapter values of the override file of the repository that holds `folder` (default: the current
-    folder) laid over them (merged), and that repo layer."""
+    profile in `home` with the adapter values of the override file of the repository that holds `folder` (default: the
+    current folder) laid over them (merged), and that repo layer."""
     folder = Path(folder) if folder else Path.cwd()
     layer = repolayer.read(folder, home)
     loaded_profile = profile.load_profile(home)

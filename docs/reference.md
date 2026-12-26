@@ -293,8 +293,8 @@ time; without it the limit is `PARALLEL_TICKETS_DEFAULT` in
 one calendar month (see The digest: trends); without it the cap is `EVAL_MONTH_DEFAULT` in
 `plugins/anomaly/anomaly_loop/constants.py`. It is read from `profile.md` only and takes the values
 `mr_lines` takes; any other value stops `ports` with one `anomaly: profile key eval_month_usd: ...`
-line that names the value. `ports` prints it as `budget eval_month_usd = <n> [core default]`, or
-`[profile]`, after the `budget mr_lines` line.
+line that names the value, and the digest then uses the core default. `ports` prints it as
+`budget eval_month_usd = <n> [core default]`, or `[profile]`, after the `budget mr_lines` line.
 
 **Repo layer.** The commands `verify` (the full verify), `e2e`, `install` and `codegen` run from
 the repository root. `hook_path` is not a command: it is a folder relative to the repository
@@ -1037,7 +1037,8 @@ computed from files, at no model cost:
   `bench skill` and `bench replay`) of this calendar month against the eval cap (see Eval cap),
   under `## Eval spend: December 2026` (`anomaly_loop/eval_spend.py`). A session is an eval session
   when a part of its first folder (`cwd_first`) is a prefix of `EVAL_SCRATCH_PREFIXES`
-  (`anomaly_loop/constants.py`) and 8 characters of `a-z`, `0-9` or `_`. It counts for the month
+  (`anomaly_loop/constants.py`) and the random characters that `SCRATCH_PARTS` in
+  `anomaly_loop/eval_spend.py` matches. It counts for the month
   it started in, in the same clock as today's date; one without a usable start time counts for no
   month.
   `- $82.40 of $75.00 (110%), over the cap · bench run 61.11 · bench skill 9.77 · bench replay

@@ -1116,8 +1116,8 @@ last seen more than `STALE_DAYS` days ago, or seen 2 or more times and last seen
 [ADR-0032](adr/0032-stale-status-reopens-on-a-sighting.md),
 [ADR-0116](adr/0116-the-backlog-has-a-limit-that-offers-closings.md)). Never offered: a win, a
 problem with an experiment that has no verdict yet (a blank or `inconclusive` result), a problem
-whose `last_seen` is not a date, and a record that validation refuses (`validate_anomaly` in
-`anomaly_loop/records.py`). Two open
+whose `last_seen` is not a date, a record whose file name is not its signature, and a record that
+validation refuses (`validate_anomaly` in `anomaly_loop/records.py`). Two open
 anomalies of the same kind are near-duplicates when they share a target and category and their
 summaries or proposed fixes share at least 30% of their words, or when their signatures share at least 60% of their words; records that are linked this way are printed
 as one group, 5 groups at most. Each lens (a review lens, `model_pick` or `model_pick_wide`)
@@ -1364,7 +1364,7 @@ backlog: 151 open problems, limit 150: 1 over; the 1 offered as stale above is e
 ```
 
 The list holds the problems that may be offered as `stale` (see Stale above; a record that
-`validate_anomaly` refuses is never offered), are not in the
+`validate_anomaly` refuses, or whose file name is not its signature, is never offered), are not in the
 stale section, and were last seen more than `BACKLOG_QUIET_DAYS` days ago. It is ordered by
 lowest score, then longest quiet, then signature, and is no longer than the excess less the
 number in the stale section. Each line reads

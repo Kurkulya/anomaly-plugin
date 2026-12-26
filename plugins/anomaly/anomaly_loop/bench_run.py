@@ -34,6 +34,9 @@ SETS = {                                     # set name -> (folder under tests/b
     'plan-spec': ('plan/spec', 'plan'),
     'plan-tickets': ('plan/tickets', 'plan'),
 }
+HOLDOUT_SETS = {                             # the same row shape, for the sets kept apart from SETS
+    'holdout-code': ('holdout/code', 'code'),
+}
 FOLDER_MODES = {'plan/spec': 'spec', 'plan/tickets': 'tickets', 'feature/rules': 'rules',
                 'feature/cumulative': 'cumulative', 'docs': 'docs'}   # every other folder is ticket mode
 MODES = ('ticket', 'rules', 'cumulative', 'docs', 'spec', 'tickets')
@@ -77,10 +80,10 @@ def mode_of(folder):
 
 def load_answers(source, fixture):
     """Defect id -> its accepted causes, from ANSWER_FILE, when `source` is the defect list of a set of the plugin
-    that has an entry there; else None. An entry that does not fit `fixture` raises RecordError."""
+    (SETS or HOLDOUT_SETS) that has an entry there; else None. An entry that does not fit `fixture` raises RecordError."""
     sets = paths.DEFAULT_PLUGIN_ROOT.joinpath(*BENCH_FOLDER)
     source = Path(source).resolve()
-    name = next((name for name, (folder, _) in SETS.items()
+    name = next((name for name, (folder, _) in {**SETS, **HOLDOUT_SETS}.items()
                  if (sets / folder / 'defects.json').resolve() == source), None)
     if name is None:
         return None

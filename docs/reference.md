@@ -1326,8 +1326,8 @@ backlog: 124 open problems, limit 150
 backlog: 1 open problem, limit 150
 ```
 
-Over the limit it names how many of the excess the stale section already offers, and how many
-problems of the list below it offers:
+Over the limit it names the excess, how many problems the stale section offers (when it offers
+any), and how many problems the list below offers:
 
 ```
 backlog: 163 open problems, limit 150: 13 over; offer to close the 13 below as stale

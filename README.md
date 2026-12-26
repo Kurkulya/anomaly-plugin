@@ -10,7 +10,9 @@ Cursor).
 
 Python standard library only. It reads your session records and its own files, never your product
 code. `measure` reads the transcripts of every project in the transcript folder, not only the
-current one. It keeps no prompt text unless you set `prompt_excerpts: on` in the profile.
+current one; the paid `bench` commands read them the same way before they check your
+[eval cap](docs/reference.md#ports-and-the-repo-layer). No prompt text is kept unless you set
+`prompt_excerpts: on` in the profile.
 
 ## Install
 

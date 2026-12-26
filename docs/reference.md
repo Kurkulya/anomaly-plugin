@@ -106,7 +106,7 @@ The `data` folder holds throwaway state: the scan state (`measure-state.json`), 
 The data folder must not be inside `home`: throwaway state is never written into `home` (the one
 exception is `metrics.lock`, the lock of a `measure` run, because `home` is the one folder a hook
 run and a skill run share; [ADR-0026](adr/0026-measure-runs-on-a-start-hook-under-a-lock.md)), and a
-command stops with an error (`PathError`) if the data folder resolves inside `home`. `resolve_data` falls back to the OS cache outside `home` when unset. Keep `home` under version control if you want history; the commands that write records commit only the files they wrote (see the parts of the loop).
+command stops with an error (`PathError`) if the data folder resolves inside `home`; `bench replay` is the exception (see Eval cap under [Ports and the repo layer](#ports-and-the-repo-layer)). `resolve_data` falls back to the OS cache outside `home` when unset. Keep `home` under version control if you want history; the commands that write records commit only the files they wrote (see the parts of the loop).
 
 **5-plug `Host` contract (`plugins/anomaly/anomaly_loop/hosts/base.py`).** Every AI runtime integration in `anomaly_loop/hosts/<host>/` exports a pure-data `HOST` satisfying `hosts.base.Host` (zero `print()` or `sys.exit()` calls) across five plugs:
 

@@ -291,27 +291,16 @@ def run_measure(args, environ):
             print(f'measure: skipped, host {host_obj.name} has no transcript importer')
         return 0
     projects = paths.resolve_projects(args.projects, environ)
-    if not projects.is_dir():
-        raise paths.PathError(f'transcript folder not found: {projects}')
     out_path = home / METRICS_FILE
     lock_path = home / METRICS_LOCK_FILE
-    with contextlib.ExitStack() as stack:
-        try:   # the calm route covers the home only: the probe and the lock, not the scan
-            denied.require_writable([out_path, lock_path])
-            held = stack.enter_context(file_lock(lock_path, constants.METRICS_LOCK_WAIT_SECONDS,
-                                                 constants.METRICS_LOCK_STALE_SECONDS))
-        except OSError as error:
-            if not denied.is_sandbox_denied(error):
-                raise
-            if not args.quiet:
-                print('measure: skipped, home is read-only; the session-start hook measures')
-            return 0
-        if held:
-            result = scan(projects=projects, out_path=out_path, state_path=data / STATE_FILE,
-                          cache_path=data / PROMPT_CACHE_FILE, full=args.full,
-                          now=args.now, ticket_key=profile.ticket_key_pattern(loaded),
-                          host=host_obj.name, prompt_excerpts=profile.prompt_excerpts(loaded))
-    if not held:
+    result, reason, error = refresh(home, data, host_obj, projects, loaded, now=args.now, full=args.full)
+    if error is not None:
+        if not denied.is_sandbox_denied(error):
+            raise error
+        if not args.quiet:
+            print('measure: skipped, home is read-only; the session-start hook measures')
+        return 0
+    if reason is not None:
         if not args.quiet:
             print(f'measure: skipped, another run holds {lock_path}')
         return 0
@@ -343,3 +332,28 @@ def run_measure(args, environ):
     if message:
         print(message)
     return 0
+
+
+def refresh(home, data, host_obj, projects, loaded, *, now, full=False):
+    """Scan the transcripts of `host_obj` in `projects` into the metrics of `home`, under the metrics lock, with
+    the profile `loaded`. Returns (the result of scan, None, None), or (None, why nothing was scanned, the error
+    behind it, None when another run holds the lock). An error of the scan itself is raised."""
+    if not projects.is_dir():
+        missing = paths.PathError(f'transcript folder not found: {projects}')
+        return None, 'the transcript folder is missing', missing
+    out_path = home / METRICS_FILE
+    lock_path = home / METRICS_LOCK_FILE
+    with contextlib.ExitStack() as stack:
+        try:   # the home only: the probe and the lock, not the scan
+            denied.require_writable([out_path, lock_path])
+            held = stack.enter_context(file_lock(lock_path, constants.METRICS_LOCK_WAIT_SECONDS,
+                                                 constants.METRICS_LOCK_STALE_SECONDS))
+        except OSError as error:
+            return None, 'the home is read-only' if denied.is_denied(error) else str(error), error
+        if not held:
+            return None, 'another run holds the metrics lock', None
+        result = scan(projects=projects, out_path=out_path, state_path=data / STATE_FILE,
+                      cache_path=data / PROMPT_CACHE_FILE, full=full, now=now,
+                      ticket_key=profile.ticket_key_pattern(loaded), host=host_obj.name,
+                      prompt_excerpts=profile.prompt_excerpts(loaded))
+    return result, None, None

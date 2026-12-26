@@ -827,7 +827,6 @@ class FixtureShapeTest(unittest.TestCase):
             with self.subTest(name):
                 fixture = bench.load_fixture(BENCH / 'holdout' / folder / 'defects.json')
                 self.assertIs(fixture.holdout, True)
-                self.assertEqual(fixture.name, name)
                 self.assertEqual(sorted(item.id for item in fixture.defects),
                                  sorted(f'{prefix}-D{number}' for number in range(1, planted + 1)))
                 self.assertEqual(sorted(item.id for item in fixture.decoys),

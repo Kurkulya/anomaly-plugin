@@ -1,5 +1,6 @@
-"""Sessions and roles."""
+"""Sessions, roles and the limit on costly calls."""
 import logging
+import threading
 import time
 
 from . import db
@@ -8,6 +9,9 @@ from .web import refuse
 log = logging.getLogger(__name__)
 
 SESSIONS = {}   # session id -> (account id, expiry time in epoch seconds)
+MAX_CALLS = 20   # of an account in one minute
+CALLS = {}   # account id -> (start of its minute, calls counted in it); one entry per account
+_LOCK = threading.Lock()
 
 
 def account_of(handler):
@@ -21,6 +25,29 @@ def require_account(handler):
     account = account_of(handler)
     if account is None:
         refuse(handler, 401, 'sign in first')
+    return account
+
+
+def require_allowance(handler):
+    """As require_account, but also answer 429 and return None over MAX_CALLS calls of an account in a minute.
+
+    Every call with a live session that asks here counts, whichever handler asks and however it ends; a call
+    answered 429 does not count. An account's minute starts at its first counted call.
+    """
+    account = require_account(handler)
+    if account is None:
+        return None
+    now = time.monotonic()
+    with _LOCK:
+        start, count = CALLS.get(account, (now, 0))
+        if now - start >= 60:
+            start, count = now, 0
+        allowed = count < MAX_CALLS
+        if allowed:
+            CALLS[account] = (start, count + 1)
+    if not allowed:
+        refuse(handler, 429, 'too many calls, wait a minute')
+        return None
     return account
 
 

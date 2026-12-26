@@ -1,7 +1,7 @@
 from unittest import mock
 
 from allotment import auth, web
-from support import MEMBER, Call, Case
+from support import MEMBER, STEWARD, Call, Case
 
 
 class BaseCheck(Case):
@@ -11,6 +11,19 @@ class BaseCheck(Case):
         for now, account in ((499, MEMBER), (500, None)):
             with mock.patch('time.time', return_value=now):
                 self.assertEqual(auth.account_of(call), account)
+
+    def test_the_limit_per_minute(self):
+        def ask(account, now):
+            call = Call(account)
+            with mock.patch('time.monotonic', return_value=now):
+                return auth.require_allowance(call), call.status
+
+        for _ in range(auth.MAX_CALLS):
+            self.assertEqual(ask(MEMBER, 100), (MEMBER, None))
+        self.assertEqual(ask(MEMBER, 159), (None, 429))
+        self.assertEqual(ask(STEWARD, 159), (STEWARD, None))
+        self.assertEqual(ask(MEMBER, 160), (MEMBER, None))
+        self.assertEqual(ask(None, 160), (None, 401))
 
     def test_a_full_size_body_is_read(self):
         raw = b'{}' + b' ' * (web.MAX_BODY_BYTES - 2)

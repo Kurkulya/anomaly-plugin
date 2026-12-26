@@ -19,7 +19,7 @@ POST_ROUTES = {
     '/sign': printing.handle_sign,
     '/qr': printing.handle_qr,
     '/hire': shed.handle_hire,
-    '/leave': accounts.handle_sign_out,
+    '/stay': accounts.handle_stay,
     '/steward': accounts.handle_steward,
 }
 

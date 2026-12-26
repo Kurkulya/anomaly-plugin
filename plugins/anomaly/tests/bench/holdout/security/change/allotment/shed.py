@@ -23,7 +23,7 @@ def handle_rates(handler, query):
 
 
 def handle_hire(handler, query):
-    account = auth.require_account(handler)
+    account = auth.require_allowance(handler)
     if account is None:
         return
     body = read_json(handler)

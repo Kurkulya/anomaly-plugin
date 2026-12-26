@@ -1,13 +1,13 @@
-"""Accounts: signing out, and a steward making another member a steward."""
+"""Accounts: staying signed in, and a steward making another member a steward."""
 from . import auth, db
 from .web import is_id, read_json, refuse, send_json
 
 
-def handle_sign_out(handler, query):
+def handle_stay(handler, query):
     account = auth.require_account(handler)
     if account is None:
         return
-    auth.SESSIONS.pop(account, None)
+    auth.SESSIONS[handler.headers['X-Session']] = (account, float('inf'))
     send_json(handler, 200, {'ok': True})
 
 

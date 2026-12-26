@@ -9,7 +9,7 @@ MAX_TEXT = 200
 
 
 def handle_sign(handler, query):
-    account = auth.require_account(handler)
+    account = auth.require_allowance(handler)
     if account is None:
         return
     body = read_json(handler)
@@ -34,7 +34,7 @@ def handle_sign(handler, query):
 
 
 def handle_qr(handler, query):
-    if auth.require_account(handler) is None:
+    if auth.require_allowance(handler) is None:
         return
     body = read_json(handler)
     if body is None:

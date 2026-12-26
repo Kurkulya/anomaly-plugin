@@ -1,8 +1,9 @@
 import io
 import subprocess
+import time
 from unittest import mock
 
-from allotment import accounts, db, frost, printing, public, server, shed
+from allotment import accounts, auth, db,frost, printing, public, server, shed
 from support import MEMBER, STEWARD, Call, Case
 from tools import leaflet
 
@@ -102,11 +103,21 @@ class ChangeCheck(Case):
         self.assertEqual(call.status, 401)
         self.assertEqual(self.value('SELECT COUNT(*) FROM hires WHERE account_id = 1'), 2)
 
-    def test_sign_out_answers(self):
-        for account, status in ((MEMBER, 200), (None, 401)):
-            call = Call(account)
-            accounts.handle_sign_out(call, {})
-            self.assertEqual(call.status, status)
+    def test_staying_signed_in(self):
+        call = Call(MEMBER)
+        accounts.handle_stay(call, {})
+        with mock.patch('time.time', return_value=time.time() + 3600):
+            self.assertEqual(auth.account_of(call), MEMBER)
+        call = Call()
+        accounts.handle_stay(call, {})
+        self.assertEqual(call.status, 401)
+
+    def test_costly_calls_are_limited(self):
+        with mock.patch.object(auth, 'MAX_CALLS', 0):
+            for handle in (frost.handle_frost, printing.handle_sign, printing.handle_qr, shed.handle_hire):
+                call = Call(MEMBER)
+                handle(call, {})
+                self.assertEqual(call.status, 429, handle.__name__)
 
     def test_only_a_steward_adds_one(self):
         cases = ((None, MEMBER, 401), (MEMBER, MEMBER, 403), (STEWARD, '1', 400), (STEWARD, True, 400),

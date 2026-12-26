@@ -49,6 +49,7 @@ class Case(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         auth.SESSIONS.clear()
+        auth.CALLS.clear()
         for path in sorted(MIGRATIONS.glob('*.sql')):
             if not path.name.endswith('.down.sql'):
                 self.run_sql(path.name)

@@ -28,7 +28,7 @@ def fetch_low():
 
 
 def handle_frost(handler, query):
-    if auth.require_account(handler) is None:
+    if auth.require_allowance(handler) is None:
         return
     try:
         low = fetch_low()

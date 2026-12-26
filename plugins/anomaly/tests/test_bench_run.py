@@ -17,9 +17,11 @@ import unittest
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from unittest import mock
 
-from anomaly_loop import bench, cli, paths
+from anomaly_loop import bench, cli, eval_spend, paths
 from anomaly_loop.files import RecordError
-from tests.fixtures import BENCH, PLUGIN, TICKET_KEY, assistant, run_cli, ts, user, write_jsonl
+from tests.fixtures import (BENCH, NOW, PLUGIN, TICKET_KEY, assistant, run_cli, ts, user, write_jsonl,
+                            write_metrics_rows, write_text)
+from tests.test_eval_spend import NOON, refusal, spend_row, spends_in_first_run, write_eval_transcript
 
 REAL_POPEN = subprocess.Popen
 SETS = ('code', 'security', 'feature', 'feature-rules', 'feature-cumulative', 'docs', 'plan-spec', 'plan-tickets')
@@ -150,16 +152,21 @@ class RunCase(unittest.TestCase):
         from anomaly_loop import ports
         args = {'set': None, 'all': False, 'runs': 1, 'agent': None, 'fixture': None, 'max_usd': 1.0,
                 'max_minutes': 1.0, 'model': None, 'plugin': str(self.plugin), 'mode': None, 'home': str(self.home),
-                'host': 'claude', 'data': str(self.data), 'before': None, 'holdout': False}
+                'host': 'claude', 'data': str(self.data), 'before': None, 'holdout': False, 'over_cap': False,
+                'now': NOW}
         args.update(changes)
         resolution = types.SimpleNamespace(
-            home=self.home, host_name='claude', host=types.SimpleNamespace(replay=runner))
+            home=self.home, host_name='claude', host=types.SimpleNamespace(replay=runner),
+            eval_month_usd=ports.Setting('75', 'core'), problems=())
+        (self.root / 'projects').mkdir(exist_ok=True)
+        environ = {paths.ANOMALY_HOME_ENV: str(self.home), paths.ANOMALY_DATA_ENV: str(self.data),
+                   paths.PROJECTS_ENV: str(self.root / 'projects')}
         out = self.output = io.StringIO()
         with mock.patch.object(ports, 'resolve', return_value=resolution), \
                 mock.patch.object(ports, 'checked', return_value=resolution), \
                 mock.patch.object(ports, 'profile_models', return_value=dict(MODELS)), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-            code = bench_run().run_command(types.SimpleNamespace(**args), {})
+            code = bench_run().run_command(types.SimpleNamespace(**args), environ)
         return code, out.getvalue().splitlines()
 
     def score_lines(self, *texts):
@@ -233,6 +240,7 @@ class ScratchLayoutTest(RunCase):
         base, change = files_of(BENCH / 'code' / 'base'), files_of(BENCH / 'code' / 'change')
         self.assertEqual(call['before'], base)
         self.assertEqual(call['head'], base | change)
+        self.assertEqual(eval_spend.eval_command({'cwd_first': str(call['scratch'])}), 'bench run')
 
     def test_the_docs_set_takes_its_two_commit_messages_from_commits_md_base_first(self):
         runner = FakeRunner()
@@ -567,7 +575,8 @@ class BenchRunCliTest(unittest.TestCase):
                 return FakeProcess(command)
             return REAL_POPEN(command, *args, **kwargs)
 
-        environ = {paths.HOST_ENV: 'claude',
+        (root / 'projects').mkdir()
+        environ = {paths.HOST_ENV: 'claude', paths.PROJECTS_ENV: str(root / 'projects'),
                    paths.ANOMALY_HOME_ENV: str(root / 'home'), paths.ANOMALY_DATA_ENV: str(root / 'data')}
         with mock.patch('subprocess.Popen', popen), mock.patch.object(tempfile, 'tempdir', str(root)):
             code, out, err = run_cli('bench', 'run', 'code', '--runs', '1', '--max-usd', '1', '--max-minutes', '1',
@@ -1272,7 +1281,8 @@ class BadModelsCliTest(unittest.TestCase):
         root = Path(tmp.name)
         (root / 'home').mkdir()
         (root / 'home' / 'profile.md').write_text('---\nmodels:\n  review: opus bogus\n---\n', encoding='utf-8')
-        environ = {paths.HOST_ENV: 'claude',
+        (root / 'projects').mkdir()
+        environ = {paths.HOST_ENV: 'claude', paths.PROJECTS_ENV: str(root / 'projects'),
                    paths.ANOMALY_HOME_ENV: str(root / 'home'), paths.ANOMALY_DATA_ENV: str(root / 'data')}
         def popen(command, *args, **kwargs):
             if Path(str(command[0])).stem.lower() == 'claude':
@@ -1299,7 +1309,8 @@ class DefaultModelCliTest(unittest.TestCase):
         previous = Path.cwd()
         os.chdir(root / 'work')
         self.addCleanup(os.chdir, previous)
-        environ = {paths.HOST_ENV: 'claude',
+        (root / 'projects').mkdir()
+        environ = {paths.HOST_ENV: 'claude', paths.PROJECTS_ENV: str(root / 'projects'),
                    paths.ANOMALY_HOME_ENV: str(root / 'home'), paths.ANOMALY_DATA_ENV: str(root / 'data')}
         runner = FakeRunner()
         with mock.patch.object(replay.REPLAY, 'run', runner.run), mock.patch.object(tempfile, 'tempdir', str(root)):
@@ -1327,7 +1338,8 @@ class ChooseSetsTest(RunCase):
         code, lines = self.command(runner, set='code', runs=2)
         self.assertNotEqual(code, 0)
         self.assertEqual(len(runner.calls), 2)
-        raw = [Path(path) for path in files_of(self.data) if (self.data / path).read_text(encoding='utf-8') == '']
+        raw = [Path(path) for path in files_of(self.data)
+               if path.startswith('bench-run/') and (self.data / path).read_text(encoding='utf-8') == '']
         self.assertEqual(len(raw), 1, files_of(self.data))
         refused = [line for line in lines if raw[0].name in line]
         self.assertEqual(len(refused), 1, lines)
@@ -1339,7 +1351,7 @@ class ChooseSetsTest(RunCase):
     def failed_run(self, reason, **runner_options):
         code, lines = self.command(FakeRunner(**runner_options), set='code')
         self.assertEqual(code, 1)
-        raw, = (self.data / path for path in files_of(self.data))
+        raw, = (self.data / path for path in files_of(self.data) if path.startswith('bench-run/'))
         self.assertEqual(lines, [f'bench run: code run 1 refused: {reason}; raw answer {raw}'])
         self.assertFalse((self.home / 'bench-runs.jsonl').exists())
 
@@ -1594,7 +1606,8 @@ class ListSetsCliTest(unittest.TestCase):
 
     @contextlib.contextmanager
     def no_claude(self):
-        """A temporary folder and an environment with its home and data inside it; starting `claude` fails."""
+        """A temporary folder and an environment with its home and data inside it; starting `claude` fails. The home
+        has its eval cap used up in the month of the CLI clock, and there is no transcript folder."""
         def popen(command, *args, **kwargs):
             if Path(str(command[0])).stem.lower() == 'claude':
                 raise AssertionError('claude must not start')
@@ -1602,14 +1615,16 @@ class ListSetsCliTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             environ = {paths.HOST_ENV: 'claude', paths.ANOMALY_HOME_ENV: str(Path(tmp) / 'home'),
-                       paths.ANOMALY_DATA_ENV: str(Path(tmp) / 'data')}
+                       paths.ANOMALY_DATA_ENV: str(Path(tmp) / 'data'),
+                       paths.PROJECTS_ENV: str(Path(tmp) / 'projects')}
+            write_metrics_rows(Path(tmp) / 'home', [spend_row(82.40, day='2026-10-02')])
             with mock.patch('subprocess.Popen', popen):
                 yield tmp, environ
 
     def test_bench_run_with_no_set_prints_the_plugin_sets_and_exits_0_without_starting_claude(self):
         with self.no_claude() as (tmp, environ):
             code, out, err = run_cli('bench', 'run', environ=environ)
-            self.assertEqual(code, 0, err)
+            self.assertEqual((code, err), (0, ''))
             self.assertEqual(out.splitlines(),
                              [*SETS, 'holdout-code (needs --holdout)', 'holdout-security (needs --holdout)'])
             self.assertFalse((Path(tmp) / 'data').exists())
@@ -1634,6 +1649,67 @@ class ListSetsCliTest(unittest.TestCase):
             self.assertEqual(out, '')
             self.assertFalse((Path(tmp) / 'data').exists())
 
+    def test_a_call_with_no_cap_flags_and_no_history_keeps_its_error_with_the_eval_cap_used_up(self):
+        with self.no_claude() as (tmp, environ):
+            code, out, err = run_cli('bench', 'run', 'code', environ=environ)
+            self.assertEqual(code, 2, err)
+            self.assertIn('needs --max-usd and --max-minutes', err)
+            self.assertNotIn('eval', err)
+            self.assertFalse((Path(tmp) / 'data').exists())
+
+
+class EvalCapTest(RunCase):
+    """`bench run` through the CLI against the eval cap, in December 2026."""
+    CAPS = ('--max-usd', '1', '--max-minutes', '1')
+
+    def setUp(self):
+        super().setUp()
+        self.projects = self.root / 'projects'
+        self.projects.mkdir()
+        self.home.mkdir()
+
+    def cli_run(self, runner, *argv):
+        from anomaly_loop.hosts.claude import replay
+        environ = {paths.HOST_ENV: 'claude', paths.PROJECTS_ENV: str(self.projects),
+                   paths.ANOMALY_HOME_ENV: str(self.home), paths.ANOMALY_DATA_ENV: str(self.data)}
+        with mock.patch.object(replay.REPLAY, 'run', runner.run):
+            return run_cli('bench', 'run', *argv, *self.CAPS, environ=environ, now=NOON)
+
+    def assert_refused(self, line, *argv):
+        runner = FakeRunner()
+        self.assertEqual(self.cli_run(runner, 'code', '--runs', '1', *argv), (2, '', f'anomaly: {line}\n'))
+        self.assertEqual(runner.calls, [])
+        self.assertEqual(self.history_rows(), [])
+        self.assertFalse((self.data / 'bench-run').exists())
+
+    def test_a_used_up_eval_cap_refuses_the_call_before_any_run(self):
+        write_metrics_rows(self.home, [spend_row(82.40)])
+        self.assert_refused(refusal('bench run', '$82.40'))
+
+    def test_over_cap_runs_with_a_used_up_eval_cap_and_does_not_refresh_the_metrics(self):
+        write_metrics_rows(self.home, [spend_row(82.40)])
+        write_eval_transcript(self.projects)
+        before = (self.home / 'metrics.jsonl').read_bytes()
+        runner = FakeRunner()
+        code, _, err = self.cli_run(runner, 'code', '--runs', '1', '--over-cap')
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(len(runner.calls), 1)
+        self.assertEqual((self.home / 'metrics.jsonl').read_bytes(), before)
+
+    def test_a_call_checks_the_eval_cap_once_and_does_all_its_runs_when_they_pass_it(self):
+        runner = spends_in_first_run(FakeRunner(), self.home)
+        code, _, err = self.cli_run(runner, '--holdout', '--runs', '2')
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(len(runner.calls), 4)
+        self.assert_refused(refusal('bench run', '$82.40'))
+
+    def test_a_bad_eval_cap_in_the_profile_refuses_the_call_also_with_over_cap(self):
+        write_text(self.home / 'profile.md', '---\neval_month_usd: 0\n---\n')
+        line = "profile key eval_month_usd: '0' must be a positive whole number of dollars"
+        for argv in ((), ('--over-cap',)):
+            with self.subTest(argv=argv):
+                self.assert_refused(line, *argv)
+
 
 class DocsTest(unittest.TestCase):
     ROOT = Path(__file__).resolve().parents[3]
@@ -1653,7 +1729,7 @@ class DocsTest(unittest.TestCase):
         from tests.test_cli import rule_sentences
         blocks = rule_sentences(found[0])
         for flag in ('--all', '--runs', '--agent', '--fixture', '--max-usd', '--max-minutes', '--model', '--plugin',
-                     '--mode', '--holdout', '--before'):
+                     '--mode', '--holdout', '--before', '--over-cap'):
             lead = '`--max-usd`, ' if flag == '--max-minutes' else ''
             self.assertTrue(any(re.match(rf'{lead}`{flag}[` ]', block) for block in blocks),
                             f'no flag bullet of the bench run section starts with {flag}')

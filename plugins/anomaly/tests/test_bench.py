@@ -18,9 +18,10 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import bench, bench_run, cli, conduct, constants, flags, metrics, paths, ticket
-from tests.fixtures import (BENCH, PLUGIN, TICKET_KEY, GitFixture, SharedRepoMixin, assert_cli_error, assistant, run_cli, ts, write_jsonl,
-                            write_text)
+from anomaly_loop import bench, bench_run, cli, conduct, constants, eval_spend, flags, metrics, paths, ticket
+from tests.fixtures import (BENCH, NOW, PLUGIN, TICKET_KEY, GitFixture, SharedRepoMixin, assert_cli_error, assistant, run_cli, ts, write_jsonl,
+                            write_metrics_rows, write_text)
+from tests.test_eval_spend import NOON, refusal, spend_row, write_eval_transcript
 
 DASH = '\u2014'
 FIXTURES = (   # (name, defect list, planted defects, decoys)
@@ -2091,6 +2092,7 @@ class ReplayCase(SharedRepoMixin, unittest.TestCase):
         self.home = self.root / 'home'
         self.projects = self.root / 'projects'
         self.projects.mkdir()
+        self.user_home, self.user_data = self.root / 'user-home', self.root / 'user-data'   # not the config's home
         self.run_cost = self.older_cost = None
         self.write_stops(**{name: 'auto' for name, _ in constants.USER_STOPS})
         self.commands = []
@@ -2197,11 +2199,15 @@ class ReplayCase(SharedRepoMixin, unittest.TestCase):
         row, _ = metrics.summarize_session(session, REPLAY_PROJECT, main, [], TICKET_KEY)
         return row['cost_usd']['total']
 
-    def replay(self, subtype='success', code=0, **changes):
+    def environ(self):
+        """The environment of the user who calls the replay: their home, data folder and transcripts, in the test."""
+        return {paths.ANOMALY_HOME_ENV: str(self.user_home), paths.ANOMALY_DATA_ENV: str(self.user_data),
+                paths.PROJECTS_ENV: str(self.projects)}
+
+    def replay(self, subtype='success', code=0, *, argv=(), now=NOW, **changes):
         stdout = json.dumps({'type': 'result', 'subtype': subtype, 'is_error': code != 0, 'session_id': RUN_SESSION})
         with mock.patch('subprocess.Popen', new=self.popen_of(self.fake_run(stdout, code))):
-            return run_cli('bench', 'replay', str(self.config(**changes)),
-                           environ={paths.PROJECTS_ENV: str(self.projects)})
+            return run_cli('bench', 'replay', str(self.config(**changes)), *argv, environ=self.environ(), now=now)
 
     def replay_ok(self, **kwargs):
         result = self.replay(**kwargs)
@@ -2239,6 +2245,7 @@ class ReplayScratchTest(ReplayCase):
         self.assertTrue(found['refs'][0].startswith('refs/heads/'), found['refs'])
         self.assertNotEqual(found['refs'][0], 'refs/heads/side')
         self.assertNotIn('later.txt', found['files'])
+        self.assertEqual(eval_spend.eval_command({'cwd_first': str(found['cwd'])}), 'bench replay')
 
     def test_the_scratch_repo_is_created_on_branch_main_whatever_the_git_default_branch_is(self):
         other = {'GIT_CONFIG_COUNT': '1', 'GIT_CONFIG_KEY_0': 'init.defaultBranch', 'GIT_CONFIG_VALUE_0': 'trunk'}
@@ -2472,6 +2479,7 @@ class ReplayRefusalTest(ReplayCase):
     shared_repo = True
 
     def test_a_config_with_a_missing_field_is_refused_naming_the_field_before_any_repository(self):
+        write_metrics_rows(self.user_home, [spend_row(82.40, day='2026-10-02')])   # its error stays, the cap used up
         for field in REPLAY_FIELDS:
             with self.subTest(field=field):
                 assert_cli_error(self, self.replay(**{field: None}), field)
@@ -2536,8 +2544,7 @@ class ReplayRefusalTest(ReplayCase):
             with self.subTest(host=host):
                 stdout = json.dumps({'type': 'result', 'subtype': 'success', 'is_error': False, 'session_id': RUN_SESSION})
                 with mock.patch('subprocess.Popen', new=self.popen_of(self.fake_run(stdout, 0))):
-                    result = run_cli('bench', 'replay', str(self.config()), '--host', host,
-                                     environ={paths.PROJECTS_ENV: str(self.projects)})
+                    result = run_cli('bench', 'replay', str(self.config()), '--host', host, environ=self.environ())
                 assert_cli_error(self, result)
                 self.assertEqual(result[1], '')
                 self.assert_nothing_made()
@@ -2548,11 +2555,63 @@ class ReplayRefusalTest(ReplayCase):
         write_text(self.home / 'profile.md', f'---\ndefault_host: antigravity\nuser_stops:\n{stops}\n---\n')
         stdout = json.dumps({'type': 'result', 'subtype': 'success', 'is_error': False, 'session_id': RUN_SESSION})
         with mock.patch('subprocess.Popen', new=self.popen_of(self.fake_run(stdout, 0))):
-            result = run_cli('bench', 'replay', str(self.config()),
-                             environ={paths.PROJECTS_ENV: str(self.projects)})
+            result = run_cli('bench', 'replay', str(self.config()), environ=self.environ())
         assert_cli_error(self, result, 'antigravity')
         self.assertEqual(result[1], '')
         self.assert_nothing_made()
+
+
+class ReplayCapTest(ReplayCase):
+    """`bench replay` against the eval cap, in December 2026."""
+    shared_repo = True
+
+    def assert_refused(self, line, **changes):
+        calls = self.claude_calls
+        self.assertEqual(self.replay(now=NOON, **changes), (2, '', f'anomaly: {line}\n'))
+        self.assertEqual(self.claude_calls, calls)
+
+    def user_cap(self, *lines):
+        write_text(self.user_home / 'profile.md', '\n'.join(['---', *lines, '---', '']))
+
+    def test_a_used_up_eval_cap_refuses_the_call_before_any_repository(self):
+        write_metrics_rows(self.user_home, [spend_row(82.40)])
+        self.assert_refused(refusal('bench replay', '$82.40'))
+        self.assert_nothing_made()
+
+    def test_the_cap_and_the_spend_are_those_of_the_user_home_not_of_the_config_home(self):
+        config_profile = self.home / 'profile.md'
+        write_text(config_profile,
+                   config_profile.read_text(encoding='utf-8').replace('---\n', '---\neval_month_usd: 1\n', 1))
+        write_metrics_rows(self.home, [spend_row(82.40)])
+        write_metrics_rows(self.user_home, [spend_row(82.40)])
+        self.user_cap('eval_month_usd: 100')
+        self.replay_ok(now=NOON)
+        self.user_cap()
+        self.assert_refused(refusal('bench replay', '$82.40'))
+
+    def test_the_refresh_reads_the_transcripts_of_the_replay_host_not_of_the_default_host_of_the_user(self):
+        self.user_cap('default_host: antigravity', 'eval_month_usd: 1')
+        write_eval_transcript(self.projects)
+        code, _, err = self.replay(now=NOON)
+        self.assertEqual(code, 2, err)
+        self.assertIn('the eval cap of December 2026 is used up', err)
+        self.assert_nothing_made()
+
+    def test_over_cap_runs_with_a_used_up_eval_cap_and_does_not_refresh_the_metrics(self):
+        write_metrics_rows(self.user_home, [spend_row(82.40)])
+        write_eval_transcript(self.projects)
+        before = (self.user_home / 'metrics.jsonl').read_bytes()
+        _, _, err = self.replay_ok(argv=('--over-cap',), now=NOON)
+        self.assertEqual(err, '')
+        self.assertEqual((self.user_home / 'metrics.jsonl').read_bytes(), before)
+
+    def test_a_bad_eval_cap_in_the_user_profile_refuses_the_call_also_with_over_cap(self):
+        self.user_cap('eval_month_usd: 0')
+        line = "profile key eval_month_usd: '0' must be a positive whole number of dollars"
+        for argv in ((), ('--over-cap',)):
+            with self.subTest(argv=argv):
+                self.assert_refused(line, argv=argv)
+                self.assert_nothing_made()
 
 
 SLICE = BENCH / 'slice'   # the sample unit of the slice proof: its story files, repo/ source files, hidden/ check, config template
@@ -2696,13 +2755,12 @@ class AbReplayCase(ReplayCase):
         return {'snapshot_b': str(self.snapshot_b), 'snapshot_commit_b': 'b0ffee2', 'spike_usd': SPIKE_USD,
                 'spike_minutes': SPIKE_MINUTES, 'spike_flag_limits_login': flag_limits}
 
-    def ab(self, plan=None, flag_limits=True, **changes):
+    def ab(self, plan=None, flag_limits=True, *, argv=(), now=NOW, **changes):
         self.plan = plan or {}
         values = {**self.ab_fields(flag_limits), **changes}
         values = {name: value for name, value in values.items() if value is not None or name not in AB_FIELDS}
         with mock.patch('subprocess.Popen', new=self.popen_of(self.fake_ab())):
-            return run_cli('bench', 'replay', str(self.config(**values)),
-                           environ={paths.PROJECTS_ENV: str(self.projects)})
+            return run_cli('bench', 'replay', str(self.config(**values)), *argv, environ=self.environ(), now=now)
 
     def ab_ok(self, **kwargs):
         result = self.ab(**kwargs)
@@ -2829,6 +2887,22 @@ class AbReplayCase(ReplayCase):
         self.assertEqual([command for command in self.commands
                           if command[0] == 'git' and ('archive' in command or 'init' in command)], [])
         self.assertEqual(sorted(self.home.glob('replay-run*.json')) if self.home.is_dir() else [], [])
+
+
+class AbCapTest(AbReplayCase):
+    def test_a_call_checks_the_eval_cap_once_and_does_all_its_runs_when_they_pass_it(self):
+        build = self.fake_build
+
+        def spending(command, call):
+            if not any(self.built.values()):
+                write_metrics_rows(self.user_home, [spend_row(82.40)])
+            return build(command, call)
+
+        with mock.patch.object(self, 'fake_build', spending):
+            self.ab_ok(now=NOON)
+        self.assertEqual((len(self.calls_of('build')), len(self.calls_of('review'))), (4, 4))
+        self.assertEqual(self.replay(now=NOON), (2, '', f'anomaly: {refusal("bench replay", "$82.40")}\n'))
+        self.assertEqual(self.claude_calls, 0)
 
 
 class AbRefusalTest(AbReplayCase):

@@ -1,10 +1,18 @@
 """The "Eval spend" section of the digest: the list-price dollars of the paid bench sessions of one calendar
-month, told by their scratch folder, against the `eval_month_usd` cap (default 75)."""
+month, told by their scratch folder, against the `eval_month_usd` cap (default 75). And the check the bench
+commands make against that cap before their first run."""
+import contextlib
+import io
+import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest import mock
 
-from anomaly_loop import digest
-from tests.fixtures import context, metrics_row, write_metrics_rows, write_text
+from anomaly_loop import constants, digest, eval_spend, metrics, paths
+from anomaly_loop.records import RecordError
+from tests.fixtures import (assistant, context, denied_writes, metrics_row, write_jsonl, write_metrics_rows,
+                            write_text)
 from tests.test_digest import DigestCase
 
 RUN = '/tmp/anomaly-bench-ab12cd34'
@@ -20,6 +28,35 @@ def session(name, folder, dollars, day='2026-12-05', unpriced=0, **fields):
         calls = {'some-model': unpriced} if unpriced else {}
         fields['cost_usd'] = {'total': dollars, 'unpriced_calls_by_model': calls}
     return metrics_row(name, day, cwd=folder, **fields)
+
+
+def spend_row(dollars, name='spent', day='2026-12-05', folder=RUN, **fields):
+    """An eval session row that a refresh of the metrics keeps: it holds every core field of a row."""
+    return session(name, folder, dollars, day=day, wall_min=30.0, **fields)
+
+
+def write_eval_transcript(projects):
+    """The transcript of one eval session of December 2026, dearer than one dollar, that no metrics row holds."""
+    write_jsonl(projects / 'scratch' / 'unmeasured.jsonl', [assistant(
+        '2026-12-05T10:00:00.000Z', 'unmeasured', model='claude-opus-5-5', inp=1_000_000, out=1000, cwd=RUN)])
+
+
+def spends_in_first_run(runner, home):
+    """`runner`, whose first run puts the eval spend of `home` over the default cap."""
+    run = runner.run
+
+    def spending(**kwargs):
+        if not runner.calls:
+            write_metrics_rows(home, [spend_row(82.40)])
+        return run(**kwargs)
+
+    runner.run = spending
+    return runner
+
+
+def refusal(command, amount, cap='75.00'):
+    return (f'{command}: the eval cap of December 2026 is used up ({amount} of ${cap}); '
+            'add --over-cap to run anyway')
 
 
 class EvalSpendSectionTest(DigestCase):
@@ -118,6 +155,88 @@ class EvalSpendSectionTest(DigestCase):
                 self.cap(value)
                 self.assertEqual(self.section([session('r', RUN, 1.0)])[1:2],
                                  ['- $1.00 of $75.00 (1%) · bench run 1.00'])
+
+
+class CheckCapTest(unittest.TestCase):
+    """`check_cap` over a scratch home, data folder and transcript folder."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.home, self.data, self.projects = self.root / 'home', self.root / 'data', self.root / 'projects'
+        self.home.mkdir()
+        self.projects.mkdir()
+
+    def check(self, command='bench run', projects=None):
+        """(the refusal of one check, None when the call may go on; what it printed on standard error)."""
+        out, err, refused = io.StringIO(), io.StringIO(), None
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                self.assertIsNone(eval_spend.check_cap(
+                    command, home=self.home, data=self.data, host_name='claude', now=NOON, over_cap=False,
+                    environ={paths.PROJECTS_ENV: str(projects or self.projects)}))
+            except RecordError as error:
+                refused = str(error)
+        self.assertEqual(out.getvalue(), '')
+        return refused, err.getvalue()
+
+    def cap(self, value):
+        write_text(self.home / 'profile.md', f'---\neval_month_usd: {value}\n---\n')
+
+    def test_a_spend_of_this_month_at_or_above_the_cap_of_the_home_is_refused_and_below_it_may_go_on(self):
+        split = [spend_row(61.11), spend_row(21.29, 'other', folder=SKILL, host='antigravity')]
+        for command, rows, amount in (
+                ('bench run', [spend_row(75.0)], '$75.00'),
+                ('bench run', [spend_row(74.99)], None),
+                ('bench skill', split, '$82.40'),
+                ('bench replay', [*split, spend_row(None, 'unpriced')], 'at least $82.40'),
+                ('bench run', [spend_row(82.40, day='2026-11-30')], None)):
+            with self.subTest(command=command, amount=amount):
+                write_metrics_rows(self.home, rows)
+                path = self.home / 'metrics.jsonl'
+                write_text(path, '{broken\n' + path.read_text(encoding='utf-8'))
+                self.assertEqual(self.check(command), (amount and refusal(command, amount), ''))
+        self.cap('100')
+        write_metrics_rows(self.home, split)
+        self.assertEqual(self.check(), (None, ''))
+
+    def test_an_eval_session_that_only_the_transcripts_hold_counts_after_a_quiet_refresh(self):
+        self.cap('1')
+        write_eval_transcript(self.projects)
+        refused, err = self.check()
+        self.assertIn('the eval cap of December 2026 is used up', refused or '')
+        self.assertEqual(err, '')
+
+    def assert_old_rows_judged(self, reason, **check):
+        line = f'eval spend: not refreshed ({reason}); using the last known numbers\n'
+        for dollars, refused in ((82.40, refusal('bench run', '$82.40')), (1.0, None)):
+            with self.subTest(reason=reason, dollars=dollars):
+                write_metrics_rows(self.home, [spend_row(dollars)])
+                self.assertEqual(self.check(**check), (refused, line))
+
+    def test_a_held_metrics_lock_is_said_and_the_known_rows_are_checked(self):
+        write_text(self.home / 'metrics.lock', 'another-run')
+        with mock.patch.object(constants, 'METRICS_LOCK_WAIT_SECONDS', 0.05):
+            self.assert_old_rows_judged('another run holds the metrics lock')
+
+    def test_a_read_only_home_is_said_on_native_windows_too_and_the_known_rows_are_checked(self):
+        for platform in ('linux', 'win32'):
+            with self.subTest(platform=platform), denied_writes(self.home, platform=platform):
+                self.assert_old_rows_judged('the home is read-only')
+
+    def test_a_missing_transcript_folder_is_said_and_the_known_rows_are_checked(self):
+        self.assert_old_rows_judged('the transcript folder is missing', projects=self.root / 'none')
+
+    def test_any_other_error_of_the_refresh_is_said_with_its_text_and_the_known_rows_are_checked(self):
+        with mock.patch.object(metrics, 'scan', side_effect=RuntimeError('the scan broke')):
+            self.assert_old_rows_judged('the scan broke')
+
+    def test_a_metrics_file_that_is_not_utf_8_text_refuses_the_call_with_that_error(self):
+        path = self.home / 'metrics.jsonl'
+        path.write_bytes(b'\xff\xfe\n')
+        refused, _ = self.check()
+        self.assertEqual(refused, f'{path}: not UTF-8 text')
 
 
 if __name__ == '__main__':

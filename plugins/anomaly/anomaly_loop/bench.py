@@ -1095,9 +1095,12 @@ def register(commands, common):
     run = actions.add_parser('run', parents=[common],
                              help='run plugin bench sets, or a user fixture, headless and print their bench score lines')
     run.add_argument('set', nargs='?', help='the set name (code, security, feature, feature-rules, '
-                                            'feature-cumulative, docs, plan-spec or plan-tickets); with no set and '
-                                            'no --all the sets are listed and nothing runs')
-    run.add_argument('--all', action='store_true', help='run every plugin set, in the order of the list')
+                                            'feature-cumulative, docs, plan-spec or plan-tickets, or with --holdout '
+                                            f'{" or ".join(bench_run.HOLDOUT_SETS)}); with no set, no --all and no '
+                                            '--holdout the sets are listed and nothing runs')
+    run.add_argument('--all', action='store_true',
+                     help='run every plugin set that needs no --holdout, in the order of the list')
+    run.add_argument('--holdout', action='store_true', help='run the holdout sets: all of them, or the one named')
     run.add_argument('--runs', type=int, default=1,
                      help=f'run the set this many times, up to {BENCH_MAX_RUNS}, and score the median (default: 1)')
     run.add_argument('--agent', help="the agent to run, the file <--plugin folder>/agents/<name>.md "

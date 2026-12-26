@@ -1,7 +1,7 @@
 """`bench run <set>`: builds the scratch copy of a bench set the way a hand run does, starts the set's agent once
 through the host's headless runner (ADR-0055: only a host with a `replay` plug has one), keeps the raw answer in
 the data folder and prints the `bench score` lines for it. The set folders are the ones under `tests/bench/`; a
-set's name is its folder with `/` written as `-`.
+set's name is its folder with `/` written as `-`. The sets of HOLDOUT_SETS run by name only with `--holdout`.
 
 Three layouts, found from the folder: `base/` and `change/` (two commits; the messages of `commits.md` when the
 set has one), `checkout/` and `unit/` (the checkout committed, the unit copied to a folder outside it), and
@@ -298,13 +298,14 @@ def job_plan(name, *, host, runner, plugin=None, home, models, mode=None, model=
     (base_call) of that file."""
     if runner is None:
         raise RecordError(f'bench run: no headless runner for host {host}; run the set by hand (docs/reference.md)')
-    if fixture_dir is None and name not in SETS:
+    sets = {**SETS, **HOLDOUT_SETS}
+    if fixture_dir is None and name not in sets:
         raise RecordError(f'bench run: unknown set {name}; the sets are: {", ".join(SETS)}')
     if mode is not None and mode not in MODES:
         raise RecordError(f'bench run: unknown mode {mode}; the modes are: {", ".join(MODES)}')
     if not 1 <= runs <= BENCH_MAX_RUNS:
         raise RecordError(f'bench run takes 1 to {BENCH_MAX_RUNS} runs')
-    set_folder, set_agent = ('', agent) if fixture_dir is not None else SETS[name]
+    set_folder, set_agent = ('', agent) if fixture_dir is not None else sets[name]
     agent = agent or set_agent
     if not AGENT_NAME.fullmatch(agent):
         raise RecordError(f'bench run: bad agent name {agent}')
@@ -549,20 +550,33 @@ def run_command(args, environ):
         raise RecordError('bench run: --all and --fixture together; choose one')
     if args.set and args.fixture:
         raise RecordError('bench run: a set name and --fixture together; choose one')
-    if args.agent and not (args.set or args.all or args.fixture):
-        raise RecordError('bench run: --agent needs a set name, --all or --fixture')
+    if args.holdout and args.all:
+        raise RecordError('bench run: --holdout and --all together; choose one')
+    if args.holdout and args.fixture:
+        raise RecordError('bench run: --holdout and --fixture together; choose one')
+    if args.holdout and args.set and args.set not in HOLDOUT_SETS:
+        raise RecordError(f'bench run: --holdout takes no set {args.set}; the holdout sets are: '
+                          f'{", ".join(HOLDOUT_SETS)}')
+    if args.set in HOLDOUT_SETS and not args.holdout:
+        raise RecordError(f'bench run: {args.set} is a holdout set; it needs --holdout')
+    chosen = args.set or args.all or args.fixture or args.holdout
+    if args.agent and not chosen:
+        raise RecordError('bench run: --agent needs a set name, --all, --fixture or --holdout')
     if args.fixture and not args.agent:
         raise RecordError('bench run: --fixture needs --agent')
-    if args.before is not None and not (args.set or args.all or args.fixture):
-        raise RecordError('bench run: --before needs a set name or --fixture')
-    if not (args.set or args.all or args.fixture):
+    if args.before is not None and not chosen:
+        raise RecordError('bench run: --before needs a set name, --fixture or --holdout')
+    if not chosen:
         for name in SETS:
             print(name)
+        for name in HOLDOUT_SETS:
+            print(f'{name} (needs --holdout)')
         return 0
     resolution = ports.checked(ports.resolve(paths.resolve_home(args.home, environ), host=args.host, environ=environ))
     home = resolution.home
     jobs = ([(name, None) for name in SETS] if args.all
-            else [(args.fixture, args.fixture)] if args.fixture else [(args.set, None)])
+            else [(args.fixture, args.fixture)] if args.fixture
+            else [(args.set, None)] if args.set else [(name, None) for name in HOLDOUT_SETS])
     call = datetime.now().astimezone().isoformat(timespec='seconds')
     refused, capped = [], []
     options = {'host': resolution.host_name, 'runner': resolution.host.replay, 'plugin': args.plugin, 'home': home,

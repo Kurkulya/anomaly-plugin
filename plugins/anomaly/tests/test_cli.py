@@ -4871,7 +4871,7 @@ class PlanLineNumberTest(unittest.TestCase):
     AGENT = PLUGIN / 'agents' / 'plan.md'
 
     def test_the_plan_agent_takes_a_line_number_from_grep_or_one_file_alone(self):
-        assert_one_sentence_of_text(self, self.AGENT.read_text(encoding='utf-8'), [r'\bline numbers?\b', r'\bone file\b', r'\bcat -n\b'],
+        assert_one_sentence_of_text(self, self.AGENT.read_text(encoding='utf-8'), [r'\bline numbers?\b', r'\bgrep -n\b', r'\bone file\b', r'\bcat -n\b'],
                                     'no bullet of agents/plan.md says each line number comes from grep -n or one file, because of `cat -n` over two files')
 
 

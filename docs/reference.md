@@ -582,7 +582,7 @@ Run the fast suite first.
 - `kind` is `problem` or `win`; a problem has a `## Proposed fix` section.
 - `target` is the skill, agent, hook, rule or file the anomaly is about; it may stay blank.
 - `impact` is 1 to 3; `occurrences` is the number of sightings.
-- `effort` stays blank until `calibrate` sets `S`, `M` or `L`.
+- `effort` is `S` (an hour or less), `M` (a session), `L` (more) or blank. `observe apply` and `assess record` require it for a new problem; an older record, or one that `backfill` rebuilt, may be blank. A later sighting fills a blank one and never changes a stored one; `calibrate effort` and `calibrate declare --effort` set or change it.
 - `status` is one of `STATUSES` in `anomaly_loop/constants.py`: `open` and `reopened` are active;
   of the closed ones, a later sighting reopens `fixed` and `stale` but not `wontfix` (see observe).
 - `fixed_by` stays blank until the fix lands; `calibrate fix` then writes it as
@@ -827,7 +827,7 @@ python plugins/anomaly/scripts/anomaly.py backfill [--home <dir>] [--projects <d
 Under a Bash sandbox, home or the data folder is read-only, so a `worklog add`, `build close`, `review close`, `lens tally add`, `lens tally sum` or
 `observe apply` call cannot write its record: it prints a `saved later:` line and exits 0 (see Denied writes), or, in a session from before that, fails with `anomaly: [Errno N]`. `backfill` rebuilds those records from the
 session transcripts, outside the sandbox: one `work-units.jsonl` row per denied call (with its
-`call` id) and each denied observe batch. It matches a call by two rules: the old one, the
+`call` id) and each denied observe batch. A rebuilt batch may hold a new problem without `effort`, which is saved with a blank one. It matches a call by two rules: the old one, the
 last `anomaly:` line of a failed result is `anomaly: [Errno N]` (it stays for older sessions, and it completes an
 `observe apply` batch whose write was denied after the probe); the new one, a `saved later:` line, which counts only when the
 same Bash command holds the matching call (`worklog add`, `build close` or `review close` for `work unit`; `lens tally add` or a close bundle for
@@ -874,8 +874,8 @@ categories) and the workflow (six), records wins as well as problems, and treats
 interrupts, rejections, corrections and praise as the strongest evidence. Each candidate is
 sorted into anomaly, memory or both (memory is how the agent behaves next time; an anomaly is
 what the environment must change; a "both" memory names the anomaly's signature). You get one
-table (signature, kind, category, target, scope, impact, `new` or `matches (n seen)`) and one
-question; nothing is written before your answer. For a session other than the current one, one
+table (signature, kind, category, target, scope, impact, effort, `new` or `matches (n seen)`; a
+win shows `-` as its effort) and one question; nothing is written before your answer. For a session other than the current one, one
 `anomaly:digest` agent on the `digest` model role reads the transcript and returns a digest, so the
 transcript never enters the main window. "log this: ..." records one sighting with no questions and
 a one-line reply. The skill also records lens stats (one line per reviewer, accepted and rejected)
@@ -914,7 +914,9 @@ anomaly observe apply [--home <dir>] --file <batch.json | -> [--lower]
   sighting first, and may raise `impact` (never lowers it); a `fixed` or `stale` anomaly becomes
   `reopened` (the `reopened:` line says `was fixed` or `was stale`), and a `wontfix` one keeps its
   status and is reported. A new signature creates the
-  file. A session counts once per anomaly: a second sighting from it is skipped. A session keeps
+  file; a new problem without `effort` (`S`, `M` or `L`) is refused, and so is `effort` on a win.
+  On a sighting of an existing problem, `effort` fills a blank stored one and never changes a
+  stored one. A session counts once per anomaly: a second sighting from it is skipped. A session keeps
   one line per lens in `lenses.jsonl`: a later lens record whose accepted, rejected, `revised` and
   `serious` (and its ten `severity` counts, when its `severity` key is well formed) are none smaller and one larger replaces that line in place, with the apply date (`lens: <name>
   replaced (...)`); the same totals write nothing (`skipped: lens <name> already logged for this session`),
@@ -1107,10 +1109,14 @@ long prompt. An agent is never proposed here. Trigrams of one tool
 repeated three times are left out, and so are rows scanned before the `tool_trigrams` field
 existed (older rows lack it; `measure --full` adds it for transcripts still on disk).
 
-**Stale, near-duplicates, lenses.** Open problems seen once and last seen more than `STALE_DAYS`
-days ago are offered as `stale` (`offer stale`), a closed status that their next sighting reopens
-([ADR-0032](adr/0032-stale-status-reopens-on-a-sighting.md)); wins and anomalies seen more than
-once are never offered. Two open
+**Stale, near-duplicates, lenses.** Open and reopened problems are offered as `stale`
+(`offer stale`), a closed status that their next sighting reopens, when they were seen once and
+last seen more than `STALE_DAYS` (21) days ago, or seen 2 or more times and last seen more than
+`STALE_REPEATED_DAYS` (60) days ago
+([ADR-0032](adr/0032-stale-status-reopens-on-a-sighting.md),
+[ADR-0116](adr/0116-the-backlog-has-a-limit-that-offers-closings.md)). Never offered: a win, a
+problem with an experiment that has no verdict yet (a blank or `inconclusive` result), and a
+problem whose `occurrences` is not a whole number of 1 or more. Two open
 anomalies of the same kind are near-duplicates when they share a target and category and their
 summaries or proposed fixes share at least 30% of their words, or when their signatures share at least 60% of their words; records that are linked this way are printed
 as one group, 5 groups at most. Each lens (a review lens, `model_pick` or `model_pick_wide`)
@@ -1156,8 +1162,12 @@ anomaly nudge [--home <dir>] [--data <dir>] [--user-config <dir>] [--plugin-root
 On Claude Code, `plugins/anomaly/hooks/hooks.json` runs this on `SessionStart` (`"matcher": "startup|resume|clear|compact"`), in
 its own group ([ADR-0073](adr/0073-nudge-runs-on-clear-and-compact.md)); `measure`, `backfill` and `raised collect --quiet` run in a second `startup|resume` group and start together, none waiting for the others.
 In the first session of an ISO week it prints one line when an open problem
-has a score of 4 or more, or an experiment is due (a batch experiment counts once in the line's
-count); otherwise nothing. The week is marked in
+has a score of 4 or more, an experiment is due (a batch experiment counts once in the line's
+count), or the open and reopened problems are over the backlog limit (`BACKLOG_LIMIT`, see
+calibrate); otherwise nothing. Over the limit the line begins with the count, and the other parts
+follow after `; `; with no other part it reads
+`anomaly: 163 open problems, 13 over the limit of 150. Say "calibrate" to review.` At or under
+the limit the line has no such part. The week is marked in
 `nudge-week` in the data folder the first time it runs, even when there was nothing to say.
 After the weekly line it adds `bench stale: <agent> (agent file changed|model changed|agent file and model changed) since <date>; run anomaly bench run`, one line per agent of the plugin folder (`--plugin-root`), sorted by agent name,
 when the hash of the agent file differs from the `agent_sha` of the agent's last row in the bench history in home (the file `BENCH_RUNS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`), or the agent's `models` role value differs from that row's `model` word or `effort` word (null when none).
@@ -1290,12 +1300,57 @@ line (see Denied writes).
 
 **Plan.** First the housekeeping, each list from the digest section that owns it:
 near-duplicates (merge), stale anomalies (`close --stale`), experiments due (verify) and unused plugin
-skills (removal). Then the open and reopened problems in batches: a `repo:` or `plugin:` scope
+skills (removal). Then the `## Backlog` section (below), and the open and reopened problems in batches: a `repo:` or `plugin:` scope
 is one batch; any other scope (`global` and the like) is split by target (`target: <target>`),
 and problems without a target share one `untargeted` batch. The batches are ranked by the summed
 score of the problems that can be fixed now; inside a batch the order is score, then the lower
 effort (`S`, `M`, `L`, then not set). The plan ends with the metric names, the allowed guards
 and the number of sessions per kind in the last 28 days.
+
+**Backlog limit.** The `## Backlog` section of `calibrate plan` stands between the housekeeping
+and the batches. The digest does not print it; the digest's own backlog section is a different
+one. Its first line is the effort line: of the problems of any status first seen in the last
+`EFFORT_WINDOW_DAYS` (30) days, today included, how many have an effort.
+
+```
+effort: 9 of 12 problems first seen in the last 30 days
+effort: 1 of 1 problem first seen in the last 30 days
+effort: no problems first seen in the last 30 days
+```
+
+Its second line, the backlog line, counts the open and reopened problems (never wins) against
+`BACKLOG_LIMIT` (150). At or under the limit it reads:
+
+```
+backlog: 124 open problems, limit 150
+backlog: 1 open problem, limit 150
+```
+
+Over the limit it names how many of the excess the stale section already offers, and how many
+problems of the list below it offers:
+
+```
+backlog: 163 open problems, limit 150: 13 over; offer to close the 13 below as stale
+backlog: 163 open problems, limit 150: 13 over; only 8 can be offered; offer to close the 8 below as stale
+backlog: 163 open problems, limit 150: 13 over; none can be offered yet
+backlog: 163 open problems, limit 150: 13 over; 2 are offered as stale above; offer to close the 11 below as stale
+backlog: 163 open problems, limit 150: 13 over; 1 is offered as stale above; offer to close the 12 below as stale
+backlog: 163 open problems, limit 150: 13 over; 2 are offered as stale above; only 8 more can be offered; offer to close the 8 below as stale
+backlog: 163 open problems, limit 150: 13 over; 1 is offered as stale above; only 8 more can be offered; offer to close the 8 below as stale
+backlog: 163 open problems, limit 150: 13 over; 2 are offered as stale above; no other can be offered yet
+backlog: 163 open problems, limit 150: 13 over; 1 is offered as stale above; no other can be offered yet
+backlog: 163 open problems, limit 150: 13 over; the 13 offered as stale above are enough
+backlog: 151 open problems, limit 150: 1 over; the 1 offered as stale above is enough
+```
+
+The list holds the problems that may be offered as `stale` (see Stale above), are not in the
+stale section, and were last seen more than `BACKLOG_QUIET_DAYS` (14) days ago. It is ordered by
+lowest score, then longest quiet, then signature, and is no longer than the excess less the
+number in the stale section. Each line reads
+`- <signature>: score <score>, last on <date> (<n> days ago); offer stale`. Nothing is refused
+and nothing closes by itself: after your yes, `calibrate close --stale` closes the chosen ones
+([ADR-0116](adr/0116-the-backlog-has-a-limit-that-offers-closings.md)).
+
 Marks on a problem:
 
 - `waits`: a problem in a workflow category (`rework`, `late-catch`, `handoff-loss`,
@@ -1655,7 +1710,7 @@ anomaly assess check  [--home <dir>] (--source <link | text | -> | --source-file
 anomaly assess record [--home <dir>] --slug <slug> (--source <link | text | key | -> | --source-file <file>)
     --verdict <adopt|trial|park|reject> [--revisit <date>] [--related <signature or target>]...
     (--body <text | -> | --body-file <file>) [--replace]
-    [--signature <s> --category <c> --target <t> --scope <s> --impact <1-3> --summary <text> --fix <text>]
+    [--signature <s> --category <c> --target <t> --scope <s> --impact <1-3> --effort <S|M|L> --summary <text> --fix <text>]
     [--expect <text> --metric <text> --guard <text> [--check-by <date>]]  [--already-applied]
 ```
 
@@ -1669,8 +1724,9 @@ anomaly assess record [--home <dir>] --slug <slug> (--source <link | text | key 
   the text cannot break the command line); give one of the two. `-` reads standard input.
 - `record` refuses an input whose key is already used by an idea with another slug, and refuses
   an existing slug unless `--replace`. With `adopt`, give a complete experiment draft and either
-  describe a new anomaly (`--category`, `--summary`, `--fix`; a signature that already exists is
-  refused; `--impact` must be 1 to 3) or name an open anomaly that has no experiment (nothing else is changed).
+  describe a new anomaly (`--category`, `--summary`, `--fix`, `--impact` and `--effort` are
+  required; `--impact` is 1 to 3 and `--effort` is `S`, `M` or `L`; a signature that already exists is
+  refused) or name an open anomaly that has no experiment (nothing else is changed).
   `--metric` and `--guard` are checked as `calibrate declare` checks them: registered metric
   names, the guard one of the quality guards and not the metric. `--already-applied` is the one way to
   adopt without a draft: for lessons that are already built into the plugin. Nothing is

@@ -2785,7 +2785,7 @@ holdout looks: <n> since <date>
 
 - `vs before: none`: the call has no `--before`.
 - `vs before <date>`: the compare with the base of `--before`. The base's day, `sha`, the brackets
-  and the verdict words are as in `vs last`. The two `<n>` count the lost and the gained defects; no id is
+  and the verdict words are as in `vs last`. The two `<n>` count the lost and the gained defects; no defect id is
   printed.
 - `holdout looks`: `<n>` counts the calls of this set on this `fixture_sha`, of any agent, that have
   at least one scored row, this call included; `<date>` is the day of the first. A capped or crashed
@@ -3209,6 +3209,29 @@ Exit codes:
 run starts, not a boundary, as in `bench run`. Your personal deny rules and hooks are most likely off
 too, because only project settings load. Only the cases in the CLI's own plugin folder run
 ([ADR-0112](adr/0112-our-own-command-compares-a-skill-with-and-without-the-plugin.md)).
+
+### Model upgrade check
+
+Run this before you switch to a new model. Give the exact model id, not a word such as `opus`: the
+word can start to mean a newer model, so the word alone hides the change.
+
+1. Before the switch, run the bench sets and the eval cases on the new model, with the caps they
+   need:
+
+   ```
+   anomaly bench run --all --runs 3 --model <new exact id>
+   anomaly bench skill --all --runs 3 --model <new exact id> --max-total-usd <n>
+   ```
+
+2. Read the `vs last` lines (see [Bench run](#bench-run) and [Skill bench](#skill-bench)).
+3. Wait with the switch on more than 1 lost planted defect in a set.
+4. Run a case with a lost check again and read its answers. Wait with the switch if the check is
+   still lost.
+
+A set with no earlier uncapped priced row for that model word needs `--max-usd` and `--max-minutes`
+for `bench run` (see its flags). `bench skill` always needs `--max-total-usd`.
+
+The check does not cover the model that writes code, or an alias that changes between two runs.
 
 ## The build skill
 

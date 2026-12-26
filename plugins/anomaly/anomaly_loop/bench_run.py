@@ -415,7 +415,7 @@ def base_call(history, wanted):
 
 
 def compare_with_before(fixture, base, stamp, rows):
-    """The `vs before` line of the written `rows` of this call against `base` (base_call): counts, no ids."""
+    """The `vs before` line of the written `rows` of this call against `base` (base_call): counts, no defect ids."""
     call, base_rows = base
     lost, gained = changed_ids(fixture, base_rows, rows)
     return (f'vs before {base_words(call, base_rows, row_ids(rows), stamp["model"])}: lost {len(lost)}, '

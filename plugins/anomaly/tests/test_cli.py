@@ -5128,6 +5128,9 @@ class BacklogTriageSkillTest(unittest.TestCase):
     CALIBRATE = PLUGIN / 'skills' / 'calibrate' / 'SKILL.md'
     SENTENCE_END = r'(?<=\.)\s+'
     REQUIRED = r'(?i)\b(?:needs?|requires?|required|must|refus\w*)\b'
+    OPTIONAL = (r'(?i)\boptional|\b(?:when|if) you know\b|\bnot (?:required|needed)\b|\bneed not\b'
+                r'|\b(?:can|may) (?:be )?(?:left out|omit|skip)|\bleave (?:it|them|both) out\b'
+                r'|\beffort (?:can|may) (?:stay|be) (?:empty|blank)\b')
 
     def blocks(self, path):
         return rule_sentences(path.read_text(encoding='utf-8').replace('`', '').replace('*', ''))
@@ -5145,6 +5148,8 @@ class BacklogTriageSkillTest(unittest.TestCase):
                      for one in re.split(self.SENTENCE_END, block) if not re.search(r'(?i)\bexist', one)]
         assert_one_sentence(self, sentences, [r'\beffort\b', r'(?i)\bproblem', self.REQUIRED],
                             'observe SKILL.md: the rule for a new anomaly does not require effort for a problem')
+        self.assertEqual([one for one in sentences if 'effort' in one and re.search(self.OPTIONAL, one)], [],
+                         'observe SKILL.md says effort is optional for a new anomaly')
 
     def test_the_rule_for_an_existing_signature_names_effort(self):
         sentences = [one for block in self.blocks(self.OBSERVE)
@@ -5170,6 +5175,9 @@ class BacklogTriageSkillTest(unittest.TestCase):
         assert_one_sentence(self, sentences,
                             [r'(?i)\bnew (?:one|anomaly|problem)\b', r'\beffort\b', r'(?i)\bproblem', self.REQUIRED],
                             'observe NOTE.md: effort is not listed among what a new problem needs')
+        about_new = [one for one in sentences if 'effort' in one and not re.search(r'(?i)\bmatch|\bexist', one)]
+        self.assertEqual([one for one in about_new if re.search(self.OPTIONAL, one)], [],
+                         'observe NOTE.md says effort is optional for a new problem')
 
     def test_the_note_match_rule_takes_an_optional_effort(self):
         sentences = [one for block in self.blocks(self.NOTE) for one in re.split(self.SENTENCE_END, block)]

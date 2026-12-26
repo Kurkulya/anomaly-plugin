@@ -23,7 +23,6 @@ Output: a single JSON object combining `{"systemMessage": "<line>"}` (shown to t
 the backfill line or a weekly nudge is set) and/or `{"hookSpecificOutput": ...}` (on Claude, injecting the session id
 from hook stdin JSON and the plugin read rule via `additionalContext` without adding plain stdout to the model's context).
 """
-import hashlib
 import json
 import sys
 
@@ -88,7 +87,7 @@ def stale_lines(home, plugin_root, host):
         lines = []
         for agent, row in sorted(last.items()):
             try:
-                sha = hashlib.sha256((plugin_root / 'agents' / f'{agent}.md').read_bytes()).hexdigest()
+                sha = bench_run.file_sha(plugin_root / 'agents' / f'{agent}.md')
             except OSError:
                 continue
             if not models:

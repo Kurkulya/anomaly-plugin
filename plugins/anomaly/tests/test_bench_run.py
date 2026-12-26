@@ -1439,7 +1439,8 @@ class ChooseSetsTest(RunCase):
         rows, runner = self.history_rows(), FakeRunner()
         with self.assertRaises(RecordError) as caught:
             self.command(runner, holdout=True, before=str(old))
-        self.assertIn(f'run --holdout --plugin {old} first', str(caught.exception))
+        self.assertIn(f'run the same --holdout call with --plugin {old} and without --before first',
+                      str(caught.exception))
         self.assertEqual(runner.calls, [])
         self.assertEqual(self.history_rows(), rows)
 

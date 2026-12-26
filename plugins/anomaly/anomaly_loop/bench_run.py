@@ -348,10 +348,9 @@ def job_plan(name, *, host, runner, plugin=None, home, models, mode=None, model=
                          {'set': label, 'agent': agent, 'mode': mode, 'fixture_sha': folder_sha(folder),
                           'prompt_sha': prompt_sha(mode), 'agent_sha': old_sha})
         if base is None:
-            first = (f'run --holdout --plugin {before}' if fixture_dir is None
-                     else f'run the same --fixture call with --plugin {before} and without --before')
+            flag = '--holdout' if fixture_dir is None else '--fixture'
             raise RecordError(f'bench run: --before: no clean call of {label} with the agent file in {before}; '
-                              f'{first} first')
+                              f'run the same {flag} call with --plugin {before} and without --before first')
     if max_usd is None or max_minutes is None:
         past = next((row for row in files.load_lines(Path(home) / BENCH_RUNS_FILE)
                      if row.get('set') == label and row.get('agent') == agent and row.get('model') == model

@@ -30,8 +30,8 @@ hides open problems: REWORK_MIN_OPEN_PROBLEMS or more open or reopened problems 
 
 Stale: open or reopened problems are offered as `stale`, a closed status that a later sighting
 reopens, when last_seen is more than STALE_DAYS days old for a problem seen once, or more than
-STALE_REPEATED_DAYS days old for one seen 2 or more times. Wins are never offered, nor is a problem
-whose experiment has no verdict yet or whose last_seen is not a date (may_be_offered).
+STALE_REPEATED_DAYS days old for one seen 2 or more times. Wins are never offered, nor is a problem whose
+experiment has no verdict yet, whose last_seen is no date or whose occurrences is no whole number from 1 (may_be_offered).
 
 Near-duplicates: two open or reopened anomalies of the same kind are paired when they share a
 non-blank target and category and their summaries or their proposed fixes overlap by at least
@@ -239,20 +239,30 @@ def needs_rework(context):
 
 def may_be_offered(anomaly):
     """True when this anomaly may be offered for closing as `stale`: an active problem with a readable
-    last_seen date, and no experiment or one with a verdict."""
+    last_seen date, occurrences a whole number of 1 or more, and no experiment or one with a verdict."""
     return (anomaly.active and anomaly.kind == 'problem' and records.is_date(anomaly.last_seen)
+            and records.is_whole(anomaly.occurrences) and anomaly.occurrences >= 1
             and (anomaly.experiment is None or records.has_verdict(anomaly.experiment)))
+
+
+def quiet_days(context, anomaly):
+    """Days from the anomaly's last_seen, which must be a date, to context.today."""
+    return (context.today - date.fromisoformat(anomaly.last_seen)).days
+
+
+def stale_problems(context):
+    """The problems the stale section offers, in its order: by last_seen, then signature."""
+    return [a for a in sorted(context.anomalies, key=lambda a: (a.last_seen, a.signature))
+            if may_be_offered(a)
+            and quiet_days(context, a) > (STALE_DAYS if a.occurrences == 1 else STALE_REPEATED_DAYS)]
 
 
 def stale(context):
     lines = []
-    for a in sorted(context.anomalies, key=lambda a: (a.last_seen, a.signature)):
-        if not (may_be_offered(a) and records.is_whole(a.occurrences) and a.occurrences >= 1):
-            continue
-        age = (context.today - date.fromisoformat(a.last_seen)).days
-        if age > (STALE_DAYS if a.occurrences == 1 else STALE_REPEATED_DAYS):
-            seen = 'once' if a.occurrences == 1 else f'{a.occurrences} times'
-            lines.append(f'- {a.signature}: seen {seen}, last on {a.last_seen} ({age} days ago); offer stale')
+    for a in stale_problems(context):
+        seen = 'once' if a.occurrences == 1 else f'{a.occurrences} times'
+        lines.append(f'- {a.signature}: seen {seen}, last on {a.last_seen} ({quiet_days(context, a)} days ago); '
+                     'offer stale')
     return ['## Stale anomalies'] + lines if lines else []
 
 

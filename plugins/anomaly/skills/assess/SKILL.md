@@ -103,7 +103,8 @@ For `adopt`, add the drafted experiment to the same command:
 
 - A new anomaly: `--signature <lowercase-words> --category <one of the loop's categories>
   --target <skill, agent, hook, rule or file> --summary '<what is wrong today>'
-  --fix '<the change to make>'`. Add `--impact 1` to `3` and `--scope` when you know them.
+  --fix '<the change to make>' --impact <1 to 3> --effort <S, M or L>`. It requires `--impact`
+  and `--effort`: S is an hour or less, M is a session, L is more. Add `--scope` when you know it.
 - An open anomaly that has no experiment yet: only `--signature <its signature>`.
 - Always: `--expect '<the effect>' --metric '<one metric name>' --guard '<one guard name>'`.
   The metric is exactly one name from the list `calibrate` uses: `weighted tokens`,

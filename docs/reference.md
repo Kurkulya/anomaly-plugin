@@ -2613,7 +2613,8 @@ does the hand-run steps above: the scratch repository, the prompt, the run and t
 needs the headless runner of the host; for a host with none, it stops with exit 2 and you run the
 set by hand. With no set, no `--all`, no `--holdout` and no `--fixture`, it
 prints the set names, each holdout set's with `(needs --holdout)`, and exits 0, and starts nothing.
-The prompt of a `rules`, `spec` or `tickets` run names the mode doc of the `review` skill as an absolute path in the plugin folder
+The prompt of a `rules`, `spec` or `tickets` run names the mode doc of the `review` skill as an
+absolute path in the plugin folder
 (`MODE_DOCS` in [`bench_run.py`](../plugins/anomaly/anomaly_loop/bench_run.py)).
 
 Flags:
@@ -2672,12 +2673,12 @@ nested set is left out), `runs`, `mode`, `prompt_sha`, `agent_sha`, `date`, `run
 `found`, `missed`, `false_high`, `found_ids`, `recall`, `precision`, `lost`, `usd`, `minutes`,
 `model_ids` (the sorted exact model ids of the run's transcript, subagent files included, priced or
 not; empty when it holds no model call, null when measure gives no row for the run; `model` is the word
-that was asked for),
-`crashed` and, in a row of a holdout set only, `holdout` (true). The score keys (`found`, `missed`,
-`false_high`, `found_ids`, `recall`, `precision`) are null in a capped row. `lost` is null when the
-call has no compare and in every row of a holdout set, with `--before` too; else it is a list (empty
-when none is lost); every row of one set in a call holds the same `lost`. `crashed` is true on the
-rows written before a run raised. A run whose answer the scorer refuses writes no row.
+that was asked for), `crashed` and, in a row of a holdout set only, `holdout` (true). The score keys
+(`found`, `missed`, `false_high`, `found_ids`, `recall`, `precision`) are null in a capped row.
+`lost` is null when the call has no compare and in every row of a holdout set, with `--before` too;
+else it is a list (empty when none is lost); every row of one set in a call holds the same `lost`.
+`crashed` is true on the rows written before a run raised. A run whose answer the scorer refuses
+writes no row.
 
 After the `bench score` lines of the median, each dev set of a call that was not capped and wrote a row prints one `vs last` line.
 Its base is the latest call (by `call` time) of the same set, agent, mode, `fixture_sha` and
@@ -2735,10 +2736,9 @@ Exit codes:
   alone, `--fixture` without `--agent`, `--before` without a set name, `--fixture` or `--holdout`),
   `--holdout` with a set that is not a holdout set, a holdout set without `--holdout`, a refusal of
   `--before` (see its flag), no headless runner for the host, an unknown set or mode, `--runs` out of
-  range, no
-  agent file, a bad agent name (not word characters and dashes), a set folder that holds a symlink,
-  a model of more than two words, a mode the set cannot serve, or no caps; during a call, a `commits.md` that does not
-  hold two code blocks.
+  range, no agent file, a bad agent name (not word characters and dashes), a set folder that holds a
+  symlink, a model of more than two words, a mode the set cannot serve, or no caps; during a call, a
+  `commits.md` that does not hold two code blocks.
 - A run that raises: its finished rows are written as `crashed`; an error the CLI handles
   (RecordError, GitError, PathError, OSError) exits 2 with an `anomaly:` line, any other error is raised.
 

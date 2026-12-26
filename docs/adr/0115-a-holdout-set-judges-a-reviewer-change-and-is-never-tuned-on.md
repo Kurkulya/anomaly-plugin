@@ -8,7 +8,7 @@ Revisit: when a holdout set has 10 looks; when a second reviewer lens needs a ho
 
 ## Context
 
-ADR-0086 plants one defect per check group and hands the other kinds of a group to a holdout set. `bench run` prints the id of each missed plant, and it compares a run with the latest run of the same set. Both are right for tuning. Both are wrong for a set that must stay unseen: an id leads to the plant, and after a failed change the retry is compared with the failed run and shows no loss.
+ADR-0086 plants one defect per check group and hands the other kinds of a group to a holdout set. At `ded472a9`, `bench run` printed the id of each missed plant, and it compared a run with the latest run of the same set. Both were right for tuning. Both were wrong for a set that must stay unseen: an id led to the plant, and after a failed change the retry was compared with the failed run and showed no loss.
 
 ## Decision
 

@@ -5,9 +5,11 @@ those files against the case's checks, take the mean of an arm, and run `bench s
 order, each run in its own scratch repository with its own empty anomaly home and data folder, all deleted after
 it (one that cannot be deleted is only named). It keeps the whole call under `--max-total-usd`, prints the dollars
 of each run and scores each run that ended well; a failed run has no score. After the last run it prints both arm
-scores and the plugin delta of each case, with in how many with-arm runs the skill started, then the mean delta,
-the cost and the models. Each call writes one JSON result file into the data folder, again after each finished
-run, and prints its path once, also when a run raises.
+scores and the plugin delta of each case, with in how many with-arm runs the skill started, and for each case that
+started a `vs last` line: which checks were lost and gained against the latest earlier complete call of the same
+case files. Then come the mean delta, the cost and the models. Each call writes one JSON result file into the data
+folder, again after each finished run, and prints its path once, also when a run raises. It also appends one row
+for each recorded run to BENCH_SKILL_RUNS_FILE in the anomaly home, the history the `vs last` lines read.
 
 A case folder holds `case.json`, `repo/`, the scratch repository a run starts from, and `samples/`, which the
 loader does not read. `case.json` is
@@ -28,15 +30,15 @@ import uuid
 from collections import Counter
 from dataclasses import dataclass
 from difflib import SequenceMatcher
-from functools import partial
 from pathlib import Path, PurePosixPath
 
 from . import files, flags, gitrepo, paths, ports, profile, records
 from .bench import (SCRATCH_BRANCH, SCRATCH_MESSAGE, TreeKillError, known_mean, percent, run_limited, scratch_commit,
                     session_cost, session_row, whole_run_minutes, write_record)
-from .bench_run import BENCH_FOLDER, plugin_state, remove_tree
+from .bench_run import (BENCH_FOLDER, base_words, call_time, clean_calls, folder_sha, plugin_state,
+                        remove_tree)
 from .constants import (BENCH_MAX_RUNS, BENCH_SKILL_MAX_DIFF_LINES, BENCH_SKILL_MAX_FILE_BYTES, BENCH_SKILL_MAX_FILES,
-                        BENCH_SKILL_MIN_CHECKS, BENCH_SKILL_WHERE)
+                        BENCH_SKILL_MIN_CHECKS, BENCH_SKILL_RUNS_FILE, BENCH_SKILL_WHERE)
 from .files import RecordError
 
 CASE_FILE = 'case.json'
@@ -467,13 +469,69 @@ def cost_line(results):
     return f'cost: at least {total}, {per_run} with a known cost; {flags.plural(unknown, "run")} with unknown cost; {models}'
 
 
-def report_lines(cases, results):
-    """The report of one call: the lines of each case, the mean of the deltas there are, and the cost."""
+def complete_row(row, case_sha, names):
+    """True when the history row `row` has each field a compare reads, with its type, and a score. A row of the
+    case hash `case_sha` also has exactly the checks `names`."""
+    checks, ids = row.get('checks'), row.get('model_ids', False)
+    return (type(row.get('run')) is int and row.get('arm') in ('with', 'without')
+            and records.number(row.get('score')) is not None
+            and isinstance(row.get('case_sha'), str) and isinstance(row.get('model'), str)
+            and isinstance(row.get('sha', False), str | None)
+            and isinstance(checks, dict) and all(isinstance(passed, bool) for passed in checks.values())
+            and (row['case_sha'] != case_sha or set(checks) == names)
+            and (ids is None or isinstance(ids, list) and all(isinstance(model, str) for model in ids)))
+
+
+def complete_call(rows, case_sha, names):
+    """True when the history rows of one call of one case are its planned runs, both arms, each a complete_row."""
+    runs = rows[0].get('runs')
+    if type(runs) is not int or len(rows) != 2 * runs:
+        return False
+    if not all(complete_row(row, case_sha, names) and (row.get('runs'), row['case_sha']) == (runs, rows[0]['case_sha'])
+               for row in rows):
+        return False
+    return {(row['run'], row['arm']) for row in rows} == {(number, arm) for number in range(1, runs + 1)
+                                                          for arm in ('with', 'without')}
+
+
+def held_checks(names, checks):
+    """The `names`, in order, that passed in at least half of `checks`, the check results of the with-arm runs."""
+    return [name for name in names if 2 * sum(passed.get(name) is True for passed in checks) >= len(checks)]
+
+
+def vs_last_line(case, results, *, runs, history, case_sha, model, now):
+    """The `vs last` line of `case`: the with-arm checks of its `results` of this call against its base in `history`,
+    the latest complete call (complete_call) of the case before `now` with the same case hash."""
+    name = f'{case.name}: vs last'
+    if len(results) < 2 * runs or any(result.score is None for result in results):
+        return f'{name}: none (a run has no score; no compare)'
+    names = [check.name for check in case.checks]
+    calls = {call: rows for call, rows in clean_calls(row for row in history if row.get('case') == case.name).items()
+             if call_time(call) < now and complete_call(rows, case_sha, set(names))}
+    if not calls:
+        return f'{name}: none (first row for {case.name})'
+    same = [call for call, rows in calls.items() if rows[0]['case_sha'] == case_sha]
+    if not same:
+        return f'{name}: none (case changed since {max(calls, key=call_time)[:10]}; no compare)'
+    call = max(same, key=call_time)
+    old = held_checks(names, [row['checks'] for row in calls[call] if row['arm'] == 'with'])
+    new = held_checks(names, [result.checks for result in results if result.arm == 'with'])
+    lost = ', '.join(check for check in old if check not in new)
+    gained = ', '.join(check for check in new if check not in old)
+    return (f'{name} {base_words(call, calls[call], model_ids(results), model)}: lost {lost or "none"}, '
+            f'gained {gained or "none"}')
+
+
+def report_lines(cases, results, compare):
+    """The report of one call: the lines of each case, after those of a case that started the line of
+    `compare(case, its results)`, then the mean of the deltas there are, and the cost."""
     lines, deltas = [], []
     for case in cases:
         with_arm, without_arm = ([result for result in results if (result.case, result.arm) == (case.name, arm)]
                                  for arm in ('with', 'without'))
         lines += case_lines(case.name, with_arm, without_arm)
+        if with_arm or without_arm:
+            lines.append(compare(case, [*with_arm, *without_arm]))
         deltas.append(plugin_delta(with_arm, without_arm))
     counted = sum(delta is not None for delta in deltas)
     lines.append(f'mean plugin delta: {signed(known_mean(deltas))} ({counted} of {len(cases)} cases)')
@@ -512,6 +570,16 @@ def keep_results(path, about, results):
     return True
 
 
+def append_history(path, row):
+    """Add `row` to the history file `path`; a failed write is only said, and False returned."""
+    try:
+        files.append_line(path, row)
+    except OSError as error:
+        print(f'bench skill: cannot write the history row to {path}: {error}', file=sys.stderr)
+        return False
+    return True
+
+
 def run_command(args, environ):
     if args.all and args.case:
         raise RecordError(f'bench skill: --all and the case {args.case} together; choose one')
@@ -543,14 +611,32 @@ def run_command(args, environ):
     path = data / RESULT_FOLDER / f'{args.now:%Y%m%d-%H%M%S}-{uuid.uuid4().hex}.json'
     sha, dirty = plugin_state(plugin)   # before any run: a git failure costs nothing
     about = {'plugin': plugin_version(plugin), 'sha': sha, 'dirty': dirty}
-    results = []
+    history_path = Path(resolution.home) / BENCH_SKILL_RUNS_FILE
+    history = files.load_lines(history_path)   # before any run: an unreadable history costs nothing
+    shared = {'call': args.now.isoformat(timespec='seconds'), 'host': resolution.host_name, 'model': args.model,
+              'runs': args.runs, **about}
+    of_case = {case.name: {'case_sha': folder_sha(folder / case.name), 'skill': case.skill} for case in cases}
+    results, unwritten = [], []
+
+    def keep(results):
+        keep_results(path, about, results)
+        result = results[-1]
+        row = {**shared, **of_case[result.case], **{field: getattr(result, field) for field in RECORD_FIELDS},
+               'model_ids': model_ids([result])}
+        if not append_history(history_path, row):
+            unwritten.append(result)
+
+    def compare(case, case_results):
+        return vs_last_line(case, case_results, runs=args.runs, history=history,
+                            case_sha=of_case[case.name]['case_sha'], model=args.model, now=args.now)
+
     try:
         stopped = run_jobs(job_plan(cases, args.runs, plugin), results, total_usd=args.max_total_usd,
                            projects=paths.resolve_projects(None, environ),
                            ticket_key=profile.ticket_key_pattern(profile.load_profile(resolution.home)),
                            runner=resolution.host.replay, model=args.model, timeout=args.max_minutes * 60,
-                           keep=partial(keep_results, path, about))
-        for line in report_lines(cases, results):
+                           keep=keep)
+        for line in report_lines(cases, results, compare):
             print(line)
     except BaseException:
         if keep_results(path, about, results):
@@ -558,4 +644,6 @@ def run_command(args, environ):
         raise
     write_results(path, about, results)
     print(f'result: {path}')
+    if unwritten:
+        return 2
     return 1 if stopped or any(result.score is None for result in results) else 0

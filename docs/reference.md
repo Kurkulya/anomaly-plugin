@@ -536,6 +536,7 @@ Everything under `home`:
 | `repos/<repo>.md` | optional: the personal override file of one repository: commands, base branch, app facts, risk patterns and port adapters (see Ports and the repo layer); never committed to that repository |
 | `addenda/<skill>.md`, `addenda/agents/<agent>.md` | optional: your extra rules for one skill or agent of this plugin, at most 5 lines, written by `calibrate fix --addendum` (format below) |
 | `bench-runs.jsonl` | the bench history: one row per run of one set, written by `bench run` (`BENCH_RUNS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; row keys under [Bench run](#bench-run)) |
+| `bench-skill-runs.jsonl` | the history of the eval cases: one row per run of `bench skill` (`BENCH_SKILL_RUNS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; row keys under [Skill bench](#skill-bench)) |
 | `REPLAY_RECORD_FILE`, `REPLAY_ARM_RECORD_FILE`, `REPLAY_REVIEW_FILE` (`anomaly_loop/bench.py`) | a bench home only: the run records of `bench replay` and a review answer it refused (see Replay bench) |
 | `raised-findings.jsonl` | one row without text per finding line of the reviewer reports, written by `raised collect` for every user; a repeated finding gives no row (`RAISED_FINDINGS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see raised, [ADR-0099](adr/0099-every-raised-finding-is-recorded-in-home-from-reviewer-transcripts.md), [ADR-0106](adr/0106-a-raised-finding-is-stored-by-default-without-its-text.md)) |
 | `raised-text.jsonl` | the path, line, problem and fix of a stored finding, by its id. `raised collect` writes it for new findings only with `finding_text: on`; with any value it moves the text of rows an older version stored into it. `raised forget-text --write` removes it (`RAISED_TEXT_FILE`; [ADR-0106](adr/0106-a-raised-finding-is-stored-by-default-without-its-text.md)) |
@@ -3101,6 +3102,7 @@ scored runs. A text check can miss a correct answer in unusual words.
 ```
 interview: with 83% (100, 100, 50) | without 50% (50, -, 50) | plugin delta +33 | skill started 3 of 3
 interview: run 2 without: no score (time limit)
+interview: vs last: none (a run has no score; no compare)
 ```
 
 - The plugin delta is the with score minus the without score. Zero or below is a valid result: the
@@ -3109,9 +3111,46 @@ interview: run 2 without: no score (time limit)
   `money limit`, `exit code <n>` or `error answer`.
 - An arm whose runs all have no score reads like `with n/a (-)`, an arm with no started run like
   `without n/a (none)`; either gives `plugin delta n/a`. A case with no started run prints only
-  `interview: not started`. A run that never started is in no list and has no reason line.
+  `interview: not started`, with no `vs last` line. A run that never started is in no list and has no
+  reason line.
 - `skill started` counts the with-arm runs whose transcript calls the skill, outside the score.
   ` (1 unknown)` follows when one with-arm run has no transcript to tell by.
+
+**The `vs last` line.** Right after the lines of each case that started comes one line, which compares
+the checks of the with-arm with those of an earlier call. It has no verdict word:
+
+```
+interview: vs last: none (a run has no score; no compare)
+interview: vs last: none (first row for interview)
+interview: vs last: none (case changed since 2026-12-24; no compare)
+interview: vs last 2026-12-24 4764a7ea: lost none, gained none
+interview: vs last 2026-12-24 4764a7ea (claude-opus-5-5): lost asks about the timing, gained none
+```
+
+- A call **holds** a check when at least half of its with-arm runs passed it (a tie counts). A
+  **lost check** is one the base holds and this call does not; a gained check is the reverse. Several
+  checks are joined with a comma and a space, in the order of `case.json`.
+- The base is the latest earlier call, by call time, of the same case with the same case hash, of any
+  model and any plugin version, whose planned runs of the case, both arms, all have a score. A row
+  edited by hand with a missing field or one of another type makes its call no base.
+- The lines, in this order of precedence: a planned run of this call has no score, a run that never
+  started included; no complete earlier call of the case; no complete earlier call with this case
+  hash (the day is that of the latest complete one); the compare.
+- The day, the 8 characters of `sha` (`no-git` when the base has none) and the brackets are as in the
+  `vs last` line of [Bench run](#bench-run); the ids of a call are those of all its rows of the case,
+  both arms.
+
+**History.** Each run appends one row to `bench-skill-runs.jsonl` in the anomaly home as soon as it
+is recorded, so a call that breaks off keeps its paid runs. It never writes to `bench-runs.jsonl`. A
+row holds `call` (the start time of the command with its timezone, shared by the rows of the call),
+`host`, `case`, `case_sha` (a hash of the case folder, made as `fixture_sha` of
+[Bench run](#bench-run)), `skill`, `model` (the word asked for), `plugin`, `sha` and `dirty` (as in
+the result file below), `runs` (planned runs per arm), `run`, `arm`, `score`, `checks`, `usd`,
+`minutes`, `end_reason`, `skipped`, `session`, `skill_started` and `model_ids` (the sorted exact
+model ids of the run). The history is read once, before any run, so the rows of a call are never its
+own base. A missing file is an empty history and a line that is not a JSON object is skipped; a file
+that is not UTF-8 stops the call with exit 2 before any run. A row that cannot be written is said on
+standard error with the path: the runs go on, the report prints and the call exits 2.
 
 Then come the mean of the deltas there are, the cost and the path of the result file:
 
@@ -3162,8 +3201,9 @@ Exit codes:
 - 0: every run has a score and the call did not stop early, or the case names were printed.
 - 1: the call stopped early, or a run has no score.
 - 2: an `anomaly:` line: a refusal before any run (such as a bad flag, an unknown case or a case
-  file that does not fit), a run that raises an error the CLI handles, or a result file that cannot
-  be written.
+  file that does not fit), a history that is not UTF-8, a run that raises an error the CLI handles,
+  or a result file that cannot be written. A history row that cannot be written exits 2 too, with its
+  `bench skill:` line.
 
 **No sandbox.** The runs have no sandbox and work with your rights; the scratch repository is where a
 run starts, not a boundary, as in `bench run`. Your personal deny rules and hooks are most likely off

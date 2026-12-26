@@ -470,3 +470,7 @@ STALE_REPEATED_DAYS = 60             # problems seen 2 or more times and quiet f
 BACKLOG_LIMIT = 150                  # open or reopened problems; above it calibrate offers to close some as stale
 BACKLOG_QUIET_DAYS = 14              # ... only problems quiet for longer than this
 EFFORT_WINDOW_DAYS = 30              # the plan's effort line: problems first seen in this many days, today included
+
+# ---------- skill eval history ----------
+
+BENCH_SKILL_RUNS_FILE = 'bench-skill-runs.jsonl'   # one row per `bench skill` run, in the anomaly home

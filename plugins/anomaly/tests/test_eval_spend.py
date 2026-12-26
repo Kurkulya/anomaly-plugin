@@ -232,6 +232,10 @@ class CheckCapTest(unittest.TestCase):
         with mock.patch.object(metrics, 'scan', side_effect=RuntimeError('the scan broke')):
             self.assert_old_rows_judged('the scan broke')
 
+    def test_an_error_of_the_lock_that_is_no_denial_is_said_with_its_text_and_the_known_rows_are_checked(self):
+        with mock.patch.object(metrics, 'file_lock', side_effect=OSError(2, 'missing')):
+            self.assert_old_rows_judged('[Errno 2] missing')
+
     def test_a_metrics_file_that_is_not_utf_8_text_refuses_the_call_with_that_error(self):
         path = self.home / 'metrics.jsonl'
         path.write_bytes(b'\xff\xfe\n')

@@ -371,5 +371,6 @@ KEY_CARDS = {
     'eval_month_usd': KeyCard(
         'the eval cap of one calendar month, in dollars',
         'The cap for the list-price dollars of the paid bench sessions of one calendar month.',
-        'The ports command, which prints it.', str(EVAL_MONTH_DEFAULT), values='a positive whole number'),
+        'The digest command, which shows the eval spend against it, and the ports command, which prints it.',
+        str(EVAL_MONTH_DEFAULT), values='a positive whole number'),
 }

@@ -1,0 +1,72 @@
+"""The eval spend: the list-price dollars of the paid bench sessions of one calendar month, told by the scratch
+folder they started in, and the digest section that shows it against the eval cap."""
+import re
+from datetime import timedelta
+from typing import NamedTuple
+
+from . import ports, trends, worklog
+from .constants import EVAL_SCRATCH_PREFIXES
+from .flags import plural
+
+# command -> one path part of its scratch folder: the prefix and the 8 characters tempfile.mkdtemp adds
+SCRATCH_PARTS = {command: re.compile(re.escape(prefix) + '[a-z0-9_]{8}') for command, prefix in EVAL_SCRATCH_PREFIXES}
+
+
+class MonthSpend(NamedTuple):
+    """The eval spend of one month: all its dollars, the dollars of each command that has a session in it (in
+    EVAL_SCRATCH_PREFIXES order), and how many sessions have no full price (worklog.is_priced)."""
+    total: float
+    split: dict
+    unpriced: int
+
+
+def eval_command(row):
+    """The bench command whose scratch folder a metrics row started in (`cwd_first`), or None."""
+    folder = row.get('cwd_first')
+    if not isinstance(folder, str):
+        return None
+    parts = re.split(r'[\\/]', folder)
+    return next((command for command, pattern in SCRATCH_PARTS.items() if any(map(pattern.fullmatch, parts))), None)
+
+
+def eval_sessions(rows, tz):
+    """(command, start day, row) for the eval sessions among metrics rows, the day in the clock `tz`; a session
+    without a usable start time is in no month."""
+    found = ((eval_command(row), trends.session_day(row, tz), row) for row in rows)
+    return [(command, day, row) for command, day, row in found if command is not None and day is not None]
+
+
+def month_spend(rows, day, tz):
+    """The MonthSpend of the calendar month that holds `day`, from metrics rows of every host, a session's month
+    being that of its start in the clock `tz`. The known dollars of a session without a full price count."""
+    amounts = {command: [] for command, _ in EVAL_SCRATCH_PREFIXES}
+    unpriced = 0
+    for command, started, row in eval_sessions(rows, tz):
+        if (started.year, started.month) == (day.year, day.month):
+            amounts[command].append(worklog.dollars_of(row) or 0)
+            unpriced += not worklog.is_priced(row)
+    return MonthSpend(sum(amount for found in amounts.values() for amount in found),
+                      {command: sum(found) for command, found in amounts.items() if found}, unpriced)
+
+
+def dollars_text(spend):
+    """The dollars of a MonthSpend as the digest shows them: `at least` when a session has no full price."""
+    return f'{"at least " if spend.unpriced else ""}${spend.total:,.2f}'
+
+
+def eval_spend_section(context):
+    """Digest: the eval spend of this month against the eval cap, split per command, and that of last month; left
+    out with no eval session in any month. A refused or unreadable profile value gives the default cap."""
+    rows, tz = context.all_metrics_rows, context.now.tzinfo
+    if not eval_sessions(rows, tz):
+        return []
+    cap = float(ports.resolve_eval_month_usd(context.profile.values)[0].value)
+    spend = month_spend(rows, context.today, tz)
+    before = month_spend(rows, context.today.replace(day=1) - timedelta(days=1), tz)
+    parts = [f'- {dollars_text(spend)} of ${cap:,.2f} ({100 * spend.total / cap:.0f}%)'
+             + (', over the cap' if spend.total >= cap else '')]
+    parts += [f'{command} {dollars:,.2f}' for command, dollars in spend.split.items()]
+    if spend.unpriced:
+        parts.append(f'{plural(spend.unpriced, "run")} without a price')
+    return [f'## Eval spend: {context.today:%B %Y}', ' · '.join(parts),
+            f'- last month: {dollars_text(before) if before.split else "none"}']

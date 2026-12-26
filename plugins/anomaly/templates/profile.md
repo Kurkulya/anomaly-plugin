@@ -107,7 +107,7 @@ models:
 # Core default: off, no finding text saved.
 # finding_text: on
 # Optional: the eval cap, the list-price dollars of the paid bench sessions of one calendar month,
-# a positive whole number. `ports` prints it. Core default: 75.
+# a positive whole number. The digest shows the eval spend against it; `ports` prints it. Core default: 75.
 # eval_month_usd: 75
 ---
 

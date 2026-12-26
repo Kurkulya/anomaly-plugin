@@ -4866,6 +4866,15 @@ class ReuseLineTest(unittest.TestCase):
                                     'the Medium list of agents/plan.md does not name a hit that Reuse: does not name')
 
 
+class PlanLineNumberTest(unittest.TestCase):
+    """The plan reviewer takes a line number from a read of one file, so a finding never cites a line past the end of its file."""
+    AGENT = PLUGIN / 'agents' / 'plan.md'
+
+    def test_the_plan_agent_takes_each_line_number_from_a_read_of_one_file(self):
+        assert_one_sentence_of_text(self, self.AGENT.read_text(encoding='utf-8'), [r'\bline numbers?\b', r'\bone file\b', r'\bcat -n\b'],
+                                    'no bullet of agents/plan.md says each line number comes from a read of one file, because of `cat -n` over two files')
+
+
 class FindingsSkillTest(unittest.TestCase):
     """Finding-causes ticket 11: the `findings` skill. One rule_sentences check per rule, backticks removed, key words only;
     a missing SKILL.md fails each test with the message below. The all-skills checks (folder set, description length) cover the folder."""

@@ -30,8 +30,8 @@ hides open problems: REWORK_MIN_OPEN_PROBLEMS or more open or reopened problems 
 
 Stale: open or reopened problems are offered as `stale`, a closed status that a later sighting
 reopens, when last_seen is more than STALE_DAYS days old for a problem seen once, or more than
-STALE_REPEATED_DAYS days old for one seen 2 or more times. Wins are never offered, nor is a problem whose
-experiment has no verdict yet, whose last_seen is no date or whose occurrences is no whole number from 1 (may_be_offered).
+STALE_REPEATED_DAYS days old for one seen 2 or more times. Wins are never offered, nor is a problem whose experiment has
+no verdict yet, whose last_seen is not a date, or whose occurrences is not a whole number of 1 or more (may_be_offered).
 
 Near-duplicates: two open or reopened anomalies of the same kind are paired when they share a
 non-blank target and category and their summaries or their proposed fixes overlap by at least

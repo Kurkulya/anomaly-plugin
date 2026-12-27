@@ -1,10 +1,10 @@
 # ADR-0071: A started session gets its name at start, from `worklog name`
 
-Status: Proposed; extends ADR-0069; partly superseded by [ADR-0108](0108-a-session-starts-on-a-yes-not-from-a-card.md) (conduct's chip as a starter) · Date: 2026-12-07 · Owner: VK · Revisit-by: 2027-03-07
+Status: Accepted; extends ADR-0069; partly superseded by [ADR-0108](0108-a-session-starts-on-a-yes-not-from-a-card.md) (conduct's chip as a starter) · Date: 2026-12-07 · Owner: VK
 
 Decision: the starters that open a session for the user (slice step 5, conduct's chip) run `worklog name` and pass the name as the new session's title at start. `worklog name <key> <stage>` prints the stage's own form, the one `worklog start` prints (build `<unit> · build · <NN>`, conduct `<unit> · conduct · from <NN>`, conduct with no `--ticket` `<unit> · conduct`), so one function owns the name parts. The session-name hook is not changed.
 Why: the desktop app keeps a title a tool gave a session (its record's `titleSource: tool`, set by `start_session` or a chip title) and takes a title change from the CLI only for `titleSource: auto`. The hook of ADR-0069 writes a `custom-title` record that the app then ignores for a started session. The rule is the app's, not anomaly's; the only way to a right title there is to give it at start.
-Revisit: when the desktop app changes how it takes a CLI title for a session with a tool-given title; or 2027-03-07.
+Revisit: when the desktop app changes how it takes a CLI title for a session with a tool-given title.
 
 ## Context
 
@@ -29,5 +29,7 @@ ADR-0069 names a session from a printed `session name:` line through a `UserProm
 
 ## Accepted risks
 
-- [ ] A session a person or Claude starts by hand with `start_session` outside these two starters keeps its given title. Owner: VK · revisit 2027-03-07.
-- [ ] The app rule rests on two probed sessions; a person checks the title of a session started by slice and by the chip. Owner: VK · revisit 2027-03-07.
+- [ ] A session a person or Claude starts by hand with `start_session` outside these two starters keeps its given title. Owner: VK.
+- [ ] The app rule rests on two probed sessions; a person checks the title of a session started by slice and by the chip. Owner: VK.
+
+Amended 2026-12-27: the ADR about the `ANOMALY_HOME` export also had the number 0071 before; it is now [ADR-0119](0119-session-start-hook-exports-anomaly-home.md).

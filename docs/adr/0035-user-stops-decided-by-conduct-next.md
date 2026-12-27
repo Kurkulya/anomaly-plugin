@@ -1,10 +1,10 @@
 # ADR-0035: User stops are `auto` or `ask`, and `conduct next` decides them in code
 
-Status: Proposed; partly superseded by ADR-0036 (`conduct next` also returns the action `done`) and by ADR-0038 (no size rule) and by [ADR-0108](0108-a-session-starts-on-a-yes-not-from-a-card.md) (the fresh-session card) and by [ADR-0109](0109-conduct-starts-a-ticket-when-its-blockers-are-merged.md) (the wave parts) and by [ADR-0110](0110-a-blocker-needs-a-reason-and-tickets-may-share-files.md) (the shared-path check) · Date: 2026-10-23 · Owner: VK · Revisit-by: 2027-01-23
+Status: Accepted; partly superseded by ADR-0036 (`conduct next` also returns the action `done`) and by ADR-0038 (no size rule) and by [ADR-0108](0108-a-session-starts-on-a-yes-not-from-a-card.md) (the fresh-session card) and by [ADR-0109](0109-conduct-starts-a-ticket-when-its-blockers-are-merged.md) (the wave parts) and by [ADR-0110](0110-a-blocker-needs-a-reason-and-tickets-may-share-files.md) (the shared-path check) · Date: 2026-10-23 · Owner: VK
 
 Decision: a `user_stops:` key in the profile or the repo override file sets six named stops to `auto` or `ask`: `parallel_pick`, `context_stop`, `last_ticket`, `observe_offer` and `amend_facts` default to `auto`, `high_cap` to `ask`; any other name is refused. A new subcommand `conduct next <unit> --json [--context <k>]` (`schema: 1`) returns the next action (`wave`, `fresh_session`, `ask_user`, `finish`) and decides the automatic stops in code. Each automatic choice writes `auto: <stop> → <choice>` to `log.md`, and the next stop report lists those lines. Past 300k tokens of context, conduct shows the fresh-session card at once.
 Why: the user accepted 263 of 270 interview recommendations and said yes at every stop that only collected a yes; a run stopped at the end of waves 3, 4 and 5 for nothing else. A choice made in code can be tested; the same choice in skill prose drifts.
-Revisit: when the user reverses more than one `auto:` line in ten, or 2027-01-23.
+Revisit: when the user reverses more than one `auto:` line in ten.
 
 ## Context
 
@@ -29,9 +29,11 @@ The `auto:` lines turn a synchronous yes into a list the user reviews later, and
 
 ## Accepted risks
 
-- [ ] During the change the skill text and `conduct next` describe the same choice; the skill defers to the CLI's `action`. Owner: VK · Revisit: 2027-01-23.
-- [ ] Each idle pause past 200k rewrites up to 300k of cache. Owner: VK · Revisit: 2027-01-23.
+- [ ] During the change the skill text and `conduct next` describe the same choice; the skill defers to the CLI's `action`. Owner: VK.
+- [ ] Each idle pause past 200k rewrites up to 300k of cache. Owner: VK.
 
 ## Sources
 
 - `plugins/anomaly/skills/conduct/SKILL.md:48`, `:64`; `plugins/anomaly/skills/conduct/PARALLEL.md:5`; `plugins/anomaly/anomaly_loop/ticket.py:46` at 6a95e19.
+
+Amended 2026-12-27: the user stops and their defaults are those of `USER_STOPS` (`plugins/anomaly/anomaly_loop/constants.py`), now eight, and `parallel_pick` is not one. `conduct next` prints `schema: 2` with the action `start`, `wait`, `ask_user`, `fresh_session`, `finish` or `done`, and the only user stop it decides is `context_stop`: at 300k tokens or more no ticket starts, and the fresh session waits for the running tickets that are not stopped. A shared path alone holds no ticket back: two tickets are held apart when both touch an owner file of one seam line, and a ticket with no `Touches:` path still runs only alone (`plugins/anomaly/anomaly_loop/conduct.py`).

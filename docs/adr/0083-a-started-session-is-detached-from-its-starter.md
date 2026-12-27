@@ -1,10 +1,10 @@
 # ADR-0083: A started session is detached from its starter
 
-Status: Proposed; extends [ADR-0071](0071-a-started-session-gets-its-name-at-start.md); partly supersedes ADR-0043 (the wait of a lever the replay cannot run); partly superseded by [ADR-0108](0108-a-session-starts-on-a-yes-not-from-a-card.md) (the card, and the detach at the first turn after the start) · Date: 2026-12-09 · Owner: VK · Revisit-by: 2027-03-09
+Status: Accepted; extends [ADR-0071](0071-a-started-session-gets-its-name-at-start.md); partly supersedes ADR-0043 (the wait of a lever the replay cannot run); partly superseded by [ADR-0108](0108-a-session-starts-on-a-yes-not-from-a-card.md) (the card, and the detach at the first turn after the start) · Date: 2026-12-09 · Owner: VK
 
 Decision: after a starter (slice step 5, conduct's card, the session card before slice) has started a session, the starting session detaches it at its first turn after the start, where the host can detach a started session. A refused detach prints one line and stops nothing. Past the planning context line, now about 200k tokens, the planning stages offer a session card only before slice.
 Why: on the desktop app a started session reports each turn end to the session that started it and wakes it when it is idle. The app's session list showed a chain of four such sessions during the probe of 2026-12-09, each one started by the one above. The starter needs none of these reports: the work unit's files carry the state. The app has no switch for the reports; detaching is the only way to stop them.
-Revisit: when the app offers a session start with no report, when a pilot skill (ADR-0036) is built, or 2027-03-09.
+Revisit: when the app offers a session start with no report, or when a pilot skill (ADR-0036) is built.
 
 ## Context
 
@@ -28,9 +28,9 @@ Two probes in the desktop app on 2026-12-09: a session started from a card was d
 
 ## Accepted risks
 
-- [ ] A detached session leaves its starter's group in the session list and is not archived with it. Owner: VK · revisit 2027-03-09.
-- [ ] After a card click the starter may get 1 report before it detaches. Owner: VK · revisit 2027-03-09.
-- [ ] The exception to ADR-0043 is the first one; a later change may claim it for text that does reach a build. Owner: VK · revisit 2027-03-09.
-- [ ] No number proves the token saving, and that a headless session has no detach tool is not checked. Owner: VK · revisit 2027-03-09.
-- [ ] Sessions the desktop app proposes by itself, outside these starters, are not detached by any plugin text. Owner: VK · revisit 2027-03-09.
-- [ ] The 200k line is the owner's choice, not a measured number. Owner: VK · revisit 2027-03-09.
+- [ ] A detached session leaves its starter's group in the session list and is not archived with it. Owner: VK.
+- [ ] After a card click the starter may get 1 report before it detaches. Owner: VK.
+- [ ] The exception to ADR-0043 is the first one; a later change may claim it for text that does reach a build. Owner: VK.
+- [ ] No number proves the token saving, and that a headless session has no detach tool is not checked. Owner: VK.
+- [ ] Sessions the desktop app proposes by itself, outside these starters, are not detached by any plugin text. Owner: VK.
+- [ ] The 200k line is the owner's choice, not a measured number. Owner: VK.

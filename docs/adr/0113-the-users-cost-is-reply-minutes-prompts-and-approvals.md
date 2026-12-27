@@ -1,10 +1,10 @@
 # ADR-0113: The user's cost of a merged ticket is reply minutes, prompts and approvals
 
-Status: Proposed; extends ADR-0039 (its per-merged-ticket display) · Date: 2026-12-25 · Owner: VK · Revisit-by: 2027-03-25
+Status: Accepted; extends ADR-0039 (its per-merged-ticket display) · Date: 2026-12-25 · Owner: VK
 
 Decision: `measure` stores two new numbers per session. `reply_min` adds up the waits from Claude's last output to the user's next typed message or dialog answer, each wait at most 5 minutes. `approvals` counts the question dialogs and permission prompts the user answered with a click. The digest shows both, and the stored `human_prompts`, per merged ticket below the dollars and elapsed minutes. All three are display only.
 Why: dollars and elapsed minutes measure the machine. A change that saves tokens and stops more often for the user looks like a win without these numbers.
-Revisit: when one of the numbers becomes an experiment metric, when several sessions often wait for the user at the same time, when a Claude Code version drops or renames `permissionDecision`, or 2027-03-25.
+Revisit: when one of the numbers becomes an experiment metric, when several sessions often wait for the user at the same time, or when a Claude Code version drops or renames `permissionDecision`.
 
 ## Context
 
@@ -35,13 +35,13 @@ A metrics row holds `active_min`, which adds up the activity of the main session
 
 ## Accepted risks
 
-- [ ] `reply_min` is an estimate: it misses time spent watching Claude work, and the probe covers 6 merged tickets. Owner: VK · revisit 2027-03-25.
-- [ ] Claude Code calls its transcript format internal; a renamed decision value would read as 0 approvals. Owner: VK · revisit 2027-03-25.
-- [ ] `human_prompts` counts some messages of other sessions and misses messages typed while Claude works (5 and 7 against 230 in the probe). Owner: VK · revisit 2027-03-25.
+- [ ] `reply_min` is an estimate: it misses time spent watching Claude work, and the probe covers 6 merged tickets. Owner: VK.
+- [ ] Claude Code calls its transcript format internal; a renamed decision value would read as 0 approvals. Owner: VK.
+- [ ] `human_prompts` counts some messages of other sessions and misses messages typed while Claude works (5 and 7 against 230 in the probe). Owner: VK.
 
 ## Revisit
 
-When one of the numbers becomes an experiment metric, when parallel waits become normal, when `permissionDecision` changes, or 2027-03-25.
+When one of the numbers becomes an experiment metric, when parallel waits become normal, or when `permissionDecision` changes.
 
 ## Sources
 

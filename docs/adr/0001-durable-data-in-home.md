@@ -1,6 +1,6 @@
 # ADR-0001: Durable data lives in a `home` folder outside the plugin
 
-Status: Accepted; partly superseded by ADR-0026 (the throwaway metrics.lock lives in home) and by ADR-0061 (backfill's status and seen mark live in home) · Date: 2026-10-04 · Owner: VK · Revisit-by: 2027-01-15 · Amended 2026-10-07: third accepted risk, Revisit trigger and Sources line (dogfood-fixes 04, VK)
+Status: Accepted; partly superseded by ADR-0026 (the throwaway metrics.lock lives in home) and by ADR-0061 (backfill's status and seen mark live in home) · Date: 2026-10-04 · Owner: VK · Amended 2026-10-07: third accepted risk, Revisit trigger and Sources line (dogfood-fixes 04, VK)
 
 ## Context
 
@@ -38,16 +38,16 @@ fork of the skills.
 ## Accepted risks
 
 - [ ] Claude Code may or may not expand `~` in a userConfig default; the plugin does it itself.
-  Owner: VK · revisit 2026-11-15 (verify, then drop the workaround or keep it).
+  Owner: VK (verify, then drop the workaround or keep it).
 - [ ] The default home depends on the user config repository's git allowlist including the home
-  path, which lives outside this repository. Owner: VK · revisit 2026-11-15.
+  path, which lives outside this repository. Owner: VK.
 - [ ] Claude Code does not fill `${user_config.home}` in skill text (observed 2026-10-07 in
   session `56db0ddc`), so the unset rule above is what runs: skill commands use the default home,
   and a configured non-default home is ignored (the option variable is set for hooks only; not
   probed with a non-default home). The only sign is the CLI's `home: placeholder
   unfilled, using <path>` line, which does not say that a configured value was lost. Hooks still
   read the configured home (`CLAUDE_PLUGIN_OPTION_HOME`), so the nudge and the skills can see
-  different backlogs. Owner: VK · revisit 2026-11-15 (check whether a Claude Code release fills
+  different backlogs. Owner: VK (check whether a Claude Code release fills
   user config in skill text; if not, decide whether that line is enough).
 
 ## Revisit
@@ -62,3 +62,5 @@ b1e17f3, 0802f72 (`plugin_repo`), 704eab5 (retro-log retired). Design spec AC-2,
 (the spec is kept outside git, in `.scratch/anomaly-loop/spec.md`). The unfilled
 `${user_config.home}` risk: dogfood session 56db0ddc, `.scratch/workflow-build/digests/dogfood.md`
 (kept outside git).
+
+Amended 2026-12-27: the optional profile keys are no longer only `build_skills` and `plugin_repo`: the 9 required keys are `PROFILE_KEYS`, and every optional key, the per-host `models.<host>` keys included, is in `OPTIONAL_KEYS` (`plugins/anomaly/anomaly_loop/profile.py`).

@@ -1,10 +1,10 @@
 # ADR-0047: A lever under the A/B floor merges on a direct measure and a calendar guard
 
-Status: Proposed; extends ADR-0040 and ADR-0043, replaces neither · Date: 2026-10-26 · Owner: VK · Revisit-by: 2027-01-26
+Status: Accepted; extends ADR-0040 and ADR-0043, replaces neither · Date: 2026-10-26 · Owner: VK
 
 Decision: a lever whose effect is under the A/B replay's 15% floor is a measured lever: it is judged by a direct measure declared before the merge and by an ADR-0002 calendar guard that calibrate declares after it. Two levers of roadmap unit U2 are measured levers: the bundled build and review commands, and the combined review for a small behaviour diff. For this unit this reopens the rule that its levers merge only on an A/B `pass`.
 Why: in the replay the main window takes about 3 of 17-19 minutes per run, so a lever that cuts CLI calls cannot move elapsed time by 15%; two A/Bs failed on time while every lever fired.
-Revisit: the manual check finds a Blocker or High that a small-diff ticket merged; after the first three measured levers; or 2027-01-26.
+Revisit: the manual check finds a Blocker or High that a small-diff ticket merged; or after the first three measured levers.
 
 ## Context
 
@@ -31,13 +31,13 @@ The A/B cannot see a saving of a few minutes in a 17-19 minute run, so it fails 
 
 ## Accepted risks
 
-- [ ] The evidence is post-hoc: the 8 A/B runs on file give it, of which 6 are complete (3 per arm, each of 2 merged tickets) and 2 stopped runs are left out. CLI calls per run fell from 45-50 (A: 45, 50, 48) to 30-32 (B: 30, 32, 30); per merged ticket the mean fell from 23.8 (A) to 15.3 (B), 36% fewer. Ticket 01 of the frozen set met the small-diff limits in all 3 B runs and got one reviewer (combined) against two in every A run. Hidden tests were 36/36 in all 6 complete runs; Blocker plus High averaged 1.33 for A and 0.67 for B. The pass lines were written after these runs. Owner: VK · revisit 2027-01-26.
-- [ ] The reviewer count rests on ticket 01 in each B run and on ticket 02 in one, of a frozen two-ticket set. Owner: VK · revisit 2027-01-26.
-- [ ] The calendar guard and the manual check need sightings that a later review links to a small-diff ticket's code; few small-diff tickets may merge before the revisit date. Owner: VK · revisit 2027-01-26.
+- [ ] The evidence is post-hoc: the 8 A/B runs on file give it, of which 6 are complete (3 per arm, each of 2 merged tickets) and 2 stopped runs are left out. CLI calls per run fell from 45-50 (A: 45, 50, 48) to 30-32 (B: 30, 32, 30); per merged ticket the mean fell from 23.8 (A) to 15.3 (B), 36% fewer. Ticket 01 of the frozen set met the small-diff limits in all 3 B runs and got one reviewer (combined) against two in every A run. Hidden tests were 36/36 in all 6 complete runs; Blocker plus High averaged 1.33 for A and 0.67 for B. The pass lines were written after these runs. Owner: VK.
+- [ ] The reviewer count rests on ticket 01 in each B run and on ticket 02 in one, of a frozen two-ticket set. Owner: VK.
+- [ ] The calendar guard and the manual check need sightings that a later review links to a small-diff ticket's code; few small-diff tickets may merge before the ADR is revisited. Owner: VK.
 
 ## Revisit
 
-The manual check finds a Blocker or High that a small-diff ticket merged; after the first three measured levers; or 2027-01-26.
+The manual check finds a Blocker or High that a small-diff ticket merged; or after the first three measured levers.
 
 ## Sources
 

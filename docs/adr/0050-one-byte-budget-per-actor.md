@@ -1,10 +1,10 @@
 # ADR-0050: One byte budget per actor replaces the per-file caps
 
-Status: Proposed · Date: 2026-10-27 · Owner: VK · Revisit-by: 2027-01-27
+Status: Accepted · Date: 2026-10-27 · Owner: VK
 
 Decision: the plugin's skill, doc and agent files get one byte budget per actor (main window, runner, reviewer, implementer, fix, ui-check, helpers) instead of 47 per-file caps. A budget is the sum of the files that actor loads, at their size on the merge commit, plus 10% headroom. Growth past a budget stops the build and asks the user; an approved raise is one constant edit with a note. The `byte_caps` command keeps its `<path> <cap> <size>` line; a file's cap is its size plus the smallest headroom of the actors that load it.
 Why: 47 constants are raised by hand, with about 15 raise notes on the build cap alone, and their 63 KB of total headroom (caps 252,991 B, sizes 189,793 B on 2026-10-27) lets the text grow by a third before anyone is asked; what costs tokens is what one actor loads, not one file.
-Revisit: when an actor budget is raised three times; when a file grows past half its actor's budget; or 2027-01-27.
+Revisit: when an actor budget is raised three times; or when a file grows past half its actor's budget.
 
 ## Context
 
@@ -32,12 +32,12 @@ Caps lived as constants in `plugins/anomaly/tests/test_cli.py` (`SkillFileTest`,
 
 ## Accepted risks
 
-- [ ] Inside one actor, one file can grow a lot by cutting another. Owner: VK · revisit 2027-01-27.
-- [ ] The actor-to-file map is a hand list; it came from a reading of the skills and agents, not from a measured run, so an actor can list a file it does not load, or miss one it does. Owner: VK · revisit 2027-01-27.
+- [ ] Inside one actor, one file can grow a lot by cutting another. Owner: VK.
+- [ ] The actor-to-file map is a hand list; it came from a reading of the skills and agents, not from a measured run, so an actor can list a file it does not load, or miss one it does. Owner: VK.
 
 ## Revisit
 
-When a budget is raised three times, when one file grows past half its actor's budget, or 2027-01-27.
+When a budget is raised three times, or when one file grows past half its actor's budget.
 
 ## Sources
 

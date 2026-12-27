@@ -1,10 +1,10 @@
 # ADR-0041: decide is a new skill beside research, not a mode of it
 
-Status: Proposed · Date: 2026-10-25 · Owner: VK · Revisit-by: 2027-01-25
+Status: Accepted · Date: 2026-10-25 · Owner: VK
 
 Decision: a new pipeline skill `anomaly:decide` takes any choice the user is about to make (architecture, library, process, product, plugin change): the real limit first, research, a draft, stress lenses against it, a claim check, a "what changed" table, a recommendation. `anomaly:research` stays as it is; a full-mode decide run may hand a vendor-shaped question to it. Each skill's description names what the other does not do.
 Why: research ends in a decision matrix of options and sourced facts; decide covers choices that have no vendor matrix (process, architecture, plugin changes), and its stress and "what changed" steps do not fit that matrix. Two descriptions that each name the other's job keep the suggestion text clear.
-Revisit: when two decide runs in a row hand their question to research, or 2027-01-25.
+Revisit: when two decide runs in a row hand their question to research.
 
 ## Context
 
@@ -29,14 +29,16 @@ A mode of research would add a fourth kind whose steps differ from step 2 onward
 
 ## Accepted risks
 
-- [ ] The two descriptions may both match one request, and the model may suggest the wrong one. Owner: VK · revisit 2027-01-25.
-- [ ] Both descriptions must fit the 250-character cap; research's is at 248 characters at 7622834, so its text gets reworded. Owner: VK · revisit 2026-12-15.
-- [ ] decide adds a second entry point for anomaly:survey agents that read untrusted web pages with Bash and Write; ADR-0022 exempts survey from the subagent write check, so the "write only your topic file" rule is prompt-only (the same exposure research has). Owner: VK · revisit 2027-01-25.
+- [ ] The two descriptions may both match one request, and the model may suggest the wrong one. Owner: VK.
+- [ ] Both descriptions must fit the 250-character cap; research's is at 248 characters at 7622834, so its text gets reworded. Owner: VK.
+- [ ] decide adds a second entry point for anomaly:survey agents that read untrusted web pages with Bash and Write; ADR-0022 exempts survey from the subagent write check, so the "write only your topic file" rule is prompt-only (the same exposure research has). Owner: VK.
 
 ## Revisit
 
-When two decide runs in a row hand their question to research, or 2027-01-25.
+When two decide runs in a row hand their question to research.
 
 ## Sources
 
 ADR-0006, ADR-0018, ADR-0020. The research skill at main 7622834. Implementing commits: ticket 02 of work unit `decide` (the skill); ticket 03 (the session kind) follows.
+
+Amended 2026-12-27: there is no `SKILL_MAX_BYTES` cap now: decide's SKILL.md counts in the `main` budget of `ACTOR_BUDGETS` (`plugins/anomaly/tests/test_cli.py`). `anomaly:survey` has only the tools Read, Grep, Glob, WebSearch and WebFetch (`plugins/anomaly/agents/survey.md`), so it has no Bash or Write, and the subagent write check exempts no agent.

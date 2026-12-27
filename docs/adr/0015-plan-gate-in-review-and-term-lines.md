@@ -1,10 +1,10 @@
 # ADR-0015: The plan gate and the rule trace run in `review`; terms and logs reach files through tickets and the CLI
 
-Status: Accepted · Date: 2026-10-07 · Owner: VK · Revisit-by: 2026-11-05
+Status: Accepted · Date: 2026-10-07 · Owner: VK
 
 Decision: `anomaly:review` gains the modes `spec` and `tickets`, which dispatch a new read-only agent `anomaly:plan`, and its ticket mode adds a rules-mode pass when the ticket's `Tests:` line names `rule trace <brief> <SKILL.md>`. `interview` writes settled terms as `T-n` lines in `decisions.md`; `slice` moves them, and ADR drafts, into the first ticket that needs them. `log.md` is written only by `anomaly log add`.
 Why: one dispatcher of reviewers keeps lens counts and rounds in one place; `build` has 9 bytes of budget left; a glossary edit outside a ticket leaves an uncommitted file in the main checkout.
-Revisit: when `conduct` (phase 2) drives tickets, or 2026-11-05.
+Revisit: when a second skill must dispatch `anomaly:plan` itself, or a missing glossary row causes a wrong change.
 
 ## Context
 
@@ -30,13 +30,15 @@ Phase 3 (`workflow-plan`) adds `interview`, `specify`, `slice` and `diagnose`. I
 
 ## Accepted risks
 
-- [ ] A rules-mode High fix has no delta range, so its second pass re-reads the whole SKILL.md. Owner: VK · Revisit: 2026-11-05.
-- [ ] The committed glossary lags the interview until the first ticket that needs a term merges. Owner: VK · Revisit: 2026-11-05.
+- [ ] A rules-mode High fix has no delta range, so its second pass re-reads the whole SKILL.md. Owner: VK.
+- [ ] The committed glossary lags the interview until the first ticket that needs a term merges. Owner: VK.
 
 ## Revisit
 
-When `conduct` exists, or 2026-11-05.
+When a second skill must dispatch `anomaly:plan` itself, or a missing glossary row causes a wrong change.
 
 ## Sources
 
 Commits of the `workflow-plan` tickets: 01 (rule-trace pass), merge 4ab329f (d40b9f9, 774b7de); 03 (`log add`), merge 61113bf (e99f479, c65bcd1); 06 (plan agent), merge 7ec3e76 (55c69b5, 5d276ef); 07 (review modes), red commit 3c9d3bd and this ticket's merge. Also ADR-0011; `plugins/anomaly/tests/test_cli.py` (`SKILL_MAX_BYTES`); `plugins/anomaly/anomaly_loop/constants.py` (`REVIEW_MODES`).
+
+Amended 2026-12-27: under conduct, the finish docs pass writes the glossary rows.

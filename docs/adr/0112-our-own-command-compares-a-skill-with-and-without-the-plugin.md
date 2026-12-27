@@ -1,10 +1,10 @@
 # ADR-0112: Our own command compares a skill with and without the plugin
 
-Status: Proposed; adds to ADR-0085, whose headless runner it reuses · Date: 2026-12-23 · Owner: VK · Revisit-by: 2027-03-23
+Status: Accepted; adds to ADR-0085, whose headless runner it reuses · Date: 2026-12-23 · Owner: VK
 
 Decision: `anomaly bench skill` runs one prompt with the plugin and once more without it, scores both runs with text checks on facts planted in a scratch repository, and prints the difference (the plugin delta). It does not use `claude plugin eval`. No judge model scores a run.
 Why: `claude plugin eval` (CLI 2.1.355) refused a run with shell access on native Windows on 2026-12-23, because it finds no sandbox there, and the skills need the shell for the `anomaly` command. The headless start, the time limit and the isolated home already exist for `bench replay` and `bench run`.
-Revisit: when `claude plugin eval` can run shell tools on native Windows; when a judge model is calibrated (roadmap row P2-07); or 2027-03-23.
+Revisit: when `claude plugin eval` can run shell tools on native Windows; or when a judge model is calibrated (roadmap row P2-07).
 
 ## Context
 
@@ -33,11 +33,11 @@ Revisit: when `claude plugin eval` can run shell tools on native Windows; when a
 
 ## Accepted risks
 
-- [ ] The runs have no sandbox and work with the rights of the user; only cases of this repository run. Owner: VK · revisit 2027-03-23.
-- [ ] Only project settings load, so the personal deny rules and guard hooks of the user are most likely off (not tested). Owner: VK · revisit 2027-03-23.
-- [ ] A text check can miss a correct answer in unusual words. Owner: VK · revisit 2027-03-23.
-- [ ] The dollar flag may not limit a subscription login (ADR-0085); the paid runs of 2026-12-24 never reached a limit, so this is still not proven. Owner: VK · revisit 2027-03-23.
-- [ ] The claude.ai connectors of the account load in both runs (seen 2026-12-24), so a run can reach them. Owner: VK · revisit 2027-03-23.
+- [ ] The runs have no sandbox and work with the rights of the user; only cases of this repository run. Owner: VK.
+- [ ] Only project settings load, so the personal deny rules and guard hooks of the user are most likely off (not tested). Owner: VK.
+- [ ] A text check can miss a correct answer in unusual words. Owner: VK.
+- [ ] The dollar flag may not limit a subscription login (ADR-0085); the paid runs of 2026-12-24 never reached a limit, so this is still not proven. Owner: VK.
+- [ ] The claude.ai connectors of the account load in both runs (seen 2026-12-24), so a run can reach them. Owner: VK.
 
 ## Sources
 

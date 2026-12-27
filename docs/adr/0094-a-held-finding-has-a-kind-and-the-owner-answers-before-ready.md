@@ -1,10 +1,10 @@
 # ADR-0094: A held finding has a kind, and the owner answers every `ask` item before the MR is ready
 
-Status: Proposed; partly supersedes ADR-0091 (a Low or Nit that needs a decision is no longer asked at the ticket; a held line no longer ends `open:`; a held finding may be a Medium, a flake or a look difference; `finish_cap` at `auto` no longer writes straight to the open list); adds a ninth user stop to ADR-0035's list · Date: 2026-12-12 · Owner: VK · Revisit-by: 2027-03-12
+Status: Accepted; partly supersedes ADR-0091 (a Low or Nit that needs a decision is no longer asked at the ticket; a held line no longer ends `open:`; a held finding may be a Medium, a flake or a look difference; `finish_cap` at `auto` no longer writes straight to the open list); adds a ninth user stop to ADR-0035's list · Date: 2026-12-12 · Owner: VK
 
 Decision: under conduct, every open item of a ticket is a held finding of one of two kinds. `fix` means the finish fixer can do it alone. `ask` means anything else: a choice, a file only the owner may write, a fact outside the repo, a flake. No ticket stops for one. At the finish, before the first fix round, conduct asks the owner one batch question over the `ask` items; the answer for each is fix, accept, later or drop. A held line ends `fixed`, `dropped:`, `accepted:` or `later:`. `mr ready` refuses while a held line has no ending. The user stop `open_items` (default `ask`) guards the question; at `auto` each unasked item is written `accepted: auto, not asked`.
 Why: in one unit of 10 tickets, 21 of 65 held lines were closed `open:` with a free-text reason and no question, and 29 items reached the MR body unasked (2026-12-12). All 21 were items the fixer could never close alone, held under a rule that asked the runner to judge "needs no decision" with no test. The owner then answered 8 of them in one minute. A runner question ends the runner's run, so asking at the ticket is the slow path.
-Revisit: when the batch question holds more than 20 items in a unit; when an answer of "fix" or "drop" on an early item forces rework in more than one unit of five; or 2027-03-12.
+Revisit: when the batch question holds more than 20 items in a unit; or when an answer of "fix" or "drop" on an early item forces rework in more than one unit of five.
 
 ## Context
 
@@ -40,15 +40,15 @@ ADR-0091 moved Lows and Nits that need no decision to `held.md`, to be fixed onc
 
 ## Accepted risks
 
-- [ ] A choice the owner rejects at the finish may cost rework in later tickets, also for a Medium. Owner: VK · revisit 2027-03-12.
-- [ ] The CLI cannot prove the owner gave an answer; an agent could write one. The answer text is in the MR body. Owner: VK · revisit 2027-03-12.
-- [ ] No code reads the owner or the date of a `later:` ending. Owner: VK · revisit 2027-03-12.
-- [ ] With `open_items = auto`, items ship unasked, marked `auto, not asked`. Owner: VK · revisit 2027-03-12.
-- [ ] The grouping of a long batch question depends on the agent, not on the CLI. Owner: VK · revisit 2027-03-12.
+- [ ] A choice the owner rejects at the finish may cost rework in later tickets, also for a Medium. Owner: VK.
+- [ ] The CLI cannot prove the owner gave an answer; an agent could write one. The answer text is in the MR body. Owner: VK.
+- [ ] No code reads the owner or the date of a `later:` ending. Owner: VK.
+- [ ] With `open_items = auto`, items ship unasked, marked `auto, not asked`. Owner: VK.
+- [ ] The grouping of a long batch question depends on the agent, not on the CLI. Owner: VK.
 
 ## Revisit
 
-When the batch question holds more than 20 items in a unit; when an answer of "fix" or "drop" on an early item forces rework in more than one unit of five; or 2027-03-12. The change is judged on 2 units in a row: `mr ready` passes with no unanswered item, and the owner sends no "what is still open" prompt.
+When the batch question holds more than 20 items in a unit; or when an answer of "fix" or "drop" on an early item forces rework in more than one unit of five. The change is judged on 2 units in a row: `mr ready` passes with no unanswered item, and the owner sends no "what is still open" prompt.
 
 ## Sources
 

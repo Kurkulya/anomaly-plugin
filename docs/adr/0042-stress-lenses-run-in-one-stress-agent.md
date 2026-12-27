@@ -1,10 +1,10 @@
 # ADR-0042: The stress lenses run in one read-only stress agent on one stress model role
 
-Status: Proposed; follows ADR-0018 (one agent and one role per dispatch kind) · Date: 2026-10-25 · Owner: VK · Revisit-by: 2027-01-25
+Status: Accepted; follows ADR-0018 (one agent and one role per dispatch kind) · Date: 2026-10-25 · Owner: VK
 
 Decision: one new agent `anomaly:stress` argues against a draft recommendation under one lens argument, `redteam`, `premortem` or `blindspots`, on one new model role `stress` with core default opus. It is read-only (Read, Grep, Glob): it replies with its findings and the main session writes `decide/NN-stress-<lens>.md`.
 Why: the three lenses are one kind of work, each about 1 KB of instructions, so ADR-0018 asks for one agent and one role, not three. With no Write tool the agent needs no write check, and the main session owns the file numbers.
-Revisit: when the metrics show one lens with a clearly different cost or failure kind from the other two, or 2027-01-25.
+Revisit: when the metrics show one lens with a clearly different cost or failure kind from the other two.
 
 ## Context
 
@@ -29,13 +29,15 @@ One role means one metric, `model-weighted tokens per dispatch stress`, and one 
 
 ## Accepted risks
 
-- [ ] Opus for every lens may cost more than the lens is worth in light mode; a cheaper model must first pass a calibrate experiment (ADR-0018). Owner: VK · revisit 2027-01-25.
-- [ ] Stress findings are not counted as a lens tally, so how often they change a recommendation is seen only in the "what changed" tables. Owner: VK · revisit 2026-12-15.
+- [ ] Opus for every lens may cost more than the lens is worth in light mode; a cheaper model must first pass a calibrate experiment (ADR-0018). Owner: VK.
+- [ ] Stress findings are not counted as a lens tally, so how often they change a recommendation is seen only in the "what changed" tables. Owner: VK.
 
 ## Revisit
 
-When the metrics show one lens with a clearly different cost or failure kind from the other two, or 2027-01-25.
+When the metrics show one lens with a clearly different cost or failure kind from the other two.
 
 ## Sources
 
 ADR-0006, ADR-0009, ADR-0018, ADR-0022. `MODEL_ROLES` and `SKILL_AGENTS` at main 7622834. Implementing commits: ticket 01 of work unit `decide` (the agent and the role); ticket 02 (the decide skill) follows.
+
+Amended 2026-12-27: there is no `AGENT_MAX_BYTES` cap now: `stress.md` shares the `helpers` budget of `ACTOR_BUDGETS` with the facts, digest, survey and label agents (`plugins/anomaly/tests/test_cli.py`).

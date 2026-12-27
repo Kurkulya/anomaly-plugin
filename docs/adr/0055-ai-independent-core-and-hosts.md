@@ -1,10 +1,10 @@
 # ADR-0055: AI-independent `anomaly` CLI core and thin `host` integrations
 
-Status: Accepted; supersedes ADR-0024; partly supersedes ADR-0001 (environment-variable precedence and default throwaway `data` folder), ADR-0020 (`terms-grep` `file:` scheme), ADR-0048 (`survey` and `ui-check` untrusted-read plus write/shell overlap; the `ui-check` half is partly superseded by ADR-0059), and ADR-0049 (the single-sentence `. `/`; ` split in `rule_sentences`); partly superseded by ADR-0070 (the `CLAUDE_PLUGIN_DATA` step of decision 3, `paths.resolve_data`) · Date: 2026-11-30 · Owner: VK · Revisit-by: 2027-02-28
+Status: Accepted; supersedes ADR-0024; partly supersedes ADR-0001 (environment-variable precedence and default throwaway `data` folder), ADR-0020 (`terms-grep` `file:` scheme), ADR-0048 (`survey` and `ui-check` untrusted-read plus write/shell overlap; the `ui-check` half is partly superseded by ADR-0059), and ADR-0049 (the single-sentence `. `/`; ` split in `rule_sentences`); partly superseded by ADR-0070 (the `CLAUDE_PLUGIN_DATA` step of decision 3, `paths.resolve_data`) · Date: 2026-11-30 · Owner: VK
 
 Decision: `anomaly` becomes a standalone stdlib-only CLI installed via a root `pyproject.toml`, keeping `plugins/anomaly/{anomaly_loop,skills,agents}/` flat and single-tree in git with neutral prompt bodies (`anomaly <cmd>`), while isolating AI-runtime specifics behind a 5-plug `Host` interface under `plugins/anomaly/anomaly_loop/hosts/<host>/`. The feedback loop splits into a universal CLI-logged tier (active on every host on day 1) and an optional per-host transcript tier (`measure`, `trends`, token/time `verdict`) that never pools rows across hosts.
 Why: `44` of `50` Python modules in `anomaly_loop/` and all `14` `MODEL_ROLES` already carry little or no Claude coupling, while renaming packages or moving `plugins/anomaly/skills/` would break `64` test imports and reset `gitrepo.py`'s non-`--follow` commit history (`56`-day unused-skill and `14`-day churn-grace clocks). Separating `host` (the AI runtime) from `adapter` (a `ports.py` tool value, `CONTEXT.md`) lets Claude Code, Antigravity, Codex, Cursor, and plain terminals share one codebase and one `<home>` without cross-host metric or model contamination.
-Revisit: after Phase 3's live smoke test on Antigravity, when a third host integration lands, or 2027-02-28.
+Revisit: after Phase 3's live smoke test on Antigravity, or when a host integration for Cursor is added.
 
 ## Context
 
@@ -76,15 +76,15 @@ At commit `f2878dc`, `plugins/anomaly/` holds `50` Python modules (`15,680` LOC,
 
 ## Accepted risks
 
-- [ ] Splitting session volume across two or more hosts reduces per-host sample counts for calendar `verdict` runs even further below ADR-0009's `20`-session window; pipeline levers continue to rely on `work-units.jsonl`, direct measures, and `bench`. Owner: VK · revisit 2027-02-28.
-- [ ] Relaxing `rule_sentences` from one sentence to one bullet/step lets a multi-sentence bullet pass if key tokens split across two sentences with an unintended negation between them. Owner: VK · revisit 2027-02-28.
-- [ ] Keeping `allowed-tools` and `tools` in `plugins/anomaly/` YAML frontmatter leaves harmless Claude frontmatter keys visible if a non-Claude host reads raw repo files directly instead of running `anomaly host install <host>`. Owner: VK · revisit 2027-02-28.
-- [ ] Plain-terminal calls without `--host` or `ANOMALY_HOST` default to `profile.default_host` (else `'claude'`), so a user who switches primary AI hosts must set `default_host:` in `profile.md` for flagless terminal `digest`/`measure` runs to follow. Owner: VK · revisit 2027-02-28.
-- [ ] Removing `upstream` drops the CLI helper for installed-copy users to file structured GitHub issues (ADR-0024); external users file standard GitHub issues directly. Owner: VK · revisit 2027-02-28.
+- [ ] Splitting session volume across two or more hosts reduces per-host sample counts for calendar `verdict` runs even further below ADR-0009's `20`-session window; pipeline levers continue to rely on `work-units.jsonl`, direct measures, and `bench`. Owner: VK.
+- [ ] Relaxing `rule_sentences` from one sentence to one bullet/step lets a multi-sentence bullet pass if key tokens split across two sentences with an unintended negation between them. Owner: VK.
+- [ ] Keeping `allowed-tools` and `tools` in `plugins/anomaly/` YAML frontmatter leaves harmless Claude frontmatter keys visible if a non-Claude host reads raw repo files directly instead of running `anomaly host install <host>`. Owner: VK.
+- [ ] Plain-terminal calls without `--host` or `ANOMALY_HOST` default to `profile.default_host` (else `'claude'`), so a user who switches primary AI hosts must set `default_host:` in `profile.md` for flagless terminal `digest`/`measure` runs to follow. Owner: VK.
+- [ ] Removing `upstream` drops the CLI helper for installed-copy users to file structured GitHub issues (ADR-0024); external users file standard GitHub issues directly. Owner: VK.
 
 ## Revisit
 
-After Phase 3's live smoke test of a neutralized skill (`review` or `build`) on Antigravity, when a third host integration (`codex` or `cursor`) is added, or 2027-02-28.
+After Phase 3's live smoke test of a neutralized skill (`review` or `build`) on Antigravity, or when a host integration for Cursor is added.
 
 ## Sources
 

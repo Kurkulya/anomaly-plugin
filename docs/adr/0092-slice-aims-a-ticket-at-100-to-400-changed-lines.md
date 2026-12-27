@@ -1,10 +1,10 @@
 # ADR-0092: Slice aims a ticket at 100 to 400 changed lines and writes its guess on the ticket
 
-Status: Proposed · Date: 2026-12-10 · Owner: VK · Revisit-by: 2027-03-10
+Status: Accepted · Date: 2026-12-10 · Owner: VK
 
 Decision: slice aims each ticket at 100 to 400 changed lines, counted as added plus deleted lines of every file. It merges a smaller ticket with a neighbour of the same subsystem, splits a larger one, and writes `Size: ~<n> lines` on each ticket. `check slice` warns on a ticket outside the band; a reason on the line allows it, and nothing is refused.
 Why: the fixed cost of a build cycle falls on few lines in a small ticket: 30.8 build minutes per 100 changed lines up to 40 lines, against 5.9 at 175 to 400 (144 tickets of the owner's records).
-Revisit: when the size guesses miss the real count by more than half in a third of tickets; when tickets of 175 to 400 lines keep 2 or more fix rounds in over half of cases after ADR-0091; or 2027-03-10.
+Revisit: when the size guesses miss the real count by more than half in a third of tickets; or when tickets of 175 to 400 lines keep 2 or more fix rounds in over half of cases after ADR-0091.
 
 ## Context
 
@@ -32,13 +32,13 @@ A ticket carried no size line. Slice warned on a ticket over 5 KB of text and co
 
 ## Accepted risks
 
-- [ ] Size and difficulty are mixed in the data, and large tickets often hold bulk docs or fixture lines; 59% of tickets of 175 to 400 lines took 2 or more fix rounds. Owner: VK · revisit 2027-03-10.
-- [ ] The model may write a number that passes the check. Owner: VK · revisit 2027-03-10.
-- [ ] A ticket line that names its size is a revisit trigger of ADR-0019. Owner: VK · revisit 2027-03-10.
+- [ ] Size and difficulty are mixed in the data, and large tickets often hold bulk docs or fixture lines; 59% of tickets of 175 to 400 lines took 2 or more fix rounds. Owner: VK.
+- [ ] The model may write a number that passes the check. Owner: VK.
+- [ ] A ticket line that names its size is a revisit trigger of ADR-0019. Owner: VK.
 
 ## Revisit
 
-When the size guesses miss the real count by more than half in a third of tickets; when tickets of 175 to 400 lines keep 2 or more fix rounds in over half of cases after ADR-0091; or 2027-03-10.
+When the size guesses miss the real count by more than half in a third of tickets; or when tickets of 175 to 400 lines keep 2 or more fix rounds in over half of cases after ADR-0091.
 
 ## Sources
 

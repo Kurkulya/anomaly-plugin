@@ -1,6 +1,6 @@
 # ADR-0011: A work unit lives under `.anomaly/<work-unit>/`, and both layouts are read until the switch-over
 
-Status: Accepted; partly superseded by ADR-0012 (the work-unit line is no longer only `{feature, stage, session, date}`) and by ADR-0014 (`worklog report` now reads `work-units.jsonl`, not `measure`) and by ADR-0015 (the `log.md` writer, `anomaly log add`) and by ADR-0016 (diagnose writes its loop script under `.anomaly/adhoc/` with Write) and by ADR-0017 (the work unit's file list gains `research/`, `mr-body.md` and `mr.md`) and by ADR-0028 (the work unit's file list gains `finish.md`) and by ADR-0030 (the work unit's file list gains `explore.md` and `explore/`) and by ADR-0029 (the work unit's file list gains `proof/`); the old layout is no longer read (2026-10-09, see Consequences) · Date: 2026-10-06 · Owner: VK · Revisit-by: 2026-11-05
+Status: Accepted; partly superseded by ADR-0012 (the work-unit line is no longer only `{feature, stage, session, date}`) and by ADR-0014 (`worklog report` now reads `work-units.jsonl`, not `measure`) and by ADR-0015 (the `log.md` writer, `anomaly log add`) and by ADR-0016 (diagnose writes its loop script under `.anomaly/adhoc/` with Write) and by ADR-0017 (the work unit's file list gains `research/`, `mr-body.md` and `mr.md`) and by ADR-0028 (the work unit's file list gains `finish.md`) and by ADR-0030 (the work unit's file list gains `explore.md` and `explore/`) and by ADR-0029 (the work unit's file list gains `proof/`); the old layout is no longer read (2026-10-09, see Consequences) · Date: 2026-10-06 · Owner: VK
 
 ## Context
 
@@ -92,8 +92,7 @@ stopped a merge that the check had passed (G33 E3).
 
 ## Revisit
 
-When the old skills are deleted (drop the `.scratch` reading), or when the `log.md` writer is
-built.
+When work units must be shared through git.
 
 ## Sources
 
@@ -112,3 +111,5 @@ the acceptance tests of ticket 13, commit 58bae8b, and the code, commit a427a6f;
   unit, an owner or an ADR location any more: `frontier` and `conduct status` find no `tickets/` in such a
   folder, `mr` refuses it as no work-unit folder, and `check stories` gives it the layout error. A ticket file is still named by its path,
   so the `ticket` commands and `check pre-merge` work on any ticket file wherever it is.
+
+Amended 2026-12-27: a work unit also holds later files: `held.md`, `findings.md` and `references.md`.

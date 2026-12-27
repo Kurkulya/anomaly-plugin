@@ -1,10 +1,10 @@
 # ADR-0066: Delta-round Lows and Nits are fixed, not left open
 
-Status: Proposed; partly superseded by ADR-0091 (under conduct, a ticket's Lows and Nits wait for the finish) · Date: 2026-12-06 · Owner: VK · Revisit-by: 2027-03-06
+Status: Accepted; partly superseded by ADR-0091 (under conduct, a ticket's Lows and Nits wait for the finish) · Date: 2026-12-06 · Owner: VK
 
 Decision: a Low or Nit that a delta round finds is fixed when its fix needs no decision. The fix runs the touched tests and gets no further delta round. The same holds for the delta round after the finish's fix merge. `Open:` holds only items that need a decision, items kept open on purpose, and a delta round's new Medium outside the lines the fix round wrote.
 Why: units ended with cheap Lows and Nits still open, because the rule sent each delta-round Low or Nit to `Open:` and only a unit with a finish fixed them, once. The user wants every cheap item fixed.
-Revisit: when the fixes without a delta round bring new defects; or 2027-03-06.
+Revisit: when the fixes without a delta round bring new defects.
 
 ## Context
 
@@ -30,13 +30,13 @@ Revisit: when the fixes without a delta round bring new defects; or 2027-03-06.
 
 ## Accepted risks
 
-- [ ] The last fix gets no review; a defect in it goes unseen until the cumulative or a later review. The touched tests run. Owner: VK · revisit 2027-03-06.
-- [ ] In the finish, no review comes after the last fix: it ships with only the step 19 verify. Owner: VK · revisit 2027-03-06.
-- [ ] The runner's files grow by the longer rule, within its byte budget (ADR-0050). Owner: VK · revisit 2027-03-06.
+- [ ] The last fix gets no review; a defect in it goes unseen until the cumulative or a later review. The touched tests run. Owner: VK.
+- [ ] In the finish, no review comes after the last fix: it ships with only the step 19 verify. Owner: VK.
+- [ ] The runner's files grow by the longer rule, within its byte budget (ADR-0050). Owner: VK.
 
 ## Revisit
 
-When the fixes without a delta round bring new defects; or 2027-03-06.
+When the fixes without a delta round bring new defects.
 
 ## Sources
 

@@ -1,10 +1,10 @@
 # ADR-0054: A sighting guard is a weekly alarm in the digest
 
-Status: Proposed; amends the guard step of ADR-0002, ADR-0009 and ADR-0018, and supersedes ADR-0053's peer rule for `rework sightings` and `late-catch sightings` · Date: 2026-10-29 · Owner: VK · Revisit-by: 2026-12-15
+Status: Accepted; amends the guard step of ADR-0002, ADR-0009 and ADR-0018, and supersedes ADR-0053's peer rule for `rework sightings` and `late-catch sightings` · Date: 2026-10-29 · Owner: VK
 
 Decision: `verify` no longer judges a guard that counts sightings of a category: it shows the reading and names the quality alarm. A new digest section reads each of those two categories per session kind that a recent experiment declares, the last 7 days against the 28 before, with the one-way guard test of ADR-0009 (10% per line) and at least 2 sightings. A firing line names the experiments of that kind, or of no kind, with a fix day in the last 14 days; the user picks which to revert, none included, and `calibrate decide --alarm` writes each revert whatever the experiment's result. `interrupts` stays a per-experiment guard under ADR-0053.
 Why: a category guard reads the whole period. On 2026-10-29 it reverted 8 of 8 experiments with 0 recurrences, and the same rise reads at every build fix day from 2026-10-20 on; with 2 to 5 fixes landing a day, ADR-0053 sends nearly every rise to the user one experiment at a time. One weekly line asks once.
-Revisit: after 4 weekly alarms have fired, or 2026-12-15.
+Revisit: when the user reverts an experiment on an alarm, or a quality drop appears that no alarm showed.
 
 ## Context
 
@@ -66,22 +66,21 @@ can match a rise to one fix.
 ## Accepted risks
 
 - [ ] A lone fix that harms one small skill no longer has a floor of its own: its rise may stay under the
-  period's noise. Owner: VK · revisit 2026-12-15.
+  period's noise. Owner: VK.
 - [ ] A lasting rise enters the 28-day baseline after about 4 weeks, and the alarm goes quiet without a decision.
-  Owner: VK · revisit 2026-12-15.
+  Owner: VK.
 - [ ] With 2 lines tested at 10% each, about 1 quiet week in 5 may still show an alarm (a rough upper bound; the
-  two categories read the same sessions). Owner: VK · revisit 2026-12-15.
-- [ ] A rise in a kind that no recent experiment declares is not tested. Owner: VK · revisit 2026-12-15.
+  two categories read the same sessions). Owner: VK.
+- [ ] A rise in a kind that no recent experiment declares is not tested. Owner: VK.
 - [ ] With 2 to 5 fixes a day, a firing line names 30 or more experiments; picking among them is the user's
-  judgement, not evidence. Owner: VK · revisit 2026-12-15.
-- [ ] A real `keep` can be overwritten by a firing alarm and the user's pick alone. Owner: VK · revisit 2026-12-15.
+  judgement, not evidence. Owner: VK.
+- [ ] A real `keep` can be overwritten by a firing alarm and the user's pick alone. Owner: VK.
 - [ ] A primary metric that counts sightings of a category keeps its per-experiment verdict and the same period
-  problem. Owner: VK · revisit 2026-12-15.
+  problem. Owner: VK.
 
 ## Revisit
 
-After 4 weekly alarms have fired, or 2026-12-15: did the user revert anything on an alarm, and did the rate fall
-after it?
+When the user reverts an experiment on an alarm, or a quality drop appears that no alarm showed.
 
 ## Sources
 

@@ -1,6 +1,6 @@
 # ADR-0007: One plugin, one CLI, and thin ports for everything org-specific
 
-Status: Accepted; partly superseded by [ADR-0027](0027-repo-override-file-sets-port-adapters.md) (adapters may also come from the repo override file); partly superseded by [ADR-0089](0089-a-profile-reviewer-can-replace-a-core-lens-reviewer.md) (the fixed mode "add" of `reviewers`); partly superseded by [ADR-0088](0088-under-conduct-a-ticket-merges-on-its-touched-tests.md) (one full verify per ticket) · Date: 2026-10-04 · Owner: VK · Revisit-by: 2026-11-15
+Status: Accepted; partly superseded by [ADR-0027](0027-repo-override-file-sets-port-adapters.md) (adapters may also come from the repo override file); partly superseded by [ADR-0089](0089-a-profile-reviewer-can-replace-a-core-lens-reviewer.md) (the fixed mode "add" of `reviewers`); partly superseded by [ADR-0088](0088-under-conduct-a-ticket-merges-on-its-touched-tests.md) (one full verify per ticket) · Date: 2026-10-04 · Owner: VK
 
 ## Context
 
@@ -62,9 +62,9 @@ Plugin settings files cannot ship permission rules anyway (only `agent` and
   the pipeline cannot change them. Owner: VK · revisit through calibrate (open anomalies
   `secret-scan-blocks-page-cursor-props`, `destructive-hook-matches-heredoc-text`).
 - [ ] The deny-shape test knows only the deny list as of 2026-10-04; a new org rule needs a new
-  pattern. Owner: VK · revisit 2026-12-01.
+  pattern. Owner: VK.
 - [ ] That managed instructions load first in every session is observed, not documented.
-  Owner: VK · revisit 2026-11-15.
+  Owner: VK.
 - [ ] An org agent in a replace port follows its own instructions; the core can only brief it
   and check the result. Owner: VK · revisit at the `workflow-build` switch-over.
 
@@ -77,3 +77,5 @@ When a third environment appears, or when Claude Code documents plugin-shipped p
 Design decisions 2026-10-04 (`.scratch/anomaly-workflow/decisions.md`, git-excluded) and the
 red-team pass recorded there; docs check of plugin settings and skill `allowed-tools` the same
 day; denial classification (`.scratch/anomaly-workflow/denials-2026-10-04.md`); workflow audit 2026-10-04 (U1, U9, § 8). Builds on ADR-0001 (environment facts in the profile).
+
+Amended 2026-12-27: the deny-shape test uses fixed rules, see ADR-0010. The risk that it knows only one old deny list is the same point, and it stays open.

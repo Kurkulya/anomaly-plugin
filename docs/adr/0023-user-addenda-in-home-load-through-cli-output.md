@@ -1,10 +1,10 @@
 # ADR-0023: User addenda live in home and load through CLI output
 
-Status: Proposed; partly supersedes ADR-0010 (the CLI reads the settings files at run time for the write-time deny check); partly superseded by ADR-0037 (the pilot skill also names the local settings file) · Date: 2026-10-11 · Owner: VK · Revisit-by: 2027-01-11
+Status: Accepted; partly supersedes ADR-0010 (the CLI reads the settings files at run time for the write-time deny check); partly superseded by ADR-0037 (the pilot skill also names the local settings file; itself superseded by ADR-0065) · Date: 2026-10-11 · Owner: VK
 
 Decision: a user with an installed copy tunes a plugin skill or agent with an addenda file in home (`<home>/addenda/<skill>.md`, `<home>/addenda/agents/<agent>.md`): plain markdown, at most 5 lines, each line one declared experiment. A call the skill already makes prints the addenda: `worklog start`, `assess check`, `observe list`, and `digest` for calibrate. Each line carries a stamp, a short sha256 of its target skill folder or agent file, and the calibrate digest lists a line whose target changed for a re-check; `calibrate drop` removes it. `measure` takes no addenda.
 Why: an installed copy has no checkout to change, and new calls or SKILL.md lines cost every user context, with no budget left (`build` SKILL.md is 9,216 B of its 9 KB cap, `plugins/anomaly/tests/test_cli.py:42`). Plain markdown read through the CLI keeps the layer open for other agents.
-Revisit: when the plugin is ported to a second agent, when a user hits the 5-line cap on one file, or 2027-01-11.
+Revisit: when the plugin is ported to a second agent, or when a user hits the 5-line cap on one file.
 
 ## Context
 
@@ -34,6 +34,8 @@ The first call already runs and already prints, so the addendum costs nothing fo
 
 ## Accepted risks
 
-- [ ] The model must copy agent lines into each brief, and no test proves it does so each time. Owner: VK · Revisit: 2027-01-11.
-- [ ] A plain-words line such as "skip the security review" passes both scans, and only the header precedence holds it. Owner: VK · Revisit: 2027-01-11.
-- [ ] Skills pass an unfilled home value, so addenda in a custom home load only through `CLAUDE_PLUGIN_OPTION_HOME` (ADR-0001). Owner: VK · Revisit: 2027-01-11.
+- [ ] The model must copy agent lines into each brief, and no test proves it does so each time. Owner: VK.
+- [ ] A plain-words line such as "skip the security review" passes both scans, and only the header precedence holds it. Owner: VK.
+- [ ] Skills pass an unfilled home value, so addenda in a custom home load only through `CLAUDE_PLUGIN_OPTION_HOME` (ADR-0001). Owner: VK.
+
+Amended 2026-12-27: no skill file has a byte cap of its own now, so the cap of `build` SKILL.md named above is gone: `ACTOR_BUDGETS` in `plugins/anomaly/tests/test_cli.py` limits the summed files of each actor, and `build` SKILL.md counts in `main` and in `runner`.

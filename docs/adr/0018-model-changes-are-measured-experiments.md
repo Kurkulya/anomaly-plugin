@@ -1,10 +1,10 @@
 # ADR-0018: A model change is a measured experiment on one agent, never an automatic switch
 
-Status: Proposed; its guard step amended by ADR-0054 for `rework sightings` and `late-catch sightings` (a weekly alarm in the digest) · Date: 2026-10-10 · Owner: VK · Revisit-by: 2027-01-10
+Status: Accepted; its guard step amended by ADR-0054 for `rework sightings` and `late-catch sightings` (a weekly alarm in the digest) · Date: 2026-10-10 · Owner: VK
 
 Decision: each kind of subagent dispatch has its own agent and its own model role (`explore`, `digest`, and per-lens `review_*` roles); a model or effort change for one role is a `calibrate` experiment on the new metric `model-weighted tokens per dispatch <agent>`, with the guard rework sightings, approved by the user; a cheaper model for facts or for a reviewer must first pass a bench. The plugin never switches a model by itself.
 Why: `weighted tokens` weighs token types only, so a haiku switch showed no saving; the facts dispatches named a model role but no agent, so their cost could not be told apart; and per-agent quality signals are too thin for an automatic router to trust (ADR-0009).
-Revisit: when Claude Code publishes a per-model quota ratio, when API prices change, when the advisor shows up in transcripts, or 2027-01-10.
+Revisit: when Claude Code publishes a per-model quota ratio, when API prices change, or when the advisor shows up in transcripts.
 
 ## Context
 
@@ -35,5 +35,5 @@ ADR-0002 rejected dollar cost because on a seat plan cost is usage-limit pressur
 
 ## Accepted risks
 
-- [ ] The plan's real quota ratio may differ from API prices; the metric may overstate haiku savings. Owner: VK · Revisit: 2027-01-10.
-- [ ] The transcript format is undocumented; `measure` prints a skipped-entries line as the only alarm. Owner: VK · Revisit: 2027-01-10.
+- [ ] The plan's real quota ratio may differ from API prices; the metric may overstate haiku savings. Owner: VK.
+- [ ] The transcript format is undocumented; `measure` prints a skipped-entries line as the only alarm. Owner: VK.

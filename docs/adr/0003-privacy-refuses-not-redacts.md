@@ -1,6 +1,6 @@
 # ADR-0003: Free text is refused, not redacted, before it is stored in home
 
-Status: Accepted · Date: 2026-10-04 · Owner: VK · Revisit-by: 2026-12-01
+Status: Accepted · Date: 2026-10-04 · Owner: VK
 
 ## Context
 
@@ -30,10 +30,10 @@ keeps the writer in control, and ordinary wording ("token cost grew") passes.
 
 ## Accepted risks
 
-- [ ] Long runs of only letters or only digits pass. Owner: VK · revisit 2026-12-01.
-- [ ] 40 and 64 hex strings pass as commit ids. Owner: VK · revisit 2026-12-01.
+- [ ] Long runs of only letters or only digits pass. Owner: VK.
+- [ ] 40 and 64 hex strings pass as commit ids. Owner: VK.
 - [ ] People's names are not detected; the skills tell the writer to keep them out.
-  Owner: VK · revisit 2026-12-01.
+  Owner: VK.
 
 ## Revisit
 
@@ -43,3 +43,5 @@ When a secret or a person's name is found in `home` after a write that passed th
 
 Commits 2f8bb2a, f2cbc8b, ff57c15, 12c373a, 23c2988, 594c144. Design spec AC-11, AC-19 (kept
 outside git, in `.scratch/anomaly-loop/spec.md`).
+
+Amended 2026-12-27: ADR-0057 made prompt excerpts opt-in.

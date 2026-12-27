@@ -1,10 +1,10 @@
 # ADR-0111: A ticket branch takes in the integration tip and is tested before it merges
 
-Status: Proposed; supersedes the wave proof of `look` tickets in ADR-0029; adds to ADR-0088, whose single full verify per MR stands · Date: 2026-12-22 · Owner: VK · Revisit-by: 2027-03-22
+Status: Accepted; supersedes the wave proof of `look` tickets in ADR-0029; adds to ADR-0088, whose single full verify per MR stands · Date: 2026-12-22 · Owner: VK
 
 Decision: at its merge turn a ticket whose branch lacks the integration tip merges the tip into the branch and runs the touched tests and the optional `command wide_tests` there; only a green branch merges. A clean merge of the tip keeps the ticket's review, because `check pre-merge` repeats the merge with git and compares the trees. A `look` ticket, and a behaviour ticket with UI ACs, get their UI check at the same moment.
 Why: two branches can each pass their tests and break each other after a clean merge, and today nothing tests the merged code before the finish. In 4 past units the touched tests passed and the full run failed, so repo-wide tests join them.
-Revisit: when a red finish run comes from two tickets that both passed this step; or 2027-03-22.
+Revisit: when a red finish run comes from two tickets that both passed this step.
 
 ## Context
 
@@ -30,8 +30,8 @@ The integration branch gets no code that failed these tests, and a conflict and 
 
 ## Accepted risks
 
-- [ ] No reviewer reads how two clean changes work together before the cumulative review. Owner: VK · revisit 2027-03-22.
-- [ ] A repository with no `wide_tests` runs the touched tests only. Owner: VK · revisit 2027-03-22.
+- [ ] No reviewer reads how two clean changes work together before the cumulative review. Owner: VK.
+- [ ] A repository with no `wide_tests` runs the touched tests only. Owner: VK.
 
 ## Sources
 

@@ -4415,6 +4415,8 @@ Design decisions and their reasons are recorded as ADRs in `docs/adr/`:
 [0097](adr/0097-under-conduct-a-fixable-low-or-nit-is-fixed-at-the-ticket-again.md) under conduct a fixable Low or Nit is fixed at the ticket again,
 [0098](adr/0098-fixed-findings-are-recorded-in-findings-md-for-later-briefs.md) fixed findings are recorded in findings.md for later briefs.
 
+The numbers 0045, 0060 and 0104 have no ADR: 0045 was taken out again before its branch merged, 0060 is on a branch that was never merged (its design gave way to [0061](adr/0061-sandboxed-records-backfill-from-transcripts.md)), and 0104 was drafted for a change that was not built.
+
 ## The decide skill
 
 `anomaly:decide` recommends one option for a choice with open options, stress-tested by the

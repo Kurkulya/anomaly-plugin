@@ -28,7 +28,7 @@ A choice that code already made should not be made again in skill prose from a v
 
 ## Accepted risks
 
-- [ ] Tiny `par` tickets cost a runner start: a one-line docs ticket in a parallel wave gets its own worktree and runner (about 28K start tokens and one `command install`). Owner: VK · Revisit: after the next three parallel waves.
+- [ ] Tiny `par` tickets cost a runner start: a one-line docs ticket in a parallel wave gets its own worktree and runner (about 28K start tokens and one `command install`). Owner: VK.
 
 ## Sources
 

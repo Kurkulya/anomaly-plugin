@@ -1,6 +1,6 @@
 # ADR-0050: One byte budget per actor replaces the per-file caps
 
-Status: Proposed · Date: 2026-10-27 · Owner: VK · Revisit-by: 2027-01-27
+Status: Proposed; extended by ADR-0117 · Date: 2026-10-27 · Owner: VK · Revisit-by: 2027-01-27
 
 Decision: the plugin's skill, doc and agent files get one byte budget per actor (main window, runner, reviewer, implementer, fix, ui-check, helpers) instead of 47 per-file caps. A budget is the sum of the files that actor loads, at their size on the merge commit, plus 10% headroom. Growth past a budget stops the build and asks the user; an approved raise is one constant edit with a note. The `byte_caps` command keeps its `<path> <cap> <size>` line; a file's cap is its size plus the smallest headroom of the actors that load it.
 Why: 47 constants are raised by hand, with about 15 raise notes on the build cap alone, and their 63 KB of total headroom (caps 252,991 B, sizes 189,793 B on 2026-10-27) lets the text grow by a third before anyone is asked; what costs tokens is what one actor loads, not one file.

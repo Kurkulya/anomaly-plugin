@@ -974,6 +974,23 @@ class SessionFallbackTest(WorklogCase):
                 self.assertEqual((code, err), (0, ''), out)
                 self.assertFalse([line for line in out.splitlines() if line.startswith('session:')], out)
 
+        for case, value, expected in (('given', SID, 0), ('empty', '', 1), ('unfilled', '${CLAUDE_SESSION_ID}', 1)):
+            with self.subTest(option=case):
+                code, out, err = run_cli('worklog', 'start', 'feat-a', 'build', '--session', value,
+                                         '--home', str(self.home), '--data', str(self.data), environ={}, now=EARLIER)
+                self.assertEqual((code, err), (0, ''), out)
+                self.assertEqual(len([line for line in out.splitlines() if line.startswith('session: ')]), expected, out)
+
+    def test_worklog_start_refuses_a_session_that_is_not_one_word_before_it_records_the_start(self):
+        for value in ('two words', 'sess\nnext', '../other'):
+            with self.subTest(value=value):
+                result = run_cli('worklog', 'start', 'feat-a', 'build', '--session', value,
+                                 '--home', str(self.home), '--data', str(self.data), environ={}, now=EARLIER)
+                assert_cli_error(self, result, 'session')
+                self.assertNotIn('unrecognized', result[2])
+                self.assertEqual(result[1], '')
+                self.assertFalse(self.data.exists())
+
 
 class ReviewStartNotesTest(WorklogCase):
     """Ticket 08 (Amended 2026-12-01 approved decision): `worklog start <key> review` prints Claude's

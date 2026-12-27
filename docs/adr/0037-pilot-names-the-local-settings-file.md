@@ -1,6 +1,6 @@
 # ADR-0037: The pilot skill names the local settings file
 
-Status: Accepted; partly supersedes ADR-0023 (which files may name a settings file) · Date: 2026-10-24 · Owner: VK
+Status: Superseded by ADR-0065; partly supersedes ADR-0023 (which files may name a settings file) · Date: 2026-10-24 · Owner: VK
 
 Decision: `plugins/anomaly/skills/pilot/SKILL.md` may name `.claude/settings.local.json`, so that pilot Start can tell the user where the allow rule for `mcp__ccd_session_mgmt__clear_session` goes when `conduct next` shows `clear_rule: missing`. The settings guard in the tests skips only that one literal in the pilot skill, and only for its settings-file-name match. The plugin still edits no settings file and prints no allow rule.
 Why: a notice that says only "add an allow rule" leaves the user to find the file, and the rule must sit in the repo's local settings, not the user-wide ones (the pilot skill's Risk paragraph). The guard would fail on the one sentence that says so.

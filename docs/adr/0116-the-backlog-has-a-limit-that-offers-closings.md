@@ -26,9 +26,9 @@ ADR-0032 offers problems seen once for closing after 21 quiet days. On 2026-12-2
 
 ## Accepted risks
 
-- [ ] The numbers 150, 60 and 14 are guesses, not measured values. Owner: VK · revisit 2027-03-26.
-- [ ] Quiet days can mean that the plugin was used less. Counting sessions since the last sighting would remove this. Owner: VK · revisit 2027-03-26.
-- [ ] The user can ignore the offer, so the backlog can stay over the limit. Owner: VK · revisit 2027-03-26.
+- [ ] The numbers 150, 60 and 14 are guesses, not measured values. Owner: VK.
+- [ ] Quiet days can mean that the plugin was used less. Counting sessions since the last sighting would remove this. Owner: VK.
+- [ ] The user can ignore the offer, so the backlog can stay over the limit. Owner: VK.
 
 ## Sources
 

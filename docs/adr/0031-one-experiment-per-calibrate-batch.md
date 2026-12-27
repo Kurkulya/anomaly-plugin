@@ -22,8 +22,8 @@ ADR-0002's declare-first rule, one metric and one guard stay. What changes is th
 
 ## Accepted risks
 
-- [ ] A fix that makes things worse hides inside the batch total. Owner: VK · Revisit: 2027-01-23.
-- [ ] The rule budget rests on judgement; a "why none can go" can wave a rule through. Owner: VK · Revisit: 2027-01-23.
+- [ ] A fix that makes things worse hides inside the batch total. Owner: VK.
+- [ ] The rule budget rests on judgement; a "why none can go" can wave a rule through. Owner: VK.
 
 ## Sources
 

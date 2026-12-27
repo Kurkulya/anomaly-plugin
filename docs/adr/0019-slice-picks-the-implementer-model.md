@@ -29,6 +29,6 @@ The stage that sees the whole plan decides once, from facts in the ticket file, 
 
 ## Accepted risks
 
-- [ ] The rule only guesses "cross-cutting"; a hard ticket in one file gets `implement`. The lens shows it as a rejection. Owner: VK · Revisit: 2027-01-10.
-- [ ] A rejection can come from a weak ticket or spec, not the model. Owner: VK · Revisit: 2027-01-10.
-- [ ] The two implementer roles cannot be measured apart while the implementer port is the general-purpose agent: model-weighted tokens per dispatch keys on the agent type. The `model_pick` lens is the per-ticket signal. Owner: VK · Revisit: 2027-01-10.
+- [ ] The rule only guesses "cross-cutting"; a hard ticket in one file gets `implement`. The lens shows it as a rejection. Owner: VK.
+- [ ] A rejection can come from a weak ticket or spec, not the model. Owner: VK.
+- [ ] The two implementer roles cannot be measured apart while the implementer port is the general-purpose agent: model-weighted tokens per dispatch keys on the agent type. The `model_pick` lens is the per-ticket signal. Owner: VK.

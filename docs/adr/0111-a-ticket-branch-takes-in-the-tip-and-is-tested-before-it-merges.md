@@ -30,8 +30,8 @@ The integration branch gets no code that failed these tests, and a conflict and 
 
 ## Accepted risks
 
-- [ ] No reviewer reads how two clean changes work together before the cumulative review. Owner: VK · revisit 2027-03-22.
-- [ ] A repository with no `wide_tests` runs the touched tests only. Owner: VK · revisit 2027-03-22.
+- [ ] No reviewer reads how two clean changes work together before the cumulative review. Owner: VK.
+- [ ] A repository with no `wide_tests` runs the touched tests only. Owner: VK.
 
 ## Sources
 

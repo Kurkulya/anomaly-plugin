@@ -29,8 +29,8 @@ Opt-in removes the copy for every user who does not want the feature, at the cos
 
 ## Accepted risks
 
-- [ ] The repeated-prompts section is empty for every user who does not opt in — owner: VK, revisit 2027-03-01
-- [ ] The all-project scan itself stays; only its stored excerpts change — owner: VK, revisit 2027-03-01
+- [ ] The repeated-prompts section is empty for every user who does not opt in — owner: VK
+- [ ] The all-project scan itself stays; only its stored excerpts change — owner: VK
 
 ## Revisit
 

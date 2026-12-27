@@ -35,9 +35,9 @@ A ticket is self-contained: slice copies every AC it covers verbatim and every `
 
 ## Accepted risks
 
-- [ ] A fixed copy shows the copy date, not the decision date, and two notes with the same text count as one. Owner: VK · revisit 2027-01-28.
-- [ ] A typo fix in a source main line stops a wave. Owner: VK · revisit 2027-01-28.
-- [ ] 230 missing `Amended` lines share their ticket's start day; with day-only dates it is unknown how many were stale at build start. Owner: VK · revisit 2027-01-28.
+- [ ] A fixed copy shows the copy date, not the decision date, and two notes with the same text count as one. Owner: VK.
+- [ ] A typo fix in a source main line stops a wave. Owner: VK.
+- [ ] 230 missing `Amended` lines share their ticket's start day; with day-only dates it is unknown how many were stale at build start. Owner: VK.
 
 ## Revisit
 

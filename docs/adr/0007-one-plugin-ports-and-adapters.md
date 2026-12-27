@@ -62,7 +62,7 @@ Plugin settings files cannot ship permission rules anyway (only `agent` and
   the pipeline cannot change them. Owner: VK · revisit through calibrate (open anomalies
   `secret-scan-blocks-page-cursor-props`, `destructive-hook-matches-heredoc-text`).
 - [ ] The deny-shape test knows only the deny list as of 2026-10-04; a new org rule needs a new
-  pattern. Owner: VK · revisit 2026-12-01.
+  pattern. Owner: VK.
 - [ ] That managed instructions load first in every session is observed, not documented.
   Owner: VK.
 - [ ] An org agent in a replace port follows its own instructions; the core can only brief it
@@ -78,4 +78,4 @@ Design decisions 2026-10-04 (`.scratch/anomaly-workflow/decisions.md`, git-exclu
 red-team pass recorded there; docs check of plugin settings and skill `allowed-tools` the same
 day; denial classification (`.scratch/anomaly-workflow/denials-2026-10-04.md`); workflow audit 2026-10-04 (U1, U9, § 8). Builds on ADR-0001 (environment facts in the profile).
 
-Amended 2026-12-27: the deny-shape test uses fixed rules, see ADR-0010. The risk that it knows only one old deny list is the same point.
+Amended 2026-12-27: the deny-shape test uses fixed rules, see ADR-0010. The risk that it knows only one old deny list is the same point, and it stays open.

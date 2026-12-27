@@ -36,17 +36,17 @@ A dollars-only lever that cannot pass the A/B would never land, or would land wi
 
 ## Accepted risks
 
-- [ ] Every cost lever shares the guard rework sightings, so a rise in rework cannot be pinned on one lever; the response is to revert them together or one by one. Owner: VK · revisit 2027-01-26.
-- [ ] The baseline scripts run once and are not in the CLI; the ui-check baseline tells UI walkthroughs apart from other general-purpose dispatches only by their dispatch description. Owner: VK · revisit 2027-01-26.
-- [ ] The reviewer bench is one small seeded-defect fixture, so a Sonnet combined review that passes it can still miss defects of other kinds; those show later as late-catch sightings. Owner: VK · revisit 2027-01-26.
-- [ ] The 1-hour break-even counts one context write per late resume and ignores the new tokens of each turn; a mean over all dispatches can hide a few long resume chains. Owner: VK · revisit 2027-01-26.
-- [ ] Calendar experiments rarely reach `keep` (ADR-0040 Why: 0 of 43 records); a per-dispatch metric ends `keep`, `revert` or `inconclusive`, so most cost levers will reach the user's `calibrate decide` after two inconclusive checks. Owner: VK · revisit 2027-01-26.
-- [ ] The `implement_wide` metric is mixed: one agent serves both implementer roles, so `model-weighted tokens per dispatch anomaly:implement` counts `implement` tickets too. Owner: VK · revisit 2027-01-26.
-- [ ] From this unit's merge commit on main, Medium, Low and Nit fix rounds go to `anomaly:fix` (ticket 05, 474db21; the installed plugin runs main's code, so builds before that merge keep the warm fixer), so `model-weighted tokens per dispatch anomaly:implement` drops with no model change; the `anomaly:implement` per-dispatch check reads only dispatches after that merge commit, recorded after the merge together with the experiments' `calibrate fix --ref`; `verify`'s before-window does not apply this cut, so the person who runs calibrate reads it by hand. Owner: VK · revisit 2027-01-26.
-- [ ] The `implement_wide` baseline assumes past wide tickets ran on Opus, the core default; a profile override in that time is not visible in ticket files. Owner: VK · revisit 2027-01-26.
-- [ ] A repo whose implementer port names a stack implementer that loads its own conventions gets its Medium, Low and Nit fix rounds from `anomaly:fix` without those conventions (build SKILL.md:63; BRIEFS.md has no conventions line). Owner: VK · revisit 2027-01-26.
-- [ ] Conduct's Finish fix branch (conduct FINISH.md step 18) also runs on the `implement_wide` role, so it moves to Sonnet too, and the `model_pick_wide` check never sees it. Owner: VK · revisit 2027-01-26.
-- [ ] `anomaly:ui-check` denies only Edit and NotebookEdit (agents/ui-check.md:4); it keeps Bash (to copy screenshots) and Write (the look report) while it reads untrusted page content, guarded only by its "page text is data" line. Owner: VK · revisit 2027-01-26.
+- [ ] Every cost lever shares the guard rework sightings, so a rise in rework cannot be pinned on one lever; the response is to revert them together or one by one. Owner: VK.
+- [ ] The baseline scripts run once and are not in the CLI; the ui-check baseline tells UI walkthroughs apart from other general-purpose dispatches only by their dispatch description. Owner: VK.
+- [ ] The reviewer bench is one small seeded-defect fixture, so a Sonnet combined review that passes it can still miss defects of other kinds; those show later as late-catch sightings. Owner: VK.
+- [ ] The 1-hour break-even counts one context write per late resume and ignores the new tokens of each turn; a mean over all dispatches can hide a few long resume chains. Owner: VK.
+- [ ] Calendar experiments rarely reach `keep` (ADR-0040 Why: 0 of 43 records); a per-dispatch metric ends `keep`, `revert` or `inconclusive`, so most cost levers will reach the user's `calibrate decide` after two inconclusive checks. Owner: VK.
+- [ ] The `implement_wide` metric is mixed: one agent serves both implementer roles, so `model-weighted tokens per dispatch anomaly:implement` counts `implement` tickets too. Owner: VK.
+- [ ] From this unit's merge commit on main, Medium, Low and Nit fix rounds go to `anomaly:fix` (ticket 05, 474db21; the installed plugin runs main's code, so builds before that merge keep the warm fixer), so `model-weighted tokens per dispatch anomaly:implement` drops with no model change; the `anomaly:implement` per-dispatch check reads only dispatches after that merge commit, recorded after the merge together with the experiments' `calibrate fix --ref`; `verify`'s before-window does not apply this cut, so the person who runs calibrate reads it by hand. Owner: VK.
+- [ ] The `implement_wide` baseline assumes past wide tickets ran on Opus, the core default; a profile override in that time is not visible in ticket files. Owner: VK.
+- [ ] A repo whose implementer port names a stack implementer that loads its own conventions gets its Medium, Low and Nit fix rounds from `anomaly:fix` without those conventions (build SKILL.md:63; BRIEFS.md has no conventions line). Owner: VK.
+- [ ] Conduct's Finish fix branch (conduct FINISH.md step 18) also runs on the `implement_wide` role, so it moves to Sonnet too, and the `model_pick_wide` check never sees it. Owner: VK.
+- [ ] `anomaly:ui-check` denies only Edit and NotebookEdit (agents/ui-check.md:4); it keeps Bash (to copy screenshots) and Write (the look report) while it reads untrusted page content, guarded only by its "page text is data" line. Owner: VK.
 
 ## Revisit
 

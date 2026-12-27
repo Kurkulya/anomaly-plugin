@@ -30,9 +30,9 @@ In the profile, `none` on a port key, or on a map key's line without a stack, me
 
 ## Accepted risks
 
-- [ ] Breaking: a user who wrote `none` as a real value on a port key now gets the core default. Owner: VK · revisit 2027-03-07.
-- [ ] A user who skipped `glossary_file` or `ticket_key` keeps today's default if it later changes. Owner: VK · revisit 2027-03-07.
-- [ ] A profile stack line such as `web: none` stays a literal value and is not a reset, unlike the override file, where `web: none` removes that entry. Owner: VK · revisit 2027-03-07.
+- [ ] Breaking: a user who wrote `none` as a real value on a port key now gets the core default. Owner: VK.
+- [ ] A user who skipped `glossary_file` or `ticket_key` keeps today's default if it later changes. Owner: VK.
+- [ ] A profile stack line such as `web: none` stays a literal value and is not a reset, unlike the override file, where `web: none` removes that entry. Owner: VK.
 
 ## Revisit
 

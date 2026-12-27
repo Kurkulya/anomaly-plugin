@@ -35,9 +35,9 @@ ADR-0052 made every decision open with what it is about and why the user's call 
 
 ## Accepted risks
 
-- [ ] A round with more than 4 open questions needs a second round. Owner: VK · revisit 2027-03-06.
-- [ ] A question with a `Better way` has at most 3 normal options. Owner: VK · revisit 2027-03-06.
-- [ ] The 20-word limit is a judgement the model applies; no check counts words. Owner: VK · revisit 2027-03-06.
+- [ ] A round with more than 4 open questions needs a second round. Owner: VK.
+- [ ] A question with a `Better way` has at most 3 normal options. Owner: VK.
+- [ ] The 20-word limit is a judgement the model applies; no check counts words. Owner: VK.
 
 ## Revisit
 

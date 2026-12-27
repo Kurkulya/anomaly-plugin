@@ -33,6 +33,6 @@ The port pattern gives users without `gh` a paste path, and a second run makes e
 
 ## Accepted risks
 
-- [ ] The marketplace record is a Claude Code file, so the repository lookup is not agent-neutral. Owner: VK · Revisit: 2027-01-11.
-- [ ] A model-proposed match can be wrong, and the user's yes is the only check. Owner: VK · Revisit: 2027-01-11.
-- [ ] A fork user with a checkout cannot send a defect report through the CLI and must use a PR. Owner: VK · Revisit: 2027-01-11.
+- [ ] The marketplace record is a Claude Code file, so the repository lookup is not agent-neutral. Owner: VK.
+- [ ] A model-proposed match can be wrong, and the user's yes is the only check. Owner: VK.
+- [ ] A fork user with a checkout cannot send a defect report through the CLI and must use a PR. Owner: VK.

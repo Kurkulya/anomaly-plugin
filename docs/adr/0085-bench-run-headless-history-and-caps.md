@@ -45,7 +45,7 @@ ADR-0027 is not edited. A reader of the `models` key in ADR-0027 should read thi
 
 ## Accepted risks
 
-- [ ] Home-only history is per machine; a second machine starts with no rows. Owner: VK · Revisit: 2027-03-09.
-- [ ] Caps from one measured run can end a run of a bigger agent change and read as a failure. Owner: VK · Revisit: 2027-03-09.
+- [ ] Home-only history is per machine; a second machine starts with no rows. Owner: VK.
+- [ ] Caps from one measured run can end a run of a bigger agent change and read as a failure. Owner: VK.
 
 Amended 2026-12-27: a monthly eval cap also refuses `bench run`, `bench skill` and `bench replay`. It is on by default, also for a user who never set one, and `--over-cap` runs a call anyway. It refuses and does not only report, because a cap that stops nothing is only a report. The spend is summed from the metrics rows and not from the bench histories, which miss `bench replay` and some paid runs. The key and the lines are in the Eval cap part of [docs/reference.md](../reference.md).

@@ -35,12 +35,12 @@ The saving is one full run per ticket. The checks that hold quality stay: each t
 
 ## Accepted risks
 
-- [ ] A break shows only at the finish, so later tickets of the unit may be built on it. How often the full run fails after the touched tests pass was not recorded before this change. Owner: VK · revisit 2027-03-10.
-- [ ] The guard counts sightings that a model writes by judgement, so red finish runs can be undercounted. Owner: VK · revisit 2027-03-10.
-- [ ] `active minutes per merged ticket` drops gaps over five minutes, so the experiment may not show the wall time saved; the count of full-suite runs per unit is the proof of the saving. Owner: VK · revisit 2027-03-10.
-- [ ] `check pre-merge` cannot tell a conduct ticket from a standalone one, so a standalone build could merge on `Green:`; the rule that it runs the full verify is skill text, as the full-run rule already was. Owner: VK · revisit 2027-03-10.
-- [ ] The direct measure counts suite runs, not minutes: a red finish run of a unit and its fix rounds add runs that the count of tickets + 1 to 1 does not show, so the saving can look larger than it is. Owner: VK · revisit 2027-03-10.
-- [ ] Until an outside UI reads `green`, every conduct ticket shows as not verified. Owner: VK · revisit 2027-03-10.
+- [ ] A break shows only at the finish, so later tickets of the unit may be built on it. How often the full run fails after the touched tests pass was not recorded before this change. Owner: VK.
+- [ ] The guard counts sightings that a model writes by judgement, so red finish runs can be undercounted. Owner: VK.
+- [ ] `active minutes per merged ticket` drops gaps over five minutes, so the experiment may not show the wall time saved; the count of full-suite runs per unit is the proof of the saving. Owner: VK.
+- [ ] `check pre-merge` cannot tell a conduct ticket from a standalone one, so a standalone build could merge on `Green:`; the rule that it runs the full verify is skill text, as the full-run rule already was. Owner: VK.
+- [ ] The direct measure counts suite runs, not minutes: a red finish run of a unit and its fix rounds add runs that the count of tickets + 1 to 1 does not show, so the saving can look larger than it is. Owner: VK.
+- [ ] Until an outside UI reads `green`, every conduct ticket shows as not verified. Owner: VK.
 
 ## Revisit
 

@@ -4,7 +4,7 @@ Status: Accepted; partly supersedes ADR-0035 (its size sentence, ADR-0035:17); p
 
 Decision: `plugins/anomaly/skills/conduct/PARALLEL.md` step 1 no longer moves a `par` ticket to `seq` for its size. A `parallel` wave of `conduct next` runs its `par` tickets in parallel and its `seq` tickets after them, as given.
 Why: the size rule had no data source, so the main window demoted picks on its own guess, and a wave that `conduct next` called parallel ran one ticket after the other.
-Revisit: after the next three parallel waves.
+Revisit: when conduct holds back a ticket that `conduct next` said to start.
 
 ## Context
 
@@ -28,7 +28,7 @@ A choice that code already made should not be made again in skill prose from a v
 
 ## Accepted risks
 
-- [ ] Tiny `par` tickets cost a runner start: a one-line docs ticket in a parallel wave gets its own worktree and runner (about 28K start tokens and one `command install`). Owner: VK · Revisit: after the next three parallel waves.
+- [ ] Tiny `par` tickets cost a runner start: a one-line docs ticket in a parallel wave gets its own worktree and runner (about 28K start tokens and one `command install`). Owner: VK.
 
 ## Sources
 

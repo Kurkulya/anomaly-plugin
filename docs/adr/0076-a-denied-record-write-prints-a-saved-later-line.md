@@ -36,9 +36,9 @@ ADR-0061 made the `backfill` hook rebuild denied records from session transcript
 
 ## Accepted risks
 
-- [ ] The saved count shows one session start late, since `backfill` runs in the background beside the nudge. Owner: VK · Revisit: 2027-03-07.
-- [ ] A saved-later line is trusted from the session's own tool result, as the `[Errno N]` line was (ADR-0061); the record checks and the checks of ADR-0003 stay the boundary. Owner: VK · Revisit: 2027-03-07.
-- [ ] Two match rules live side by side until the old one is dropped. Owner: VK · Revisit: 2027-03-07.
+- [ ] The saved count shows one session start late, since `backfill` runs in the background beside the nudge. Owner: VK.
+- [ ] A saved-later line is trusted from the session's own tool result, as the `[Errno N]` line was (ADR-0061); the record checks and the checks of ADR-0003 stay the boundary. Owner: VK.
+- [ ] Two match rules live side by side until the old one is dropped. Owner: VK.
 
 ## Sources
 

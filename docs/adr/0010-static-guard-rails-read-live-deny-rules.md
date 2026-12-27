@@ -97,4 +97,4 @@ machine, observed 2026-10-04.
 
 Amended 2026-10-08: the scan also covers the plugin's docs/ folder (planning formats and boundaries).
 
-Amended 2026-12-27: since 2026-12-05 the deny-shape test (`plugins/anomaly/tests/test_pipeline_files.py`) uses three fixed rules, so that its result does not depend on the machine. It no longer reads the deny rules of the machine, so the risk that it sees only the readable ones is gone as written.
+Amended 2026-12-27: since 2026-12-05 the deny-shape test (`plugins/anomaly/tests/test_pipeline_files.py`) uses three fixed rules, so that its result does not depend on the machine. It no longer reads the deny rules of the machine, so the risk that it sees only the readable ones is gone as written. The risk that replaces it stays open: a command shape that only a rule outside the three denies passes the test. Owner: VK.

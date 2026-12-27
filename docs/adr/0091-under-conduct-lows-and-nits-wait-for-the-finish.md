@@ -33,10 +33,10 @@ Build fixed each cheap Low and Nit on the ticket branch before the merge, a delt
 
 ## Accepted risks
 
-- [ ] A 10-ticket unit brings about 46 held findings to one fix round, and later tickets build on unfixed names. Owner: VK · revisit 2027-03-10.
-- [ ] The last Low or Nit fix of the finish ships without a review (carried over from ADR-0066). Owner: VK · revisit 2027-03-10.
-- [ ] The 68% and 77% come from per-ticket delta rounds, not finish rounds on a larger diff. Owner: VK · revisit 2027-03-10.
-- [ ] Fix rounds per ticket fall by rule, so the `model_pick` lens (ADR-0019) and ADR-0048's fix-round line do not compare across this merge. Owner: VK · revisit 2027-03-10.
+- [ ] A 10-ticket unit brings about 46 held findings to one fix round, and later tickets build on unfixed names. Owner: VK.
+- [ ] The last Low or Nit fix of the finish ships without a review (carried over from ADR-0066). Owner: VK.
+- [ ] The 68% and 77% come from per-ticket delta rounds, not finish rounds on a larger diff. Owner: VK.
+- [ ] Fix rounds per ticket fall by rule, so the `model_pick` lens (ADR-0019) and ADR-0048's fix-round line do not compare across this merge. Owner: VK.
 
 ## Revisit
 

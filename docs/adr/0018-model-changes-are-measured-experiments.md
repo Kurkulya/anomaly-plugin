@@ -35,5 +35,5 @@ ADR-0002 rejected dollar cost because on a seat plan cost is usage-limit pressur
 
 ## Accepted risks
 
-- [ ] The plan's real quota ratio may differ from API prices; the metric may overstate haiku savings. Owner: VK · Revisit: 2027-01-10.
-- [ ] The transcript format is undocumented; `measure` prints a skipped-entries line as the only alarm. Owner: VK · Revisit: 2027-01-10.
+- [ ] The plan's real quota ratio may differ from API prices; the metric may overstate haiku savings. Owner: VK.
+- [ ] The transcript format is undocumented; `measure` prints a skipped-entries line as the only alarm. Owner: VK.

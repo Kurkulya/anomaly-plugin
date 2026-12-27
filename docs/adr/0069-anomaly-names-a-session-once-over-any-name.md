@@ -33,11 +33,11 @@ A Claude Code hook sets the name by printing `hookSpecificOutput.sessionTitle`; 
 
 ## Accepted risks
 
-- [ ] A name the user typed by hand before the first pipeline skill runs is replaced. Owner: VK · revisit 2027-03-07.
-- [ ] The desktop app may write its generated title again after anomaly's name; the hook route was probed headless only, and a person checks the desktop list once. Owner: VK · revisit 2027-03-07.
-- [ ] The name appears on the user's next message after the stage start, one turn late; a single-prompt run (`claude --bg`) gets its name only from `claude -n`. Owner: VK · revisit 2027-03-07.
-- [ ] The hook reads the whole transcript on each user message (up to about 8 MB in this project on 2026-12-07), and the transcript format is not a documented contract. Owner: VK · revisit 2027-03-07.
-- [ ] Skills that never run `worklog start` (assess, calibrate, measure, observe) give their sessions no name. Owner: VK · revisit 2027-03-07.
+- [ ] A name the user typed by hand before the first pipeline skill runs is replaced. Owner: VK.
+- [ ] The desktop app may write its generated title again after anomaly's name; the hook route was probed headless only, and a person checks the desktop list once. Owner: VK.
+- [ ] The name appears on the user's next message after the stage start, one turn late; a single-prompt run (`claude --bg`) gets its name only from `claude -n`. Owner: VK.
+- [ ] The hook reads the whole transcript on each user message (up to about 8 MB in this project on 2026-12-07), and the transcript format is not a documented contract. Owner: VK.
+- [ ] Skills that never run `worklog start` (assess, calibrate, measure, observe) give their sessions no name. Owner: VK.
 
 ## Revisit
 

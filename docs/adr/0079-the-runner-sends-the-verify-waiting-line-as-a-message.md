@@ -30,4 +30,4 @@ ADR-0044 put build's full verify in the background and told the runner to hand b
 
 ## Open
 
-- [ ] The wake-up of a runner whose turn ended with a background command still running rests on the runs behind ADR-0044 and on one probe, in one app version. Owner: VK · revisit 2027-03-08.
+- [ ] The wake-up of a runner whose turn ended with a background command still running rests on the runs behind ADR-0044 and on one probe, in one app version. Owner: VK.

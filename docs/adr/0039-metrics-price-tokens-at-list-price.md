@@ -34,8 +34,8 @@ List prices are the only published numbers for usage pressure (ADR-0018). Splitt
 
 ## Accepted risks
 
-- [ ] A plan's real ratio may differ from list prices; the weekly `/usage` lines measure it. Owner: VK · revisit 2027-01-24.
-- [ ] The price table goes stale silently when prices change. Owner: VK · revisit 2027-01-24.
+- [ ] A plan's real ratio may differ from list prices; the weekly `/usage` lines measure it. Owner: VK.
+- [ ] The price table goes stale silently when prices change. Owner: VK.
 
 ## Revisit
 

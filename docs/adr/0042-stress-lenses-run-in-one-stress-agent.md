@@ -29,8 +29,8 @@ One role means one metric, `model-weighted tokens per dispatch stress`, and one 
 
 ## Accepted risks
 
-- [ ] Opus for every lens may cost more than the lens is worth in light mode; a cheaper model must first pass a calibrate experiment (ADR-0018). Owner: VK · revisit 2027-01-25.
-- [ ] Stress findings are not counted as a lens tally, so how often they change a recommendation is seen only in the "what changed" tables. Owner: VK · revisit 2026-12-15.
+- [ ] Opus for every lens may cost more than the lens is worth in light mode; a cheaper model must first pass a calibrate experiment (ADR-0018). Owner: VK.
+- [ ] Stress findings are not counted as a lens tally, so how often they change a recommendation is seen only in the "what changed" tables. Owner: VK.
 
 ## Revisit
 

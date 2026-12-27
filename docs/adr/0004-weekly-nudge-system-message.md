@@ -28,9 +28,9 @@ unreadable record gives an error once a week, not at every startup (9628f7d).
 ## Accepted risks
 
 - [ ] The hook runs `python`; a system with only `python3` needs a manual edit of the hooks
-  file. Owner: VK · revisit 2026-11-15.
+  file. Owner: VK.
 - [ ] The nudge has been confirmed as loaded ("1 hook" after `/reload-plugins`) but not yet
-  seen printing in a live new-week session. Owner: VK · revisit 2026-10-18.
+  seen printing in a live new-week session. Owner: VK.
 
 ## Revisit
 

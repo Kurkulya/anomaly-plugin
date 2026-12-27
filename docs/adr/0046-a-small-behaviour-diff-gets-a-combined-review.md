@@ -30,9 +30,9 @@ Two reviewers on a diff of a few lines read the same lines twice, so a small tic
 
 ## Accepted risks
 
-- [ ] Combined mode puts two checklists on one agent, which has missed feature findings before (ADR-0029); a small diff now takes that risk too. Owner: VK · revisit 2027-01-26.
-- [ ] The skill text does not say how the 40 lines are counted (added plus removed, or the larger of the two). Owner: VK · revisit 2027-01-26.
-- [ ] The reviewer count (ADR-0047) rests on one or two frozen tickets that met the limits. Owner: VK · revisit 2027-01-26.
+- [ ] Combined mode puts two checklists on one agent, which has missed feature findings before (ADR-0029); a small diff now takes that risk too. Owner: VK.
+- [ ] The skill text does not say how the 40 lines are counted (added plus removed, or the larger of the two). Owner: VK.
+- [ ] The reviewer count (ADR-0047) rests on one or two frozen tickets that met the limits. Owner: VK.
 
 ## Revisit
 

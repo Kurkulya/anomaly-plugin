@@ -29,8 +29,8 @@ The A/B spends its cost where it has power: on changes to the agents' flow, whos
 
 ## Accepted risks
 
-- [ ] "Keeps every agent's inputs and steps the same" is a judgment per change; a change sorted as plain by mistake merges unjudged. The calendar experiment of ADR-0002 still runs after its merge. Owner: VK · revisit 2027-01-24.
-- [ ] Levers that the frozen replay cannot run (fresh session before the finish, docs pass beside the cumulative review, the real context size) wait with no owner unit until the replay can run a conduct finish. Owner: VK · revisit 2026-12-01.
+- [ ] "Keeps every agent's inputs and steps the same" is a judgment per change; a change sorted as plain by mistake merges unjudged. The calendar experiment of ADR-0002 still runs after its merge. Owner: VK.
+- [ ] Levers that the frozen replay cannot run (fresh session before the finish, docs pass beside the cumulative review, the real context size) wait with no owner unit until the replay can run a conduct finish. Owner: VK.
 
 ## Revisit
 

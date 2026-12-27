@@ -32,7 +32,7 @@ The refusal is read from the tool's description on 2026-12-22. It was not probed
 
 ## Accepted risks
 
-- [ ] The session is nested for a moment, between the start and the detach. Owner: VK · revisit 2027-03-22.
-- [ ] Sessions the desktop app proposes by itself, outside these starters, still nest. Owner: VK · revisit 2027-03-22.
-- [ ] With `context_stop` at `ask`, the user picks the fresh session before conduct shows the kickoff text. Owner: VK · revisit 2027-03-22.
-- [ ] The yes is held by skill text only; no code checks it. Owner: VK · revisit 2027-03-22.
+- [ ] The session is nested for a moment, between the start and the detach. Owner: VK.
+- [ ] Sessions the desktop app proposes by itself, outside these starters, still nest. Owner: VK.
+- [ ] With `context_stop` at `ask`, the user picks the fresh session before conduct shows the kickoff text. Owner: VK.
+- [ ] The yes is held by skill text only; no code checks it. Owner: VK.

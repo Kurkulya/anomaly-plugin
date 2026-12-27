@@ -32,7 +32,7 @@ A High would not stop `specify`, so the gap would still reach the tickets; a Blo
 
 ## Accepted risks
 
-- [ ] The plan reviewer may raise a Blocker for a row that does not really fit an AC; the answer then costs the owner one "not applicable" line. Owner: VK · revisit 2027-03-17.
-- [ ] An answer written inside the AC text gets no `Edge:` decision and no test of its own; the AC's test must cover it. Owner: VK · revisit 2027-03-17.
-- [ ] No CLI check reads `Edge:` lines, so only the reviewer enforces the rule. Owner: VK · revisit 2027-03-17.
-- [ ] Units specified before this check have no edge answers. Owner: VK · revisit 2027-03-17.
+- [ ] The plan reviewer may raise a Blocker for a row that does not really fit an AC; the answer then costs the owner one "not applicable" line. Owner: VK.
+- [ ] An answer written inside the AC text gets no `Edge:` decision and no test of its own; the AC's test must cover it. Owner: VK.
+- [ ] No CLI check reads `Edge:` lines, so only the reviewer enforces the rule. Owner: VK.
+- [ ] Units specified before this check have no edge answers. Owner: VK.

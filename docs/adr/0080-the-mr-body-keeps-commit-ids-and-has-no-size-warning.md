@@ -30,4 +30,4 @@ Revisit: when a squash merge makes an id in a body point at a commit the base do
 
 ## Open
 
-- [ ] After a squash merge an id in the body can name a commit that the base branch does not hold; accepted as the cost. Owner: VK · revisit 2027-03-08.
+- [ ] After a squash merge an id in the body can name a commit that the base branch does not hold; accepted as the cost. Owner: VK.

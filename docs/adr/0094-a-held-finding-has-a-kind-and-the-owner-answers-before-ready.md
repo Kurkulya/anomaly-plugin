@@ -40,11 +40,11 @@ ADR-0091 moved Lows and Nits that need no decision to `held.md`, to be fixed onc
 
 ## Accepted risks
 
-- [ ] A choice the owner rejects at the finish may cost rework in later tickets, also for a Medium. Owner: VK · revisit 2027-03-12.
-- [ ] The CLI cannot prove the owner gave an answer; an agent could write one. The answer text is in the MR body. Owner: VK · revisit 2027-03-12.
-- [ ] No code reads the owner or the date of a `later:` ending. Owner: VK · revisit 2027-03-12.
-- [ ] With `open_items = auto`, items ship unasked, marked `auto, not asked`. Owner: VK · revisit 2027-03-12.
-- [ ] The grouping of a long batch question depends on the agent, not on the CLI. Owner: VK · revisit 2027-03-12.
+- [ ] A choice the owner rejects at the finish may cost rework in later tickets, also for a Medium. Owner: VK.
+- [ ] The CLI cannot prove the owner gave an answer; an agent could write one. The answer text is in the MR body. Owner: VK.
+- [ ] No code reads the owner or the date of a `later:` ending. Owner: VK.
+- [ ] With `open_items = auto`, items ship unasked, marked `auto, not asked`. Owner: VK.
+- [ ] The grouping of a long batch question depends on the agent, not on the CLI. Owner: VK.
 
 ## Revisit
 

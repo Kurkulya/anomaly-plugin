@@ -32,9 +32,9 @@ A start rule that looks at one ticket's own blockers needs no group. One design 
 
 ## Accepted risks
 
-- [ ] The saving is simulated from tickets that were mostly built one after another. Owner: VK · revisit 2027-03-22.
-- [ ] One question holds up tickets that have nothing to do with it. Owner: VK · revisit 2027-03-22.
-- [ ] Each ticket pays for one worktree and one `command install`. Owner: VK · revisit 2027-03-22.
+- [ ] The saving is simulated from tickets that were mostly built one after another. Owner: VK.
+- [ ] One question holds up tickets that have nothing to do with it. Owner: VK.
+- [ ] Each ticket pays for one worktree and one `command install`. Owner: VK.
 
 ## Sources
 

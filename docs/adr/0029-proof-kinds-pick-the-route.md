@@ -34,8 +34,8 @@ The baseline unit spent 130 minutes on red tests and first implementations and 1
 
 ## Accepted risks
 
-- [ ] A behaviour criterion tagged `look` ships with no test; only the spec plan reviewer stands between them. Owner: VK · Revisit: 2027-01-22.
-- [ ] Combined mode puts two checklists on one agent, which has missed feature findings before. Owner: VK · Revisit: 2027-01-22.
+- [ ] A behaviour criterion tagged `look` ships with no test; only the spec plan reviewer stands between them. Owner: VK.
+- [ ] Combined mode puts two checklists on one agent, which has missed feature findings before. Owner: VK.
 
 ## Sources
 

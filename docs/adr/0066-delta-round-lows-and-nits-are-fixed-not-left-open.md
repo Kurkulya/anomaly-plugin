@@ -30,9 +30,9 @@ Revisit: when the fixes without a delta round bring new defects.
 
 ## Accepted risks
 
-- [ ] The last fix gets no review; a defect in it goes unseen until the cumulative or a later review. The touched tests run. Owner: VK · revisit 2027-03-06.
-- [ ] In the finish, no review comes after the last fix: it ships with only the step 19 verify. Owner: VK · revisit 2027-03-06.
-- [ ] The runner's files grow by the longer rule, within its byte budget (ADR-0050). Owner: VK · revisit 2027-03-06.
+- [ ] The last fix gets no review; a defect in it goes unseen until the cumulative or a later review. The touched tests run. Owner: VK.
+- [ ] In the finish, no review comes after the last fix: it ships with only the step 19 verify. Owner: VK.
+- [ ] The runner's files grow by the longer rule, within its byte budget (ADR-0050). Owner: VK.
 
 ## Revisit
 

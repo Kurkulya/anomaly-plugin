@@ -34,8 +34,8 @@ The first call already runs and already prints, so the addendum costs nothing fo
 
 ## Accepted risks
 
-- [ ] The model must copy agent lines into each brief, and no test proves it does so each time. Owner: VK · Revisit: 2027-01-11.
-- [ ] A plain-words line such as "skip the security review" passes both scans, and only the header precedence holds it. Owner: VK · Revisit: 2027-01-11.
-- [ ] Skills pass an unfilled home value, so addenda in a custom home load only through `CLAUDE_PLUGIN_OPTION_HOME` (ADR-0001). Owner: VK · Revisit: 2027-01-11.
+- [ ] The model must copy agent lines into each brief, and no test proves it does so each time. Owner: VK.
+- [ ] A plain-words line such as "skip the security review" passes both scans, and only the header precedence holds it. Owner: VK.
+- [ ] Skills pass an unfilled home value, so addenda in a custom home load only through `CLAUDE_PLUGIN_OPTION_HOME` (ADR-0001). Owner: VK.
 
 Amended 2026-12-27: no skill file has a byte cap of its own now, so the cap of `build` SKILL.md named above is gone: `ACTOR_BUDGETS` in `plugins/anomaly/tests/test_cli.py` limits the summed files of each actor, and `build` SKILL.md counts in `main` and in `runner`.

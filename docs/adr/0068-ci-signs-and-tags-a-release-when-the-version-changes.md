@@ -35,10 +35,10 @@ Releases are signed git tags `vX.Y.Z` (README, CHANGELOG). The maintainer bumped
 
 ## Accepted risks
 
-- [ ] Anyone who can push to `main`, or change the `release` environment's rules, can use the signing key through a workflow. Owner: VK · revisit 2027-03-06.
-- [ ] No tag ruleset protects `v*` tags and no CODEOWNERS file guards `.github/`: a hand-made or moved tag shows only on `git tag -v`. On a single-writer repository both guard mainly against the owner's own mistakes; revisit when a second writer joins. Owner: VK · revisit 2027-03-06.
-- [ ] A version bump merged by mistake releases at once; the version test makes the bump visible in review, nothing stops it. Owner: VK · revisit 2027-03-06.
-- [ ] A tag pushed with the workflow token starts no other workflow; nothing runs on tags today. Owner: VK · revisit 2027-03-06.
+- [ ] Anyone who can push to `main`, or change the `release` environment's rules, can use the signing key through a workflow. Owner: VK.
+- [ ] No tag ruleset protects `v*` tags and no CODEOWNERS file guards `.github/`: a hand-made or moved tag shows only on `git tag -v`. On a single-writer repository both guard mainly against the owner's own mistakes; revisit when a second writer joins. Owner: VK.
+- [ ] A version bump merged by mistake releases at once; the version test makes the bump visible in review, nothing stops it. Owner: VK.
+- [ ] A tag pushed with the workflow token starts no other workflow; nothing runs on tags today. Owner: VK.
 
 ## Revisit
 

@@ -30,8 +30,8 @@ A test written after its code passes at once and can never be red, so behaviour 
 
 ## Accepted risks
 
-- [ ] Look files that import behaviour code may need stubs until the behaviour tickets land. Owner: VK · Revisit: 2027-01-22.
-- [ ] A wrong "known" answer at the interview skips explore and brings back design changes during build. Owner: VK · Revisit: 2027-01-22.
+- [ ] Look files that import behaviour code may need stubs until the behaviour tickets land. Owner: VK.
+- [ ] A wrong "known" answer at the interview skips explore and brings back design changes during build. Owner: VK.
 
 ## Sources
 

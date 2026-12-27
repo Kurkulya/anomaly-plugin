@@ -35,12 +35,12 @@ Since ADR-0048 (2026-10-26), a fix round of only Medium, Low or Nit findings goe
 
 ## Accepted risks
 
-- [ ] Each fix draws its own small findings again (29 sightings of `fix-rounds-spawn-new-nits`); ADR-0066's bound limits it to one fix with the touched tests. Owner: VK · revisit 2027-03-17.
-- [ ] A warm Medium round costs more than a fresh `anomaly:fix` round (ADR-0048's baseline: a mean of 1,311,707 weighted tokens per warm round). Owner: VK · revisit 2027-03-17.
-- [ ] The metric cannot tell the effect of the warm Medium round from the effect of fixing Lows at the ticket. Owner: VK · revisit 2027-03-17.
-- [ ] ADR-0091, ADR-0093 and ADR-0094 keep the old input name in their text. Owner: VK · revisit 2027-03-17.
-- [ ] ADR-0048's pass line, the mean weighted tokens per `anomaly:fix` dispatch, now counts only Low and Nit rounds, so it falls by routing alone; its revisit must not read that fall as the agent's gain. Owner: VK · revisit 2027-03-17.
-- [ ] The user-stop key `high_cap` keeps its name, though it now also stops a Medium still open after 2 fix rounds; a rename would touch every profile. Owner: VK · revisit 2027-03-17.
+- [ ] Each fix draws its own small findings again (29 sightings of `fix-rounds-spawn-new-nits`); ADR-0066's bound limits it to one fix with the touched tests. Owner: VK.
+- [ ] A warm Medium round costs more than a fresh `anomaly:fix` round (ADR-0048's baseline: a mean of 1,311,707 weighted tokens per warm round). Owner: VK.
+- [ ] The metric cannot tell the effect of the warm Medium round from the effect of fixing Lows at the ticket. Owner: VK.
+- [ ] ADR-0091, ADR-0093 and ADR-0094 keep the old input name in their text. Owner: VK.
+- [ ] ADR-0048's pass line, the mean weighted tokens per `anomaly:fix` dispatch, now counts only Low and Nit rounds, so it falls by routing alone; its revisit must not read that fall as the agent's gain. Owner: VK.
+- [ ] The user-stop key `high_cap` keeps its name, though it now also stops a Medium still open after 2 fix rounds; a rename would touch every profile. Owner: VK.
 
 ## Revisit
 

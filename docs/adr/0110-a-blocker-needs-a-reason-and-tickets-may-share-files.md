@@ -28,8 +28,8 @@ A text conflict is cheap to see and to fix. A second design of one helper is not
 
 ## Accepted risks
 
-- [ ] A helper that is missing from `seams.md` is not protected. Owner: VK · revisit 2027-03-22.
-- [ ] A dropped blocker that was real costs rework. Owner: VK · revisit 2027-03-22.
+- [ ] A helper that is missing from `seams.md` is not protected. Owner: VK.
+- [ ] A dropped blocker that was real costs rework. Owner: VK.
 
 ## Sources
 

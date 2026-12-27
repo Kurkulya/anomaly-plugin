@@ -17,7 +17,7 @@ Revisit: when more than one stale anomaly in five comes back within a month.
 
 ## Accepted risks
 
-- [ ] A new status touches the constants, the index, the digest and observe's matching. Owner: VK · Revisit: 2027-01-23.
+- [ ] A new status touches the constants, the index, the digest and observe's matching. Owner: VK.
 
 ## Sources
 

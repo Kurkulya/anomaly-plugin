@@ -29,5 +29,5 @@ The newest cumulative sum is the session's true count, and replacing keeps one l
 
 ## Accepted risks
 
-- [ ] `lenses.jsonl` is no longer append-only; a crash during the whole-file write is covered by the atomic replace only. Owner: VK · Revisit: 2027-01-11.
-- [ ] The rule assumes one apply at a time: the window from reading `lenses.jsonl` to the rename is not locked, and the write goes through a fixed temporary file name (`files.write_text`), so two applies at once can lose one replace. Owner: VK · Revisit: 2027-01-11.
+- [ ] `lenses.jsonl` is no longer append-only; a crash during the whole-file write is covered by the atomic replace only. Owner: VK.
+- [ ] The rule assumes one apply at a time: the window from reading `lenses.jsonl` to the rename is not locked, and the write goes through a fixed temporary file name (`files.write_text`), so two applies at once can lose one replace. Owner: VK.

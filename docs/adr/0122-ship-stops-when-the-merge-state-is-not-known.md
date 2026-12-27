@@ -8,7 +8,7 @@ Revisit: when a host reports a conflict as `mergeable`, or when `unknown` stops 
 
 ## Context
 
-Written after the fact, from commits `15bcc3b1`, `78ed18cf` and `a78fbed5` (2026-12-02), which recorded no ADR. An older GitLab server sends no `detailed_merge_status`. The first version read that as mergeable, so ship could offer a step on a state it never saw.
+Written after the fact, from commits `8d40fdc3`, `15bcc3b1`, `78ed18cf`, `6558d278`, `a78fbed5` and `59bb5c02` (2026-12-02), which recorded no ADR. An older GitLab server sends no `detailed_merge_status`. The first version read that as unknown. `6558d278` then read it as mergeable, so ship could offer a step on a state it never saw, until `a78fbed5` made it unknown again the same day.
 
 ## Alternatives rejected
 
@@ -22,4 +22,4 @@ Written after the fact, from commits `15bcc3b1`, `78ed18cf` and `a78fbed5` (2026
 
 ## Sources
 
-Commits `15bcc3b1`, `78ed18cf`, `a78fbed5`.
+Commits `8d40fdc3`, `15bcc3b1`, `78ed18cf`, `6558d278`, `a78fbed5`, `59bb5c02`.

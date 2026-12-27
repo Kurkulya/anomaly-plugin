@@ -1,6 +1,6 @@
 # ADR-0012: Work-unit lines carry times, doc size and review rounds; the start is stamped by the CLI
 
-Status: Accepted; partly superseded by ADR-0014 (`worklog report` now reads these fields, not `measure`) · Date: 2026-10-06 · Owner: VK · Revisit-by: 2026-11-05
+Status: Accepted; partly superseded by ADR-0014 (`worklog report` now reads these fields, not `measure`) · Date: 2026-10-06 · Owner: VK
 
 ## Context
 
@@ -64,18 +64,17 @@ says it where the merge time hid it. Adding fields keeps every reader of an old 
 - [ ] An abandoned start: a `start`, then the session dies, and days later an `add` for the same
   key, stage and ticket with no new `start` reads the old start and reports a far too long time.
   A later `start` replaces it, so only a stage that is never restarted is affected. Owner: VK ·
-  Revisit: 2026-11-05 (after the first track F dogfood; a maximum age of a start is the likely fix).
+  Revisit: after the first track F dogfood (a maximum age of a start is the likely fix).
 - [ ] `worklog add` writes the consumed line before the work-unit line. If the home write fails
   after that, the start is lost: the command exits 2, and the retry writes the line without
   `started` and prints the warning. A failed home write loses the start; the retry warns. Owner:
-  VK · Revisit: 2026-11-05.
+  VK.
 - [ ] Two parallel stages of one feature with the same stage name and no `--ticket` share a start.
   Owner: VK · Revisit: 2026-11-05.
 
 ## Revisit
 
-When `measure` reads these fields (the join with session metrics), or after the first track F
-dogfood, whichever comes first.
+When a wrong or missing start time changes a cost or speed decision.
 
 ## Sources
 
@@ -86,3 +85,5 @@ Decisions G8, G17, G23 and G34 in `.scratch/workflow-build/status-2026-10-06.md`
 `feat/no-ticket/work-unit-measurement-fields`: `c07588b`, `859ea83`, `3ae415a`, `2ede54d`,
 `fa2f4bc`, `6128b4a`, `b35d7e2`, `ffceb9c`, `a73938e` and `aae60b8` (the commit that added this
 change to the ADR is not listed); ADR-0001, ADR-0011.
+
+Amended 2026-12-27: `worklog report` is removed; `read_report` in `plugins/anomaly/anomaly_loop/worklog.py` does the join. The risk of a shared start happened once; it is recorded as the anomaly `worklog-start-lost-after-review`.

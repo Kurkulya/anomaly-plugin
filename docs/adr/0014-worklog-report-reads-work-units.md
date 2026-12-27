@@ -1,6 +1,6 @@
 # ADR-0014: `worklog report` reads the work-unit file; an ad-hoc unit counts as one merged ticket
 
-Status: Accepted · Date: 2026-10-07 · Owner: VK · Revisit-by: 2026-11-05
+Status: Accepted · Date: 2026-10-07 · Owner: VK
 
 ## Context
 
@@ -57,12 +57,11 @@ where one line per ticket and stage has to pick one start and one end out of sev
 
 - [ ] An ad-hoc unit counts as one merged ticket however many `build` lines it has, and the
   minutes add up over all of them. A unit built again after a review would show the total of both
-  builds as the cost of one ticket. Owner: VK · Revisit: 2026-11-05.
+  builds as the cost of one ticket. Owner: VK.
 
 ## Revisit
 
-When the minutes per merged ticket are registered as a verdict metric (G24), or after the first
-track F dogfood, whichever comes first.
+When an ad-hoc unit built more than once distorts a number used in a decision.
 
 ## Sources
 
@@ -70,3 +69,5 @@ Decisions D4 and D5 of track F; ticket 02 (`.anomaly/track-f/tickets/02-work-uni
 to 9) and its code, merge `2f37beb` on `feat/track-f-02`; the ad-hoc fix ticket
 `.anomaly/adhoc/2026-10-07-fix-the-open-findings-of-track-f-ticket.md`, red test `a69c151`
 and code `ca1c28b`; VK's decisions of 2026-10-07; ADR-0001, ADR-0011, ADR-0012.
+
+Amended 2026-12-27: `worklog report` is removed; the minutes metric is active minutes.

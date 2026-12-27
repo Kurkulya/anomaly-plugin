@@ -1,6 +1,6 @@
 # ADR-0013: A switch-over compares old-skill sessions with new-skill sessions
 
-Status: Accepted; not yet used: the first rewrite ran no switch-over (ADR-0008, Consequences) · Date: 2026-10-07 · Owner: VK · Revisit-by: 2026-11-25
+Status: Accepted; not yet used: the first rewrite ran no switch-over (ADR-0008, Consequences) · Date: 2026-10-07 · Owner: VK
 
 ## Context
 
@@ -53,11 +53,11 @@ meaning.
 - [ ] No CLI step records the old skill's deletion as a `calibrate fix`, as ADR-0008 says. After
   `keep` the anomaly is `fixed`, so `declare` refuses it (the anomaly is not active), and `fix`
   refuses it (no open experiment, and the fix is already recorded). The AC-78 wording goes to a
-  later spec pass: a closing note that cites the verify result, or a new CLI step. Owner: VK ·
-  Revisit: 2026-10-25.
+  later spec pass: a closing note that cites the verify result, or a new CLI step. Owner:
+  VK.
 - [ ] A switch-over that stalls below 20 new-skill sessions is never due; the progress line
   (`n/20 <skill> sessions, m fall-backs`, listed as stalled once its check date has passed) shows
-  it, and VK closes it by hand. Owner: VK · Revisit: 2026-11-25.
+  it, and VK closes it by hand. Owner: VK.
 - [ ] The `anomaly:security` key is inferred from other plugin agents' keys; no live row has it
   yet. Owner: VK · Revisit: 2026-10-25 (first live review).
 - [ ] The global CLAUDE.md (18.4 KB to about 8 KB) and three memory indexes shrink during the
@@ -74,3 +74,5 @@ When the first switch-over reaches a result.
 
 `workflow-build` ticket 12 (AC-78, AC-100); `.scratch/workflow-loop/briefs/calibrate.md` change 5;
 decisions G24, G33; red tests `e3ccaae`; code `1d2f4f1`; ADR-0008, ADR-0009.
+
+Amended 2026-12-27: stored rows confirm the `anomaly:security` key. The risk about the shrink of the global CLAUDE.md no longer matters.

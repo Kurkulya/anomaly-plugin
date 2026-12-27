@@ -206,8 +206,7 @@ def run_start(args, environ):
     privacy.check_identifier(LABEL, 'key', args.key)
     privacy.check_identifier(LABEL, 'stage', args.stage)
     check_ticket(args.stage, args.ticket)
-    option = getattr(args, 'session', None)   # a caller that builds the arguments itself may have no session
-    check_session(LABEL, option)
+    check_session(LABEL, args.session)
     data = paths.resolve_data(args.data, environ, home)
     started = now_text(args)
     try:
@@ -221,7 +220,7 @@ def run_start(args, environ):
     loaded = profile.load_profile(home)
     if profile.session_names(loaded):
         print(session_name_line(args.key, args.stage, args.ticket))
-    if paths.resolve_session(option, environ) is None:
+    if paths.resolve_session(args.session, environ) is None:
         print(f'session: {uuid.uuid4()}')
     host_name = paths.resolve_host(args.host, environ, profile.default_host(loaded))
     host = hosts.get_host(host_name)

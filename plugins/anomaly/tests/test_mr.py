@@ -227,7 +227,7 @@ class BodyTest(UnitCase):
         tested = ' '.join(found['tested'])
         self.assertIn('type-checks 2', tested)   # 1 on each of the two merged tickets
         self.assertEqual(found['how to review'], [HOW_TO_REVIEW, *(f'- {subject}' for subject in TICKET_MERGES)])
-        self.assertIn('no CI ran', body)
+        self.assertNotIn('- no CI ran', body.splitlines())
 
     def test_an_ac_covered_only_by_a_wontfix_ticket_is_withdrawn_not_missing(self):
         """AC-4 is covered only by a wontfix ticket: out of `n of m`, named as withdrawn; AC-5 has no ticket: missing."""
@@ -270,6 +270,45 @@ class BodyTest(UnitCase):
         _, body = self.body_of(folder)
         self.assertEqual(sections(body)['how to review'],
                          [HOW_TO_REVIEW, *(f'- {subject}' for subject in (*TICKET_MERGES, PLAIN_COMMIT))], body)
+
+    def test_how_to_review_counts_equal_merge_subjects_in_a_row_on_one_line(self):
+        """A subject that occurs once has no count; equal subjects with another between them stay apart."""
+        pair, three, other = 'chore: merge the fixes', 'chore: merge the more fixes', 'chore: merge the last work'
+        folder = self.unit()
+        for name, subject in (('a', pair), ('b', pair), ('c', three), ('d', three), ('e', three), ('f', other),
+                              ('g', pair)):
+            self.side_merge(name, subject)
+        _, body = self.body_of(folder)
+        self.assertEqual(sections(body)['how to review'],
+                         [HOW_TO_REVIEW, *(f'- {subject}' for subject in TICKET_MERGES), f'- {pair} (2 merges)',
+                          f'- {three} (3 merges)', f'- {other}', f'- {pair}'], body)
+
+    def test_how_to_review_counts_commits_when_a_commit_of_the_row_is_not_a_merge(self):
+        mixed, direct = 'chore: merge the mixed work', 'chore: direct work'
+        folder = self.unit()
+        self.side_merge('a', mixed)
+        self.commit_file('b', mixed)
+        self.side_merge('c', mixed)
+        self.commit_file('d', direct)
+        self.commit_file('e', direct)
+        _, body = self.body_of(folder)
+        self.assertEqual(sections(body)['how to review'],
+                         [HOW_TO_REVIEW, *(f'- {subject}' for subject in TICKET_MERGES), f'- {mixed} (3 commits)',
+                          f'- {direct} (2 commits)'], body)
+
+    def test_how_to_review_joins_rows_by_the_printed_text_and_skips_a_dropped_subject(self):
+        """A dropped attribution subject neither separates two equal lines nor is counted; `|` prints as `/`."""
+        dropped_between, printed_alike = 'chore: merge the fixes', 'chore: merge a/b'
+        folder = self.unit()
+        self.side_merge('a', dropped_between)
+        self.commit_file('b', 'Generated with Some Tool')
+        self.side_merge('c', dropped_between)
+        self.side_merge('d', 'chore: merge a|b')
+        self.side_merge('e', printed_alike)
+        _, body = self.body_of(folder)
+        self.assertEqual(sections(body)['how to review'],
+                         [HOW_TO_REVIEW, *(f'- {subject}' for subject in TICKET_MERGES),
+                          f'- {dropped_between} (2 merges)', f'- {printed_alike} (2 merges)'], body)
 
     def test_how_to_review_lists_the_one_plain_commit_when_the_range_holds_no_merge_commit(self):
         """AC-14: the base is moved onto the ticket merges and one plain commit follows them."""
@@ -326,11 +365,11 @@ class BodyTest(UnitCase):
         for name in ('why', 'what changed', 'acceptance criteria', 'tested'):
             self.assertTrue(found.get(name), (name, body))
 
-    def test_no_ci_ran_is_left_out_when_the_ci_port_is_set(self):
-        """AC-33: the words belong to the core default of the `ci` port."""
+    def test_no_ci_ran_is_never_written_with_a_ci_adapter(self):
+        """The `ci` port names an adapter."""
         write_text(self.home / 'profile.md', '---\nci: some-ci-tool\n---\n')
         _, body = self.body_of(self.unit())
-        self.assertNotIn('no CI ran', body)
+        self.assertNotIn('- no CI ran', body.splitlines())
 
     def test_draft_writes_the_why_then_work_in_progress(self):
         """AC-34."""
@@ -464,6 +503,16 @@ class BodyTest(UnitCase):
                                                     '- file unanswered one (finish)'], body)
         self.assertNotIn('held fixed one', body)
         self.assertNotIn('held dropped one', body)
+        for number in ('1', '2'):   # the accepted line and the later line, fixed after the answer
+            code, out, err = run_cli('held', 'close', str(folder), number, '--fixed', 'abc1234', '--home', str(self.home))
+            self.assertEqual((code, err), (0, ''), out)
+        _, body = self.body_of(folder)
+        self.assertCountEqual(sections(body)['accepted by owner'], [
+            '- finish accepted one — accepted: fine (finish)',
+            '- file accepted one — accepted: fine (finish)',
+            '- file later one — later: me, 2026-12-20 redo (finish)'], body)
+        self.assertNotIn('held accepted one', body)
+        self.assertNotIn('held later one', body)
 
     def test_with_no_answered_line_the_accepted_by_owner_section_is_absent(self):
         """AC-24."""

@@ -1,7 +1,8 @@
 """`held add` and `held close`: the held findings of a work unit, one line each in `held.md` (written only by these
 commands). A review that holds a finding back adds a line with its kind, `fix` or `ask` (an `ask` line also carries
 its reason); the finish ends each line with `fixed <sha>`, `dropped: <reason>`, `accepted: <reason>` or
-`later: <text>`. An old line has no kind, and an old `open: <reason>` ending may be replaced once. Both commands write
+`later: <text>`. An old line has no kind, and an old `open: <reason>` ending may be replaced once. `held close
+--fixed` may also replace an `accepted:` or `later:` ending; a `fixed` or `dropped:` ending stays. Both commands write
 nothing when a check fails."""
 import re
 from pathlib import Path
@@ -16,6 +17,7 @@ FINISH_TICKET = 'finish'
 KINDS = ('fix', 'ask')
 ENDING = re.compile(r' · (?:fixed .+|dropped: .+|accepted: .+|later: .+|open: .+)$')   # what `held close` appends, and the old `open:`
 OLD_OPEN = ' · open: '
+ANSWERED = (' · accepted: ', ' · later: ')   # the endings of an owner's answer
 
 
 def register(commands, common):
@@ -111,7 +113,8 @@ def run_close(args, environ):
     if not present[args.number - 1][0].strip():
         raise RecordError(f'held close: line {args.number} of {HELD_FILE} is blank, not a held finding')
     found = ENDING.search(present[args.number - 1][0])
-    if found and not found.group().startswith(OLD_OPEN):
+    replaced = (OLD_OPEN, *ANSWERED) if args.fixed is not None else OLD_OPEN
+    if found and not found.group().startswith(replaced):
         raise RecordError(f'held close: line {args.number} of {HELD_FILE} already has an ending')
     if found:
         present[args.number - 1][0] = present[args.number - 1][0][:found.start()]
@@ -172,8 +175,8 @@ def answered_findings(lines):
     found = []
     for body, _ in lines:
         ending = ENDING.search(body)
-        answer = ending.group().removeprefix(' · ') if ending else ''
-        if answer.startswith(('accepted: ', 'later: ')):
+        if ending and ending.group().startswith(ANSWERED):
+            answer = ending.group().removeprefix(' · ')
             text = body[:ending.start()]
             match = LINE.fullmatch(text)
             if match:

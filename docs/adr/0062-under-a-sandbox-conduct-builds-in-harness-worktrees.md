@@ -1,10 +1,10 @@
 # ADR-0062: Under a sandbox, conduct builds in harness worktrees
 
-Status: Accepted; narrows the worktree place that decision D-63 of the sandbox-fence-design unit set (conduct's worktrees under `<main>/.worktrees/`, recorded in no ADR) to machines where `preflight` does not print `writable: worktrees — no`; partly superseded by [ADR-0109](0109-conduct-starts-a-ticket-when-its-blockers-are-merged.md) (the wave and prep-branch parts) · Date: 2026-12-05 · Owner: VK · Revisit-by: 2027-03-04
+Status: Accepted; narrows the worktree place that decision D-63 of the sandbox-fence-design unit set (conduct's worktrees under `<main>/.worktrees/`, recorded in no ADR) to machines where `preflight` does not print `writable: worktrees — no`; partly superseded by [ADR-0109](0109-conduct-starts-a-ticket-when-its-blockers-are-merged.md) (the wave and prep-branch parts) · Date: 2026-12-05 · Owner: VK
 
 Decision: when `preflight` prints `writable: worktrees — no`, `conduct` dispatches each runner with the Agent tool's `isolation: "worktree"`, the runner first switches its harness worktree to the ticket branch from the integration tip, and conduct merges in an integration worktree it enters with `EnterWorktree`; everywhere else conduct keeps `git worktree add` under `<main>/.worktrees/`.
 Why: since Claude Code 2.1.323 the macOS and Linux sandbox makes worktree git writes fail, except in a worktree the session was started in or given; harness worktrees are the given kind and need no settings.
-Revisit: when Claude Code documents a way to allow `git worktree` under the sandbox, when the harness worktree base or path changes, or 2027-03-04.
+Revisit: when Claude Code documents a way to allow `git worktree` under the sandbox, or when the harness worktree base or path changes.
 
 ## Context
 
@@ -51,7 +51,7 @@ It is the route the sandbox allows by design ("given"), so it needs no settings 
 
 ## Revisit
 
-When Claude Code documents a way to allow `git worktree` under the sandbox (drop the second route), when the harness worktree path, branch or base changes, after a macOS probe, or 2027-03-04.
+When Claude Code documents a way to allow `git worktree` under the sandbox (drop the second route), when the harness worktree path, branch or base changes, or after a macOS probe.
 
 ## Sources
 

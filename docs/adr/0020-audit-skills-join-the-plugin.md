@@ -1,10 +1,10 @@
 # ADR-0020: The audit skills join the plugin, with one survey agent and their scripts in the CLI
 
-Status: Accepted · Date: 2026-10-10 · Owner: VK · Revisit-by: 2027-01-10
+Status: Accepted · Date: 2026-10-10 · Owner: VK
 
 Decision: the three user-level audit skills become plugin pipeline skills `architecture`, `research` and `tests`. Their read-only fact lookups go to `anomaly:facts` on the `explore` model role; every research and tests dispatch goes to one new agent, `anomaly:survey`, on its own model role `survey` (core default sonnet). The two research scripts become the CLI commands `pkg-facts` and `terms-grep`.
 Why: inside the plugin the skills get its text checks, model roles and worklog lines; ADR-0018 asks one agent and one model role per kind of dispatch, and ADR-0007 asks one CLI.
-Revisit: when `anomaly:survey` dispatches show two clearly different costs or failure kinds per skill, or 2027-01-10.
+Revisit: when `anomaly:survey` dispatches show two clearly different costs or failure kinds per skill.
 
 ## Context
 

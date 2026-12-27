@@ -1,10 +1,10 @@
 # ADR-0088: Under conduct a ticket merges on its touched tests, and the full verify runs once per MR
 
-Status: Accepted; replaces the invariant "one full verify per ticket" of ADR-0007, the rest of ADR-0007 stands; a lever that merges on an ADR-0047 direct measure declared before the merge, not on an A/B replay `pass` · Date: 2026-12-10 · Owner: VK · Revisit-by: 2027-03-10
+Status: Accepted; replaces the invariant "one full verify per ticket" of ADR-0007, the rest of ADR-0007 stands; a lever that merges on an ADR-0047 direct measure declared before the merge, not on an A/B replay `pass` · Date: 2026-12-10 · Owner: VK
 
 Decision: a ticket that `build` runs for conduct merges after its touched tests pass and records that in a `Green: <sha>` line; `check pre-merge` accepts `Green:` or `Verified:` on the head being merged. The full `command verify` runs once per MR, at conduct's finish, before `mr verified`. A standalone `build` and the light path keep their own full verify and the `Verified:` line.
 Why: conduct's finish already runs the full suite on the unit's branch, so every per-ticket run under conduct is a second run of the same suite, at 290 to 836 seconds each (ADR-0044). Merge queues work the same way: they run the final check once for a group and split the group only on a failure.
-Revisit: a red finish run whose cause a per-ticket full run would have caught costs more than the runs saved in that unit; the `late-catch sightings` guard gets worse in the ADR-0002 experiment; or 2027-03-10.
+Revisit: a red finish run whose cause a per-ticket full run would have caught costs more than the runs saved in that unit; or the `late-catch sightings` guard gets worse in the ADR-0002 experiment.
 
 ## Context
 
@@ -44,7 +44,7 @@ The saving is one full run per ticket. The checks that hold quality stay: each t
 
 ## Revisit
 
-The decision flips if red finish runs cost more than the per-ticket runs saved, or if the guard of the experiment gets worse. Or 2027-03-10.
+The decision flips if red finish runs cost more than the per-ticket runs saved, or if the guard of the experiment gets worse.
 
 ## Sources
 

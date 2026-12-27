@@ -1,12 +1,12 @@
 # ADR-0099: Every raised finding is recorded in home, read from reviewer transcripts through the host
 
-Status: Accepted; replaces none; takes the finding-level record from roadmap row P3-02; partly superseded by ADR-0106 (nothing is stored unless `finding_text` is `on`; a line the privacy check refuses is not stored) · Date: 2026-12-18 · Owner: VK · Revisit-by: 2027-03-18
+Status: Accepted; replaces none; takes the finding-level record from roadmap row P3-02; partly superseded by ADR-0106 (nothing is stored unless `finding_text` is `on`; a line the privacy check refuses is not stored) · Date: 2026-12-18 · Owner: VK
 
 Decision: `anomaly raised collect`, run by the session-start hook, reads every report of every reviewer transcript through the host's transcript importer and stores one row per raised finding in `raised-findings.jsonl` in home. A report is one hand-back call of a reviewer, counted once per call id. A row carries its lens, severity, round, place, text, unit, ticket and outcome. Nothing is stored unless the profile key `finding_text` is `on`; the default is `off`.
 
 Why: a rejected finding and a fixed Blocker or High have their text only in a transcript, and `review close` stores counts only. A findings audit done once by hand, on 2026-12-17, could not be repeated or compared. A probe on 2026-12-18 that read only the last report of each transcript kept 1,073 of 3,801 parsed findings, because a reviewer is resumed for each delta round.
 
-Revisit: when reviewer output becomes checked JSON (roadmap row P3-02); when the transcript format changes or a second host gets a transcript importer; when the review path stores rejected findings itself; or 2027-03-18.
+Revisit: when reviewer output becomes checked JSON (roadmap row P3-02); when the transcript format changes or a second host gets a transcript importer; or when the review path stores rejected findings itself.
 
 ## Context
 

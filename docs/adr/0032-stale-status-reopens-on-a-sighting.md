@@ -1,10 +1,10 @@
 # ADR-0032: A `stale` status that reopens on the next sighting
 
-Status: Accepted · Date: 2026-10-23 · Owner: VK · Revisit-by: 2027-01-23
+Status: Accepted · Date: 2026-10-23 · Owner: VK
 
 Decision: one-sighting problems last seen more than 21 days ago (was 60) are offered in calibrate's housekeeping under a new closed status `stale`. Observe's matching reopens a `stale` anomaly as `reopened`, as it does a `fixed` one; `wontfix` keeps its status. Wins are never offered. The index and the digest show the status.
 Why: the backlog held 380 open anomalies, many seen once, too many to steer by. Closing them as `wontfix` would hide later sightings, because a `wontfix` match keeps its status.
-Revisit: when more than one stale anomaly in five comes back within a month, or 2027-01-23.
+Revisit: when more than one stale anomaly in five comes back within a month.
 
 ## Context
 

@@ -1,10 +1,10 @@
 # ADR-0034: Build runs in a build runner, and the default agents get short tool lists
 
-Status: Accepted · Date: 2026-10-23 · Owner: VK · Revisit-by: 2027-01-23
+Status: Accepted · Date: 2026-10-23 · Owner: VK
 
 Decision: conduct dispatches one build runner per ticket, the plugin agent `anomaly:runner` on a new model role `orchestrate` (core default opus), which runs `anomaly:build` through the Skill tool and hands back a close summary of at most 12 lines, a `stop: <question>` or a `waiting: <agent ids> <why>`. The core defaults of the `implementer` and `test_writer` ports become the plugin agents `anomaly:implement` and `anomaly:test-writer`. All three agent files list only the tools their steps need.
 Why: one ticket's build, run in the conduct window, filled about 200k of context, so conduct handed off after one or two tickets (35 sightings across three anomalies). A `general-purpose` subagent starts at 64k to 69k tokens of context; an agent with three tools starts at about 16k.
-Revisit: when a build runner fills its own window on a single ticket, when Claude Code changes subagent nesting or hand-back rules, or 2027-01-23.
+Revisit: when a build runner fills its own window on a single ticket, or when Claude Code changes subagent nesting or hand-back rules.
 
 ## Context
 

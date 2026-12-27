@@ -1,12 +1,12 @@
 # ADR-0103: The roadmap is flat rows in one table file, checked by one read command
 
-Status: Accepted; replaces none; keeps ADR-0011 (a work unit is a flat folder under `.anomaly/`) · Date: 2026-12-19, cut to a smaller scope 2026-12-22 · Owner: VK · Revisit-by: 2027-03-19
+Status: Accepted; replaces none; keeps ADR-0011 (a work unit is a flat folder under `.anomaly/`) · Date: 2026-12-19, cut to a smaller scope 2026-12-22 · Owner: VK
 
 Decision: work bigger than one work unit is tracked as roadmap rows in one markdown table file per repo, `.anomaly/roadmap.md`. One command, `anomaly roadmap check`, reads it: it reports problems and warnings and lists the rows that can start, or with `--graph` prints a diagram of the linked open rows. One skill, `roadmap`, works with the file. There is no parent link, no tree, no `frontier` or `set` command and no row as an owner.
 
 Why: a hand-kept roadmap had no command that read it. On 2026-12-22 its hand-kept "can start now" list was right on 24 of 24 rows, but 10 finished units were missing from the file. So the need is to catch drift between the file and the work, not to compute an order.
 
-Revisit: when a roadmap passes about 10,000 rows; when stored statuses drift from the units often enough that the owner wants them derived; for the parts left out, 2027-03-01 (roadmap row P3-21); or 2027-03-19.
+Revisit: when a roadmap passes about 10,000 rows; when stored statuses drift from the units often enough that the owner wants them derived; or for the parts left out (roadmap row P3-21).
 
 ## Context
 

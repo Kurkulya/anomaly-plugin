@@ -1,10 +1,10 @@
 # ADR-0085: Bench run starts the agent headless, keeps its history in the home and caps every run
 
-Status: Accepted · Date: 2026-12-09 · Owner: VK · Revisit-by: 2027-03-09
+Status: Accepted · Date: 2026-12-09 · Owner: VK
 
 Decision: `bench run` starts the agent headless through the runner `bench replay` uses, with `--agent` and the installed plugin off; it runs the plugin folder the CLI runs from (`--plugin <dir>` overrides); it appends one row per run to `bench-runs.jsonl` in the anomaly home; and every run has a dollar cap and a wall-time limit. Its default model, and the weekly bench stale check, read the `models` value from the home profile alone, never from a repo override file. This is the one exception to [ADR-0027](0027-repo-override-file-sets-port-adapters.md).
 Why: one tested place starts runs, and the agent gets its real tools. A run scores one plugin copy, and the row says which. The home outlives the data folder. A run that never ends or costs too much is stopped. A row must not depend on the folder the run starts from.
-Revisit: when a second host gets a headless runner, when the history must be shared between machines, when the caps stop real runs of a changed agent, or 2027-03-09.
+Revisit: when a second host gets a headless runner, when the history must be shared between machines, or when the caps stop real runs of a changed agent.
 
 ## Context
 

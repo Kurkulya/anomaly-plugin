@@ -1,10 +1,10 @@
 # ADR-0052: The asking rule prints with worklog start
 
-Status: Accepted; partly superseded by ADR-0067 (the AskUserQuestion dialog-placement clause) · Date: 2026-10-28 · Owner: VK · Revisit-by: 2027-01-28
+Status: Accepted; partly superseded by ADR-0067 (the AskUserQuestion dialog-placement clause) · Date: 2026-10-28 · Owner: VK
 
 Decision: every decision a plugin skill puts to the user opens with what it is about, from zero, and why the user's call is needed; the reason for the pick stays in the recommendation, and a better way is named when one exists. The rule lives once, in code: `worklog start` prints it as one `asking:` line right after its `start:` line. The interview round template shows the block.
 Why: the user often could not tell what a decision question was about, and answered with a question instead of a choice. About 15 skills ask decisions, and no doc is read by all of them: only `formats.md` and `boundaries.md` are shared, by 4 planning skills, and a linked doc is read only when the model opens it. 13 skills call `worklog start` at their start, so its output is in context when they ask.
-Revisit: when a skill that asks decisions does not call `worklog start` and a confusing question is sighted there; or 2027-01-28.
+Revisit: when a skill that asks decisions does not call `worklog start` and a confusing question is sighted there.
 
 ## Context
 
@@ -36,7 +36,7 @@ Decisions are asked in interview, specify, slice, decide, explore, build, conduc
 
 ## Revisit
 
-When a skill that asks decisions does not call `worklog start` and a confusing question is sighted there; or 2027-01-28.
+When a skill that asks decisions does not call `worklog start` and a confusing question is sighted there.
 
 ## Sources
 

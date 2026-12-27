@@ -1,10 +1,10 @@
 # ADR-0059: ui-check lists its tools and keeps Bash and Write
 
-Status: Accepted; partly supersedes ADR-0055 (the ui-check half of its line "Separate untrusted web/page reads from `Bash` and `Write`") · Date: 2026-12-01 · Owner: VK · Revisit-by: 2027-03-01
+Status: Accepted; partly supersedes ADR-0055 (the ui-check half of its line "Separate untrusted web/page reads from `Bash` and `Write`") · Date: 2026-12-01 · Owner: VK
 
 Decision: `agents/ui-check.md` gets an explicit `tools:` allowlist: `Read, Write, Bash, Skill, mcp__Claude_Browser__*, mcp__playwright__*, mcp__claude-in-chrome__*`. Every other tool and MCP server (chat, tracker, email connectors) is left out. Bash and Write stay, because the brief needs them.
 Why: today ui-check sets only `disallowedTools: Edit, NotebookEdit`, so it "Inherits every tool available to subagents" (code.claude.com/docs/en/sub-agents.md), including every connector, while it reads untrusted pages. The connectors are the real reach of a hostile page. Removing Bash and Write instead would break the brief, which copies screenshots with `cp` and writes report files.
-Revisit: when the ui_check brief no longer needs `cp`, when a host offers a sandboxed file-write tool, or 2027-03-01.
+Revisit: when the ui_check brief no longer needs `cp`, or when a host offers a sandboxed file-write tool.
 
 ## Context
 
@@ -35,7 +35,7 @@ An allowlist closes the connector reach that a page could use, which is the hole
 
 ## Revisit
 
-When the brief drops `cp`, when ADR-0055's host install maps agent tools per host, or 2027-03-01.
+When the brief drops `cp`, or when ADR-0055's host install maps agent tools per host.
 
 ## Sources
 

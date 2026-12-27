@@ -1,10 +1,10 @@
 # ADR-0022: A plugin PreToolUse hook refuses shell file writes in subagents
 
-Status: Accepted · Date: 2026-10-11 · Owner: VK · Revisit-by: 2027-01-11
+Status: Accepted · Date: 2026-10-11 · Owner: VK
 
 Decision: the plugin adds a second hook beside the ADR-0004 nudge: `PreToolUse` on Bash runs `anomaly.py check subagent-bash`. When the hook input has `agent_id` and the agent is not `anomaly:survey`, the check denies a heredoc, `sed -i`, `tee`, a `>`, `>>`, `>|` or `&>` redirection to a file, `curl -o` and `wget -O` (not with the target `-` or `/dev/null`). Everything else is allowed.
 Why: brief text alone did not hold: in 6 build sessions an implementer or test writer wrote files through the shell although its brief forbade it (anomaly implementer-ignored-no-heredoc-rule).
-Revisit: when a subagent needs shell writes the check refuses, or 2027-01-11.
+Revisit: when a subagent needs shell writes the check refuses.
 
 ## Context
 

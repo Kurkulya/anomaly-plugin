@@ -1,6 +1,6 @@
 # ADR-0006: The pipeline depends on no third-party skill
 
-Status: Accepted · Date: 2026-10-04 · Owner: VK · Revisit-by: 2027-01-04
+Status: Accepted · Date: 2026-10-04 · Owner: VK
 
 ## Context
 
@@ -42,7 +42,7 @@ parser that reads it agree because one author writes both.
 
 ## Revisit
 
-When an upstream release adds something the pipeline lacks, or at the date above.
+When an upstream release adds something the pipeline lacks.
 
 ## Sources
 

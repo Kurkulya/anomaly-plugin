@@ -1,10 +1,10 @@
 # ADR-0025: `progress` prints a versioned, local JSON report of one work unit for outside UIs
 
-Status: Accepted · Date: 2026-10-12 · Owner: VK · Revisit-by: 2027-01-12
+Status: Accepted · Date: 2026-10-12 · Owner: VK
 
 Decision: a new CLI command, `progress --json [--unit <name>] [--repo <checkout>]`, prints one JSON object with a work unit's last ended stage, wave, tickets, `mr.md` gate and cost. It reads local files only and always exits 0 with JSON, except for bad arguments. The object starts with `"schema": 1`. Changes only add fields. A rename or a removal raises the number, and the reference says so. A UI that draws a unit, such as a side pane in a separate plugin, calls this one command and parses no other output.
 Why: a UI in another language and repo needs one stable contract. Today the same facts are spread over 5 text printers (`conduct status`, `frontier`, `ticket show`, `mr show`, `worklog report`). The plugin stays one standard-library Python CLI (ADR-0007), so the parsing lives here, under the unit tests, and not in the UI.
-Revisit: when a second outside consumer needs a field that breaks schema 1, when the pane needs the MR draft or ready state, or 2027-01-12.
+Revisit: when a second outside consumer needs a field that breaks schema 1, or when the pane needs the MR draft or ready state.
 
 ## Context
 

@@ -1,10 +1,10 @@
 # ADR-0028: A finish file holds the finish results for the MR body
 
-Status: Accepted; extends the files of a work unit folder (ADR-0011), as ADR-0017 does · Date: 2026-10-21 · Owner: VK · Revisit-by: 2027-01-21
+Status: Accepted; extends the files of a work unit folder (ADR-0011), as ADR-0017 does · Date: 2026-10-21 · Owner: VK
 
 Decision: a work unit folder may hold `finish.md`, written only by `mr finish <work unit folder> --open '<item>' --breaking '<item>'`, one `Open: <item>` or `Breaking: <item>` line per item, appended, with no line written twice. `mr body` lists its `Open:` lines in Still open as `- <item> (finish)` and its `Breaking:` lines in Breaking changes. How to review lists the subjects of the first-parent merge commits on `<base>..HEAD` instead of the merged tickets.
 Why: the finish fix branch has no ticket file, and `mr body` read items only from done tickets, so in 3 runs the ready MR body missed what the finish left open, a break the user approved during the finish, and the finish and main merges, and was fixed by hand. One file with one CLI writer is the ADR-0017 pattern; the merge list comes from git because a merge of main is done by hand and no record would hold it.
-Revisit: when the finish needs to close or edit a line it wrote, when a second writer of `finish.md` is proposed, or 2027-01-21.
+Revisit: when the finish needs to close or edit a line it wrote, or when a second writer of `finish.md` is proposed.
 
 ## Context
 

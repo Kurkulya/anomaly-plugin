@@ -1,12 +1,12 @@
 # ADR-0105: Label batches and the hand sample are a simple random sample, ordered by a hash
 
-Status: Accepted; adds the pick order that ADR-0100 left open; replaces none; partly superseded by ADR-0107 (the hand sample is a plain random sample) · Date: 2026-12-21 · Owner: VK · Revisit-by: 2027-03-21
+Status: Accepted; adds the pick order that ADR-0100 left open; replaces none; partly superseded by ADR-0107 (the hand sample is a plain random sample) · Date: 2026-12-21 · Owner: VK
 
 Decision: `raised batch` and `raised hand-sample` pick in the order of the sha256 of a name: the finding's id for a cause batch and the hand sample, the ticket (project folder, unit, number) for an origin batch. In a batch, what the owner labelled by hand still comes first. The sample is proportional to the findings, not an even number per unit.
 
 Why: the file order gave only the oldest sessions. The first 100 cause labels of one home came from 2 sessions of 2 days, so their shares said nothing about later releases. With the hash order, 100 findings of the same home cover 63 sessions of 35 units.
 
-Revisit: when a report must compare units with each other; when a cause that matters is too rare to show in a batch; or 2027-03-21.
+Revisit: when a report must compare units with each other; or when a cause that matters is too rare to show in a batch.
 
 ## Decision
 

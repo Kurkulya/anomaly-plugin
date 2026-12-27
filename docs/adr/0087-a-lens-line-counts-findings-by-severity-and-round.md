@@ -1,10 +1,10 @@
 # ADR-0087: A lens tally line counts its findings by severity and round
 
-Status: Accepted · Date: 2026-12-09 · Owner: VK · Revisit-by: 2027-03-09
+Status: Accepted · Date: 2026-12-09 · Owner: VK
 
 Decision: a reviewer lens line in the tally and in `lenses.jsonl` gains one optional key, `severity: {first: [B,H,M,L,N], fix: [B,H,M,L,N]}`, counting every raised finding (accepted and rejected) once, in the round that first raised it; a finding first raised in a `delta` review is `fix`. `review close` and `lens tally add` take it as a repeated `--severity <lens>:<first|fix>:<B>,<H>,<M>,<L>,<N>` and refuse a lens whose ten counts do not sum to its accepted plus rejected. The digest prints the Low/Nit share of fix-round findings per lens.
 Why: the P1-16 error analysis of December 2026 (the owner's local analysis report) found that code, feature and security findings are 96 %, 92 % and 100 % non-serious and sit in sessions with many fix rounds, but the tally records neither severity below `serious` nor the round, so it cannot say whether fix rounds raise mostly Low and Nit findings. The P2-05 baseline and the P2-11 stop rule need that number.
-Revisit: when reviewer findings are schema-checked JSON (roadmap row P3-02) and the CLI can count findings itself, so that a finding-level record costs no hand counting; or 2027-03-09.
+Revisit: when reviewer findings are schema-checked JSON (roadmap row P3-02) and the CLI can count findings itself, so that a finding-level record costs no hand counting.
 
 ## Context
 

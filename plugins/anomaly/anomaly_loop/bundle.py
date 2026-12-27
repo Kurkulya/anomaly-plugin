@@ -21,6 +21,7 @@ RESULT_OPTIONS = (('--branch', 'branch'), ('--merge', 'merge'), ('--open', 'open
                   ('--fix-rounds', 'fix_rounds'), ('--changed-lines', 'changed_lines'))
 OF_CHOICES = ('spec', 'tickets', 'cumulative', 'combined')   # the reviews a delta close with no ticket can belong to
 TICKET_HELP = 'the ticket number NN, as --ticket of `worklog start` and `worklog add`'
+START_SESSION_HELP = 'the session id (one word), as --session of `worklog start`'
 
 
 def item_text(text):
@@ -61,6 +62,7 @@ def register(commands, common):
     start.add_argument('ticket', help='path of the ticket file')
     start.add_argument('--feature', required=True, help='the work-unit key, as --feature of `worklog add`')
     start.add_argument('--ticket', dest='ticket_number', help=TICKET_HELP)
+    start.add_argument('--session', help=START_SESSION_HELP)
     start.add_argument('--repo', help=gitrepo.REPO_HELP)
     start.set_defaults(handler=run_build_start)
     verify = build_actions.add_parser('verify', parents=[common], help='ticket verified (or ticket green with --green), then ci log')
@@ -103,6 +105,7 @@ def register(commands, common):
     begin.add_argument('--feature', required=True, help='the work-unit key, as --feature of `worklog add`')
     begin.add_argument('--range', help='A..B or A...B, as `risk`; without it `risk` does not run')
     begin.add_argument('--ticket', dest='ticket_number', help=TICKET_HELP)
+    begin.add_argument('--session', help=START_SESSION_HELP)
     begin.add_argument('--repo', help=gitrepo.REPO_HELP)
     begin.set_defaults(handler=run_review_start)
     end = review_actions.add_parser('close', parents=[common],
@@ -163,9 +166,10 @@ def run_steps(args, environ, name, steps):
 
 
 def run_build_start(args, environ):
-    ticket = passed(args, [('--ticket', 'ticket_number')])
+    worklog.check_session('build start', args.session)
+    start = passed(args, [('--ticket', 'ticket_number'), ('--session', 'session')])
     return run_steps(args, environ, 'build start', [
-        step(args, 'worklog start', ['worklog', 'start'], ticket, [args.feature, 'build']),
+        step(args, 'worklog start', ['worklog', 'start'], start, [args.feature, 'build']),
         step(args, 'ports', ['ports'], passed(args, [('--repo', 'repo')])),
         step(args, 'ticket show', ['ticket', 'show'], (), [args.ticket]),
         step(args, 'ticket gate', ['ticket', 'gate'], (), [args.ticket]),
@@ -219,9 +223,10 @@ def run_build_close(args, environ):
 
 
 def run_review_start(args, environ):
+    worklog.check_session('review start', args.session)
     repo = passed(args, [('--repo', 'repo')])
-    steps = [step(args, 'worklog start', ['worklog', 'start'], passed(args, [('--ticket', 'ticket_number')]),
-                  [args.feature, 'review'])]
+    start = passed(args, [('--ticket', 'ticket_number'), ('--session', 'session')])
+    steps = [step(args, 'worklog start', ['worklog', 'start'], start, [args.feature, 'review'])]
     if args.range is not None:
         steps.append(step(args, 'risk', ['risk'], repo, [args.range]))
     steps.append(step(args, 'ports', ['ports'], repo))

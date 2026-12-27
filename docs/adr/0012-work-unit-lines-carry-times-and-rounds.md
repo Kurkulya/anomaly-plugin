@@ -86,4 +86,4 @@ Decisions G8, G17, G23 and G34 in `.scratch/workflow-build/status-2026-10-06.md`
 `fa2f4bc`, `6128b4a`, `b35d7e2`, `ffceb9c`, `a73938e` and `aae60b8` (the commit that added this
 change to the ADR is not listed); ADR-0001, ADR-0011.
 
-Amended 2026-12-27: `worklog report` is removed; `read_report` in `plugins/anomaly/anomaly_loop/worklog.py` does the join. A related loss, a second review start that replaces the first one, was seen 3 times and is open as the anomaly `worklog-start-lost-after-review`. The risk of a shared start stays open.
+Amended 2026-12-27: `worklog report` is removed; `read_report` in `plugins/anomaly/anomaly_loop/worklog.py` does the join. A related loss, a later start that replaces an earlier one, was seen 3 times and is open as the anomaly `worklog-start-lost-after-review`. The risk of a shared start stays open.

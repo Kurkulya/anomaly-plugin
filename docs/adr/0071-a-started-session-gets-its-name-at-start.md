@@ -31,3 +31,5 @@ ADR-0069 names a session from a printed `session name:` line through a `UserProm
 
 - [ ] A session a person or Claude starts by hand with `start_session` outside these two starters keeps its given title. Owner: VK · revisit 2027-03-07.
 - [ ] The app rule rests on two probed sessions; a person checks the title of a session started by slice and by the chip. Owner: VK · revisit 2027-03-07.
+
+Amended 2026-12-27: the ADR about the `ANOMALY_HOME` export also had the number 0071 before; it is now [ADR-0119](0119-session-start-hook-exports-anomaly-home.md).

@@ -1,4 +1,4 @@
-# ADR-0071: The session-start hook exports ANOMALY_HOME to Bash calls
+# ADR-0119: The session-start hook exports ANOMALY_HOME to Bash calls
 
 Status: Accepted · Date: 2026-12-07 · Owner: VK · Revisit-by: 2027-03-07
 

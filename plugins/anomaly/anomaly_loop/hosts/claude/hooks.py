@@ -117,7 +117,7 @@ def subagent_note() -> dict[str, Any]:
 
 
 def export_home(environ: Any) -> bool:
-    """Append `export ANOMALY_HOME=<option home>` to the file `CLAUDE_ENV_FILE` names (ADR-0071).
+    """Append `export ANOMALY_HOME=<option home>` to the file `CLAUDE_ENV_FILE` names (ADR-0119).
 
     Writes only when the plugin option `home` is set, `ANOMALY_HOME` is not and `CLAUDE_ENV_FILE` is set.
     Returns True when the line was written; a failed write returns False and raises nothing.

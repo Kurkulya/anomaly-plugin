@@ -1,6 +1,6 @@
 # ADR-0073: The nudge hook runs on clear and compact; the backfill line does not
 
-Status: Accepted · Date: 2026-12-07 · Owner: VK · Revisit-by: 2027-03-07 · Partly supersedes ADR-0055 (its text says the session id is injected on `startup|resume`) and ADR-0071 (the `ANOMALY_HOME` export runs on `startup|resume`)
+Status: Accepted · Date: 2026-12-07 · Owner: VK · Revisit-by: 2027-03-07 · Partly supersedes ADR-0055 (its text says the session id is injected on `startup|resume`) and ADR-0119 (the `ANOMALY_HOME` export runs on `startup|resume`)
 
 Decision: the `nudge` hook has its own `SessionStart` group with the matcher `startup|resume|clear|compact`; `measure` and `backfill` stay in a second group on `startup|resume`. On a `clear` or `compact` start the nudge leaves the backfill line out; the export, the session id, the upgrade notice and the weekly line stay.
 Why: a person probe (ticket 04 of the smooth-upgrade unit, 2026-12-07) showed `ANOMALY_HOME` set after a start but empty after `/clear` in a sandboxed Bash call. `/clear` starts a new session with a new `CLAUDE_ENV_FILE`, and the `SessionStart` source `clear` did not match `startup|resume`, so the hook never wrote the export into the new file.
@@ -8,7 +8,7 @@ Revisit: when Claude Code keeps the env file across `/clear`, or gives Bash call
 
 ## Context
 
-The nudge hook did three jobs on `startup|resume`: the `ANOMALY_HOME` export (ADR-0071), the `anomaly session: <id>` context (ADR-0055) and the lines of the weekly nudge. It shared one group with `measure` and `backfill` (`plugins/anomaly/hooks/hooks.json`). The export lives in the env file of one session, so a session that `/clear` replaced lost it.
+The nudge hook did three jobs on `startup|resume`: the `ANOMALY_HOME` export (ADR-0119), the `anomaly session: <id>` context (ADR-0055) and the lines of the weekly nudge. It shared one group with `measure` and `backfill` (`plugins/anomaly/hooks/hooks.json`). The export lives in the env file of one session, so a session that `/clear` replaced lost it.
 
 ## Decision
 

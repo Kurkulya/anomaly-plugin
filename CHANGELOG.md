@@ -671,7 +671,7 @@ Added:
 - The session-start hook exports `ANOMALY_HOME` from the plugin's `home` option, so Bash calls and
   the bare `anomaly` use the same home as the hooks, also after `/clear` and a compact. The
   `env` block workaround from v0.2.0 is no longer needed. See
-  [ADR-0071](docs/adr/0071-session-start-hook-exports-anomaly-home.md) and
+  [ADR-0119](docs/adr/0119-session-start-hook-exports-anomaly-home.md) and
   [ADR-0073](docs/adr/0073-nudge-runs-on-clear-and-compact.md).
 - Session names: each pipeline stage start prints a name such as `<unit> · interview`, and the
   Claude hook sets it as the session title, also for a session started from another one. See

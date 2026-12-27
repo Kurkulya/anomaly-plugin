@@ -401,6 +401,16 @@ class ReviewCloseTest(BundleCase):
         self.assertIn(f'\nReviewed: {self.second}\n', named.read_bytes().decode('utf-8'))
         self.assertEqual(here.read_bytes().decode('utf-8'), TICKET_TEXT)
 
+    def test_for_a_bare_number_from_inside_a_unit_folder_the_lenses_come_from_the_repo_override(self):
+        write_text(self.home / 'repos' / 'demo.md', '---\nreviewers:\n  security: org-sec\n---\n')
+        here = self.unit_ticket()
+        self.repo.write('.git/info/exclude', '.anomaly/\n')
+        with contextlib.chdir(here.parents[1]):
+            code, out, err = self.close_bare()
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual([row.get('lenses') for row in self.jsonl(self.home, 'work-units.jsonl')],
+                         ['security=org-sec'])
+
     def test_a_bare_number_with_no_ticket_file_or_two_names_the_folder_and_writes_nothing(self):
         folder = self.repo.root / '.anomaly' / 'unit'
         for case, names in (('no ticket file', ()), ('two ticket files', ('02-one.md', '02-two.md'))):

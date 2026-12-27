@@ -13,7 +13,7 @@ like NAME=value and camelCase identifiers are fine. The run is opaque when:
 Session ids (UUIDs) and git commit ids (40 or 64 hex characters, or a 7 to 12 character short
 id) are identifiers that are allowed; any other long hex string is opaque. A long run of only
 letters, or only digits, passes.
-TODO(VK, revisit 2026-12-01): decide whether long single-class runs need a rule — see ADR-0003
+That such a run passes is an accepted risk; see ADR-0003.
 The URL, email and credential patterns of the prompt redaction (metrics.py) are reused as they
 are; this module adds the rules a refusal needs.
 

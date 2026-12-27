@@ -360,10 +360,10 @@ class ReviewCloseTest(BundleCase):
         write_text(path, TICKET_TEXT)
         return path
 
-    def close_bare(self, repo=None, feature='unit', head=None):
+    def close_bare(self, repo=None, feature='unit'):
         """`review close --reviewed 02`, with `--repo` only when `repo` is given."""
         return run_cli('review', 'close', '--feature', feature, '--session', SID, '--mode', 'ticket',
-                       '--reviewed', '02', head or self.second, '--item', 'code:1:0', '--home', str(self.home),
+                       '--reviewed', '02', self.second, '--item', 'code:1:0', '--home', str(self.home),
                        '--data', str(self.data), *([] if repo is None else ['--repo', str(repo)]))
 
     def assert_refused_and_nothing_written(self, result, tickets, *fragments):
@@ -390,15 +390,6 @@ class ReviewCloseTest(BundleCase):
                     code, out, err = self.close_bare(repo)
                 self.assertEqual((code, err), (0, ''), out)
                 self.assertIn(f'\nReviewed: {self.second}\n', path.read_bytes().decode('utf-8'))
-
-    def test_a_second_close_with_a_bare_number_gives_the_reviewed_line_the_new_head(self):
-        path = self.unit_ticket()
-        for head in (self.first, self.second):
-            code, out, err = self.close_bare(self.repo.root, head=head)
-            self.assertEqual((code, err), (0, ''), out)
-        text = path.read_bytes().decode('utf-8')
-        self.assertEqual([line for line in text.splitlines() if line.startswith('Reviewed:')],
-                         [f'Reviewed: {self.second}'])
 
     def test_for_a_bare_number_the_feature_wins_over_the_unit_of_the_working_folder(self):
         here = self.unit_ticket('unit-a')

@@ -12,8 +12,9 @@ after `ticket result` wrote it.
 """
 import argparse
 import sys
+from pathlib import Path
 
-from . import cli, constants, gitrepo, lens, paths, ports, privacy, raised, records, worklog
+from . import cli, constants, gitrepo, lens, paths, ports, privacy, progress, raised, records, worklog
 from .ticket import load as load_ticket, metric_counts, resolve_reference
 
 RESULT_OPTIONS = (('--branch', 'branch'), ('--merge', 'merge'), ('--open', 'open'), ('--suites', 'suites'),
@@ -244,14 +245,19 @@ def swapped_lenses(resolution):
 
 
 def reviewed_ticket(args, ticket):
-    """The ticket argument of `ticket reviewed` for the TICKET of `--reviewed`: a bare NN is the one ticket file
-    `NN-*.md` of the unit --feature names, in the main checkout of the repository; any other value as given."""
+    """(ticket argument, `--repo` value) of `ticket reviewed` for the TICKET of `--reviewed`. A bare NN is the one
+    ticket file `NN-*.md` of the unit --feature names, in the main checkout; the repository is the one of --repo,
+    else of the working folder, looked up from `progress.start_folder`, and is the value returned. Any other TICKET
+    is returned with --repo, both as given."""
     if not records.is_ticket_number(ticket):
-        return ticket
+        return ticket, args.repo
     privacy.check_identifier('review close', 'feature', args.feature)
-    repo = gitrepo.repo_for(args.repo)
-    folder = raised.unit_folder(gitrepo.shared_root(repo, repo), args.feature)
-    return str(resolve_reference(folder / ticket))
+    folder = Path(args.repo) if args.repo else Path.cwd()
+    if folder.is_dir():   # a --repo that is no folder goes to repo_for as given, which refuses it
+        folder = progress.start_folder(folder)
+    repo = gitrepo.repo_for(str(folder))
+    unit = raised.unit_folder(gitrepo.shared_root(repo, repo), args.feature)
+    return str(resolve_reference(unit / ticket)), str(repo)
 
 
 def run_review_close(args, environ):
@@ -275,8 +281,9 @@ def run_review_close(args, environ):
     steps = []
     if args.reviewed is not None:
         ticket, head = args.reviewed
-        steps.append(step(args, 'ticket reviewed', ['ticket', 'reviewed'], passed(args, [('--repo', 'repo')]),
-                          [reviewed_ticket(args, ticket), head]))
+        ticket, repo = reviewed_ticket(args, ticket)
+        steps.append(step(args, 'ticket reviewed', ['ticket', 'reviewed'], [] if repo is None else [f'--repo={repo}'],
+                          [ticket, head]))
     steps.append(step(args, 'worklog add', ['worklog', 'add'],
                       [f'--feature={args.feature}', '--stage=review', f'--session={session}',
                        *passed(args, [('--mode', 'mode'), ('--ticket', 'ticket_number')]),

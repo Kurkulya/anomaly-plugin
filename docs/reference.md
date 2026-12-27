@@ -4123,7 +4123,8 @@ the first step (a refusal is one `anomaly:` line with exit 2 and no `stopped at`
 `worklog start` (see [worklog](#worklog)). `--reviewed` of `review close` also takes a bare ticket number
 `NN`: the one `tickets/NN-*.md` file in `.anomaly/<feature>/` of the main checkout of the repository that
 `--repo` names, else the one of the working folder, so it works from a linked worktree too and the unit of
-the working folder is not read. Before any step, so nothing is written, it refuses a `--feature` that is
+the working folder is not read. A folder inside `.anomaly/` counts as the folder that holds `.anomaly/`
+(`progress.start_folder`), and `ticket reviewed` gets the repository found this way as `--repo`. Before any step, so nothing is written, it refuses a `--feature` that is
 not one plain word, a folder outside a repository, and no or two such files (naming the folder and the
 number). `<unit folder>/NN` and a full path reach `ticket reviewed` as given (`reviewed_ticket` in
 [`bundle.py`](../plugins/anomaly/anomaly_loop/bundle.py)). `build close` refuses one model_pick or one model_pick_wide count given alone, and `review close` refuses

@@ -4,7 +4,7 @@ Status: Accepted; partly superseded by ADR-0067 (the round dialog, the question 
 
 Decision: a round asks at most 4 questions (was 8), hard-to-reverse first. After the round's text, one AskUserQuestion dialog asks them, with the pick first as "(Recommended)". Each question is a compact card, and a summary table opens the round. Sentences have at most 20 words. This does not supersede ADR-0052: its labels `What this is about` and `Why I need you` stay.
 Why: the AskUserQuestion dialog takes at most 4 questions, 2 to 4 options each, and labels of at most 5 words. An 8-question round cannot fit one dialog. Long cards hid the pick, and the user could not tell what a question was about.
-Revisit: when a round needs more than 4 questions often, or the dialog limits change.
+Revisit: when the user often asks what a question card means.
 
 ## Context
 
@@ -41,7 +41,7 @@ ADR-0052 made every decision open with what it is about and why the user's call 
 
 ## Revisit
 
-When a round needs more than 4 questions often, or the dialog limits change.
+When the user often asks what a question card means.
 
 ## Sources
 

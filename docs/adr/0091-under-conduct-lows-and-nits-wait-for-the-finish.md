@@ -1,6 +1,6 @@
 # ADR-0091: Under conduct, Lows and Nits wait for the finish, and the finish repeats only for Medium and higher
 
-Status: Accepted; partly supersedes ADR-0066 (a ticket built under conduct no longer fixes its cheap Lows and Nits; a new Medium of the finish's delta round is fixed, not left open) · Date: 2026-12-10 · Owner: VK
+Status: Accepted; partly supersedes ADR-0066 (a ticket built under conduct no longer fixes its cheap Lows and Nits; a new Medium of the finish's delta round is fixed, not left open); partly superseded by ADR-0094 (which open items are held, and how a held line ends) and by ADR-0097 (a Low or Nit whose fix needs no decision is fixed at the ticket) · Date: 2026-12-10 · Owner: VK
 
 Decision: a ticket of a unit with more than one ticket, built under conduct, fixes only Blocker, High and Medium findings. Each Low or Nit whose fix needs no decision becomes a held finding: one line in the unit's `held.md`, written by `anomaly held add`. The finish fixes the held findings once, together with the cumulative review's findings. The finish's fix round and delta round repeat while a round finds a Medium or higher, at most 2 extra rounds; then the `finish_cap` user stop decides. A standalone build, the light path and a one-ticket unit keep ADR-0066's rule.
 Why: 62% of first-round findings are Low or Nit, and 68% of delta rounds raise a new finding, 77% of those Low or Nit. Each ticket paid a second fix round for them. The user also wants a unit to end with nothing open that was not accepted or asked.

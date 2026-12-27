@@ -45,7 +45,7 @@ class SkillFileTest(unittest.TestCase):
     REVIEW_BRIEF = PLUGIN / 'skills' / 'review' / 'BRIEFS.md'
     BUILD_SKILL = PLUGIN / 'skills' / 'build' / 'SKILL.md'
     BUILD_UI_DOC = BUILD_SKILL.parent / 'UI-CHECK.md'
-    BUILD_DOC_NAMES = ('BRIEFS.md', 'TEST-WRITER.md', 'WORKTREE.md', BUILD_UI_DOC.name, 'ROUTES.md', 'LIGHT-PATH.md')   # the build skill's extra docs, each loaded only when used (AC-42)
+    BUILD_DOC_NAMES = ('BRIEFS.md', 'TEST-WRITER.md', 'WORKTREE.md', BUILD_UI_DOC.name, 'ROUTES.md', 'LIGHT-PATH.md', 'MERGE-CLOSE.md')   # the build skill's extra docs, each loaded only when used (AC-42)
     # ADR-0050: one byte budget per actor, the summed size of the files it loads plus 10% headroom; a file loaded by two actors counts in both.
     # Growth past a budget stops the build and asks the user; an approved raise is one edit of the number with a note here.
     # Reset at ticket 06 (ADR-0050, D-2): each budget is its actor's file total plus 10%, floored.
@@ -53,12 +53,12 @@ class SkillFileTest(unittest.TestCase):
     # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571. Raised for the conduct sandbox-route sentence (unit-folder-readonly-in-worktree, ADR-0062): main 166400 -> 167100 (166700 at the fix, 300 B more at its review round 1, 100 B more at its review round 2 for the Merge step 3 conflict clause). Raised for the finish fix round (D-24 Amended, ADR-0062): main 167100 -> 167440, the isolated dispatch of FINISH.md steps 17 and 18, RUNNER.md item 1 and the PARALLEL.md step 2 stop; second round: 167440 -> 167395 (sum 167379), RUNNER.md item 1 says there is no inline fallback; third round: 167395 -> 167470 (sum 167454), the same clause on RUNNER.md item 2. Raised for the interview round layout (adhoc interview-question-layout, ADR-0063): main 167470 -> 168300. Raised for skills/build/BRIEFS.md rules (D-7, D-8, D-9 of the audit-2026-12 unit; D-10, D-11, D-12, ADR-0050): runner 45000 -> 46000, implementer 12307 -> 12707, fix 6886 -> 7186. Raised for the review skill's severity and round rules (finding-records ticket 05, ADR-0050): main 168300 -> 168900, runner 46000 -> 46600; and for the same skill's `--lower` clause in the cumulative-review fix (finding-records): main 168900 -> 168950, runner 46600 -> 46650. Raised for the lens adapter dispatch rules (lens-adapters ticket 03, D-17 Amended, ADR-0050): runner 46650 -> 47950. Raised for the lens adapter brief's security checks and read-only rule (lens-adapters fix round, D-5 Amended, ADR-0050): runner 47950 -> 48250. Raised for build's touched tests under `full verify: at finish` (lighter-build ticket 06, D-29 Amended, ADR-0050): runner 48250 -> 48800. Raised for conduct's `full verify: at finish` input (lighter-build ticket 10, D-29 Amended, ADR-0050): runner 48800 -> 48900. Raised for the second `build verify` CLI line, the one with `--green` (lighter-build fix round, ADR-0088, ADR-0050): runner 48900 -> 48950 (sum 48947). Raised for the held rule under `lows: at finish` (review-economy ticket 04, D-42 Amended, ADR-0091): runner 48950 -> 49950, main 168950 -> 170450. Raised for the finish clause of the delta-round `Open:` sentence (review-economy ticket 05 fix round, D-42 Amended, ADR-0091): runner 49950 -> 50000 (sum 49998). Raised for the size band of slice and the plan reviewer (review-economy ticket 06, D-42 Amended, ADR-0092): main 170450 -> 170800 (sum 170753). Raised for the held close CLI lines and the step-18 actor clause (review-economy fix round 1, A1, D-42 Amended, ADR-0091): main 170800 -> 171000 (sum 170983); second round, the held-line wording of formats.md (held line 1): 171000 -> 171050 (sum 171017). Raised for the `held add` and `held close` CLI lines (open-items-by-kind ticket 01, D-21 Amended, ADR-0094): runner 50000 -> 50035, main 171050 -> 171105 (both equal to the sum). Raised for build's held rule by kind (open-items-by-kind ticket 03, D-21 Amended, ADR-0094): runner 50035 -> 50395 (the sum was 50394), main 171105 -> 171465 (equal to the sum; ui-check stays at 4829, its sum is 4762). Raised for the finish batch question and the `open_items` stop (open-items-by-kind ticket 04, D-21 Amended, ADR-0094): runner 50395 -> 50546, main 171465 -> 173644 (both equal to the sum); fix round 1 (Blocker or High after `finish_cap`, the second question at the end of step 19): main 173644 -> 173849 (equal to the sum); fix round 2 (a fix answer in the second question, step 19): main 173849 -> 174071 (equal to the sum). Raised for conduct's held look differences, the detach log line and the kickoff line (open-items-by-kind ticket 05, D-21 Amended, ADR-0094): main 174071 -> 174517 (equal to the sum); fix round 1 (the finish look difference line, WAVES.md step 6): main 174517 -> 174700 (equal to the sum); fix round 2 (the `held close` of that line): main 174700 -> 174865 (equal to the sum). Raised for the docs of kinds, endings and both MR body sections (open-items-by-kind ticket 06, D-21 Amended, ADR-0094): main 174865 -> 175279 (equal to the sum). Raised for the open-items-by-kind finish fixes, D-21 Amended, ADR-0094: main 175279 -> 175504, runner 50546 -> 50563 (both equal to the sum). Raised for check 10, the `Edge:` prefix and the reader rules (spec-edge-table ticket 01, D-16 Amended, ADR-0096): main 175504 -> 176653, runner 50563 -> 50676, implementer 12707 -> 12765 (each equal to the sum); fix round 1 (the TEST-WRITER.md edge bullet, the `specify` ending in boundaries.md): main 176653 -> 176722, runner 50676 -> 50712, implementer 12765 -> 12801 (each equal to the sum). Raised for the evidence lines, the tracker-id lines and the go-ahead line of skills/build/BRIEFS.md, skills/build/TEST-WRITER.md and the implement, test-writer and fix agents (brief-evidence-lines, ADR-0050, ADR-0095): main 176722 -> 177584, runner 50712 -> 51574, implementer 12801 -> 13745, fix 7186 -> 7857 (each equal to the sum); cumulative review round (the scoped go-ahead and limit lines, the test-writer break line, ADR-0050): main 177584 -> 177682, runner 51574 -> 51672, implementer 13745 -> 14111, fix 7857 -> 8022 (each equal to the sum). Raised for the known items and stale-doc lines of every reviewer (review-known-items, ADR-0050, ADR-0095): main 177682 -> 177861, runner 51672 -> 51800 (each equal to the sum). Raised for the held.md path on the review caller line (review-known-items, ADR-0050, ADR-0095): main 177861 -> 177921, runner 51800 -> 51860 (each equal to the sum). Raised for the `Reuse:` line of slice, formats.md and the tickets-mode plan reviewer (ticket-reuse-line, ADR-0050, ADR-0095): main 177921 -> 178413 (equal to the sum); reviewer stays 47902 (sum 47479). Cumulative review round (the comma-separated entries clause of the formats.md `Reuse:` note, ADR-0050): main 178413 -> 178442 (equal to the sum). Raised for the findings.md record and the brief line of earlier fixed findings (unit-lessons, ADR-0050, ADR-0098): main 178442 -> 179887, runner 51860 -> 52706, implementer 14111 -> 14547, fix 8022 -> 8232 (each equal to the sum); at the merge with ticket-reuse-line, the formats.md `findings.md` section on top of its `Reuse:` note: reviewer 47902 -> 48107 (equal to the sum). Raised for the `finding_text` setup sentence (finding-causes ticket 01, ADR-0050): main 179887 -> 180010 (equal to the sum). Raised for the new agents/label.md (finding-causes ticket 08, ADR-0050): helpers 8385 -> 9606 (old budget plus label.md's 1221 B; the sum is 8874). Raised for the raised label files section of formats.md (finding-causes ticket 12, ADR-0050): main 180010 -> 181261, reviewer 48107 -> 49358 (each equal to the sum). Raised for the pending move and hand-apply rules of the raised label files section (finding-causes fix round 2, ADR-0050): main 181261 -> 181262, reviewer 49358 -> 49359 (each equal to the sum). Raised for the references.md shape and its readers (reference-sources ticket 01, ADR-0050, ADR-0101): main 181262 -> 182857, runner 52706 -> 53073, reviewer 49359 -> 50199, implementer 14547 -> 14837, fix 8232 -> 8522 (each equal to the sum). Raised for the reference_source step of the interview skill (reference-sources ticket 03, ADR-0050, ADR-0101): main 182857 -> 183602 (sum 183597 after its review fixes). Raised for the source profile read rule of the interview skill (reference-sources ticket 04, ADR-0050, ADR-0102): main 183602 -> 183711 (equal to the sum). Raised for the step order wording of the interview skill (reference-sources finish fix round, ADR-0050): main 183711 -> 183736 (equal to the sum). Raised for the rule on what counts as a yes to start a session and its no path (ADR-0050, ADR-0108): main 183736 -> 184020 (equal to the sum). Raised for the cause names with their meanings and the new line ending of the four reviewer agents (neutral-findings ticket 05, ADR-0050, ADR-0107): reviewer 50199 -> 54463 (sum 54451). Raised for the setup sentence on what is saved by default (neutral-findings ticket 06, ADR-0050, ADR-0106): main 184020 -> 184132 (equal to the sum). Raised for blockers with a reason and shared formats (parallel-tickets ticket 01, ADR-0050): main 184132 -> 186132, runner 53073 -> 53773, reviewer 54463 -> 55163. Lowered when the wave text went (parallel-tickets, ADR-0050): main 186132 -> 186047 (the sum is 185749; the budget stands above the sum to leave room for the setup text of a later change of this unit). Raised for the parallel-tickets finish fixes: the behaviour UI check at the merge turn, the failed-tries reset, the gate exit 1 stop, the tip merge before an inline build, the file names and fix commit of a round, and the conflict line in formats.md (ADR-0050): main 186047 -> 187244, runner 53773 -> 54163 (each equal to the sum). Raised for the new skills/roadmap/SKILL.md (scope-layer, ADR-0050): main 187244 -> 189948 (equal to the sum). Raised for exit 6 of the `ci` commands in build, conduct and ship (ADR-0050): main 189948 -> 190199, runner 54163 -> 54250 (each equal to the sum). Raised for the first reply of the interview skill, which holds round 1 (interview-first-reply, ADR-0050): main 190199 -> 190545 (equal to the sum). Raised for the blocked MR commands of ship (ADR-0050): main 190545 -> 191445 (sum 191404). Raised for the unstated-results check of the tickets-mode plan reviewer (ADR-0050): main 191445 -> 191735, reviewer 55163 -> 55407 (each equal to the sum). Raised for the line-number rule of the plan reviewer (ADR-0050): reviewer 55407 -> 55549 (equal to the sum).
     ACTOR_BUDGETS = {
         'main': {'budget': 191735, 'files': [PLUGIN / name for name in (
-            'skills/architecture/SKILL.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/LIGHT-PATH.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
+            'skills/architecture/SKILL.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/LIGHT-PATH.md', 'skills/build/MERGE-CLOSE.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
             'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/conduct/SKILL.md', 'skills/conduct/DOCS-PASS.md', 'skills/conduct/FINISH.md', 'skills/conduct/KICKOFF.md',
             'skills/conduct/RUNS.md', 'skills/conduct/RUNNER.md', 'skills/conduct/LOOK.md', 'skills/decide/SKILL.md', 'skills/diagnose/SKILL.md',
             'skills/explore/SKILL.md', 'skills/interview/SKILL.md', 'skills/research/SKILL.md', 'skills/review/SKILL.md',
-            'skills/review/AMENDED.md', 'skills/review/BRIEFS.md', 'skills/review/delta-rounds.md', 'skills/review/plan-spec.md', 'skills/review/plan-tickets.md',
-            'skills/review/READ-FAILS.md', 'skills/review/rules-mode.md', 'skills/roadmap/SKILL.md', 'skills/setup/SKILL.md', 'skills/ship/SKILL.md', 'skills/ship/DOCS-GATE.md', 'skills/slice/SKILL.md', 'skills/slice/KINDS.md',
+            'skills/review/AMENDED.md', 'skills/review/BRIEFS.md', 'skills/review/delta-rounds.md', 'skills/review/plan-spec.md',
+            'skills/review/READ-FAILS.md', 'skills/roadmap/SKILL.md', 'skills/setup/SKILL.md', 'skills/ship/SKILL.md', 'skills/ship/DOCS-GATE.md', 'skills/slice/SKILL.md', 'skills/slice/KINDS.md',
             'skills/specify/SKILL.md', 'skills/specify/ADR-DRAFT.md', 'skills/tests/SKILL.md', 'docs/boundaries.md', 'docs/formats.md')]},
         'runner': {'budget': 54250, 'files': [PLUGIN / name for name in (
             'agents/runner.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
@@ -591,11 +591,11 @@ class SkillFileTest(unittest.TestCase):
 
     def test_build_gives_a_look_ticket_its_ui_check_at_its_merge_turn_and_names_no_wave(self):
         """ROUTES.md or build's SKILL.md puts the check after the tip merge and before the ticket's own merge."""
-        texts = [self.BUILD_ROUTES.read_text(encoding='utf-8'), self.BUILD_SKILL.read_text(encoding='utf-8')]
+        texts = [self.BUILD_ROUTES.read_text(encoding='utf-8'), self.BUILD_SKILL.read_text(encoding='utf-8'), merge_close_text(self)]
         assert_one_sentence(self, rule_sentences('\n\n'.join(texts).replace('`', '')), LOOK_AT_THE_MERGE_TURN,
                             'no build rule puts the UI check of a look ticket at its merge turn, on its branch, after the tip merge '
                             'and before its own merge', re.IGNORECASE)
-        for name, text in zip(('ROUTES.md', 'SKILL.md'), texts):
+        for name, text in zip(('ROUTES.md', 'SKILL.md', 'MERGE-CLOSE.md'), texts):
             with self.subTest(file=name):
                 self.assertNotRegex(text, r'(?i)\bwave\b')
 
@@ -2304,8 +2304,8 @@ class MeasureSkillTest(unittest.TestCase):
 class ModelPickSkillTest(unittest.TestCase):
     """Model-roles ticket 07 (AC-17, AC-18, with their Amended lines): the skill text that adds the `model_pick`
     tally at each `implement` ticket's close and moves the session sum behind the session's last close. By key
-    tokens, so the wording stays free. The build SKILL.md size is in the main window's and the runner's actor budget, not checked here."""
-    BUILD = PLUGIN / 'skills' / 'build' / 'SKILL.md'
+    tokens, so the wording stays free. The MERGE-CLOSE.md size is in the main window's actor budget, not checked here."""
+    BUILD = PLUGIN / 'skills' / 'build' / 'MERGE-CLOSE.md'
     REVIEW = PLUGIN / 'skills' / 'review' / 'SKILL.md'
     OBSERVE = PLUGIN / 'skills' / 'observe' / 'SKILL.md'
 
@@ -2374,6 +2374,20 @@ def assert_one_sentence(case, sentences, patterns, message, flags=0):
 def assert_one_sentence_of_text(case, text, patterns, message):
     """assert_one_sentence over the rule_sentences of `text` with its backticks removed, ignoring case."""
     assert_one_sentence(case, rule_sentences(text.replace('`', '')), patterns, message, re.IGNORECASE)
+
+
+def merge_close_text(case):
+    """The text of build's side file for the merge and close steps (ADR-0117); fails `case` while it is missing."""
+    path = PLUGIN / 'skills' / 'build' / 'MERGE-CLOSE.md'
+    case.assertTrue(path.is_file(), f'{path.relative_to(PLUGIN).as_posix()} is missing')
+    return path.read_text(encoding='utf-8')
+
+
+def build_step_three(case, text):
+    """The line of Merge step 3 in the build SKILL.md `text`; fails `case` unless there is exactly one."""
+    lines = [line for line in text.splitlines() if line.startswith('3. On a conflict')]
+    case.assertEqual(len(lines), 1, 'skills/build/SKILL.md has no single Merge step 3 under the number 3')
+    return lines[0]
 
 
 def assert_explains_before_a_decision(case, text):
@@ -2966,7 +2980,8 @@ class ParallelRunnersTest(unittest.TestCase):
                             'build has no "stop before Merge" sentence that runs Start to verify and the CI check', re.IGNORECASE)
         assert_one_sentence(self, sentences, [r'\btip\b', r'\bhands? (?:it )?back\b', self.NO_MERGE],
                             'build has no sentence that hands back the branch tip without merging', re.IGNORECASE)
-        self.assertEqual([s for s in sentences if re.search(self.STOP, s, re.IGNORECASE) and re.search(r'(?i)\bwave\b', s)], [],
+        both = sentences + rule_sentences(merge_close_text(self).replace('`', ''))
+        self.assertEqual([s for s in both if re.search(self.STOP, s, re.IGNORECASE) and re.search(r'(?i)\bwave\b', s)], [],
                          'build still ties "stop before Merge" to a wave')
         assert_one_sentence(self, sentences, [re.escape(self.STOP), r'CI check that would stop is reported with the tip',
                                               r'does not stop the hand-back', r'run the CI check on the current integration tip'],
@@ -3094,7 +3109,7 @@ class BuildStopsTest(unittest.TestCase):
         an unmet `look` or `measure` criterion (ROUTES.md), the verify again is the touched tests, not `command verify`."""
         text = self.BUILD.read_text(encoding='utf-8')
         verify = text.split('**Verify**', 1)[1].split('**CI check**', 1)[0]
-        merge = text.split('**Merge**', 1)[1].split('**Close**', 1)[0]
+        merge = build_step_three(self, text)
         routes = (PLUGIN / 'skills' / 'build' / 'ROUTES.md').read_text(encoding='utf-8')
         not_full = r'\b(?:no|not|never|instead of|without)\b[^.;]*command verify'
         with self.subTest(rule='AC-11: after the fix of a real failure'):
@@ -3116,7 +3131,7 @@ class BuildStopsTest(unittest.TestCase):
                                     'touched tests only, and no start or more than 10 minutes counts as red')
 
     def merge_step(self):
-        return self.BUILD.read_text(encoding='utf-8').split('**Merge**', 1)[1].split('**Close**', 1)[0]
+        return build_step_three(self, self.BUILD.read_text(encoding='utf-8'))
 
     def test_a_standalone_build_runs_command_verify_after_the_tip_merge_and_before_build_verify(self):
         assert_one_sentence_of_text(self, self.merge_step(),
@@ -3149,7 +3164,9 @@ class BuildStopsTest(unittest.TestCase):
 
     def test_close_passes_suites_zero_under_the_input(self):
         """Lighter-build ticket 06, AC-12, D-23: a ticket closed under the input gets `full suites 0` in its Metrics line."""
-        close = self.BUILD.read_text(encoding='utf-8').split('**Close**', 1)[1].split('## Commits', 1)[0]
+        text = merge_close_text(self)
+        self.assertIn('\n**Close**', text, 'MERGE-CLOSE.md has no Close section')
+        close = text.split('\n**Close**', 1)[1]
         assert_one_sentence_of_text(self, close, [self.FULL_VERIFY_INPUT, re.escape('--suites 0')],
                                     'Close: no one sentence passes `--suites 0` under `full verify: at finish`')
 
@@ -3553,6 +3570,7 @@ class SkillsCallBundlesTest(unittest.TestCase):
     it moves (docs cite test_cli.py by line). Key words in one rule sentence each, through `rule_sentences`; CLI-block lines are read as lines."""
     SKILLS = PLUGIN / 'skills'
     BUILD = SKILLS / 'build' / 'SKILL.md'
+    MERGE_CLOSE = SKILLS / 'build' / 'MERGE-CLOSE.md'
     REVIEW = SKILLS / 'review' / 'SKILL.md'
     CONDUCT = SKILLS / 'conduct' / 'SKILL.md'
     RUNNER_DOC = SKILLS / 'conduct' / 'RUNNER.md'
@@ -3582,11 +3600,14 @@ class SkillsCallBundlesTest(unittest.TestCase):
         `ticket set-status`, `seams prune`, `seams add`, `ticket red` and `check pre-merge` stay as lines of their own."""
         self.assert_lines(self.BUILD, 'build start', ['--feature'])
         self.assert_lines(self.BUILD, 'build verify', ['--integration'])
-        self.assert_lines(self.BUILD, 'build close', ['--feature', '--session', '--branch'])
-        for command in ('ticket set-status', 'seams prune', 'seams add', 'ticket red', 'check pre-merge'):
+        self.assert_lines(self.MERGE_CLOSE, 'build close', ['--feature', '--session', '--branch'])
+        for command in ('ticket set-status', 'ticket red', 'check pre-merge'):
             self.assertTrue(self.cli_lines(self.BUILD, command), f'build lost its `{command}` CLI line')
+        for command in ('seams prune', 'seams add'):
+            self.assertTrue(self.cli_lines(self.MERGE_CLOSE, command), f'build lost its `{command}` CLI line')
         for command in ('worklog start', 'ticket gate', 'ticket verified', 'ticket result', 'lens tally add', 'worklog add'):
-            self.assertEqual(self.cli_lines(self.BUILD, command), [], f'build still has a `{command}` CLI line the bundles replace')
+            self.assertEqual(self.cli_lines(self.BUILD, command) + self.cli_lines(self.MERGE_CLOSE, command), [],
+                             f'build still has a `{command}` CLI line the bundles replace')
 
     def test_the_build_steps_name_each_bundle_and_the_single_call_that_follows_build_start(self):
         """AC-8, D-40, by key tokens in one sentence each: Start calls `build start`, Verify `build verify`, Close `build close`; a
@@ -3594,7 +3615,7 @@ class SkillsCallBundlesTest(unittest.TestCase):
         sentences = self.prose(self.BUILD)
         assert_one_sentence(self, sentences, [r'\bbuild start\b'], 'no sentence of build SKILL.md calls `build start`')
         assert_one_sentence(self, sentences, [r'\bbuild verify\b'], 'no sentence of build SKILL.md calls `build verify`')
-        assert_one_sentence(self, sentences, [r'\bbuild close\b'], 'no sentence of build SKILL.md calls `build close`')
+        assert_one_sentence(self, self.prose(self.MERGE_CLOSE), [r'\bbuild close\b'], 'no sentence of build MERGE-CLOSE.md calls `build close`')
         assert_one_sentence(self, sentences, [r'\bticket set-status\b', r'\bin-progress\b'],
                             'no sentence of build SKILL.md calls `ticket set-status` with in-progress')
 
@@ -3642,8 +3663,9 @@ class SkillsCallBundlesTest(unittest.TestCase):
         conduct shows it (as `<unit folder>/NN` or `<unit>/NN`, its name for the folder) on its `ticket` lines."""
         assert_one_sentence(self, self.prose(self.BUILD), [re.escape('<unit folder>/NN')],
                             'no sentence of build SKILL.md names the `<unit folder>/NN` ticket form')
-        for command in ('build start', 'build verify', 'build close', 'ticket set-status', 'ticket red', 'check pre-merge'):
+        for command in ('build start', 'build verify', 'ticket set-status', 'ticket red', 'check pre-merge'):
             self.assert_lines(self.BUILD, command, ['<unit folder>/NN'])
+        self.assert_lines(self.MERGE_CLOSE, 'build close', ['<unit folder>/NN'])
         for command in ('ticket show', 'ticket gate', 'ticket amend', 'ticket open'):
             lines = self.cli_lines(self.CONDUCT, command)
             self.assertTrue(lines, f'conduct has no `{command}` CLI line')
@@ -3721,7 +3743,9 @@ class FreshFixerRoutingTest(unittest.TestCase):
                             'no Verify sentence holds a flake with held add, kind ask, lens verify, severity Low, under asks: at finish')
         self.assertEqual([s for s in rule_sentences(verify) if re.search(r'(?i)\bflake\b[^.;]{0,30}--open', s)], [],
                          'a Verify sentence still sends a flake to --open')
-        close = text.split('\n**Close**', 1)[1].split('\n## ', 1)[0]
+        side = merge_close_text(self).replace('`', '')
+        self.assertIn('\n**Close**', side, 'MERGE-CLOSE.md has no Close section')
+        close = side.split('\n**Close**', 1)[1].split('\n## ', 1)[0]
         assert_one_sentence(self, rule_sentences(close),
                             [r'(?i)asks: at finish', r'--open', r'\bnone\b'],
                             'no Close sentence says --open is none under asks: at finish')
@@ -3752,15 +3776,13 @@ class FreshFixerRoutingTest(unittest.TestCase):
 class BundleStoppedAfterAWriteTest(unittest.TestCase):
     """Time-levers-ab D-36 Amended 2026-10-26 (cumulative review): a `build close` or `review close` that stopped after a step
     that writes is not run again; the skill stops and asks. Key words in one rule sentence, through `rule_sentences`."""
-    BUILD = PLUGIN / 'skills' / 'build' / 'SKILL.md'
-
     def test_build_close_step_stops_and_asks_and_never_runs_a_stopped_bundle_again(self):
-        text = self.BUILD.read_text(encoding='utf-8').replace('`', '')
-        self.assertIn('\n**Close**', text, 'build SKILL.md has no Close step')
+        text = merge_close_text(self).replace('`', '')
+        self.assertIn('\n**Close**', text, 'build MERGE-CLOSE.md has no Close step')
         close = text.split('\n**Close**', 1)[1].split('\n## ', 1)[0]
         assert_one_sentence(self, rule_sentences(close), [r'\bbuild close that stopped\b', r'(?i)\bwrites?\b', r'(?i)\bstop and ask\b',
                                                           r'(?i)\bnever (?:re-?run|run again)\b'],
-                            'no Close sentence of build SKILL.md stops and asks, never running again a build close stopped after a step that writes')
+                            'no Close sentence of build MERGE-CLOSE.md stops and asks, never running again a build close stopped after a step that writes')
 
     def test_review_close_step_stops_and_asks_and_never_runs_a_stopped_bundle_again(self):
         text = (PLUGIN / 'skills' / 'review' / 'SKILL.md').read_text(encoding='utf-8').replace('`', '')
@@ -3814,7 +3836,7 @@ class RuleSentencePinsTest(unittest.TestCase):
                  'no LIGHT-PATH.md sentence makes high_cap and last_ticket ask on the light path')
 
     def test_build_close_answers_last_ticket_from_frontier_and_sums_only_for_the_last_review(self):
-        sentences = self.sentences('skills/build/SKILL.md')
+        sentences = self.sentences('skills/build/MERGE-CLOSE.md')
         self.one(sentences, [r'last ticket', r'\bsession\b', r'last_ticket', r'frontier', r'startable', r'exit 1'],
                  'no build sentence answers last_ticket from the startable tickets of frontier')
         self.one(sentences, [r'log add', r'auto: last_ticket'], 'no build sentence logs auto: last_ticket')
@@ -3932,7 +3954,7 @@ class RuleSentencePinsTest(unittest.TestCase):
 
     def test_the_old_input_name_is_gone_and_the_new_one_stands_at_each_place_that_held_it(self):
         """lows-at-ticket, review-known-items: each file that held the build input now holds `asks: at finish` as often as the finished text needs
-        (the Review step holds it three times, the Verify and Close steps three times, `delta-rounds.md` twice) and none holds the old name."""
+        (SKILL.md five times in its Review and Verify steps, MERGE-CLOSE.md once in Close, `delta-rounds.md` twice) and none holds the old name."""
         old = 'lows' + ': at finish'
         conduct_docs = [PLUGIN / 'skills' / 'conduct' / name for name in ('SKILL.md', 'RUNS.md')]
         self.assertEqual([path.name for path in conduct_docs if not path.is_file()], [], 'missing files')
@@ -3940,12 +3962,13 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.assertEqual(sum(text.count(old) for text in texts), 0, 'a conduct doc still holds the old input name')
         self.assertGreaterEqual(sum(text.count('asks: at finish') for text in texts), 2,   # the dispatch and the merge-step call
                                 'SKILL.md and RUNS.md do not hold asks: at finish twice')
-        wanted = {'skills/build/SKILL.md': 6, 'skills/review/delta-rounds.md': 2,
+        wanted = {'skills/build/SKILL.md': 5, 'skills/build/MERGE-CLOSE.md': 1, 'skills/review/delta-rounds.md': 2,
                   'skills/conduct/RUNNER.md': 2, 'agents/runner.md': 2}
         paths = {name: PLUGIN / name for name in wanted}
         paths['docs/reference.md'] = PLUGIN.parent.parent / 'docs' / 'reference.md'
         wanted['docs/reference.md'] = 2
         for name, path in paths.items():
+            self.assertTrue(path.is_file(), f'{name} is missing')
             text = path.read_text(encoding='utf-8').replace('`', '')
             self.assertEqual(text.count(old), 0, f'{name} still holds the old input name')
             self.assertEqual(text.count('asks: at finish'), wanted[name], f'{name} does not hold asks: at finish {wanted[name]} times')
@@ -4715,8 +4738,9 @@ class SkillAndAgentNeutralityTest(unittest.TestCase):
         """AC-13, D-5, Amended 2026-11-30: core orchestration files read plain `ports` (not `ports --for`) and gate
         `runner` dispatch on `nested_subagents` (inline fallback when false) and warm resume on `subagent_resume`
         (fresh-agent/inline fallback when false)."""
-        for part in ('skills/conduct/SKILL.md', 'skills/build/SKILL.md', 'skills/review/SKILL.md'):
+        for part in ('skills/conduct/SKILL.md', 'skills/build/SKILL.md', 'skills/build/MERGE-CLOSE.md', 'skills/review/SKILL.md'):
             with self.subTest(plain_ports=part):
+                self.assertTrue((PLUGIN / part).is_file(), f'{part} is missing')
                 self.assertNotRegex(self.body_of(PLUGIN / part), r'\bports\s+--for\b',
                                     f'{part} uses `ports --for`, which omits `host` lines')
 
@@ -5245,6 +5269,57 @@ class BacklogTriageSkillTest(unittest.TestCase):
         assert_one_sentence(self, rule,
                             [rf'\b{constants.STALE_DAYS}\b', rf'\b{constants.STALE_REPEATED_DAYS}\b'],
                             'calibrate SKILL.md: the stale rule does not name both ages')
+
+
+class MergeCloseSideFileTest(unittest.TestCase):
+    """ADR-0117: build's merge and close steps sit in a side file that only the main window loads, and no side file is on no
+    actor's list."""
+    BUILD = PLUGIN / 'skills' / 'build' / 'SKILL.md'
+    SIDE = 'skills/build/MERGE-CLOSE.md'
+    LINK = ('Read [MERGE-CLOSE.md](MERGE-CLOSE.md) before Merge step 1 or Close, also when a resume skips to Close; '
+            'with "stop before Merge", do not read it.')
+    MOVED = (*(f'{constants.CLI_COMMAND} {command} ' for command in ('seams prune', 'seams add', 'build close', 'lens tally sum', 'observe apply')),
+             '1. Run `check pre-merge`.', '2. Run `git merge --no-ff ', '4. If a lockfile changed', '5. Run `git branch -d ',
+             '**Close**', '1. Run `seams prune`.', '2. Run `seams add` ', '3. Run `ticket result` ', '4. Add `lens tally add ',
+             '5. Run `build close`', '6. After the close,', 'Only these ticket lines and `seams.md` change.')
+    UNLISTED_ON_PURPOSE = ('skills/research/BRIEF-TEMPLATE.md',)
+
+    def test_each_merge_and_close_step_and_cli_line_is_once_in_the_side_file_and_not_in_skill_md(self):
+        side = merge_close_text(self).splitlines()
+        skill = self.BUILD.read_text(encoding='utf-8').splitlines()
+        for opening in self.MOVED:
+            with self.subTest(line=opening):
+                self.assertEqual(sum(line.startswith(opening) for line in side), 1, f'{self.SIDE} does not hold this line once')
+                self.assertEqual([line for line in skill if line.startswith(opening)], [], 'skills/build/SKILL.md still holds this line')
+        self.assertEqual([line for line in side if line.startswith('3. On a conflict')], [], f'{self.SIDE} holds Merge step 3')
+
+    def test_skill_md_keeps_merge_step_3_and_one_line_before_it_links_the_side_file(self):
+        text = self.BUILD.read_text(encoding='utf-8')
+        lines = text.splitlines()
+        step = build_step_three(self, text)
+        links = [number for number, line in enumerate(lines) if self.LINK in line]
+        self.assertEqual(len(links), 1, 'skills/build/SKILL.md has no single line that says when to read MERGE-CLOSE.md')
+        self.assertLess(links[0], lines.index(step), 'the MERGE-CLOSE.md line is not at the Merge heading, before step 3')
+        self.assertNotIn('**Close**', lines[links[0]])
+
+    def test_the_side_file_is_on_the_main_list_only_and_the_two_review_files_are_on_the_reviewer_list_only(self):
+        merge_close_text(self)
+        listed = {actor: {path.relative_to(PLUGIN).as_posix() for path in entry['files']}
+                  for actor, entry in SkillFileTest.ACTOR_BUDGETS.items()}
+        self.assertIn(self.SIDE, listed['main'])
+        self.assertNotIn(self.SIDE, listed['runner'])
+        for name in ('skills/review/rules-mode.md', 'skills/review/plan-tickets.md'):
+            with self.subTest(file=name):
+                self.assertNotIn(name, listed['main'])
+                self.assertIn(name, listed['reviewer'])
+
+    def test_every_md_file_directly_in_a_pipeline_skill_folder_is_on_some_actors_list_or_a_named_exception(self):
+        listed = {path.relative_to(PLUGIN).as_posix() for entry in SkillFileTest.ACTOR_BUDGETS.values() for path in entry['files']}
+        found = [path.relative_to(PLUGIN).as_posix() for path in sorted((PLUGIN / 'skills').glob('*/*.md'))
+                 if path.parent.name not in constants.LOOP_SKILLS]
+        self.assertIn(self.SIDE, found, f'{self.SIDE} is missing')
+        unlisted = [name for name in found if name not in listed and name not in self.UNLISTED_ON_PURPOSE]
+        self.assertEqual(unlisted, [], f'on no actor list, add each to SkillFileTest.ACTOR_BUDGETS: {unlisted}')
 
 
 if __name__ == '__main__':

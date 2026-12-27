@@ -728,20 +728,20 @@ class FenceCardHandoffTest(unittest.TestCase):
 
     def test_build_and_review_hold_no_deferred_to_backfill_rule(self):
         """AC-20, D-9 (calm-writes ticket 05): the old deferral rule is gone from both skills."""
-        for name in ('skills/build/SKILL.md', 'skills/review/SKILL.md'):
+        for name in ('skills/build/SKILL.md', 'skills/build/MERGE-CLOSE.md', 'skills/review/SKILL.md'):
             with self.subTest(name=name):
                 self.assertNotIn('record deferred to backfill', ' '.join(self.sentences(name)))
 
     def test_each_skill_and_brief_says_a_saved_later_line_is_no_failure_and_the_command_is_never_run_again_outside_the_sandbox(self):
         """AC-20, D-9: one block of each of the four files."""
-        for name in ('skills/build/SKILL.md', 'skills/review/SKILL.md', 'skills/build/BRIEFS.md', 'skills/review/BRIEFS.md'):
+        for name in ('skills/build/MERGE-CLOSE.md', 'skills/review/SKILL.md', 'skills/build/BRIEFS.md', 'skills/review/BRIEFS.md'):
             with self.subTest(name=name):
                 self.assert_sentence(name, (r'saved later:', r'no failure', r'never run again', r'outside the sandbox'),
                                      'no block with saved later:, no failure, never run again and outside the sandbox')
 
     def test_the_block_that_runs_lens_tally_sum_runs_no_observe_apply_after_a_saved_later_lens_sum_line(self):
         """AC-23, D-18: build step 6 and review step 10."""
-        for name in ('skills/build/SKILL.md', 'skills/review/SKILL.md'):
+        for name in ('skills/build/MERGE-CLOSE.md', 'skills/review/SKILL.md'):
             with self.subTest(name=name):
                 self.assert_sentence(name, (r'lens tally sum', r'observe apply is not run after a saved later: lens sum line'),
                                      'no block with lens tally sum and observe apply is not run after a saved later: lens sum line')
@@ -753,7 +753,7 @@ class FenceCardHandoffTest(unittest.TestCase):
                              'no block with home is read-only, no failure and do not run it again')
 
     def test_build_and_review_stop_and_ask_for_any_other_close_failure(self):
-        for name in ('skills/build/SKILL.md', 'skills/review/SKILL.md'):
+        for name in ('skills/build/MERGE-CLOSE.md', 'skills/review/SKILL.md'):
             with self.subTest(name=name):
                 self.assert_sentence(name, (r'any other close failure', r'stop and ask'),
                                      'no sentence with any other close failure and stop and ask')

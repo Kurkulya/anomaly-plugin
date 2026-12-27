@@ -1,6 +1,6 @@
 # ADR-0047: A lever under the A/B floor merges on a direct measure and a calendar guard
 
-Status: Proposed; extends ADR-0040 and ADR-0043, replaces neither · Date: 2026-10-26 · Owner: VK · Revisit-by: 2027-01-26
+Status: Proposed; extends ADR-0040 and ADR-0043, replaces neither; one exception in ADR-0117 (the merge and close side file) · Date: 2026-10-26 · Owner: VK · Revisit-by: 2027-01-26
 
 Decision: a lever whose effect is under the A/B replay's 15% floor is a measured lever: it is judged by a direct measure declared before the merge and by an ADR-0002 calendar guard that calibrate declares after it. Two levers of roadmap unit U2 are measured levers: the bundled build and review commands, and the combined review for a small behaviour diff. For this unit this reopens the rule that its levers merge only on an A/B `pass`.
 Why: in the replay the main window takes about 3 of 17-19 minutes per run, so a lever that cuts CLI calls cannot move elapsed time by 15%; two A/Bs failed on time while every lever fired.

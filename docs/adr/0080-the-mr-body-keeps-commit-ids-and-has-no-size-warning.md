@@ -1,6 +1,6 @@
 # ADR-0080: The MR body keeps commit ids and has no size warning
 
-Status: Proposed; partly supersedes ADR-0028 (the words "cleaned of commit ids as every fact is" of its Reader line) · Date: 2026-12-08 · Owner: VK · Revisit-by: 2027-03-08
+Status: Accepted; partly supersedes ADR-0028 (the words "cleaned of commit ids as every fact is" of its Reader line) · Date: 2026-12-08 · Owner: VK · Revisit-by: 2027-03-08
 
 Decision: `mr body` keeps a commit id that a fact holds, in every text it cleans, and prints no warning for a long body. It still drops an attribution line, turns `|` into `/` and folds a fact to one line.
 Why: removing an id left the words around it broken ("merged in at ;", "(merge )"), and no reason for the removal was ever recorded. The size warning asked the caller to shorten a body that the ship skill may not edit, so no one could act on it.

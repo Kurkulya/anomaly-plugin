@@ -1,6 +1,6 @@
 # ADR-0103: The roadmap is flat rows in one table file, checked by one read command
 
-Status: Proposed; replaces none; keeps ADR-0011 (a work unit is a flat folder under `.anomaly/`) · Date: 2026-12-19, cut to a smaller scope 2026-12-22 · Owner: VK · Revisit-by: 2027-03-19
+Status: Accepted; replaces none; keeps ADR-0011 (a work unit is a flat folder under `.anomaly/`) · Date: 2026-12-19, cut to a smaller scope 2026-12-22 · Owner: VK · Revisit-by: 2027-03-19
 
 Decision: work bigger than one work unit is tracked as roadmap rows in one markdown table file per repo, `.anomaly/roadmap.md`. One command, `anomaly roadmap check`, reads it: it reports problems and warnings and lists the rows that can start, or with `--graph` prints a diagram of the linked open rows. One skill, `roadmap`, works with the file. There is no parent link, no tree, no `frontier` or `set` command and no row as an owner.
 

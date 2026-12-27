@@ -1,6 +1,6 @@
 # ADR-0056: Outward steps stop for the user by default
 
-Status: Proposed · Date: 2026-12-01 · Owner: VK · Revisit-by: 2027-03-01
+Status: Accepted · Date: 2026-12-01 · Owner: VK · Revisit-by: 2027-03-01
 
 Decision: a new user stop `outward_confirm`, default `ask`, guards every outward step. Before the first push of a unit, conduct and ship show the branch name and the commit subjects and wait for a yes; later pushes of the same unit do not stop. Before `mr put` and before `mr ready`, ship shows the exact MR title and body and waits for a yes. `outward_confirm: auto` skips all three stops.
 Why: many teams require that a person sees the exact text before anything is posted on their behalf. Without the stop, conduct and pilot cannot be used under such a rule. The existing user-stop mechanism (ADR-0035) gives validation, `ports` output and an off switch for free.

@@ -1,6 +1,6 @@
 # ADR-0098: The findings fixed at a ticket are recorded in `findings.md`, and later briefs of the unit carry them
 
-Status: Proposed; a findings lever of ADR-0095; replaces none · Date: 2026-12-18 · Owner: VK · Revisit-by: 2027-03-17
+Status: Accepted; a findings lever of ADR-0095; replaces none · Date: 2026-12-18 · Owner: VK · Revisit-by: 2027-03-17
 
 Decision: after each fix round at a ticket, a delta round's fix included, build runs `anomaly finding add` once for each Medium, Low or Nit finding the round fixed; the command appends one line `- <ticket> · <severity> · <lens> · <path>:<line> — <problem>` to the unit's `findings.md`. The implementer, fixer and test-writer briefs carry the output of `anomaly finding list <unit> --limit 15` (Medium lines first, then the newest) as findings not to repeat, and leave the line out when there is none. The finish fix round writes no line.
 Why: one defect comes back across the tickets of one unit (an unindexed lookup 11 times, work after the commit 4 times, in the audit of 2026-12-17), and no later brief sees what an earlier ticket's review fixed. Only `held.md` keeps a finding's text today, and a fixed Medium is never held. A fixed pick rule in the CLI can be tested; a model's pick cannot.

@@ -1,6 +1,6 @@
 # ADR-0044: Build's full verify runs in the background
 
-Status: Proposed; extends ADR-0040, replaces nothing · Date: 2026-10-26 · Owner: VK · Revisit-by: 2027-01-24
+Status: Accepted; extends ADR-0040, replaces nothing · Date: 2026-10-26 · Owner: VK · Revisit-by: 2027-01-24
 
 Decision: build starts its full verify (`command verify`) with `run_in_background` and waits for its completion notice, with the ticket tip unchanged, before `ticket verified`. A runner that starts it hands back `waiting: <command id> verify` and ends its run; conduct reads a command id in `waiting:` as no news. This is not a lever under ADR-0040.
 Why: the full suite takes 290 s to 836 s, so a foreground run often passes the 600 s limit, the harness moves it to the background mid-run and its output can be lost; starting it in the background keeps one path.

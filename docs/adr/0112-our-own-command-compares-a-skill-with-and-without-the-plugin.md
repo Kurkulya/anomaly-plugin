@@ -1,6 +1,6 @@
 # ADR-0112: Our own command compares a skill with and without the plugin
 
-Status: Proposed; adds to ADR-0085, whose headless runner it reuses · Date: 2026-12-23 · Owner: VK · Revisit-by: 2027-03-23
+Status: Accepted; adds to ADR-0085, whose headless runner it reuses · Date: 2026-12-23 · Owner: VK · Revisit-by: 2027-03-23
 
 Decision: `anomaly bench skill` runs one prompt with the plugin and once more without it, scores both runs with text checks on facts planted in a scratch repository, and prints the difference (the plugin delta). It does not use `claude plugin eval`. No judge model scores a run.
 Why: `claude plugin eval` (CLI 2.1.355) refused a run with shell access on native Windows on 2026-12-23, because it finds no sandbox there, and the skills need the shell for the `anomaly` command. The headless start, the time limit and the isolated home already exist for `bench replay` and `bench run`.

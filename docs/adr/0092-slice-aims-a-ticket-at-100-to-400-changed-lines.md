@@ -1,6 +1,6 @@
 # ADR-0092: Slice aims a ticket at 100 to 400 changed lines and writes its guess on the ticket
 
-Status: Proposed · Date: 2026-12-10 · Owner: VK · Revisit-by: 2027-03-10
+Status: Accepted · Date: 2026-12-10 · Owner: VK · Revisit-by: 2027-03-10
 
 Decision: slice aims each ticket at 100 to 400 changed lines, counted as added plus deleted lines of every file. It merges a smaller ticket with a neighbour of the same subsystem, splits a larger one, and writes `Size: ~<n> lines` on each ticket. `check slice` warns on a ticket outside the band; a reason on the line allows it, and nothing is refused.
 Why: the fixed cost of a build cycle falls on few lines in a small ticket: 30.8 build minutes per 100 changed lines up to 40 lines, against 5.9 at 175 to 400 (144 tickets of the owner's records).

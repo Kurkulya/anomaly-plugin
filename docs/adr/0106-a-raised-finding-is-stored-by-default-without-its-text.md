@@ -1,6 +1,6 @@
 # ADR-0106: A raised finding is stored by default without its text
 
-Status: Proposed; partly supersedes ADR-0099 (nothing is stored unless `finding_text` is `on`; a line the privacy check refuses is not stored) · Date: 2026-12-21 · Owner: VK · Revisit-by: 2027-03-21
+Status: Accepted; partly supersedes ADR-0099 (nothing is stored unless `finding_text` is `on`; a line the privacy check refuses is not stored) · Date: 2026-12-21 · Owner: VK · Revisit-by: 2027-03-21
 
 Decision: `raised collect` stores a neutral row for every raised finding of every user: ids, date, lens, severity, round, state, unit, ticket, outcome, cause, kind of file and two fingerprints. The path, line, problem and fix go to a second file, `raised-text.jsonl`, and only with `finding_text: on`, whose default stays `off`. `raised forget-text --write` removes that file.
 

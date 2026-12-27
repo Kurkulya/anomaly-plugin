@@ -1,6 +1,6 @@
 # ADR-0042: The stress lenses run in one read-only stress agent on one stress model role
 
-Status: Proposed; follows ADR-0018 (one agent and one role per dispatch kind) · Date: 2026-10-25 · Owner: VK · Revisit-by: 2027-01-25
+Status: Accepted; follows ADR-0018 (one agent and one role per dispatch kind) · Date: 2026-10-25 · Owner: VK · Revisit-by: 2027-01-25
 
 Decision: one new agent `anomaly:stress` argues against a draft recommendation under one lens argument, `redteam`, `premortem` or `blindspots`, on one new model role `stress` with core default opus. It is read-only (Read, Grep, Glob): it replies with its findings and the main session writes `decide/NN-stress-<lens>.md`.
 Why: the three lenses are one kind of work, each about 1 KB of instructions, so ADR-0018 asks for one agent and one role, not three. With no Write tool the agent needs no write check, and the main session owns the file numbers.

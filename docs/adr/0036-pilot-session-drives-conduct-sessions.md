@@ -1,6 +1,6 @@
 # ADR-0036: A pilot session drives a unit's conduct sessions
 
-Status: Proposed; partly supersedes ADR-0017 (the writers of `mr.md`) and ADR-0035 (the four actions of `conduct next`) · Date: 2026-10-23 · Owner: VK · Revisit-by: 2027-01-23
+Status: Accepted; partly supersedes ADR-0017 (the writers of `mr.md`) and ADR-0035 (the four actions of `conduct next`) · Date: 2026-10-23 · Owner: VK · Revisit-by: 2027-01-23
 
 Decision: a new skill `anomaly:pilot`, started on the user's request in the desktop app, starts a conduct session for the unit with a wake on its turn end and runs `conduct next --json` at each wake. On `fresh_session` it clears the conduct session and sends it the kickoff text; on `ask_user` it waits while the user answers in the conduct session; on `done` it reports. A refused start or clear falls back to the fresh-session card; without session tools it says it needs the desktop app and stops. A shell recipe in the reference covers unattended runs with `claude --bg`, with no code.
 Why: even with build runners, a large unit may pass the context line, and each fresh session needed one click and a copied kickoff text.

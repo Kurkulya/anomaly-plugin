@@ -1,6 +1,6 @@
 # ADR-0048: A cost lever merges on a declared dispatch metric, not a time A/B
 
-Status: Proposed; extends ADR-0018 and ADR-0040, replaces neither; partly supersedes ADR-0019 (its `implement_wide` core default) · Date: 2026-10-26 · Owner: VK · Revisit-by: 2027-01-26
+Status: Accepted; extends ADR-0018 and ADR-0040, replaces neither; partly supersedes ADR-0019 (its `implement_wide` core default) · Date: 2026-10-26 · Owner: VK · Revisit-by: 2027-01-26
 
 Decision: a lever meant to cut dollars, not minutes, is a cost lever: it merges after calibrate declares an ADR-0018 experiment on `model-weighted tokens per dispatch <agent>`, and ADR-0040's time A/B does not apply to it; a new agent's experiment also fixes a pass line against a baseline counted once before the merge, and the user decides it at the check.
 Why: ADR-0040's pass needs each B run 15% faster in elapsed minutes, so a lever that only cuts dollars always fails it; cache reads and writes are about 90% of build-session dollars, and the per-dispatch metric keys each lever by its agent.

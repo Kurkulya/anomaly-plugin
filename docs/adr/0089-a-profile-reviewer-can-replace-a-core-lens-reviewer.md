@@ -1,6 +1,6 @@
 # ADR-0089: A profile reviewer can replace the core reviewer of one lens
 
-Status: Proposed; partly supersedes ADR-0007 (the one fixed mode "add" of the `reviewers` port); ships as a plain change though ADR-0043 calls a change to which agent runs a lever (owner's call, see Accepted risks) · Date: 2026-12-10 · Owner: VK · Revisit-by: 2027-03-10
+Status: Accepted; partly supersedes ADR-0007 (the one fixed mode "add" of the `reviewers` port); ships as a plain change though ADR-0043 calls a change to which agent runs a lever (owner's call, see Accepted risks) · Date: 2026-12-10 · Owner: VK · Revisit-by: 2027-03-10
 
 Decision: a `<lens>: <agent>` line under `reviewers:` (a lens adapter) runs that agent in place of the core reviewer of the lens in ticket, delta and cumulative mode. Only `code` and `security` can be named; `anomaly:feature` always holds the feature lens, and combined mode always dispatches the core `anomaly:code`, never a code lens adapter (a security agent still joins on a `risk` match). An entry with no lens name is still added beside the core reviewers. `ports` prints each lens adapter as `port reviewers.<lens> = <agent>`; the tally counts it under its lens name.
 Why: the `reviewers` port only adds. One team's profile lists 2 reviewers, so its build sessions ran 5 reviewer kinds per ticket, and reviewers took 541 active minutes against 135 for implementers over 10 measured build sessions (user, 2026-12-10). A team with its own code or security reviewer pays for two reviewers of the same lens.

@@ -53,3 +53,5 @@ When the batch question holds more than 20 items in a unit; or when an answer of
 ## Sources
 
 ADR-0091, ADR-0066, ADR-0035, ADR-0028, ADR-0050, ADR-0056, ADR-0083. User decisions, 2026-12-12. Implementing commits: to be added at this unit's merge.
+
+Amended 2026-12-27: `held close --fixed` may replace an `accepted:` or `later:` ending, because a later fix of an accepted item left the MR body wrong. A `fixed` or `dropped:` ending stays final.

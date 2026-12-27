@@ -21,7 +21,8 @@ by those tickets; an AC only `wontfix` tickets cover is withdrawn, named and not
 marked `(finish)`, then the held.md lines that end `open:` or have no ending, each marked `(held, ticket <NN>)`, `(held, finish)`, or `(held)` for a line of another shape), Breaking changes (the `- Breaking:` and `- D-n: Breaking:` lines of decisions.md, then the
 `Breaking:` lines of finish.md not already listed), Tested, How to review (the line `Review the commits one at a time, in order:`,
 then one `- <subject>` line per commit (merge or not) on the first-parent chain of the current branch that is not on the base,
-oldest first; the base is the local ref `origin/<base>` when it exists, no fetch; a base that names no commit is an
+oldest first; equal lines in a row are one line that ends ` (<n> merges)` when every commit of the row is a merge, else
+` (<n> commits)`; the base is the local ref `origin/<base>` when it exists, no fetch; a base that names no commit is an
 error). With `--draft` the body is two
 lines: the Why, then `Work in progress` (one line when there is no Why); no merge is read.
 An ad-hoc ticket body has Why (the ticket's `What to build:`, its first letter a capital too) and What changed (the
@@ -95,6 +96,7 @@ remove or a refused `-d` keeps the branch, prints git's reason and exits 2. With
 import re
 import sys
 from importlib import import_module
+from itertools import groupby
 from pathlib import Path
 from typing import NamedTuple
 
@@ -122,7 +124,6 @@ DEFAULT_TYPE = 'feat'
 BRANCH_TYPES = ('feat', 'fix', 'docs', 'style', 'refactor', 'perf', 'test', 'build', 'ci', 'chore', 'revert')
 NO_KEY = 'no-ticket'
 WIP_LINE = 'Work in progress'
-NO_CI_LINE = 'no CI ran'                 # said when the `ci` port is on its core default
 COUNTED = ('suites', 'type_checks', 'reviewer_passes', 'high')   # the Metrics counts the Tested section sums (ticket.METRIC_COUNTS keys)
 ATTRIBUTION = re.compile(r'\s*(?:co-authored-by:|generated with\b)', re.I)   # the start of an attribution line
 BREAKING_LINE = re.compile(r'\s*[-*+]\s+(?:D-\d+:\s*)?Breaking:\s*(\S.*?)\s*$')   # `- Breaking: x` or `- D-n: Breaking: x`
@@ -226,10 +227,9 @@ def title_line(kind, key, summary):
     return head + text
 
 
-def tested_lines(merged, docs_gate, resolution, verified=None):
+def tested_lines(merged, docs_gate, verified=None):
     """The facts of the Tested section: the counts summed over the merged tickets, the full-verify line when
-    `verified` (the sha of the `Verified:` line of the MR file) is set, the docs-gate result, and the no-CI line
-    when the `ci` port is on its core default."""
+    `verified` (the sha of the `Verified:` line of the MR file) is set, and the docs-gate result."""
     lines = []
     each = [ticket.metric_counts(parsed) for _, parsed in merged]
     counts = []
@@ -243,8 +243,6 @@ def tested_lines(merged, docs_gate, resolution, verified=None):
         lines.append(f'Full verify at the finish: passed on {verified}')
     if docs_gate:
         lines.append(f'Docs gate: {docs_gate}')
-    if ports.port(resolution, 'ci').is_default:
-        lines.append(NO_CI_LINE)
     return facts(lines)
 
 
@@ -302,7 +300,7 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
     held_lines = read_held(folder, 'mr body')
     finish_open = facts(ticket.values_of(finish, FINISH_LABELS['--open']))
     answered = [fact for fact in finish_open if FINISH_ANSWER.search(fact)]
-    review = [] if draft else [f'- {fact}' for fact in facts(review_subjects(repo, resolution.layer.base.value))]
+    review = [] if draft else review_lines(review_subjects(repo, resolution.layer.base.value))
     sections = [
         ('What changed', [f'- {fact}' for fact in facts(parsed.title for _, parsed in merged)]),
         ('Acceptance criteria', criteria),
@@ -319,7 +317,7 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
             *breaking, *(fact for fact in facts(ticket.values_of(finish, FINISH_LABELS['--breaking']))
                          if fact not in breaking)]]),
         ('Tested', [f'- {line}' for line in tested_lines(
-            merged, docs_gate, resolution,
+            merged, docs_gate,
             None if draft else gate_sha(read_state(folder / STATE_FILE), VERIFIED_LABEL))]),
         ('How to review', [HOW_TO_REVIEW_LINE, *review] if review else []),
     ]
@@ -359,12 +357,26 @@ def branch_subjects(repo, base):
 
 
 def review_subjects(repo, base):
-    """The subjects of every commit (merge or not) on the first-parent chain of the current branch that is not on the
-    base (see `base_start`), oldest first; an unresolved base is an error that names How to review."""
+    """(subject, is a merge) of every commit on the first-parent chain of the current branch that is not on the base
+    (see `base_start`), oldest first; an unresolved base is an error that names How to review."""
     start = base_start(repo, base, 'How to review')
-    done = gitrepo.run(repo, 'log', '--first-parent', '--reverse', '--format=%s', '--end-of-options',
+    done = gitrepo.run(repo, 'log', '--first-parent', '--reverse', '-z', '--format=%P%x00%s', '--end-of-options',
                        f'{start}..HEAD')
-    return done.stdout.splitlines()
+    fields = done.stdout.split('\0')   # parent ids, subject, per commit; a subject holds no NUL
+    return [(subject, len(parents.split()) > 1) for parents, subject in zip(fields[::2], fields[1::2])]
+
+
+def review_lines(commits):
+    """The `- <fact>` lines of How to review for (subject, is a merge) pairs: commits in a row with the same `plain`
+    form share one line, which ends with their count when there are two or more. A subject that `plain` drops is not
+    counted and does not separate a row."""
+    shown = [(fact, merge) for subject, merge in commits if (fact := plain(subject))]
+    lines = []
+    for fact, row in groupby(shown, key=lambda commit: commit[0]):
+        merges = [merge for _, merge in row]
+        count = f' ({len(merges)} {"merges" if all(merges) else "commits"})' if len(merges) > 1 else ''
+        lines.append(f'- {fact}{count}')
+    return lines
 
 
 def adhoc_parts(path, repo, resolution, key_line):

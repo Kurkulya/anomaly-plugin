@@ -223,12 +223,12 @@ def title_line(kind, key, summary):
     head = f'{kind}({key}): '
     room = TITLE_MAX_CHARS - 1 - len(head)
     summary = plain(summary)
-    cut = ''
+    kept = ''
     for word in summary.split():
-        if len(f'{cut} {word}'.strip()) > room:
+        if len(f'{kept} {word}'.strip()) > room:
             break
-        cut = f'{cut} {word}'.strip()
-    text = (cut or summary[:max(room, 0)]).rstrip(TITLE_END_MARKS)
+        kept = f'{kept} {word}'.strip()
+    text = (kept or summary[:max(room, 0)]).rstrip(TITLE_END_MARKS)
     if room < 1 or not text:
         raise RecordError(f'no title under {TITLE_MAX_CHARS} characters: the key "{key}" is too long, or there is '
                           'no summary')

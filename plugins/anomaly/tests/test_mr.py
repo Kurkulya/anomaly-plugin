@@ -363,7 +363,7 @@ class BodyTest(UnitCase):
         for name in ('why', 'what changed', 'acceptance criteria', 'tested'):
             self.assertTrue(found.get(name), (name, body))
 
-    def test_no_ci_ran_is_left_out_when_the_ci_port_is_set(self):
+    def test_no_ci_ran_is_never_written_with_a_ci_adapter(self):
         """The `ci` port names an adapter."""
         write_text(self.home / 'profile.md', '---\nci: some-ci-tool\n---\n')
         _, body = self.body_of(self.unit())

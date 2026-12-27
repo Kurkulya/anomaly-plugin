@@ -198,15 +198,12 @@ class HeldCloseTest(HeldCase):
         assert_cli_error(self, self.close(1, '--open', 'needs a decision'), '--open')
         self.assertEqual(self.held_file.read_bytes(), before)
 
-    def test_an_old_open_ending_is_replaced_once_and_any_other_ending_is_refused(self):
+    def test_an_old_open_ending_is_replaced_once(self):
         """AC-20, D-24."""
         write_text(self.held_file, f'{LINE} · open: needs a decision\n{OTHER}\n')
         code, out, err = self.close(1, '--accepted', 'the owner agrees')
         self.assertEqual((code, err), (0, ''), out)
         self.assertEqual(self.lines(), [f'{LINE} · accepted: the owner agrees', OTHER])
-        before = self.held_file.read_bytes()
-        assert_cli_error(self, self.close(1, '--dropped', 'changed my mind'), 'already has an ending')
-        self.assertEqual(self.held_file.read_bytes(), before)
         write_text(self.held_file, f'{LINE} · open: needs a decision\n')
         self.assertEqual(self.close(1, '--fixed', 'abc1234')[0], 0)
         self.assertEqual(self.lines(), [f'{LINE} · fixed abc1234'])

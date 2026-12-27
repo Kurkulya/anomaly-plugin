@@ -252,7 +252,7 @@ def reviewed_ticket(args, ticket):
     is returned with --repo, both as given."""
     if not records.is_ticket_number(ticket):
         return ticket, args.repo
-    privacy.check_identifier('review close', 'feature', args.feature)
+    privacy.check_file_token('review close', 'feature', args.feature)
     folder = Path(args.repo) if args.repo else Path.cwd()
     repo = gitrepo.repo_for(str(progress.start_folder(folder)))
     unit = raised.unit_folder(gitrepo.shared_root(repo, repo), args.feature)
@@ -272,15 +272,15 @@ def run_review_close(args, environ):
         lens.severity_by_lens('review close', [lens.item_option(item) for item in args.item or ()],
                               [lens.severity_option(text) for text in args.severity])
     review = lens.review_mark(args.feature, args.ticket_number, args.mode, args.of)
+    ticket, repo = (None, args.repo) if args.reviewed is None else reviewed_ticket(args, args.reviewed[0])
     lenses = swapped_lenses(ports.resolve(paths.resolve_home(args.home, environ),
-                                          gitrepo.repo_for(args.repo, outside_git=True), host=args.host,
+                                          gitrepo.repo_for(repo, outside_git=True), host=args.host,
                                           environ=environ))
     if lenses:   # before any step, so a refused agent name writes no `Reviewed:` line and no worklog row
         records.check_lenses(lenses)
     steps = []
     if args.reviewed is not None:
-        ticket, head = args.reviewed
-        ticket, repo = reviewed_ticket(args, ticket)
+        head = args.reviewed[1]
         steps.append(step(args, 'ticket reviewed', ['ticket', 'reviewed'], [] if repo is None else [f'--repo={repo}'],
                           [ticket, head]))
     steps.append(step(args, 'worklog add', ['worklog', 'add'],

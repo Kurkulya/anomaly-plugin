@@ -4110,7 +4110,7 @@ their own output and exit codes; a bundle copies none of their logic. All output
 | `build verify` | `ticket verified <ticket> <sha>` (`ticket green <ticket> <sha>` with `--green`), `ci log <integration>` |
 | `build close` | `ticket result`, `lens tally add --lens model_pick` only when both `--model-pick-accepted` and `--model-pick-rejected` are given, `lens tally add --lens model_pick_wide` only when both `--model-pick-wide-accepted` and `--model-pick-wide-rejected` are given, `worklog add --stage build` (with the `--fix-rounds` given to `build close` and the changed lines of the ticket's `Metrics:` line, when there are any; it can warn, see [worklog](#worklog)) |
 | `review start` | `worklog start <key> review`, `risk <range>` only with `--range`, `ports` |
-| `review close` | first resolves the ports, and refuses, writing nothing, when they do not resolve; then `ticket reviewed` only with `--reviewed`, `worklog add --stage review` (with `--lenses` only when `ports` prints a `reviewers.<lens>` line, see `swapped_lenses` in [`bundle.py`](../plugins/anomaly/anomaly_loop/bundle.py)), then one `lens tally add` with one `--item` per item, each `--severity` as given and the `--review` mark (from `lens.review_mark`, when it gives one: a `--ticket`, or a `--mode`), only when `--item` is given |
+| `review close` | first resolves the ports (for a bare `--reviewed` number it finds the ticket before that and uses the ticket's repository), and refuses, writing nothing, when they do not resolve; then `ticket reviewed` only with `--reviewed`, `worklog add --stage review` (with `--lenses` only when `ports` prints a `reviewers.<lens>` line, see `swapped_lenses` in [`bundle.py`](../plugins/anomaly/anomaly_loop/bundle.py)), then one `lens tally add` with one `--item` per item, each `--severity` as given and the `--review` mark (from `lens.review_mark`, when it gives one: a `--ticket`, or a `--mode`), only when `--item` is given |
 
 A bundle stops at the first step that exits nonzero, runs no later step, prints
 `anomaly: <bundle> stopped at <step> (exit <code>)` on stderr and exits with that code. A step that
@@ -4125,7 +4125,7 @@ the first step (a refusal is one `anomaly:` line with exit 2 and no `stopped at`
 `--repo` names, else the one of the working folder, so it works from a linked worktree too and the unit of
 the working folder is not read. A folder inside `.anomaly/` counts as the folder that holds `.anomaly/`
 (`progress.start_folder`), and `ticket reviewed` gets the repository found this way as `--repo`. Before any step, so nothing is written, it refuses a `--feature` that is
-not one plain word, a folder outside a repository, and no such file or more than one (naming the folder and the
+not one plain word or holds `:`, a folder outside a repository, and no such file or more than one (naming the folder and the
 number). `<unit folder>/NN` and a full path reach `ticket reviewed` as given (`reviewed_ticket` in
 [`bundle.py`](../plugins/anomaly/anomaly_loop/bundle.py)). `build close` refuses one model_pick or one model_pick_wide count given alone, and `review close` refuses
 a malformed `--item`, and a `--mode delta` close with `--item` and no `--ticket` and no `--of`

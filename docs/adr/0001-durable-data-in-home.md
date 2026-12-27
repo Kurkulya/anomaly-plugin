@@ -38,16 +38,16 @@ fork of the skills.
 ## Accepted risks
 
 - [ ] Claude Code may or may not expand `~` in a userConfig default; the plugin does it itself.
-  Owner: VK · revisit 2026-11-15 (verify, then drop the workaround or keep it).
+  Owner: VK (verify, then drop the workaround or keep it).
 - [ ] The default home depends on the user config repository's git allowlist including the home
-  path, which lives outside this repository. Owner: VK · revisit 2026-11-15.
+  path, which lives outside this repository. Owner: VK.
 - [ ] Claude Code does not fill `${user_config.home}` in skill text (observed 2026-10-07 in
   session `56db0ddc`), so the unset rule above is what runs: skill commands use the default home,
   and a configured non-default home is ignored (the option variable is set for hooks only; not
   probed with a non-default home). The only sign is the CLI's `home: placeholder
   unfilled, using <path>` line, which does not say that a configured value was lost. Hooks still
   read the configured home (`CLAUDE_PLUGIN_OPTION_HOME`), so the nudge and the skills can see
-  different backlogs. Owner: VK · revisit 2026-11-15 (check whether a Claude Code release fills
+  different backlogs. Owner: VK (check whether a Claude Code release fills
   user config in skill text; if not, decide whether that line is enough).
 
 ## Revisit

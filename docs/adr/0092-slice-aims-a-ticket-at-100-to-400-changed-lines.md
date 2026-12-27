@@ -32,9 +32,9 @@ A ticket carried no size line. Slice warned on a ticket over 5 KB of text and co
 
 ## Accepted risks
 
-- [ ] Size and difficulty are mixed in the data, and large tickets often hold bulk docs or fixture lines; 59% of tickets of 175 to 400 lines took 2 or more fix rounds. Owner: VK · revisit 2027-03-10.
-- [ ] The model may write a number that passes the check. Owner: VK · revisit 2027-03-10.
-- [ ] A ticket line that names its size is a revisit trigger of ADR-0019. Owner: VK · revisit 2027-03-10.
+- [ ] Size and difficulty are mixed in the data, and large tickets often hold bulk docs or fixture lines; 59% of tickets of 175 to 400 lines took 2 or more fix rounds. Owner: VK.
+- [ ] The model may write a number that passes the check. Owner: VK.
+- [ ] A ticket line that names its size is a revisit trigger of ADR-0019. Owner: VK.
 
 ## Revisit
 

@@ -39,7 +39,7 @@ Claude Code docs, read 2026-12-06:
 
 ## Follow-ups
 
-- [ ] Claude Code does not document `bin/` under the Bash sandbox; the live install check is the only proof. Owner: VK · Revisit: 2027-03-06.
+- [ ] Claude Code does not document `bin/` under the Bash sandbox; the live install check is the only proof. Owner: VK.
 
 ## Sources
 

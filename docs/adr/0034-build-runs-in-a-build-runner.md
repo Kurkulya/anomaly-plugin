@@ -31,9 +31,9 @@ Conduct then holds one short summary per ticket, plus any late hand-back it rela
 
 ## Accepted risks
 
-- [ ] A heavy ticket can fill a runner's own window; build's resume rules let a new runner continue. Owner: VK · Revisit: 2027-01-23.
-- [ ] A tool missing from an agent's list blocks a step; a live probe of each agent file runs before the MR is ready. Owner: VK · Revisit: 2027-01-23.
-- [ ] A repository whose `command verify` holds `tee` or a file redirect cannot verify inside a runner; the hook's deny reason names the cause. Owner: VK · Revisit: 2027-01-23.
+- [ ] A heavy ticket can fill a runner's own window; build's resume rules let a new runner continue. Owner: VK.
+- [ ] A tool missing from an agent's list blocks a step; a live probe of each agent file runs before the MR is ready. Owner: VK.
+- [ ] A repository whose `command verify` holds `tee` or a file redirect cannot verify inside a runner; the hook's deny reason names the cause. Owner: VK.
 
 ## Sources
 

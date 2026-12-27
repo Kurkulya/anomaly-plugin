@@ -38,4 +38,4 @@ A lens line holds one reviewer's counts over all its rounds of one review: accep
 
 ## Open
 
-- [ ] Two swapped severities that keep the sum pass the check; only P3-02's structured findings remove that. Owner: VK · revisit 2027-03-09.
+- [ ] Two swapped severities that keep the sum pass the check; only P3-02's structured findings remove that. Owner: VK.

@@ -3710,12 +3710,12 @@ anomaly ci log   <commit|ref> [--pipeline] [--project <group/project>] [--repo <
 - Accepted risk: `ci log` prints the failure lines as the job wrote them, with nothing redacted,
   so a job that prints a secret shows it to the session. The prompt redaction of `measure` does
   not fit: it masks mixed-case paths and everything after the words token or password, which is
-  what a failure line names. Keep secrets out of job logs (masked CI variables). Owner: VK ·
-  revisit 2026-12-01.
+  what a failure line names. Keep secrets out of job logs (masked CI variables). Owner:
+  VK.
 - Accepted risk: an `install`, `verify` or `codegen` command the repository documents itself
   (`CLAUDE.md`, `AGENTS.md`, a `package.json` script, a `Makefile` target) still wins over the
   frozen guess (VK D3), and it is read from the checkout, which the reviewed branch can change:
-  a branch can rewrite the command `build` then runs. Owner: VK · revisit 2026-12-01.
+  a branch can rewrite the command `build` then runs. Owner: VK.
 - A job that is not active and is not allowed to fail must have succeeded or been skipped. A
   failed, canceled or blocked (manual) job without `allow_failure` makes the pipeline red. A
   blocking manual job with no job working (`pending`, `running`, `preparing` or

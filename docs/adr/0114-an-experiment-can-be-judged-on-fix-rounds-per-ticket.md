@@ -35,10 +35,10 @@ ADR-0002 gives each experiment one metric. Most experiments used `sightings sinc
 
 ## Accepted risks
 
-- [ ] The model types the count; `build close` only warns when it is lower than the log. Owner: VK · revisit 2027-03-25.
-- [ ] A real cut under about 30 % is often missed. Owner: VK · revisit 2027-03-25.
-- [ ] The benchmark rule is text that a model can skip, and it does not cover build or spec text. Owner: VK · revisit 2027-03-25.
-- [ ] A rule that limits fix rounds directly moves this metric by its own design. Owner: VK · revisit 2027-03-25.
+- [ ] The model types the count; `build close` only warns when it is lower than the log. Owner: VK.
+- [ ] A real cut under about 30 % is often missed. Owner: VK.
+- [ ] The benchmark rule is text that a model can skip, and it does not cover build or spec text. Owner: VK.
+- [ ] A rule that limits fix rounds directly moves this metric by its own design. Owner: VK.
 
 ## Revisit
 

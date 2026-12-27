@@ -28,12 +28,12 @@ A probe in the desktop app showed: a session starts a child with no click on the
 
 ## Accepted risks
 
-- [ ] The limit on chained starts from side events is not documented; a long unit may hit it and fall back to one click. Owner: VK · Revisit: 2027-01-23.
-- [ ] A run without clicks needs the user to type `/anomaly:pilot <unit>` in the pilot session: a pilot session that another session started cannot start the conduct session. Owner: VK · Revisit: 2027-01-23.
-- [ ] A run without clicks needs a permission allow rule for `mcp__ccd_session_mgmt__clear_session`: in the default permission mode every clear asks the user, and in auto mode the classifier blocked it. Where the rule applies, every call of that tool runs with no prompt, not only the pilot's. Owner: VK · Revisit: 2027-01-23.
-- [ ] A run without clicks needs the conduct session not open on screen: the app refuses to clear a session the user has open, and the pilot falls back to the fresh-session card. Owner: VK · Revisit: 2027-01-23.
-- [ ] Under `context_stop: ask`, choosing a fresh session goes straight to conduct's step 16 and writes no `fresh session` line, so the pilot never sees `fresh_session`. Owner: VK · Revisit: 2027-01-23.
-- [ ] Any writer with CLI access can add the `conduct: fresh session` log line and cause one clear of the conduct session per new `at`; the once-per-`at` guard limits it to one clear per line. Owner: VK · Revisit: 2027-01-23.
+- [ ] The limit on chained starts from side events is not documented; a long unit may hit it and fall back to one click. Owner: VK.
+- [ ] A run without clicks needs the user to type `/anomaly:pilot <unit>` in the pilot session: a pilot session that another session started cannot start the conduct session. Owner: VK.
+- [ ] A run without clicks needs a permission allow rule for `mcp__ccd_session_mgmt__clear_session`: in the default permission mode every clear asks the user, and in auto mode the classifier blocked it. Where the rule applies, every call of that tool runs with no prompt, not only the pilot's. Owner: VK.
+- [ ] A run without clicks needs the conduct session not open on screen: the app refuses to clear a session the user has open, and the pilot falls back to the fresh-session card. Owner: VK.
+- [ ] Under `context_stop: ask`, choosing a fresh session goes straight to conduct's step 16 and writes no `fresh session` line, so the pilot never sees `fresh_session`. Owner: VK.
+- [ ] Any writer with CLI access can add the `conduct: fresh session` log line and cause one clear of the conduct session per new `at`; the once-per-`at` guard limits it to one clear per line. Owner: VK.
 
 ## Sources
 

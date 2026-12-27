@@ -23,5 +23,5 @@ Revisit: when fewer than 24 of the owner's 30 hand labels match; or when `other`
 
 ## Accepted risks
 
-- [ ] A wrong cause cannot be checked once the text is gone. Owner: VK · revisit 2027-03-21.
-- [ ] Planted defects are cleaner than real ones, so the 80% may not hold on real findings. Owner: VK · revisit 2027-03-21.
+- [ ] A wrong cause cannot be checked once the text is gone. Owner: VK.
+- [ ] Planted defects are cleaner than real ones, so the 80% may not hold on real findings. Owner: VK.

@@ -24,6 +24,6 @@ Interview, build, conduct and ship are model-invocable; the last three act only 
 
 ## Accepted risks
 
-- [ ] The guard is text only; no code blocks a start on a weak signal. Owner: VK · revisit 2027-03-09.
-- [ ] That a started session runs a model-invocable skill from a plain-text slash line is seen in conduct sessions that slice started, not probed for specify and slice. Owner: VK · revisit 2027-03-09.
-- [ ] Two more skill descriptions load in every session. Owner: VK · revisit 2027-03-09.
+- [ ] The guard is text only; no code blocks a start on a weak signal. Owner: VK.
+- [ ] That a started session runs a model-invocable skill from a plain-text slash line is seen in conduct sessions that slice started, not probed for specify and slice. Owner: VK.
+- [ ] Two more skill descriptions load in every session. Owner: VK.

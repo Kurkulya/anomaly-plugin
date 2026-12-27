@@ -30,8 +30,8 @@ At `b77a63d8`, `resolve_home` reads `--home`, `ANOMALY_HOME`, `CLAUDE_PLUGIN_OPT
 
 ## Accepted risks
 
-- [ ] Plugin hooks getting `CLAUDE_ENV_FILE`, and sandboxed Bash calls running its exports, are not documented; the probe checks one machine (Linux, WSL) only. Owner: VK · revisit 2027-03-07.
-- [ ] The env file is a Claude-only route that a Claude Code change could stop without a sign; the hook still writes the export then, so neither the notice nor `doctor` reports it, and the user meets an empty profile in skills again. Owner: VK · revisit 2027-03-07.
+- [ ] Plugin hooks getting `CLAUDE_ENV_FILE`, and sandboxed Bash calls running its exports, are not documented; the probe checks one machine (Linux, WSL) only. Owner: VK.
+- [ ] The env file is a Claude-only route that a Claude Code change could stop without a sign; the hook still writes the export then, so neither the notice nor `doctor` reports it, and the user meets an empty profile in skills again. Owner: VK.
 
 ## Revisit
 

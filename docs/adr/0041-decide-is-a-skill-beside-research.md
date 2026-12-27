@@ -29,9 +29,9 @@ A mode of research would add a fourth kind whose steps differ from step 2 onward
 
 ## Accepted risks
 
-- [ ] The two descriptions may both match one request, and the model may suggest the wrong one. Owner: VK · revisit 2027-01-25.
-- [ ] Both descriptions must fit the 250-character cap; research's is at 248 characters at 7622834, so its text gets reworded. Owner: VK · revisit 2026-12-15.
-- [ ] decide adds a second entry point for anomaly:survey agents that read untrusted web pages with Bash and Write; ADR-0022 exempts survey from the subagent write check, so the "write only your topic file" rule is prompt-only (the same exposure research has). Owner: VK · revisit 2027-01-25.
+- [ ] The two descriptions may both match one request, and the model may suggest the wrong one. Owner: VK.
+- [ ] Both descriptions must fit the 250-character cap; research's is at 248 characters at 7622834, so its text gets reworded. Owner: VK.
+- [ ] decide adds a second entry point for anomaly:survey agents that read untrusted web pages with Bash and Write; ADR-0022 exempts survey from the subagent write check, so the "write only your topic file" rule is prompt-only (the same exposure research has). Owner: VK.
 
 ## Revisit
 

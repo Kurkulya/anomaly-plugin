@@ -31,8 +31,8 @@ The suite holds about 2,500 test methods, bench fixtures included (test_cli.py a
 
 ## Accepted risks
 
-- [ ] A deleted pin may have been the only guard of a rule a behaviour depends on; each deletion was judged by hand against its rule (a CLI line, a log line a command reads, a stop or cap, a hand-back route, a worklog or review step is kept), and only the kept kinds and kept pins were probed with a deliberate break. Owner: VK · revisit 2027-01-27.
-- [ ] Key-token checks pass when the tokens stay but the sentence means something else. Owner: VK · revisit 2027-01-27.
+- [ ] A deleted pin may have been the only guard of a rule a behaviour depends on; each deletion was judged by hand against its rule (a CLI line, a log line a command reads, a stop or cap, a hand-back route, a worklog or review step is kept), and only the kept kinds and kept pins were probed with a deliberate break. Owner: VK.
+- [ ] Key-token checks pass when the tokens stay but the sentence means something else. Owner: VK.
 
 ## Revisit
 

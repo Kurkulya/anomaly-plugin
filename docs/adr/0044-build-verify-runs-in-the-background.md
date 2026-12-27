@@ -29,7 +29,7 @@ In one unit the full suite took 290 s and 836 s. The 836 s run passed the 600 s 
 
 ## Accepted risks
 
-- [ ] The wake-up of a runner whose turn ended rests on 2 runs in one app version. A runner that forgets the `waiting:` line after a background start stops the wave (`RUNNER.md` step 5), and a new runner runs the suite again. Owner: VK · revisit 2027-01-24.
+- [ ] The wake-up of a runner whose turn ended rests on 2 runs in one app version. A runner that forgets the `waiting:` line after a background start stops the wave (`RUNNER.md` step 5), and a new runner runs the suite again. Owner: VK.
 
 ## Revisit
 

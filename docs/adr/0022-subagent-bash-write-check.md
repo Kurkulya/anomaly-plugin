@@ -30,8 +30,8 @@ A hook enforces what a brief only asks, and it needs no implementer agent of the
 
 ## Accepted risks
 
-- [ ] In other projects, a subagent's `cmd > out.txt` is refused and it must use Write. Owner: VK · Revisit: 2027-01-11.
-- [ ] Python starts on every Bash call of every session with the plugin on, because a matcher cannot test `agent_id`. Owner: VK · Revisit: 2027-01-11.
-- [ ] Inline code and chains in subagents stay possible. Owner: VK · Revisit: 2027-01-11.
-- [ ] Deep `"$(` nesting past Python's recursion limit raises RecursionError, which the fail-open catch turns into an allow. Accepted because the hook guards against a model breaking its brief, not against an attacker. Owner: VK · Revisit: 2027-01-11.
-- [ ] Other file-writing commands are not checked: `cp`, `mv`, `dd of=`, `install`, `truncate`, `perl -i`, `awk -i inplace`, `patch` and `git apply`. Owner: VK · Revisit: 2027-01-11.
+- [ ] In other projects, a subagent's `cmd > out.txt` is refused and it must use Write. Owner: VK.
+- [ ] Python starts on every Bash call of every session with the plugin on, because a matcher cannot test `agent_id`. Owner: VK.
+- [ ] Inline code and chains in subagents stay possible. Owner: VK.
+- [ ] Deep `"$(` nesting past Python's recursion limit raises RecursionError, which the fail-open catch turns into an allow. Accepted because the hook guards against a model breaking its brief, not against an attacker. Owner: VK.
+- [ ] Other file-writing commands are not checked: `cp`, `mv`, `dd of=`, `install`, `truncate`, `perl -i`, `awk -i inplace`, `patch` and `git apply`. Owner: VK.

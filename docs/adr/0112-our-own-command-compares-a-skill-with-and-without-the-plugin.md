@@ -33,11 +33,11 @@ Revisit: when `claude plugin eval` can run shell tools on native Windows; or whe
 
 ## Accepted risks
 
-- [ ] The runs have no sandbox and work with the rights of the user; only cases of this repository run. Owner: VK · revisit 2027-03-23.
-- [ ] Only project settings load, so the personal deny rules and guard hooks of the user are most likely off (not tested). Owner: VK · revisit 2027-03-23.
-- [ ] A text check can miss a correct answer in unusual words. Owner: VK · revisit 2027-03-23.
-- [ ] The dollar flag may not limit a subscription login (ADR-0085); the paid runs of 2026-12-24 never reached a limit, so this is still not proven. Owner: VK · revisit 2027-03-23.
-- [ ] The claude.ai connectors of the account load in both runs (seen 2026-12-24), so a run can reach them. Owner: VK · revisit 2027-03-23.
+- [ ] The runs have no sandbox and work with the rights of the user; only cases of this repository run. Owner: VK.
+- [ ] Only project settings load, so the personal deny rules and guard hooks of the user are most likely off (not tested). Owner: VK.
+- [ ] A text check can miss a correct answer in unusual words. Owner: VK.
+- [ ] The dollar flag may not limit a subscription login (ADR-0085); the paid runs of 2026-12-24 never reached a limit, so this is still not proven. Owner: VK.
+- [ ] The claude.ai connectors of the account load in both runs (seen 2026-12-24), so a run can reach them. Owner: VK.
 
 ## Sources
 

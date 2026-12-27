@@ -31,10 +31,10 @@ ADR-0040 merges a lever only on an A/B `pass`: each B run at least 15% below the
 
 ## Accepted risks
 
-- [ ] A whole-unit run is longer and costs more than a ticket replay; one comparison is 4 whole-unit runs. Owner: VK · revisit 2027-03-10.
-- [ ] No replay had run conduct through its finish when this was written. Owner: VK · revisit 2027-03-10.
-- [ ] Start-to-end time includes waits that are not work (a rate limit, a slow tool); 2 runs per arm may not separate that from a 15% cut. Owner: VK · revisit 2027-03-10.
-- [ ] In one work unit, a lever that fails its A/B holds back the other until it is taken off the branch. Owner: VK · revisit 2027-03-10.
+- [ ] A whole-unit run is longer and costs more than a ticket replay; one comparison is 4 whole-unit runs. Owner: VK.
+- [ ] No replay had run conduct through its finish when this was written. Owner: VK.
+- [ ] Start-to-end time includes waits that are not work (a rate limit, a slow tool); 2 runs per arm may not separate that from a 15% cut. Owner: VK.
+- [ ] In one work unit, a lever that fails its A/B holds back the other until it is taken off the branch. Owner: VK.
 
 ## Revisit
 

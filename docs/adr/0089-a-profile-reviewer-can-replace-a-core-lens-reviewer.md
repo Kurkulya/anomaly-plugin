@@ -37,11 +37,11 @@ Replacing per lens removes the second reviewer of one lens and keeps the other l
 
 ## Accepted risks
 
-- [ ] A lens adapter follows its own instructions; no code can check that it does its lens's duties (ADR-0007 accepted risk on org agents). Owner: VK · revisit 2027-03-10.
-- [ ] A team's own code rules do not reach a combined-mode diff (up to 40 lines in 2 files) until the cumulative review; the way around is the repo's conventions docs, which `anomaly:code` loads in every mode. Owner: VK · revisit 2027-03-10.
-- [ ] A core agent and a lens adapter share one lens name, so a tally cannot tell them apart. Owner: VK · revisit 2027-03-10.
-- [ ] `weighted tokens without security` reads today's `reviewers` port for old rows, so a row from a time or repo with another security agent is judged with today's. Owner: VK · revisit 2027-03-10.
-- [ ] The review skill text changes for every review, though it changes no dispatch without a lens line; ADR-0043 calls a skill edit that changes what the model does a lever, and this unit is sorted as plain on the user's call (2026-12-10). Owner: VK · revisit 2027-03-10.
+- [ ] A lens adapter follows its own instructions; no code can check that it does its lens's duties (ADR-0007 accepted risk on org agents). Owner: VK.
+- [ ] A team's own code rules do not reach a combined-mode diff (up to 40 lines in 2 files) until the cumulative review; the way around is the repo's conventions docs, which `anomaly:code` loads in every mode. Owner: VK.
+- [ ] A core agent and a lens adapter share one lens name, so a tally cannot tell them apart. Owner: VK.
+- [ ] `weighted tokens without security` reads today's `reviewers` port for old rows, so a row from a time or repo with another security agent is judged with today's. Owner: VK.
+- [ ] The review skill text changes for every review, though it changes no dispatch without a lens line; ADR-0043 calls a skill edit that changes what the model does a lever, and this unit is sorted as plain on the user's call (2026-12-10). Owner: VK.
 
 ## Revisit
 

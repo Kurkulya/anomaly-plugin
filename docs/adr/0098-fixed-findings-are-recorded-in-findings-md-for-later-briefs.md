@@ -31,5 +31,5 @@ Revisit: when the metric of ADR-0095 for this lever (repeats of one defect acros
 
 ## Accepted risks
 
-- [ ] One defect repeated many times can fill the 15 lines, because the CLI cannot tell that two lines mean the same thing. Owner: VK · revisit 2027-03-01 (roadmap row P3-02).
-- [ ] The metric is counted by hand from `findings.md` and `held.md` (ADR-0095). Owner: VK · revisit 2027-03-17.
+- [ ] One defect repeated many times can fill the 15 lines, because the CLI cannot tell that two lines mean the same thing. Owner: VK (roadmap row P3-02).
+- [ ] The metric is counted by hand from `findings.md` and `held.md` (ADR-0095). Owner: VK.

@@ -27,6 +27,6 @@ Revisit: when a report must compare units with each other; or when a cause that 
 
 ## Accepted risks
 
-- [ ] A unit with few findings may get no place in a batch. Owner: VK · revisit 2027-03-21.
-- [ ] The shares of the first report after this change still hold the labels of the old order. Owner: VK · revisit 2027-03-21.
-- [ ] Hand-labelled findings are chosen first, so a batch smaller than the hand sample holds only those. The hand sample draws findings, so a ticket with many findings is more likely to be in it, and the first origin batches lean to such tickets. Owner: VK · revisit 2027-03-21.
+- [ ] A unit with few findings may get no place in a batch. Owner: VK.
+- [ ] The shares of the first report after this change still hold the labels of the old order. Owner: VK.
+- [ ] Hand-labelled findings are chosen first, so a batch smaller than the hand sample holds only those. The hand sample draws findings, so a ticket with many findings is more likely to be in it, and the first origin batches lean to such tickets. Owner: VK.

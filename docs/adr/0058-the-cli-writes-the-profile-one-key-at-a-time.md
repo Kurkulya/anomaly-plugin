@@ -29,8 +29,8 @@ A code writer is testable and keeps the file valid; a skill that writes the file
 
 ## Accepted risks
 
-- [ ] A new CLI command with its tests is the biggest item of its unit — owner: VK, revisit 2027-03-01
-- [ ] A user who skips the paste keeps a plugin that the model does not reach for — owner: VK, revisit 2027-03-01
+- [ ] A new CLI command with its tests is the biggest item of its unit — owner: VK
+- [ ] A user who skips the paste keeps a plugin that the model does not reach for — owner: VK
 
 ## Revisit
 

@@ -35,10 +35,10 @@ At `b77a63d8`, no code reads the installed version and no last seen version is s
 
 ## Accepted risks
 
-- [ ] The version table is a second copy of the CHANGELOG's changes; the test checks only that each version has a section, not the text. Owner: VK · revisit 2027-03-07.
-- [ ] A notice with every finding is a long line (about 60 words). Owner: VK · revisit 2027-03-07.
-- [ ] `doctor` catches a missing or old `python` only when run through `python3`, since `bin/anomaly` itself needs `python`; no version check is added inside `bin/anomaly`. Owner: VK · revisit 2027-03-07.
-- [ ] Stray records in the default home stay uncounted unless the user moves them by hand. Owner: VK · revisit 2027-03-07.
+- [ ] The version table is a second copy of the CHANGELOG's changes; the test checks only that each version has a section, not the text. Owner: VK.
+- [ ] A notice with every finding is a long line (about 60 words). Owner: VK.
+- [ ] `doctor` catches a missing or old `python` only when run through `python3`, since `bin/anomaly` itself needs `python`; no version check is added inside `bin/anomaly`. Owner: VK.
+- [ ] Stray records in the default home stay uncounted unless the user moves them by hand. Owner: VK.
 
 ## Revisit
 

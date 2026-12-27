@@ -35,5 +35,5 @@ Until now no command changed a stored row: the record files are appended to, and
 
 ## Open
 
-- [ ] Permanent code for a one-time job. Owner: VK · revisit 2027-03-08.
-- [ ] Whether a verdict reads lens rows per session was not checked; if one does, the lens lines of the affected days count as more sessions than ran. Owner: VK · revisit 2027-03-08.
+- [ ] Permanent code for a one-time job. Owner: VK.
+- [ ] Whether a verdict reads lens rows per session was not checked; if one does, the lens lines of the affected days count as more sessions than ran. Owner: VK.

@@ -41,16 +41,16 @@ The transcript is written by Claude Code, not by a sandboxed command, so the con
 
 ## Accepted risks
 
-- [ ] The transcript format is undocumented; a shape change can make backfill find no call and print nothing. Owner: VK · Revisit: 2027-03-04.
-- [ ] A sandboxed session whose transcript is deleted before the next session start loses its records with no line. Owner: VK · Revisit: 2027-03-04.
-- [ ] The same home holds only for the default home: a sandboxed Bash call falls back to `~/.claude/anomaly`, while the hook uses a configured `CLAUDE_PLUGIN_OPTION_HOME` (the ADR-0026 split). Owner: VK · Revisit: 2027-03-04.
-- [ ] The macOS denial text is not probed; errno 1 is the expected match. Owner: VK · Revisit: 2026-12-11.
-- [ ] The lens sum reads only the hook's data folder, while a sandboxed Bash call may use another one (see Context); a session whose own tally writes partly succeeded there gets a partial sum: refused as smaller and kept as `<session>#lens`, or recorded as a low first line. Owner: VK · Revisit: 2026-12-11.
-- [ ] On Windows, the rewrite of the status file fails while another process holds it open, as ADR-0026 accepts for `metrics.jsonl`; no code. Owner: VK · Revisit: 2027-03-04.
-- [ ] The console settings cache is undocumented, so the preflight's deny check is a hint. Owner: VK · Revisit: 2027-03-04.
-- [ ] The hook writes data derived from sandboxed work outside the sandbox; the policy owners read this ADR before merge. Owner: VK · Revisit: 2026-12-11.
+- [ ] The transcript format is undocumented; a shape change can make backfill find no call and print nothing. Owner: VK.
+- [ ] A sandboxed session whose transcript is deleted before the next session start loses its records with no line. Owner: VK.
+- [ ] The same home holds only for the default home: a sandboxed Bash call falls back to `~/.claude/anomaly`, while the hook uses a configured `CLAUDE_PLUGIN_OPTION_HOME` (the ADR-0026 split). Owner: VK.
+- [ ] The macOS denial text is not probed; errno 1 is the expected match. Owner: VK.
+- [ ] The lens sum reads only the hook's data folder, while a sandboxed Bash call may use another one (see Context); a session whose own tally writes partly succeeded there gets a partial sum: refused as smaller and kept as `<session>#lens`, or recorded as a low first line. Owner: VK.
+- [ ] On Windows, the rewrite of the status file fails while another process holds it open, as ADR-0026 accepts for `metrics.jsonl`; no code. Owner: VK.
+- [ ] The console settings cache is undocumented, so the preflight's deny check is a hint. Owner: VK.
+- [ ] The hook writes data derived from sandboxed work outside the sandbox; the policy owners read this ADR before merge. Owner: VK.
 - [x] This change and the ai-independent-core change (ADR-0055) both edit `hooks.json`, `scans.py`, `nudge.py`, `upstream` and the pipeline skills; whichever merges second moves `backfill.py` into the Claude host tier, drops `upstream` from the terminal route and folds the two `SessionStart` groups. Owner: VK · Revisit: at the second merge. Closed 2026-12-06: the Claude logic of `backfill.py` moved to `hosts/claude/` at commit `ee20354e` (first move `382f5e12`).
-- [ ] A denied call whose Bash call exits 0, and a denied call that shares its Bash result with a call that succeeded, are not rebuilt: backfill matches only `is_error: true` results with no `work unit:` line. Owner: VK · Revisit: 2026-12-11.
+- [ ] A denied call whose Bash call exits 0, and a denied call that shares its Bash result with a call that succeeded, are not rebuilt: backfill matches only `is_error: true` results with no `work unit:` line. Owner: VK.
 
 ## Revisit
 

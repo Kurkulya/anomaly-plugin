@@ -28,8 +28,8 @@ At `b77a63d8`, `resolve_data` reads `--data`, `ANOMALY_DATA`, `CLAUDE_PLUGIN_DAT
 
 ## Accepted risks
 
-- [ ] One-time cost: one extra weekly nudge, a fresh `measure` and `backfill` scan (both skip rows home already holds), open start rows and unsummed `lens-tally.jsonl` lines left in the old folder (a `worklog add` of such a stage prints its no-start warning once; backfill rebuilds lost tally lines from transcripts). Owner: VK · revisit 2027-03-07.
-- [ ] Claude Code deletes the plugin data folder on uninstall (ADR-0001); the OS cache folder is not deleted then. Owner: VK · revisit 2027-03-07.
+- [ ] One-time cost: one extra weekly nudge, a fresh `measure` and `backfill` scan (both skip rows home already holds), open start rows and unsummed `lens-tally.jsonl` lines left in the old folder (a `worklog add` of such a stage prints its no-start warning once; backfill rebuilds lost tally lines from transcripts). Owner: VK.
+- [ ] Claude Code deletes the plugin data folder on uninstall (ADR-0001); the OS cache folder is not deleted then. Owner: VK.
 
 ## Revisit
 

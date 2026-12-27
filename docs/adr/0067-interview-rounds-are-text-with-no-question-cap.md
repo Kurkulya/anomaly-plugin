@@ -32,8 +32,8 @@ ADR-0063 moved each round into one question-tool dialog. The dialog's fixed limi
 
 ## Accepted risks
 
-- [ ] A typed answer such as `1A 2` can be ambiguous; the skill asks again. Owner: VK · revisit 2027-03-06.
-- [ ] A long round is long to read. Owner: VK · revisit 2027-03-06.
+- [ ] A typed answer such as `1A 2` can be ambiguous; the skill asks again. Owner: VK.
+- [ ] A long round is long to read. Owner: VK.
 
 ## Revisit
 

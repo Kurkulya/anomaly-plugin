@@ -30,9 +30,9 @@ Decisions are asked in interview, specify, slice, decide, explore, build, conduc
 
 ## Accepted risks
 
-- [ ] A rule in CLI output is an unusual place; a skill author may not know it exists. Owner: VK · revisit 2027-01-28.
-- [ ] Each `worklog start` prints about 300 B more. Owner: VK · revisit 2027-01-28.
-- [ ] assess, calibrate, measure, observe and pilot never call `worklog start`; calibrate and observe ask decisions without the line. Owner: VK · revisit 2027-01-28.
+- [ ] A rule in CLI output is an unusual place; a skill author may not know it exists. Owner: VK.
+- [ ] Each `worklog start` prints about 300 B more. Owner: VK.
+- [ ] assess, calibrate, measure, observe and pilot never call `worklog start`; calibrate and observe ask decisions without the line. Owner: VK.
 
 ## Revisit
 

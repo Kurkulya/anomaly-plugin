@@ -28,9 +28,9 @@ Two probes in the desktop app on 2026-12-09: a session started from a card was d
 
 ## Accepted risks
 
-- [ ] A detached session leaves its starter's group in the session list and is not archived with it. Owner: VK · revisit 2027-03-09.
-- [ ] After a card click the starter may get 1 report before it detaches. Owner: VK · revisit 2027-03-09.
-- [ ] The exception to ADR-0043 is the first one; a later change may claim it for text that does reach a build. Owner: VK · revisit 2027-03-09.
-- [ ] No number proves the token saving, and that a headless session has no detach tool is not checked. Owner: VK · revisit 2027-03-09.
-- [ ] Sessions the desktop app proposes by itself, outside these starters, are not detached by any plugin text. Owner: VK · revisit 2027-03-09.
-- [ ] The 200k line is the owner's choice, not a measured number. Owner: VK · revisit 2027-03-09.
+- [ ] A detached session leaves its starter's group in the session list and is not archived with it. Owner: VK.
+- [ ] After a card click the starter may get 1 report before it detaches. Owner: VK.
+- [ ] The exception to ADR-0043 is the first one; a later change may claim it for text that does reach a build. Owner: VK.
+- [ ] No number proves the token saving, and that a headless session has no detach tool is not checked. Owner: VK.
+- [ ] Sessions the desktop app proposes by itself, outside these starters, are not detached by any plugin text. Owner: VK.
+- [ ] The 200k line is the owner's choice, not a measured number. Owner: VK.

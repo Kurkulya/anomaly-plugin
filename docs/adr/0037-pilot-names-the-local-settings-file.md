@@ -23,7 +23,7 @@ The pilot needs a permission allow rule for `mcp__ccd_session_mgmt__clear_sessio
 
 ## Accepted risks
 
-- [ ] The exemption is the one literal `.claude/settings.local.json`, matched as text, so a longer path that ends in it (such as the user-wide `~/.claude/settings.local.json`) passes the guard too. Owner: VK · Revisit: 2027-01-24.
+- [ ] The exemption is the one literal `.claude/settings.local.json`, matched as text, so a longer path that ends in it (such as the user-wide `~/.claude/settings.local.json`) passes the guard too. Owner: VK.
 
 ## Sources
 

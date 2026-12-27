@@ -32,8 +32,8 @@ Caps lived as constants in `plugins/anomaly/tests/test_cli.py` (`SkillFileTest`,
 
 ## Accepted risks
 
-- [ ] Inside one actor, one file can grow a lot by cutting another. Owner: VK · revisit 2027-01-27.
-- [ ] The actor-to-file map is a hand list; it came from a reading of the skills and agents, not from a measured run, so an actor can list a file it does not load, or miss one it does. Owner: VK · revisit 2027-01-27.
+- [ ] Inside one actor, one file can grow a lot by cutting another. Owner: VK.
+- [ ] The actor-to-file map is a hand list; it came from a reading of the skills and agents, not from a measured run, so an actor can list a file it does not load, or miss one it does. Owner: VK.
 
 ## Revisit
 

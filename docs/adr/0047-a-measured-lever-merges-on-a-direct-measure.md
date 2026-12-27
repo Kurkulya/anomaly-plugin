@@ -31,9 +31,9 @@ The A/B cannot see a saving of a few minutes in a 17-19 minute run, so it fails 
 
 ## Accepted risks
 
-- [ ] The evidence is post-hoc: the 8 A/B runs on file give it, of which 6 are complete (3 per arm, each of 2 merged tickets) and 2 stopped runs are left out. CLI calls per run fell from 45-50 (A: 45, 50, 48) to 30-32 (B: 30, 32, 30); per merged ticket the mean fell from 23.8 (A) to 15.3 (B), 36% fewer. Ticket 01 of the frozen set met the small-diff limits in all 3 B runs and got one reviewer (combined) against two in every A run. Hidden tests were 36/36 in all 6 complete runs; Blocker plus High averaged 1.33 for A and 0.67 for B. The pass lines were written after these runs. Owner: VK · revisit 2027-01-26.
-- [ ] The reviewer count rests on ticket 01 in each B run and on ticket 02 in one, of a frozen two-ticket set. Owner: VK · revisit 2027-01-26.
-- [ ] The calendar guard and the manual check need sightings that a later review links to a small-diff ticket's code; few small-diff tickets may merge before the revisit date. Owner: VK · revisit 2027-01-26.
+- [ ] The evidence is post-hoc: the 8 A/B runs on file give it, of which 6 are complete (3 per arm, each of 2 merged tickets) and 2 stopped runs are left out. CLI calls per run fell from 45-50 (A: 45, 50, 48) to 30-32 (B: 30, 32, 30); per merged ticket the mean fell from 23.8 (A) to 15.3 (B), 36% fewer. Ticket 01 of the frozen set met the small-diff limits in all 3 B runs and got one reviewer (combined) against two in every A run. Hidden tests were 36/36 in all 6 complete runs; Blocker plus High averaged 1.33 for A and 0.67 for B. The pass lines were written after these runs. Owner: VK.
+- [ ] The reviewer count rests on ticket 01 in each B run and on ticket 02 in one, of a frozen two-ticket set. Owner: VK.
+- [ ] The calendar guard and the manual check need sightings that a later review links to a small-diff ticket's code; few small-diff tickets may merge before the revisit date. Owner: VK.
 
 ## Revisit
 

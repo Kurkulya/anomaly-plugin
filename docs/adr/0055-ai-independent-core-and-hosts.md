@@ -76,11 +76,11 @@ At commit `f2878dc`, `plugins/anomaly/` holds `50` Python modules (`15,680` LOC,
 
 ## Accepted risks
 
-- [ ] Splitting session volume across two or more hosts reduces per-host sample counts for calendar `verdict` runs even further below ADR-0009's `20`-session window; pipeline levers continue to rely on `work-units.jsonl`, direct measures, and `bench`. Owner: VK · revisit 2027-02-28.
-- [ ] Relaxing `rule_sentences` from one sentence to one bullet/step lets a multi-sentence bullet pass if key tokens split across two sentences with an unintended negation between them. Owner: VK · revisit 2027-02-28.
-- [ ] Keeping `allowed-tools` and `tools` in `plugins/anomaly/` YAML frontmatter leaves harmless Claude frontmatter keys visible if a non-Claude host reads raw repo files directly instead of running `anomaly host install <host>`. Owner: VK · revisit 2027-02-28.
-- [ ] Plain-terminal calls without `--host` or `ANOMALY_HOST` default to `profile.default_host` (else `'claude'`), so a user who switches primary AI hosts must set `default_host:` in `profile.md` for flagless terminal `digest`/`measure` runs to follow. Owner: VK · revisit 2027-02-28.
-- [ ] Removing `upstream` drops the CLI helper for installed-copy users to file structured GitHub issues (ADR-0024); external users file standard GitHub issues directly. Owner: VK · revisit 2027-02-28.
+- [ ] Splitting session volume across two or more hosts reduces per-host sample counts for calendar `verdict` runs even further below ADR-0009's `20`-session window; pipeline levers continue to rely on `work-units.jsonl`, direct measures, and `bench`. Owner: VK.
+- [ ] Relaxing `rule_sentences` from one sentence to one bullet/step lets a multi-sentence bullet pass if key tokens split across two sentences with an unintended negation between them. Owner: VK.
+- [ ] Keeping `allowed-tools` and `tools` in `plugins/anomaly/` YAML frontmatter leaves harmless Claude frontmatter keys visible if a non-Claude host reads raw repo files directly instead of running `anomaly host install <host>`. Owner: VK.
+- [ ] Plain-terminal calls without `--host` or `ANOMALY_HOST` default to `profile.default_host` (else `'claude'`), so a user who switches primary AI hosts must set `default_host:` in `profile.md` for flagless terminal `digest`/`measure` runs to follow. Owner: VK.
+- [ ] Removing `upstream` drops the CLI helper for installed-copy users to file structured GitHub issues (ADR-0024); external users file standard GitHub issues directly. Owner: VK.
 
 ## Revisit
 

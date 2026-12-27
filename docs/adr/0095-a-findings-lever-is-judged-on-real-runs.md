@@ -53,9 +53,9 @@ A replay that cannot see the effect gives a `fail` or a `pass` that says nothing
 
 ## Accepted risks
 
-- [ ] A window of 1 to 2 weeks holds few tickets, so some verdicts will be "cannot tell". Owner: VK · revisit 2027-03-17.
-- [ ] The audit's groups are one model's judgement. Owner: VK · revisit 2027-03-17.
-- [ ] The metrics are counted by hand from the lens lines and `held.md`; no command prints them. Owner: VK · revisit 2027-03-17.
+- [ ] A window of 1 to 2 weeks holds few tickets, so some verdicts will be "cannot tell". Owner: VK.
+- [ ] The audit's groups are one model's judgement. Owner: VK.
+- [ ] The metrics are counted by hand from the lens lines and `held.md`; no command prints them. Owner: VK.
 
 ## Outcome
 

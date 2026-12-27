@@ -29,8 +29,8 @@ The `auto:` lines turn a synchronous yes into a list the user reviews later, and
 
 ## Accepted risks
 
-- [ ] During the change the skill text and `conduct next` describe the same choice; the skill defers to the CLI's `action`. Owner: VK · Revisit: 2027-01-23.
-- [ ] Each idle pause past 200k rewrites up to 300k of cache. Owner: VK · Revisit: 2027-01-23.
+- [ ] During the change the skill text and `conduct next` describe the same choice; the skill defers to the CLI's `action`. Owner: VK.
+- [ ] Each idle pause past 200k rewrites up to 300k of cache. Owner: VK.
 
 ## Sources
 

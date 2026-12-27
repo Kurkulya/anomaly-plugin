@@ -35,7 +35,7 @@ parser that reads it agree because one author writes both.
 
 ## Accepted risks
 
-- [ ] Upstream improvements no longer arrive by themselves. Owner: VK · revisit 2027-01-04
+- [ ] Upstream improvements no longer arrive by themselves. Owner: VK
   (assess the upstream changes since 2026-10-04 with the `assess` skill).
 - [ ] Rules carried over from third-party skills may lose nuance in the rewrite. Owner: VK ·
   revisit at each phase's switch-over (the rule trace review checks every kept rule).

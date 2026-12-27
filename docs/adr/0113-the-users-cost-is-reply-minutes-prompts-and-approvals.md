@@ -35,9 +35,9 @@ A metrics row holds `active_min`, which adds up the activity of the main session
 
 ## Accepted risks
 
-- [ ] `reply_min` is an estimate: it misses time spent watching Claude work, and the probe covers 6 merged tickets. Owner: VK · revisit 2027-03-25.
-- [ ] Claude Code calls its transcript format internal; a renamed decision value would read as 0 approvals. Owner: VK · revisit 2027-03-25.
-- [ ] `human_prompts` counts some messages of other sessions and misses messages typed while Claude works (5 and 7 against 230 in the probe). Owner: VK · revisit 2027-03-25.
+- [ ] `reply_min` is an estimate: it misses time spent watching Claude work, and the probe covers 6 merged tickets. Owner: VK.
+- [ ] Claude Code calls its transcript format internal; a renamed decision value would read as 0 approvals. Owner: VK.
+- [ ] `human_prompts` counts some messages of other sessions and misses messages typed while Claude works (5 and 7 against 230 in the probe). Owner: VK.
 
 ## Revisit
 

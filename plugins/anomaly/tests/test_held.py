@@ -205,7 +205,7 @@ class HeldCloseTest(HeldCase):
         self.assertEqual((code, err), (0, ''), out)
         self.assertEqual(self.lines(), [f'{LINE} · accepted: the owner agrees', OTHER])
         before = self.held_file.read_bytes()
-        assert_cli_error(self, self.close(1, '--fixed', 'abc1234'))
+        assert_cli_error(self, self.close(1, '--dropped', 'changed my mind'), 'already has an ending')
         self.assertEqual(self.held_file.read_bytes(), before)
         write_text(self.held_file, f'{LINE} · open: needs a decision\n')
         self.assertEqual(self.close(1, '--fixed', 'abc1234')[0], 0)
@@ -228,12 +228,28 @@ class HeldCloseTest(HeldCase):
         self.assertEqual(self.close(3, '--dropped', 'not a finding')[0], 0)
         self.assertEqual(self.lines(), [LINE, '', 'note: odd shape · dropped: not a finding'])
 
+    def test_fixed_replaces_an_accepted_or_later_ending(self):
+        for ending in ('accepted: the owner agrees', 'later: me, 2026-12-20 redo it'):
+            with self.subTest(ending=ending):
+                write_text(self.held_file, f'{LINE} · {ending}\n{OTHER}\n')
+                code, out, err = self.close(1, '--fixed', 'abc1234')
+                self.assertEqual((code, err), (0, ''), out)
+                self.assertEqual(self.lines(), [f'{LINE} · fixed abc1234', OTHER])
+
     def test_a_line_that_already_has_an_ending_is_refused_and_writes_nothing(self):
         """AC-13."""
-        self.assertEqual(self.close(1, '--fixed', 'abc1234')[0], 0)
-        before = self.held_file.read_bytes()
-        assert_cli_error(self, self.close(1, '--dropped', 'changed my mind'))
-        self.assertEqual(self.held_file.read_bytes(), before)
+        answers = (('--dropped', 'changed my mind'), ('--accepted', 'the owner agrees'),
+                   ('--later', 'me, 2026-12-20 redo it'))
+        every = (('--fixed', 'def4567'), *answers)
+        cases = (('accepted: fine', answers), ('later: me, 2026-12-20 redo it', answers),
+                 ('fixed abc1234', every), ('dropped: not worth it', every))
+        for ending, refused in cases:
+            write_text(self.held_file, f'{LINE} · {ending}\n{OTHER}\n')
+            before = self.held_file.read_bytes()
+            for options in refused:
+                with self.subTest(ending=ending, options=options):
+                    assert_cli_error(self, self.close(1, *options), 'already has an ending')
+                    self.assertEqual(self.held_file.read_bytes(), before)
 
     def test_a_spaced_fixed_value_is_an_ending_too_and_a_second_close_is_refused(self):
         """AC-13."""

@@ -6,9 +6,10 @@ parser (the step's argv is built from the bundle's options) and its handler runs
 prints `anomaly: <bundle> stopped at <step> (exit <code>)` on stderr and exits with that code. A step that
 raises one of the errors cli.main handles counts as exit 2, with the same `anomaly: <message>` line. The
 bundled commands are unchanged and still run alone. Option values go to a step as `--flag=value` and
-positional values after `--`, so a value that starts with `-` survives. One value is not an option of the
-bundle as given: `build close` passes `worklog add` the changed lines it reads from the ticket's `Metrics:` line
-after `ticket result` wrote it.
+positional values after `--`, so a value that starts with `-` survives. Two cases pass a step values that are not
+options of the bundle as given: `build close` passes `worklog add` the changed lines it reads from the ticket's
+`Metrics:` line after `ticket result` wrote it, and `review close`, for a bare NN, passes `ticket reviewed` the
+ticket file and the repository that `reviewed_ticket` finds.
 """
 import argparse
 import sys
@@ -253,9 +254,7 @@ def reviewed_ticket(args, ticket):
         return ticket, args.repo
     privacy.check_identifier('review close', 'feature', args.feature)
     folder = Path(args.repo) if args.repo else Path.cwd()
-    if folder.is_dir():   # a --repo that is no folder goes to repo_for as given, which refuses it
-        folder = progress.start_folder(folder)
-    repo = gitrepo.repo_for(str(folder))
+    repo = gitrepo.repo_for(str(progress.start_folder(folder)))
     unit = raised.unit_folder(gitrepo.shared_root(repo, repo), args.feature)
     return str(resolve_reference(unit / ticket)), str(repo)
 

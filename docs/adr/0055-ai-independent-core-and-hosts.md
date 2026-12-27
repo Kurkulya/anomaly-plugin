@@ -4,7 +4,7 @@ Status: Accepted; supersedes ADR-0024; partly supersedes ADR-0001 (environment-v
 
 Decision: `anomaly` becomes a standalone stdlib-only CLI installed via a root `pyproject.toml`, keeping `plugins/anomaly/{anomaly_loop,skills,agents}/` flat and single-tree in git with neutral prompt bodies (`anomaly <cmd>`), while isolating AI-runtime specifics behind a 5-plug `Host` interface under `plugins/anomaly/anomaly_loop/hosts/<host>/`. The feedback loop splits into a universal CLI-logged tier (active on every host on day 1) and an optional per-host transcript tier (`measure`, `trends`, token/time `verdict`) that never pools rows across hosts.
 Why: `44` of `50` Python modules in `anomaly_loop/` and all `14` `MODEL_ROLES` already carry little or no Claude coupling, while renaming packages or moving `plugins/anomaly/skills/` would break `64` test imports and reset `gitrepo.py`'s non-`--follow` commit history (`56`-day unused-skill and `14`-day churn-grace clocks). Separating `host` (the AI runtime) from `adapter` (a `ports.py` tool value, `CONTEXT.md`) lets Claude Code, Antigravity, Codex, Cursor, and plain terminals share one codebase and one `<home>` without cross-host metric or model contamination.
-Revisit: after Phase 3's live smoke test on Antigravity, or when a third host integration lands.
+Revisit: after Phase 3's live smoke test on Antigravity, or when a host integration for Cursor is added.
 
 ## Context
 
@@ -84,7 +84,7 @@ At commit `f2878dc`, `plugins/anomaly/` holds `50` Python modules (`15,680` LOC,
 
 ## Revisit
 
-After Phase 3's live smoke test of a neutralized skill (`review` or `build`) on Antigravity, or when a third host integration (`codex` or `cursor`) is added.
+After Phase 3's live smoke test of a neutralized skill (`review` or `build`) on Antigravity, or when a host integration for Cursor is added.
 
 ## Sources
 

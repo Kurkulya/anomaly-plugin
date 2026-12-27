@@ -78,4 +78,4 @@ Design decisions 2026-10-04 (`.scratch/anomaly-workflow/decisions.md`, git-exclu
 red-team pass recorded there; docs check of plugin settings and skill `allowed-tools` the same
 day; denial classification (`.scratch/anomaly-workflow/denials-2026-10-04.md`); workflow audit 2026-10-04 (U1, U9, § 8). Builds on ADR-0001 (environment facts in the profile).
 
-Amended 2026-12-27: the deny-shape test uses fixed rules, see ADR-0010. The risk that it knows only one old deny list is the same point.
+Amended 2026-12-27: the deny-shape test uses fixed rules, see ADR-0010. The risk that it knows only one old deny list is the same point. That risk stays open, see ADR-0010.

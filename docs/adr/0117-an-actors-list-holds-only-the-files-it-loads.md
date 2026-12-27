@@ -2,7 +2,7 @@
 
 Status: Proposed; extends ADR-0050; an exception to ADR-0047 for this change only · Date: 2026-12-27 · Owner: VK · Revisit-by: 2027-03-27
 
-Decision: apart from the files ADR-0050 and ADR-0101 leave out, a file is on an actor's budget list when that actor's own steps tell it to read the file, or when the file's text is passed to it in its brief. A file it opens only to pass on after another agent's read failed is not on its list. The merge and close steps of the build skill move to a side file that the main window loads and a ticket runner does not. The change merges on a byte count and one replayed ticket, without the quality comparison ADR-0047 asks for.
+Decision: apart from the files ADR-0050 and ADR-0101 leave out, an actor's own agent or skill file is on its budget list; any other file is on it when that actor's own steps tell it to read the file, or when the file's text is passed to it in its brief. A file it opens only to pass on after another agent's read failed is not on its list. The merge and close steps of the build skill move to a side file that the main window loads and a ticket runner does not. The change merges on a byte count and one replayed ticket, without the quality comparison ADR-0047 asks for.
 Why: on 2026-12-27 the runner and main budgets had 0 bytes free, so each new rule stopped a build for a raise or forced a cut, and such cuts had dropped rules. Every runner that conduct starts stops before the merge, so it loaded about 2,900 bytes it never used.
 Revisit: when a ticket is closed with a missing step because the side file was not read; when either budget is raised again; or 2027-03-27.
 

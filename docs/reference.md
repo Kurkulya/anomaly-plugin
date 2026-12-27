@@ -2416,13 +2416,13 @@ anomaly mr body <work unit folder | ad-hoc ticket> [--draft] [--title '<text>'] 
   shares; when the keyed tickets have different keys it is the unit folder name. A key of
   `no-ticket` counts as no key, and a unit with no key at all gets `no-ticket`. `<summary>` is the
   first heading of the AC file or the title of the ad-hoc ticket. The summary is cut at a word so
-  the whole title is under 70 characters (a first word that does not fit is cut inside); a title with
+  the whole title is under `TITLE_MAX_CHARS` characters (a first word that does not fit is cut inside); a title with
   no summary left is an error.
   The AC file is `stories.md` (ADR-0011), as in `frontier`. `--title '<text>'` (one line) is the
   summary in place of that heading or title, for this call only: it is not stored, so the next
   `mr body` call needs it again. When the cut removes text of the summary, a `--title` one too, not
   only spaces or marks at its end (`TITLE_END_MARKS`), the file is written and one `note:` line on
-  standard error says so (`CUT_NOTE`, both in [`mr.py`](../plugins/anomaly/anomaly_loop/mr.py)).
+  standard error says so (`CUT_NOTE`; all three names are in [`mr.py`](../plugins/anomaly/anomaly_loop/mr.py)).
 - **Work unit sections.** Each is left out when it has no facts, and they come in this order. Only the
   tickets with `Status: done` count as merged.
   - Why: the `Why:` line of the AC file, its first letter a capital (the rest as written).
@@ -4125,7 +4125,7 @@ the first step (a refusal is one `anomaly:` line with exit 2 and no `stopped at`
 `--repo` names, else the one of the working folder, so it works from a linked worktree too and the unit of
 the working folder is not read. A folder inside `.anomaly/` counts as the folder that holds `.anomaly/`
 (`progress.start_folder`), and `ticket reviewed` gets the repository found this way as `--repo`. Before any step, so nothing is written, it refuses a `--feature` that is
-not one plain word, a folder outside a repository, and no or two such files (naming the folder and the
+not one plain word, a folder outside a repository, and no such file or more than one (naming the folder and the
 number). `<unit folder>/NN` and a full path reach `ticket reviewed` as given (`reviewed_ticket` in
 [`bundle.py`](../plugins/anomaly/anomaly_loop/bundle.py)). `build close` refuses one model_pick or one model_pick_wide count given alone, and `review close` refuses
 a malformed `--item`, and a `--mode delta` close with `--item` and no `--ticket` and no `--of`

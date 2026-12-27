@@ -403,6 +403,7 @@ class ReviewCloseTest(BundleCase):
     def test_for_a_bare_number_the_feature_wins_over_the_unit_of_the_working_folder(self):
         here = self.unit_ticket('unit-a')
         named = self.unit_ticket('unit-b')
+        self.repo.write('.git/info/exclude', '.anomaly/\n')
         with contextlib.chdir(here.parents[1]):
             code, out, err = self.close_bare(feature='unit-b')
         self.assertEqual((code, err), (0, ''), out)

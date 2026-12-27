@@ -393,7 +393,7 @@ class StartTest(WorklogCase):
         """`worklog.run_start` with the data-folder write raising `error` and `sys.platform` as `platform`;
         returns (exit code, stdout lines)."""
         args = argparse.Namespace(home=str(self.home), data=str(self.data), key='workflow-build', stage='build',
-                                  ticket=None, host=None, now=EARLIER)
+                                  ticket=None, host=None, session=None, now=EARLIER)
         out = io.StringIO()
         with mock.patch('anomaly_loop.worklog.files.append_line', side_effect=error), \
                 mock.patch('sys.platform', platform), contextlib.redirect_stdout(out):

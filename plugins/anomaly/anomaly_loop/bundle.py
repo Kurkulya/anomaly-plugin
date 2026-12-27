@@ -13,8 +13,8 @@ after `ticket result` wrote it.
 import argparse
 import sys
 
-from . import cli, constants, gitrepo, lens, paths, ports, privacy, records, worklog
-from .ticket import load as load_ticket, metric_counts
+from . import cli, constants, gitrepo, lens, paths, ports, privacy, raised, records, worklog
+from .ticket import load as load_ticket, metric_counts, resolve_reference
 
 RESULT_OPTIONS = (('--branch', 'branch'), ('--merge', 'merge'), ('--open', 'open'), ('--suites', 'suites'),
                   ('--type-checks', 'type_checks'), ('--reviewer-passes', 'reviewer_passes'), ('--high', 'high'),
@@ -114,7 +114,9 @@ def register(commands, common):
     end.add_argument('--feature', required=True, help='the work-unit key, as --feature of `worklog add`')
     end.add_argument('--session', help='the session id (one word; defaults to session env var)')
     end.add_argument('--mode', type=mode_text, help='the review mode, as `worklog add`')
-    end.add_argument('--reviewed', nargs=2, metavar=('TICKET', 'HEAD'), help='the ticket file and the head reviewed')
+    end.add_argument('--reviewed', nargs=2, metavar=('TICKET', 'HEAD'),
+                     help='the ticket and the head reviewed; TICKET is the ticket file, <unit folder>/NN, or a bare NN '
+                          'of the unit --feature names, in the main checkout')
     end.add_argument('--item', action='append', type=item_text,
                      metavar='LENS:ACCEPTED:REJECTED[:REVISED[:SERIOUS]]',
                      help='one lens and its counts, as `lens tally add --item` (repeatable; the counts a `--severity` of that lens must sum to)')
@@ -241,6 +243,17 @@ def swapped_lenses(resolution):
     return ','.join(f'{name}={agents[name]}' for name in constants.NAMEABLE_LENSES if name in agents)
 
 
+def reviewed_ticket(args, ticket):
+    """The ticket argument of `ticket reviewed` for the TICKET of `--reviewed`: a bare NN is the one ticket file
+    `NN-*.md` of the unit --feature names, in the main checkout of the repository; any other value as given."""
+    if not records.is_ticket_number(ticket):
+        return ticket
+    privacy.check_identifier('review close', 'feature', args.feature)
+    repo = gitrepo.repo_for(args.repo)
+    folder = raised.unit_folder(gitrepo.shared_root(repo, repo), args.feature)
+    return str(resolve_reference(folder / ticket))
+
+
 def run_review_close(args, environ):
     session = records.require_session('review close', args.session, environ)
     if args.item:
@@ -263,7 +276,7 @@ def run_review_close(args, environ):
     if args.reviewed is not None:
         ticket, head = args.reviewed
         steps.append(step(args, 'ticket reviewed', ['ticket', 'reviewed'], passed(args, [('--repo', 'repo')]),
-                          [ticket, head]))
+                          [reviewed_ticket(args, ticket), head]))
     steps.append(step(args, 'worklog add', ['worklog', 'add'],
                       [f'--feature={args.feature}', '--stage=review', f'--session={session}',
                        *passed(args, [('--mode', 'mode'), ('--ticket', 'ticket_number')]),

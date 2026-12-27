@@ -44,8 +44,9 @@ A `finish.md` that is a symlink or a hard link is refused.
 
 `put` reads the title from the first `Title:` line of the body file and the body from the lines after the blank line,
 and opens a draft MR from the current branch to the base branch, or, when the MR file already has an `MR:` line,
-replaces the body of that MR (the title stays). `put` runs `check_privacy` on the title and body of the file first.
-Before it replaces a body, and before `ready` acts, the MR is viewed and must have the link of the `MR:` line and the
+replaces the title and body of that MR in one call (on GitLab the title keeps `Draft: ` while the MR is a draft).
+`put` runs `check_privacy` on the title and body of the file first.
+Before it replaces them, and before `ready` acts, the MR is viewed and must have the link of the `MR:` line and the
 current branch as its source (`check_same_mr`). `ready` takes the draft state off (for a work unit it then writes the
 `Ready:` line) and `show` prints the link and the state. The tool is the adapter the `mr` port names
 (constants.MR_ADAPTERS; an unknown value is an error naming them), run for the project of the `origin` remote, which
@@ -163,8 +164,8 @@ def register(commands, common):
     body.add_argument('--repo', help=gitrepo.REPO_HELP)
     body.set_defaults(handler=run_body)
     for name, handler, help_text in (
-            ('put', run_put, 'open the draft MR from the body file, or replace the body of the MR in mr.md; '
-                             'prints the link (the core default prints the title and body)'),
+            ('put', run_put, 'open the draft MR from the body file, or replace the title and body of the MR in '
+                             'mr.md; prints the link (the core default prints the title and body)'),
             ('ready', run_ready, 'mark the MR of mr.md ready for review'),
             ('show', run_show, 'print the link and the state of the MR of mr.md')):
         action = actions.add_parser(name, parents=[common], help=help_text)
@@ -539,8 +540,9 @@ def print_only(title, body, reason):
 def check_same_mr(tool, project, number, link, repo, environ):
     """Refuse (before a change) an MR line that is not this repository's MR of the current branch: the MR the
     origin project answers for `number` must have the link of the MR line, and its source branch must be the
-    current branch. A link of another project, or a stale or hand-written one, never changes another MR."""
-    shown, _, _, source, _ = ports.call_tool(ADAPTER_ERRORS, tool.view_mr, project, number, environ=environ)
+    current branch. A link of another project, or a stale or hand-written one, never changes another MR.
+    Returns True when that MR is a draft."""
+    shown, _, draft, source, _ = ports.call_tool(ADAPTER_ERRORS, tool.view_mr, project, number, environ=environ)
     if shown.rstrip('/').lower() != link.rstrip('/').lower():
         raise RecordError(f'the MR line names {link}, but merge request {number} of the origin project is {shown}; '
                           'it is not an MR of this repository')
@@ -548,6 +550,7 @@ def check_same_mr(tool, project, number, link, repo, environ):
     if source != branch:
         raise RecordError(f'the MR {link} has the source branch "{source}", but the current branch is '
                           f'"{branch or "(detached head)"}"; check out the branch of the MR')
+    return draft
 
 
 def require_confirmed(args, resolution, action):
@@ -574,8 +577,8 @@ def run_put(args, environ):
     state = read_state(found.state)
     if MR_LABEL in state:
         number = mr_number(state[MR_LABEL], found.state)
-        check_same_mr(tool, project, number, state[MR_LABEL], repo, environ)
-        ports.call_tool(ADAPTER_ERRORS, tool.update_mr, project, number, body, environ=environ)
+        draft = check_same_mr(tool, project, number, state[MR_LABEL], repo, environ)
+        ports.call_tool(ADAPTER_ERRORS, tool.update_mr, project, number, title, body, draft, environ=environ)
     else:
         branch = current_branch(repo)
         if not branch:

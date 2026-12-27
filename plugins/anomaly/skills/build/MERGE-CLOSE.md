@@ -11,7 +11,7 @@ anomaly observe apply --file <printed path>
 ```
 
 **Merge**, on the integration branch:
-Step 3 is in [SKILL.md](SKILL.md).
+Step 3 (a conflict, or a merge turn that misses the tip) is in [SKILL.md](SKILL.md).
 1. Run `check pre-merge`. A failed line or exit 2 blocks the merge.
 2. Run `git merge --no-ff -F <msg file> <ticket branch>`, subject `chore(<scope>): merge <NN-slug>`.
 4. If a lockfile changed, name each new dependency to the user, then run `command install`. If codegen inputs changed, run `command codegen` (pending verdict).

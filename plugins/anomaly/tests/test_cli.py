@@ -2304,7 +2304,7 @@ class MeasureSkillTest(unittest.TestCase):
 class ModelPickSkillTest(unittest.TestCase):
     """Model-roles ticket 07 (AC-17, AC-18, with their Amended lines): the skill text that adds the `model_pick`
     tally at each `implement` ticket's close and moves the session sum behind the session's last close. By key
-    tokens, so the wording stays free. The build SKILL.md size is in the main window's and the runner's actor budget, not checked here."""
+    tokens, so the wording stays free. The MERGE-CLOSE.md size is in the main window's actor budget, not checked here."""
     BUILD = PLUGIN / 'skills' / 'build' / 'MERGE-CLOSE.md'
     REVIEW = PLUGIN / 'skills' / 'review' / 'SKILL.md'
     OBSERVE = PLUGIN / 'skills' / 'observe' / 'SKILL.md'

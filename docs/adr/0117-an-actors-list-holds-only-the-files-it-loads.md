@@ -1,8 +1,8 @@
-# ADR-0117: An actor's list holds only the files its own steps load
+# ADR-0117: An actor's list holds only the files it loads
 
 Status: Proposed; extends ADR-0050; an exception to ADR-0047 for this change only · Date: 2026-12-27 · Owner: VK · Revisit-by: 2027-03-27
 
-Decision: apart from the files ADR-0050 and ADR-0101 leave out, a file is on an actor's budget list when that actor's own steps tell it to read the file. A file it opens only to pass on after another agent's read failed is not on its list. The merge and close steps of the build skill move to a side file that the main window loads and a ticket runner does not. The change merges on a byte count and one replayed ticket, without the quality comparison ADR-0047 asks for.
+Decision: apart from the files ADR-0050 and ADR-0101 leave out, a file is on an actor's budget list when that actor's own steps tell it to read the file, or when the file's text is passed to it in its brief. A file it opens only to pass on after another agent's read failed is not on its list. The merge and close steps of the build skill move to a side file that the main window loads and a ticket runner does not. The change merges on a byte count and one replayed ticket, without the quality comparison ADR-0047 asks for.
 Why: on 2026-12-27 the runner and main budgets had 0 bytes free, so each new rule stopped a build for a raise or forced a cut, and such cuts had dropped rules. Every runner that conduct starts stops before the merge, so it loaded about 2,900 bytes it never used.
 Revisit: when a ticket is closed with a missing step because the side file was not read; when either budget is raised again; or 2027-03-27.
 
@@ -13,7 +13,7 @@ ADR-0050 gives each actor one byte budget over the files it loads, and its accep
 ## Decision
 
 - The files ADR-0050 and ADR-0101 leave out stay off every list: the loop skills, the reference folders of the architecture, tests and interview skills, and the brief template of the research skill.
-- For the other files, the list rule above replaces "and their docs" of ADR-0050 for the main window. The two review files stay on the reviewer list.
+- For the other files, the list rule above covers every actor, and for the main window it replaces "and their docs" of ADR-0050. The two review files stay on the reviewer list.
 - The build skill keeps the conflict step of the merge, because a runner runs it. The other merge steps, the close steps and their CLI lines live in `MERGE-CLOSE.md`.
 - Both budget numbers stay. The freed bytes are room for later rules.
 - A test fails when a side file of a pipeline skill is on no list and is not a named exception.
@@ -27,7 +27,7 @@ ADR-0050 gives each actor one byte budget over the files it loads, and its accep
 
 ## Alternatives rejected
 
-- Raise the budgets again: the row forbids it, and the runner budget has been raised many times since ADR-0050 set three raises as its limit.
+- Raise the budgets again: the goal of this change is room without a raise, and the runner budget has passed the three raises at which ADR-0050 asks for a revisit.
 - Shorten sentences in the runner's files: earlier cuts dropped rules that reviews had to restore.
 - Move text to an on-demand file and leave that file off every list: the bytes would be loaded and not counted.
 - A full A/B replay: about 12 ticket builds and 4 reviews for an effect it cannot see.

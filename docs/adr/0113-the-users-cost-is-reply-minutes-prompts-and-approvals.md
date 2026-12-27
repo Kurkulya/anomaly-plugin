@@ -1,6 +1,6 @@
 # ADR-0113: The user's cost of a merged ticket is reply minutes, prompts and approvals
 
-Status: Proposed; extends ADR-0039 (its per-merged-ticket display) · Date: 2026-12-25 · Owner: VK · Revisit-by: 2027-03-25
+Status: Accepted; extends ADR-0039 (its per-merged-ticket display) · Date: 2026-12-25 · Owner: VK · Revisit-by: 2027-03-25
 
 Decision: `measure` stores two new numbers per session. `reply_min` adds up the waits from Claude's last output to the user's next typed message or dialog answer, each wait at most 5 minutes. `approvals` counts the question dialogs and permission prompts the user answered with a click. The digest shows both, and the stored `human_prompts`, per merged ticket below the dollars and elapsed minutes. All three are display only.
 Why: dollars and elapsed minutes measure the machine. A change that saves tokens and stops more often for the user looks like a win without these numbers.

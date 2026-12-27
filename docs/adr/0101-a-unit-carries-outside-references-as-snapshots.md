@@ -1,6 +1,6 @@
 # ADR-0101: A unit carries outside references as snapshots, fetched through a `reference_source` port
 
-Status: Proposed; extends the files of a work unit folder (ADR-0011) with `references.md` and `reference/`, as ADR-0030 does with `explore.md` and `explore/`; adds the port `reference_source` to the ports of ADR-0007 · Date: 2026-12-19 · Owner: VK · Revisit-by: 2027-03-19
+Status: Accepted; extends the files of a work unit folder (ADR-0011) with `references.md` and `reference/`, as ADR-0030 does with `explore.md` and `explore/`; adds the port `reference_source` to the ports of ADR-0007 · Date: 2026-12-19 · Owner: VK · Revisit-by: 2027-03-19
 
 Decision: the interview asks in every unit whether an outside reference exists (a design, a contract, sample data, any file) and copies each one into the unit folder under `reference/`. It lists them in `references.md` with one `Origin:` line per source (source, version, date) and one `Reference:` line per file an AC can name, or the one line `References: none`. A link alone is never a reference. A new port `reference_source` says how the files are fetched; its core default is that the user names or saves them. An AC names a reference by its path; `check stories` and `check slice` refuse a named file that is missing, and `check stories` refuses a `Reference:` line that no AC and no Out of scope line names, or whose file is missing. The implementer brief gets the `Reference:` line and the UI check the path, never the content.
 

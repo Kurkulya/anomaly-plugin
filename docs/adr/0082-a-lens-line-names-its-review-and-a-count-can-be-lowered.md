@@ -1,6 +1,6 @@
 # ADR-0082: A lens tally line names its review, and a lens count can be lowered
 
-Status: Proposed; partly supersedes ADR-0021 (the rule that a smaller value is always refused, and the sentence "a tally is never rewritten, so a session's sums only grow") · Date: 2026-12-08 · Owner: VK · Revisit-by: 2027-03-08
+Status: Accepted; partly supersedes ADR-0021 (the rule that a smaller value is always refused, and the sentence "a tally is never rewritten, so a session's sums only grow") · Date: 2026-12-08 · Owner: VK · Revisit-by: 2027-03-08
 
 Decision: `review close` and `build close` mark on each lens tally line the review it belongs to, and `lens tally sum` takes the last line of each review and adds across reviews. `observe apply --lower` accepts a smaller lens count; without `--lower` a smaller count is refused as before.
 Why: the sum added every line, and a line did not say which review it came from, so a second close of one review counted its lens twice. A count could never go down, so a finding judged wrong after its count was passed needed hand edits of two record files.

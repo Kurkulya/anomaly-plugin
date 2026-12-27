@@ -214,7 +214,7 @@ def run_nudge(args, environ):
             except OSError:   # the line shows again at the next start
                 pass
     notice = None
-    home_exported = host.hooks is not None and host.hooks.session_env(environ)   # read by the upgrade notice (ADR-0071, D-23)
+    home_exported = host.hooks is not None and host.hooks.session_env(environ)   # read by the upgrade notice (ADR-0119, D-23)
     if host.hooks is not None:
         last_seen = upgrade.claim_version(data / LAST_SEEN_VERSION_FILE, context.profile.exists)
         if last_seen is not None:

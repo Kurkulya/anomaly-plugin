@@ -1,6 +1,6 @@
 # ADR-0064: The Claude plugin ships `bin/anomaly`, so skills call a bare `anomaly` after a marketplace-only install
 
-Status: Proposed · Date: 2026-12-06 · Owner: VK · Revisit-by: 2027-03-06
+Status: Accepted · Date: 2026-12-06 · Owner: VK · Revisit-by: 2027-03-06
 
 Decision: the plugin ships `plugins/anomaly/bin/anomaly`, a `sh` script that runs `python "<its folder>/../scripts/anomaly.py" "$@"`; skill and agent text keeps the bare `anomaly <cmd>` form of ADR-0055, and nothing has to be installed on PATH besides `python`.
 Why: the Claude Code docs say a plugin's top-level `bin/` executables are on the `PATH` of the Bash tool's shell while the plugin is enabled, and `${CLAUDE_PLUGIN_ROOT}` is not set in Bash commands, so `bin/` is the only neutral way a marketplace-only install reaches the CLI; the hooks already need `python`, so the script adds no new requirement.

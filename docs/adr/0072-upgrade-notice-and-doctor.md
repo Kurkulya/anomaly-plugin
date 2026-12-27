@@ -1,6 +1,6 @@
 # ADR-0072: A one-time upgrade notice from a version table, and a `doctor` command apart from `preflight`
 
-Status: Proposed · Date: 2026-12-07 · Owner: VK · Revisit-by: 2027-03-07
+Status: Accepted · Date: 2026-12-07 · Owner: VK · Revisit-by: 2027-03-07
 
 Decision: the Claude session-start hook shows one upgrade notice on the first start of a new version: the changes since the last seen version, read from a table in core code with one entry per version, then the count of problems `doctor` would find, then one sentence per hook-only finding. A new `doctor` command checks install health (version, `python`, home, profile keys) and only reports; it never repeats the `preflight` checks. Records that v0.2.0 skills wrote to the default home are named in the notice once and never merged.
 Why: v0.2.0 removed commands, a skill and a port, and split custom homes and data folders, with no message at update time; stale profile keys are silently ignored. Removed commands can only be named from a list, and stale keys or a split home can only be found by checking. The CHANGELOG is at the repo root, outside the installed plugin folder (`.claude-plugin/marketplace.json` sets the source to `./plugins/anomaly`), so the hook cannot read it.

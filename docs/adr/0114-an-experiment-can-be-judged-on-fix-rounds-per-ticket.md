@@ -1,6 +1,6 @@
 # ADR-0114: An experiment can be judged on fix rounds per ticket
 
-Status: Proposed; extends ADR-0002 (a new metric) and ADR-0009 (its sample and due rule for this metric only) · Date: 2026-12-25 · Owner: VK · Revisit-by: 2027-03-25
+Status: Accepted; extends ADR-0002 (a new metric) and ADR-0009 (its sample and due rule for this metric only) · Date: 2026-12-25 · Owner: VK · Revisit-by: 2027-03-25
 
 Decision: `fix rounds per ticket` is an experiment metric: the mean fix-round count of the merged tickets, typed at `build close` and stored in home. The permutation test shuffles whole work units, not tickets. An experiment on it is due after 40 counted tickets of 5 or more units, or at its check date, and needs 20 tickets and 5 units on each side. The reviewer benchmark score is no metric: it is a check before the merge of a change to reviewer or review text.
 Why: in an analysis of the backlog in December 2026, 82 % of the unfixed problems were not seen again either, so a count of sightings cannot show that a fix worked. Nearly every ticket has a fix-round count, and fix rounds go with cost.

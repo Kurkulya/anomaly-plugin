@@ -1,6 +1,6 @@
 # ADR-0102: A Claude Design snapshot is drawn locally with the canvas runtime
 
-Status: Proposed; the first source profile of the `reference_source` port (ADR-0101) · Date: 2026-12-19 · Owner: VK · Revisit-by: 2027-03-19
+Status: Accepted; the first source profile of the `reference_source` port (ADR-0101) · Date: 2026-12-19 · Owner: VK · Revisit-by: 2027-03-19
 
 Decision: the source profile `claude-design` makes a snapshot of a design canvas with no step from the user. It reads the canvas index for the artboard list and the version, saves each artboard file and the files it links, saves each uploaded file the artboards name, and saves a copy of the canvas runtime script. It then serves that folder on a local server and renders one PNG per artboard with the render command of the port value, at scale 2, at the frame width of the index; the height is the frame height, or for a page-type artboard the content height read from the page. The PNGs sit in `reference/` with a `Reference:` line each, and the other files sit in `reference/canvas/` with none. A `look` AC names the PNG; the PNG's line names its artboard file after `values:`, so the implementer brief carries it for exact values. With no render command, when a save is refused, or when one artboard does not render in 60 seconds, the interview asks the user for one PNG per artboard.
 

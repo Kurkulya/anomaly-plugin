@@ -1,6 +1,6 @@
 # ADR-0049: A doc test checks a real break, not the wording
 
-Status: Proposed · Date: 2026-10-27 · Owner: VK · Revisit-by: 2027-01-27
+Status: Accepted · Date: 2026-10-27 · Owner: VK · Revisit-by: 2027-01-27
 
 Decision: a test of a skill, agent or doc file stays only when it catches a real break: frontmatter that does not parse, a link or cite that does not resolve, a CLI line in a skill that does not parse, a privacy or neutrality leak, a size over budget, or a rule a behaviour depends on that is gone. Exact-wording pins are deleted. A kept rule check tests key tokens inside one rule sentence through `rule_sentences` and `assert_one_sentence`.
 Why: wording pins fail on every rewrite of a sentence that keeps its meaning, so each skill edit also edits tests, and a pin passes while the rule it pins is broken elsewhere; the key-token check already exists and is the repo rule for new skill-text tests.

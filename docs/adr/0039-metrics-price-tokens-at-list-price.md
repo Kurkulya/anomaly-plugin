@@ -1,6 +1,6 @@
 # ADR-0039: Metrics price tokens in list-price dollars per model and price part
 
-Status: Proposed; extends ADR-0018 (its list-price model factors) · Date: 2026-10-24 · Owner: VK · Revisit-by: 2027-01-24
+Status: Accepted; extends ADR-0018 (its list-price model factors) · Date: 2026-10-24 · Owner: VK · Revisit-by: 2027-01-24
 
 Decision: `measure` adds a `cost_usd` key to each session row: tokens priced at the API list price of their model and price part, with 5-minute and 1-hour cache writes apart, from one dated price table. `weighted` and every older key keep their meaning. Dollars are shown per merged ticket in `cost_line` and the digest, and are not an experiment metric.
 Why: `weighted` prices a cache read at 0.1 of input, but Opus 5.5 and Sonnet 5.5 list 0.05 and Fable 5.1 0.025; it prices every cache write at 1.25, but the main session writes the 1-hour cache at 2; and it ignores the model, so an Opus token counts like a Sonnet token. The roadmap ranks levers by money second, so the yardstick must match the price list.

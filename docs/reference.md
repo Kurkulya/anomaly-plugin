@@ -92,7 +92,7 @@ Runtime paths, host selection, and session identity are resolved in `plugins/ano
 
 | Where / Flag | Precedence | Default |
 |---|---|---|
-| `home` (`--home`) | `--home` → `ANOMALY_HOME` → `CLAUDE_PLUGIN_OPTION_HOME`; Claude gives the plugin option to hooks only, so the `nudge` hook exports it as `ANOMALY_HOME` for Bash calls ([ADR-0071](adr/0071-session-start-hook-exports-anomaly-home.md)) | [`paths.DEFAULT_HOME`](../plugins/anomaly/anomaly_loop/paths.py#L30) |
+| `home` (`--home`) | `--home` → `ANOMALY_HOME` → `CLAUDE_PLUGIN_OPTION_HOME`; Claude gives the plugin option to hooks only, so the `nudge` hook exports it as `ANOMALY_HOME` for Bash calls ([ADR-0119](adr/0119-session-start-hook-exports-anomaly-home.md)) | [`paths.DEFAULT_HOME`](../plugins/anomaly/anomaly_loop/paths.py#L30) |
 | `data` (`--data`) | `--data` → `ANOMALY_DATA` | OS cache outside `home` ([`paths._default_data_dir`](../plugins/anomaly/anomaly_loop/paths.py#L104)) |
 | `temp` (`scratch`) | `anomaly scratch <name>` (per-session skill input/batch files; never under plugins folder) | `<temp>/anomaly` |
 | `host` (`--host`) | `--host` → `ANOMALY_HOST` → live AI env vars (`ANTIGRAVITY_AGENT`, `CLAUDECODE`, `CLAUDE_PLUGIN_ROOT`, `CODEX_SANDBOX`, `CODEX_CI`, `CURSOR_TRACE_ID`) → `profile.md` `default_host:` | `claude` |
@@ -111,7 +111,7 @@ command stops with an error (`PathError`) if the data folder resolves inside `ho
 **5-plug `Host` contract (`plugins/anomaly/anomaly_loop/hosts/base.py`).** Every AI runtime integration in `anomaly_loop/hosts/<host>/` exports a pure-data `HOST` satisfying `hosts.base.Host` (zero `print()` or `sys.exit()` calls) across five plugs:
 
 1. **Packaging (`packaging: PackagingSpec`):** `skills_dir`, `agents_dir`, `strip_frontmatter_keys`, `map_frontmatter_keys`, and `extra_skills_dirs` used by `anomaly host install`.
-2. **Hooks (`hooks: HooksSpec | None`):** optional hook formatters, `start_notes(stage)`, `session_env(environ)` (on `claude`, the `ANOMALY_HOME` export, ADR-0071), and `hook_only_findings(environ, home, home_source, home_exported, data)` (the upgrade notice's hook-only sentences) (populated on `claude` in `hosts/claude/hooks.py`).
+2. **Hooks (`hooks: HooksSpec | None`):** optional hook formatters, `start_notes(stage)`, `session_env(environ)` (on `claude`, the `ANOMALY_HOME` export, ADR-0119), and `hook_only_findings(environ, home, home_source, home_exported, data)` (the upgrade notice's hook-only sentences) (populated on `claude` in `hosts/claude/hooks.py`).
 3. **Transcript (`transcript: TranscriptImporter | None`):** optional session scanner for `measure` (populated on `claude` in `hosts/claude/transcript.py`).
 4. **Models and capabilities (`capabilities: HostCapabilities`, `role_defaults`, `model_hint`, `valid_model()`, `env_warnings()`):** declares `subagent_resume` and `nested_subagents`, per-role default models, model validation, and host env warnings.
 5. **Replay (`replay: ReplayRunner | None`):** optional headless driver for `bench replay`, `bench run` and `bench skill` (populated on `claude` in `hosts/claude/replay.py`).
@@ -1262,7 +1262,7 @@ context) and `hookSpecificOutput` (`additionalContext: "anomaly session: <sessio
 JSON on stdin holds a valid `session_id`, then on a second line the plugin read rule, `READ_RULE` in
 [`hooks.py`](../plugins/anomaly/anomaly_loop/hosts/claude/hooks.py)); hosts without `hooks` emit `{"systemMessage": line}` when
 a line exists. The hook gets `home` and `data` from `ANOMALY_HOME` / `CLAUDE_PLUGIN_OPTION_HOME` and
-`ANOMALY_DATA` (or OS defaults). On `claude`, when `CLAUDE_PLUGIN_OPTION_HOME` is set and not an unfilled `${...}` placeholder, `ANOMALY_HOME` is not and `CLAUDE_ENV_FILE` is set, it appends `export ANOMALY_HOME=<shell-quoted option home>` to that file (the hook appends it again on `clear` and `compact`; a probe showed that a `clear` starts a new env file), so later Bash calls resolve the same `home` ([ADR-0071](adr/0071-session-start-hook-exports-anomaly-home.md)); a failed write changes neither the output nor the exit code 0. It starts `python` from the `PATH` without a
+`ANOMALY_DATA` (or OS defaults). On `claude`, when `CLAUDE_PLUGIN_OPTION_HOME` is set and not an unfilled `${...}` placeholder, `ANOMALY_HOME` is not and `CLAUDE_ENV_FILE` is set, it appends `export ANOMALY_HOME=<shell-quoted option home>` to that file (the hook appends it again on `clear` and `compact`; a probe showed that a `clear` starts a new env file), so later Bash calls resolve the same `home` ([ADR-0119](adr/0119-session-start-hook-exports-anomaly-home.md)); a failed write changes neither the output nor the exit code 0. It starts `python` from the `PATH` without a
 shell. On a system where the command is only `python3`, change all seven `command` values (the nudge,
 the `measure`, `backfill` and `raised collect` runs, the subagent Bash check, the session-name hook and the subagent-note hook) in `plugins/anomaly/hooks/hooks.json`.
 

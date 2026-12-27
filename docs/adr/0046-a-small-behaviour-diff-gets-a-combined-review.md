@@ -1,6 +1,6 @@
 # ADR-0046: A small behaviour diff gets a combined review
 
-Status: Proposed; extends ADR-0029 (its combined-mode cases), replaces nothing; a measured lever under ADR-0047 · Date: 2026-10-26 · Owner: VK · Revisit-by: 2027-01-26
+Status: Accepted; extends ADR-0029 (its combined-mode cases), replaces nothing; a measured lever under ADR-0047 · Date: 2026-10-26 · Owner: VK · Revisit-by: 2027-01-26
 
 Decision: a `behaviour` ticket whose diff is up to 40 lines in up to 2 files, counting only source, config and script files (no docs or test files), gets a combined-mode review: one `anomaly:code` agent in combined mode; `risk` still adds security. Over either limit, a diff that is not docs-only gets ticket mode, `anomaly:code` and `anomaly:feature`. A docs-only diff of any size and a ticket whose acceptance criteria are all `look` or `docs` keep combined mode.
 Why: a small diff does not need two separate reviewers; ADR-0047's direct measure and calendar guard check the miss rate.

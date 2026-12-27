@@ -1,6 +1,6 @@
 """mr: the helpers of the `ship` skill.
 
-  mr body <work unit folder | ad-hoc ticket> [--draft] [--docs-gate '<text>'] [--repo <dir>]
+  mr body <work unit folder | ad-hoc ticket> [--draft] [--title '<text>'] [--docs-gate '<text>'] [--repo <dir>]
 
 Writes the MR body to a file (bodies go through files, ADR-0007). The file starts with `Title: <type>(<key>): <summary>`
 and a blank line; the body follows, in markdown (`## <Section>`). A work unit folder gives `<folder>/mr-body.md`; an
@@ -13,7 +13,9 @@ The title: the type is the part of the current branch name before the first `/` 
 `feat` (for a work unit and an ad-hoc ticket alike); the key of a unit is the key every keyed ticket shares, the unit
 folder name when the keyed tickets have different keys, and `no-ticket` when no ticket has a key (a key equal to
 `no-ticket` counts as no key); the summary is the first heading of the AC file, or the title of the ad-hoc ticket, cut
-at a word so the title is under 70 characters.
+at a word so the title is under 70 characters. `--title '<text>'` is used as the summary in place of that heading or
+title: one line, privacy-checked whole before the cut, and not stored. When the cut removes text of the summary, not
+only spaces or marks at its end, the file is written and one `note:` line on standard error says so.
 
 A work unit body has these sections, each left out when it has no facts: Why (the `Why:` line of the AC file, its
 first letter a capital), What changed (the title of each ticket that is `done`), Acceptance criteria (`n of m covered`
@@ -43,8 +45,9 @@ A `finish.md` that is a symlink or a hard link is refused.
 
 `put` reads the title from the first `Title:` line of the body file and the body from the lines after the blank line,
 and opens a draft MR from the current branch to the base branch, or, when the MR file already has an `MR:` line,
-replaces the body of that MR (the title stays). `put` runs `check_privacy` on the title and body of the file first.
-Before it replaces a body, and before `ready` acts, the MR is viewed and must have the link of the `MR:` line and the
+replaces the title and body of that MR in one call (on GitLab the title keeps `Draft: ` while the MR is a draft).
+`put` runs `check_privacy` on the title and body of the file first.
+Before it replaces them, and before `ready` acts, the MR is viewed and must have the link of the `MR:` line and the
 current branch as its source (`check_same_mr`). `ready` takes the draft state off (for a work unit it then writes the
 `Ready:` line) and `show` prints the link and the state. The tool is the adapter the `mr` port names
 (constants.MR_ADAPTERS; an unknown value is an error naming them), run for the project of the `origin` remote, which
@@ -120,6 +123,8 @@ ADAPTER_ERRORS = tuple(module.ERROR for module in ADAPTERS.values())
 TITLE_LINE = re.compile(r'Title:[ \t]*(\S.*?)[ \t]*')
 MR_NUMBER = re.compile(r'.*/(\d+)/?')    # the end of a link: .../pull/7 or .../-/merge_requests/7
 TITLE_MAX_CHARS = 70                     # a title is under this
+TITLE_END_MARKS = ' -—:,;'               # removed from the end of a title; removing only these is no cut
+CUT_NOTE = "note: the title was cut; give a shorter one with --title '<text>'"
 DEFAULT_TYPE = 'feat'
 BRANCH_TYPES = ('feat', 'fix', 'docs', 'style', 'refactor', 'perf', 'test', 'build', 'ci', 'chore', 'revert')
 NO_KEY = 'no-ticket'
@@ -152,13 +157,16 @@ def register(commands, common):
     body.add_argument('target', help='a work-unit folder (writes mr-body.md in it) or an ad-hoc ticket file '
                                      '(writes <name>.mr-body.md beside it)')
     body.add_argument('--draft', action='store_true', help='a two-line body: the Why, then "Work in progress"')
+    body.add_argument('--title', metavar='TEXT',
+                      help='the summary of the title, one line, in place of the heading of the AC file or the title '
+                           'of the ad-hoc ticket; cut like it when too long')
     body.add_argument('--docs-gate', metavar='TEXT',
                       help='the docs-gate result for the Tested section, one line (work unit only)')
     body.add_argument('--repo', help=gitrepo.REPO_HELP)
     body.set_defaults(handler=run_body)
     for name, handler, help_text in (
-            ('put', run_put, 'open the draft MR from the body file, or replace the body of the MR in mr.md; '
-                             'prints the link (the core default prints the title and body)'),
+            ('put', run_put, 'open the draft MR from the body file, or replace the title and body of the MR in '
+                             'mr.md; prints the link (the core default prints the title and body)'),
             ('ready', run_ready, 'mark the MR of mr.md ready for review'),
             ('show', run_show, 'print the link and the state of the MR of mr.md')):
         action = actions.add_parser(name, parents=[common], help=help_text)
@@ -211,20 +219,21 @@ def facts(texts):
 
 
 def title_line(kind, key, summary):
-    """`<kind>(<key>): <summary>` with the summary cut at a word so the whole title is under TITLE_MAX_CHARS."""
+    """(title, cut): the title is `<kind>(<key>): <summary>` with the summary cut at a word so the whole title is
+    under TITLE_MAX_CHARS; cut is True when that removed text of the summary, not only TITLE_END_MARKS at its end."""
     head = f'{kind}({key}): '
     room = TITLE_MAX_CHARS - 1 - len(head)
     summary = plain(summary)
-    cut = ''
+    kept = ''
     for word in summary.split():
-        if len(f'{cut} {word}'.strip()) > room:
+        if len(f'{kept} {word}'.strip()) > room:
             break
-        cut = f'{cut} {word}'.strip()
-    text = (cut or summary[:max(room, 0)]).rstrip(' -—:,;')
+        kept = f'{kept} {word}'.strip()
+    text = (kept or summary[:max(room, 0)]).rstrip(TITLE_END_MARKS)
     if room < 1 or not text:
         raise RecordError(f'no title under {TITLE_MAX_CHARS} characters: the key "{key}" is too long, or there is '
                           'no summary')
-    return head + text
+    return head + text, text != summary.rstrip(TITLE_END_MARKS)
 
 
 def tested_lines(merged, docs_gate, verified=None):
@@ -266,10 +275,11 @@ def read_held(folder, command):
     return ticket.split_lines(ticket.read_text(path, 'held file')) if path.is_file() else []
 
 
-def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
+def unit_parts(folder, repo, resolution, key_line, docs_gate, draft, title_text):
     """(title, why, sections) of a work unit folder; sections is [(name, lines)] after the Why, in body order. The
     title type is the one of the current branch of `repo` (`branch_type`), as for an ad-hoc ticket. A `draft` shows
-    no section, so it does not read the merges of the branch."""
+    no section, so it does not read the merges of the branch.
+    The title is the pair of `title_line`; `title_text` is the `--title` summary, or None for the heading."""
     tickets = frontier.load_tickets(frontier.tickets_folder(folder), key_line)
     if not tickets:
         raise RecordError(f'{folder}: no ticket files NN-*.md')
@@ -323,7 +333,7 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
     ]
     keys = {parsed.key for _, parsed in tickets if parsed.key and parsed.key != NO_KEY}
     key = (next(iter(keys)) if len(keys) == 1 else folder.resolve().name) if keys else NO_KEY
-    summary = ticket.draft_title(ticket.split_lines(text)) or folder.resolve().name
+    summary = title_text or ticket.draft_title(ticket.split_lines(text)) or folder.resolve().name
     why = plain(ticket.value_of(ticket.split_lines(text), WHY_KEY) or '')
     return title_line(branch_type(repo), key, summary), why, sections
 
@@ -379,12 +389,13 @@ def review_lines(commits):
     return lines
 
 
-def adhoc_parts(path, repo, resolution, key_line):
-    """(title, why, sections) of an ad-hoc ticket file."""
+def adhoc_parts(path, repo, resolution, key_line, title_text):
+    """(title, why, sections) of an ad-hoc ticket file; the title and `title_text` are as in `unit_parts`."""
     text, parsed = ticket.load(path, key_line)
     why = plain(ticket.value_of(ticket.split_lines(text), WHAT_TO_BUILD_KEY) or '')
     subjects = branch_subjects(repo, resolution.layer.base.value)
-    title = title_line(branch_type(repo), parsed.key or NO_KEY, parsed.title.removeprefix(ticket.ADHOC_TITLE_PREFIX))
+    title = title_line(branch_type(repo), parsed.key or NO_KEY,
+                       title_text or parsed.title.removeprefix(ticket.ADHOC_TITLE_PREFIX))
     return title, why, [('What changed', [f'- {fact}' for fact in facts(subjects)])]
 
 
@@ -447,20 +458,27 @@ def run_body(args, environ):
     if args.docs_gate is not None:
         docs_gate = records.require_one_line('--docs-gate', args.docs_gate)
         privacy.check_text('mr body', '--docs-gate', docs_gate)
+    title_text = None
+    if args.title is not None:
+        title_text = records.require_one_line('--title', args.title)
+        privacy.check_text('mr body', '--title', title_text)
     found = locate(target)
     repo = gitrepo.repo_for(args.repo)
     resolution = ports.resolve(home, repo)
     key_line = ports.key_line_of(resolution)
     if found.unit:
-        parts = unit_parts(target, repo, resolution, key_line, docs_gate, args.draft)
+        parts = unit_parts(target, repo, resolution, key_line, docs_gate, args.draft, title_text)
     else:
         if docs_gate is not None:
             raise RecordError('--docs-gate is for a work unit: the light-path body has no Tested section')
-        parts = adhoc_parts(target, repo, resolution, key_line)
-    text, body = render(*parts, args.draft)
-    check_privacy('mr body', parts[0], body)
+        parts = adhoc_parts(target, repo, resolution, key_line, title_text)
+    (title, cut), why, sections = parts
+    text, body = render(title, why, sections, args.draft)
+    check_privacy('mr body', title, body)
     files.write_text(found.body, text)
     print(found.body)
+    if cut:
+        print(CUT_NOTE, file=sys.stderr)
     return 0
 
 
@@ -534,8 +552,9 @@ def print_only(title, body, reason):
 def check_same_mr(tool, project, number, link, repo, environ):
     """Refuse (before a change) an MR line that is not this repository's MR of the current branch: the MR the
     origin project answers for `number` must have the link of the MR line, and its source branch must be the
-    current branch. A link of another project, or a stale or hand-written one, never changes another MR."""
-    shown, _, _, source, _ = ports.call_tool(ADAPTER_ERRORS, tool.view_mr, project, number, environ=environ)
+    current branch. A link of another project, or a stale or hand-written one, never changes another MR.
+    Returns True when that MR is a draft."""
+    shown, _, draft, source, _ = ports.call_tool(ADAPTER_ERRORS, tool.view_mr, project, number, environ=environ)
     if shown.rstrip('/').lower() != link.rstrip('/').lower():
         raise RecordError(f'the MR line names {link}, but merge request {number} of the origin project is {shown}; '
                           'it is not an MR of this repository')
@@ -543,6 +562,7 @@ def check_same_mr(tool, project, number, link, repo, environ):
     if source != branch:
         raise RecordError(f'the MR {link} has the source branch "{source}", but the current branch is '
                           f'"{branch or "(detached head)"}"; check out the branch of the MR')
+    return draft
 
 
 def require_confirmed(args, resolution, action):
@@ -569,8 +589,8 @@ def run_put(args, environ):
     state = read_state(found.state)
     if MR_LABEL in state:
         number = mr_number(state[MR_LABEL], found.state)
-        check_same_mr(tool, project, number, state[MR_LABEL], repo, environ)
-        ports.call_tool(ADAPTER_ERRORS, tool.update_mr, project, number, body, environ=environ)
+        draft = check_same_mr(tool, project, number, state[MR_LABEL], repo, environ)
+        ports.call_tool(ADAPTER_ERRORS, tool.update_mr, project, number, title, body, draft, environ=environ)
     else:
         branch = current_branch(repo)
         if not branch:

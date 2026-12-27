@@ -1,10 +1,10 @@
 # ADR-0057: Prompt excerpts are opt-in
 
-Status: Accepted · Date: 2026-12-01 · Owner: VK · Revisit-by: 2027-03-01
+Status: Accepted · Date: 2026-12-01 · Owner: VK
 
 Decision: `measure` keeps no prompt excerpt unless the profile sets `prompt_excerpts: on`; the default is `off`. When excerpts are on, `metrics.redact()` also removes the credential shapes that `privacy.py` refuses. The README states that `measure` reads the transcripts of every project.
 Why: `measure` runs at every session start and copies the first 200 characters of each typed prompt, from every project, into the data folder for 30 days. That is a second copy of confidential work, also from projects that never use the plugin, and today's redaction misses short keys, names and phone numbers.
-Revisit: when a user asks for the repeated-prompts section back by default, or 2027-03-01.
+Revisit: when a user asks for the repeated-prompts section back by default.
 
 ## Context
 
@@ -34,7 +34,7 @@ Opt-in removes the copy for every user who does not want the feature, at the cos
 
 ## Revisit
 
-When a user asks for excerpts on by default, when a per-project exclude list is requested, or 2027-03-01.
+When a user asks for excerpts on by default, or when a per-project exclude list is requested.
 
 ## Sources
 

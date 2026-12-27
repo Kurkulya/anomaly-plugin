@@ -1,10 +1,10 @@
 # ADR-0048: A cost lever merges on a declared dispatch metric, not a time A/B
 
-Status: Accepted; extends ADR-0018 and ADR-0040, replaces neither; partly supersedes ADR-0019 (its `implement_wide` core default) · Date: 2026-10-26 · Owner: VK · Revisit-by: 2027-01-26
+Status: Accepted; extends ADR-0018 and ADR-0040, replaces neither; partly supersedes ADR-0019 (its `implement_wide` core default) · Date: 2026-10-26 · Owner: VK
 
 Decision: a lever meant to cut dollars, not minutes, is a cost lever: it merges after calibrate declares an ADR-0018 experiment on `model-weighted tokens per dispatch <agent>`, and ADR-0040's time A/B does not apply to it; a new agent's experiment also fixes a pass line against a baseline counted once before the merge, and the user decides it at the check.
 Why: ADR-0040's pass needs each B run 15% faster in elapsed minutes, so a lever that only cuts dollars always fails it; cache reads and writes are about 90% of build-session dollars, and the per-dispatch metric keys each lever by its agent.
-Revisit: after the first three cost-lever results; when ADR-0040's pass rule gains a dollars condition alone; or 2027-01-26.
+Revisit: after the first three cost-lever results; or when ADR-0040's pass rule gains a dollars condition alone.
 
 ## Context
 
@@ -22,7 +22,7 @@ In the 28 days to 2026-10-26, 160 build sessions cost $5,623 at list price (ADR-
 - `implement_wide` on Sonnet is declared on `model-weighted tokens per dispatch anomaly:implement`, guard rework sightings; ticket 07 of the cost-levers unit makes the switch: `implement_wide`'s core default becomes sonnet, which changes ADR-0019's opus default.
 - `implement_wide` baseline: a one-time script on commit a5a4c49 counted 77 past `implement_wide` tickets with a `fix rounds` metric, 39 of 77 (50.6%) with 2 or more fix rounds, on Opus; the count needed at least 10 such tickets. Pass line: the share of Sonnet wide tickets with 2 or more fix rounds in the `model_pick_wide` lens is not above 50.6%, else revert.
 - The fix-round share is one manual check outside the verdict, like ADR-0047's manual check: `keep` needs both `verify` not giving `revert` and the share not above the baseline; a share above it means revert even when `verify` says `keep`. The person who runs the weekly calibrate runs it, once the lens holds 10 or more Sonnet wide tickets, the same minimum as the baseline. A `model_pick_wide` line has no model field, so the check splits the lens lines by date at this unit's merge commit on main: Opus before, Sonnet after. The installed plugin runs main's code, so builds before that merge still use Opus; the commit is recorded after that merge, together with the experiments' `calibrate fix --ref`. The `anomaly:implement` per-dispatch check by hand is read only after the same wait.
-- Later cost levers, each its own unit and experiment: `implement` effort medium, after the `implement_wide` experiment closes (same metric key), and `digest` effort low, TODO(VK, revisit 2026-11-16); `review_combined` on Sonnet, TODO(VK, revisit 2026-11-16); a per-agent 1-hour cache once `measure` holds late resumes per agent, TODO(VK, revisit 2026-11-30); the main window on Sonnet and fast mode, TODO(VK, revisit 2027-01-26).
+- Later cost levers, each its own unit and experiment: `implement` effort medium has shipped (ADR-0121), and `digest` effort low is dropped, because nobody asked for it; `review_combined` on Sonnet, when Sonnet loses no more planted defects than Opus on the code bench; a per-agent 1-hour cache, when an agent's mean late resumes per dispatch reaches 0.625; the main window on Sonnet and fast mode, TODO(VK, revisit 2027-01-26).
 
 ## Why
 
@@ -50,7 +50,7 @@ A dollars-only lever that cannot pass the A/B would never land, or would land wi
 
 ## Revisit
 
-After the first three cost-lever results; when ADR-0040's pass rule gains a dollars condition alone; or 2027-01-26.
+After the first three cost-lever results; or when ADR-0040's pass rule gains a dollars condition alone.
 
 ## Sources
 

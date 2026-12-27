@@ -1,10 +1,10 @@
 # ADR-0081: The session resolver reads the host's session env, and backfill repairs rows stored under a random id
 
-Status: Accepted; extends ADR-0055 (one more session env name) and ADR-0061 (a second job for `backfill`) · Date: 2026-12-08 · Owner: VK · Revisit-by: 2027-03-08
+Status: Accepted; extends ADR-0055 (one more session env name) and ADR-0061 (a second job for `backfill`) · Date: 2026-12-08 · Owner: VK
 
 Decision: the session resolver also reads `CLAUDE_CODE_SESSION_ID`, after the names it reads today. `anomaly backfill --repair-sessions` finds work-unit rows stored under a session id of no transcript, maps each to the session whose transcript holds the call with that id, and rewrites the rows only with `--write`, after a backup copy. Lens lines are not repaired.
 Why: the host sets `CLAUDE_CODE_SESSION_ID`, the resolver did not read it, and `worklog start` then printed a new random id on every start. One session's rows landed under many ids, so a ticket's rows lost their session and with it their cost.
-Revisit: when no home holds a row under an unknown session id any more (drop the option); when a second rewrite of stored rows is wanted (decide then whether rewriting gets one owner); or 2027-03-08.
+Revisit: when no home holds a row under an unknown session id any more (drop the option); or when a second rewrite of stored rows is wanted (decide then whether rewriting gets one owner).
 
 ## Context
 

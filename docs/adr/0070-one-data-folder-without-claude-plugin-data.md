@@ -1,10 +1,10 @@
 # ADR-0070: One data folder for every process, without CLAUDE_PLUGIN_DATA
 
-Status: Accepted; partly supersedes ADR-0055 (the `CLAUDE_PLUGIN_DATA` step of decision 3, `paths.resolve_data`) · Date: 2026-12-07 · Owner: VK · Revisit-by: 2027-03-07
+Status: Accepted; partly supersedes ADR-0055 (the `CLAUDE_PLUGIN_DATA` step of decision 3, `paths.resolve_data`) · Date: 2026-12-07 · Owner: VK
 
 Decision: `paths.resolve_data` reads `--data`, then `ANOMALY_DATA`, then the OS cache folder; it no longer reads `CLAUDE_PLUGIN_DATA`. Files in the old plugin data folder stay where they are and are no longer read; nothing moves them.
 Why: Claude Code sets `CLAUDE_PLUGIN_DATA` for hook processes but not for a skill's Bash calls, and since ADR-0055 no skill passes `--data`, so hooks (`nudge`, `measure`, `backfill`) and Bash calls (`worklog`, `lens tally`, `measure` from conduct) resolve two different folders. `measure` then runs on both sides, each with its own state (the lock is in home, so they share that). One folder for every process removes the split, and drops a Claude-only variable from core code.
-Revisit: when Claude Code documents a plugin data folder that Bash calls get too (inside or outside a sandbox); or 2027-03-07.
+Revisit: when Claude Code documents a plugin data folder that Bash calls get too (inside or outside a sandbox).
 
 ## Context
 
@@ -33,7 +33,7 @@ At `b77a63d8`, `resolve_data` reads `--data`, `ANOMALY_DATA`, `CLAUDE_PLUGIN_DAT
 
 ## Revisit
 
-When Claude Code documents a data folder that Bash calls get, or 2027-03-07.
+When Claude Code documents a data folder that Bash calls get.
 
 ## Sources
 

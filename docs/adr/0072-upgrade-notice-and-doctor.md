@@ -1,10 +1,10 @@
 # ADR-0072: A one-time upgrade notice from a version table, and a `doctor` command apart from `preflight`
 
-Status: Accepted · Date: 2026-12-07 · Owner: VK · Revisit-by: 2027-03-07
+Status: Accepted · Date: 2026-12-07 · Owner: VK
 
 Decision: the Claude session-start hook shows one upgrade notice on the first start of a new version: the changes since the last seen version, read from a table in core code with one entry per version, then the count of problems `doctor` would find, then one sentence per hook-only finding. A new `doctor` command checks install health (version, `python`, home, profile keys) and only reports; it never repeats the `preflight` checks. Records that v0.2.0 skills wrote to the default home are named in the notice once and never merged.
 Why: v0.2.0 removed commands, a skill and a port, and split custom homes and data folders, with no message at update time; stale profile keys are silently ignored. Removed commands can only be named from a list, and stale keys or a split home can only be found by checking. The CHANGELOG is at the repo root, outside the installed plugin folder (`.claude-plugin/marketplace.json` sets the source to `./plugins/anomaly`), so the hook cannot read it.
-Revisit: when the table and the CHANGELOG drift in a release; when Claude Code gives Bash calls the plugin variables (hook-only checks could move into `doctor`); or 2027-03-07.
+Revisit: when the table and the CHANGELOG drift in a release; or when Claude Code gives Bash calls the plugin variables (hook-only checks could move into `doctor`).
 
 ## Context
 
@@ -42,7 +42,7 @@ At `b77a63d8`, no code reads the installed version and no last seen version is s
 
 ## Revisit
 
-When the table and the CHANGELOG drift, when Bash calls get the plugin variables, or 2027-03-07.
+When the table and the CHANGELOG drift, or when Bash calls get the plugin variables.
 
 ## Sources
 

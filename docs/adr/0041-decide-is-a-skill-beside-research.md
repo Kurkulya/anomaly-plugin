@@ -1,10 +1,10 @@
 # ADR-0041: decide is a new skill beside research, not a mode of it
 
-Status: Accepted · Date: 2026-10-25 · Owner: VK · Revisit-by: 2027-01-25
+Status: Accepted · Date: 2026-10-25 · Owner: VK
 
 Decision: a new pipeline skill `anomaly:decide` takes any choice the user is about to make (architecture, library, process, product, plugin change): the real limit first, research, a draft, stress lenses against it, a claim check, a "what changed" table, a recommendation. `anomaly:research` stays as it is; a full-mode decide run may hand a vendor-shaped question to it. Each skill's description names what the other does not do.
 Why: research ends in a decision matrix of options and sourced facts; decide covers choices that have no vendor matrix (process, architecture, plugin changes), and its stress and "what changed" steps do not fit that matrix. Two descriptions that each name the other's job keep the suggestion text clear.
-Revisit: when two decide runs in a row hand their question to research, or 2027-01-25.
+Revisit: when two decide runs in a row hand their question to research.
 
 ## Context
 
@@ -35,7 +35,7 @@ A mode of research would add a fourth kind whose steps differ from step 2 onward
 
 ## Revisit
 
-When two decide runs in a row hand their question to research, or 2027-01-25.
+When two decide runs in a row hand their question to research.
 
 ## Sources
 

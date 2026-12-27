@@ -1,12 +1,12 @@
 # ADR-0100: A raised finding gets one cause and one origin label, each written once from a closed list
 
-Status: Accepted; replaces none; adds the model role `label` to the roles of ADR-0018 and ADR-0055; partly superseded by ADR-0107 (only the label agent or the owner gives a label) · Date: 2026-12-18 · Owner: VK · Revisit-by: 2027-03-18
+Status: Accepted; replaces none; adds the model role `label` to the roles of ADR-0018 and ADR-0055; partly superseded by ADR-0107 (only the label agent or the owner gives a label) · Date: 2026-12-18 · Owner: VK
 
 Decision: the skill `anomaly:findings` gives each raised finding two labels. `cause` is the kind of defect, one of 16 keys or `other`. `origin` is the earliest step that could have stopped the finding: `review`, `spec`, `slice`, `convention`, `test` or `implement`, picked by an ordered procedure. A label is written once to `finding-labels.jsonl` in home, by the agent `anomaly:label` on the model role `label` (core default sonnet) or by the owner's hand, and a hand label wins. Under a read-only home a label waits in a pending file of the project. A script makes every count; the model only labels and names the weak points. The analysis changes no skill, agent or rule text.
 
 Why: on 2026-12-17 one model grouped 432 findings afterwards and nobody checked the groups, so a second run could not be compared with the first. Stored labels from a closed list keep counts comparable between runs and between users. In the explore runs of 2026-12-18 a labeller given 100 findings over about 60 tickets read 6 tickets and guessed the rest, and a labeller's own summary line miscounted its labels in four places.
 
-Revisit: when the owner's 30 hand labels show under 80% agreement for either label; when `other` passes a tenth of the labelled findings; when the lists change; or 2027-03-18.
+Revisit: when the owner's 30 hand labels show under 80% agreement for either label; when `other` passes a tenth of the labelled findings; or when the lists change.
 
 ## Context
 

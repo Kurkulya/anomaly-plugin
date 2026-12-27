@@ -1,6 +1,6 @@
 # ADR-0008: A rewritten skill is judged as one experiment at its switch-over
 
-Status: Accepted; partly superseded by ADR-0013 (the sessions compared, the metric and the five sessions of a switch-over); the first rewrite ran no switch-over (2026-10-09, see Consequences) · Date: 2026-10-04 · Owner: VK · Revisit-by: 2026-12-01
+Status: Accepted; partly superseded by ADR-0013 (the sessions compared, the metric and the five sessions of a switch-over); the first rewrite ran no switch-over (2026-10-09, see Consequences) · Date: 2026-10-04 · Owner: VK
 
 ## Context
 
@@ -45,7 +45,7 @@ and to fall back to.
 
 ## Revisit
 
-After the first switch-over reaches a result.
+When a skill rewrite is next declared with `calibrate declare --skill`.
 
 ## Sources
 
@@ -60,3 +60,5 @@ run 2026-10-04 (experiments on `implement`). Applies ADR-0002 to rewrites.
   compatibility kept for the switch-over is dropped: the `.scratch` layout (ADR-0011) and the `Jira:`
   key line (ADR-0017). The switch-over method itself (ADR-0013, `calibrate declare --skill`) stays for a
   later rewrite.
+
+Amended 2026-12-27: the count is 20 sessions, not 5. Both accepted risks are gone: no switch-over ran, and the count is 20.

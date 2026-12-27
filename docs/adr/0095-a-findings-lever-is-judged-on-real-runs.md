@@ -1,10 +1,10 @@
 # ADR-0095: A lever aimed at fewer review findings is judged on real runs, not on an A/B replay
 
-Status: Accepted; an exception to ADR-0040 and ADR-0043 for findings levers; replaces neither · Date: 2026-12-17 · Owner: VK · Revisit-by: 2027-03-17
+Status: Accepted; an exception to ADR-0040 and ADR-0043 for findings levers; replaces neither · Date: 2026-12-17 · Owner: VK
 
 Decision: a findings lever is a change to skill, agent or brief text whose aim is fewer review findings, not fewer minutes or dollars. It merges with no A/B replay. Before the merge, its work unit's decisions name one metric and its baseline; the lever is judged on real runs against that number. Findings levers land one at a time, 1 to 2 weeks apart. Six units of 2026-12 are findings levers: the spec edge table, the implementer evidence lines, the fixable Low or Nit fixed at the ticket, known items for reviewers, the record of fixed findings, and the `Reuse:` ticket line.
 Why: ADR-0040's pass rule needs each B run 15% below the A mean in elapsed minutes per merged ticket, and the replay starts from frozen tickets. It cannot see a change in findings, and it never runs `specify` or `slice`, where three of the six changes live. An audit of 432 held findings (Medium, Low and Nit) on 2026-12-17 gives each lever its group and its baseline.
-Revisit: when two findings levers in a row end with "cannot tell"; when the replay gains a findings condition and can start before `specify`; or 2027-03-17.
+Revisit: when two findings levers in a row end with "cannot tell"; or when the replay gains a findings condition and can start before `specify`.
 
 ## Context
 

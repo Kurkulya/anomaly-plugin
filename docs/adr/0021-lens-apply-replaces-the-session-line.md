@@ -1,10 +1,10 @@
 # ADR-0021: A later lens apply in a session replaces that session's line
 
-Status: Accepted; supersedes the ADR-0019 Decision sentence that a lens counts once per session · Date: 2026-10-11 · Owner: VK · Revisit-by: 2027-01-11
+Status: Accepted; supersedes the ADR-0019 Decision sentence that a lens counts once per session · Date: 2026-10-11 · Owner: VK
 
 Decision: `observe apply` keeps one line per session and lens in `lenses.jsonl`, and a later record for the same session and lens replaces that line in place when none of its values is smaller and at least one is larger. Equal totals write nothing; any smaller value is refused.
 Why: `lens tally sum` writes the session's cumulative totals, so the newest sum is the true count. Skipping it lost the counts of every review after the first apply in 7 multi-ticket sessions (anomaly lens-counts-lost-after-first-apply).
-Revisit: when a second reader of `lenses.jsonl` needs the history of a session's sums, or 2027-01-11.
+Revisit: when a second reader of `lenses.jsonl` needs the history of a session's sums.
 
 ## Context
 

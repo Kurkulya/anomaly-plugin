@@ -1,10 +1,10 @@
 # ADR-0044: Build's full verify runs in the background
 
-Status: Accepted; extends ADR-0040, replaces nothing · Date: 2026-10-26 · Owner: VK · Revisit-by: 2027-01-24
+Status: Accepted; extends ADR-0040, replaces nothing · Date: 2026-10-26 · Owner: VK
 
 Decision: build starts its full verify (`command verify`) with `run_in_background` and waits for its completion notice, with the ticket tip unchanged, before `ticket verified`. A runner that starts it hands back `waiting: <command id> verify` and ends its run; conduct reads a command id in `waiting:` as no news. This is not a lever under ADR-0040.
 Why: the full suite takes 290 s to 836 s, so a foreground run often passes the 600 s limit, the harness moves it to the background mid-run and its output can be lost; starting it in the background keeps one path.
-Revisit: the suite drops well under 600 s; a background notice stops reaching a subagent whose turn ended; the user drops the global rule that a command expected past about 2 minutes starts in the background. Or 2027-01-24.
+Revisit: the suite drops well under 600 s; a background notice stops reaching a subagent whose turn ended; or the user drops the global rule that a command expected past about 2 minutes starts in the background.
 
 ## Context
 
@@ -33,7 +33,7 @@ In one unit the full suite took 290 s and 836 s. The 836 s run passed the 600 s 
 
 ## Revisit
 
-The decision flips if the suite drops well under 600 s, if a background notice stops reaching a subagent whose turn ended, or if the user drops the global "about 2 minutes, start in the background" rule. Or 2027-01-24.
+The decision flips if the suite drops well under 600 s, if a background notice stops reaching a subagent whose turn ended, or if the user drops the global "about 2 minutes, start in the background" rule.
 
 ## Sources
 

@@ -1,10 +1,10 @@
 # ADR-0058: The CLI writes the profile one key at a time
 
-Status: Accepted · Date: 2026-12-01 · Owner: VK · Revisit-by: 2027-03-01
+Status: Accepted · Date: 2026-12-01 · Owner: VK
 
 Decision: a new CLI command `profile set <key> '<value>'` writes one key of `<home>/profile.md`. On first use it creates the file from the plugin's template; it keeps the comments, refuses an unknown key and a value the loader would read as missing, and keeps the `ticket_key` regex check. A new `anomaly:setup` skill walks the user through the keys and calls it once per answer. The plugin never writes the user's CLAUDE.md; setup prints suggested lines for the user to paste.
 Why: today users copy the template by hand and only `ticket_key` is checked, so a new user meets missing-key notices with no guided way out. One writer in code checks each value and keeps the file shape, the same way the CLI owns every other record.
-Revisit: when the profile format changes (for example per-host keys from ADR-0055), or 2027-03-01.
+Revisit: when the profile format changes (for example per-host keys from ADR-0055).
 
 ## Context
 
@@ -34,7 +34,7 @@ A code writer is testable and keeps the file valid; a skill that writes the file
 
 ## Revisit
 
-When ADR-0055 per-host profile keys land, when users ask for setup to write CLAUDE.md, or 2027-03-01.
+When ADR-0055 per-host profile keys land, or when users ask for setup to write CLAUDE.md.
 
 ## Sources
 

@@ -1,10 +1,10 @@
 # ADR-0079: The runner sends the verify waiting line as a message and keeps its hand-back
 
-Status: Accepted; partly supersedes ADR-0044 (the sentence that a runner hands back `waiting: <command id> verify`) · Date: 2026-12-08 · Owner: VK · Revisit-by: 2027-03-08
+Status: Accepted; partly supersedes ADR-0044 (the sentence that a runner hands back `waiting: <command id> verify`) · Date: 2026-12-08 · Owner: VK
 
 Decision: a build runner that starts the full verify in the background sends `waiting: <command id> verify` to its caller with the host's message tool, when the host has one, and ends its turn with no hand-back. The hand-back stays for the branch tip, the close summary and a `stop:`. A host with no message tool keeps the rule of ADR-0044.
 Why: the host delivers one report per run of a subagent, and a wake by a finished background command starts no new run. The waiting line spent that one report on a line conduct reads as no news, so the real result was refused.
-Revisit: when a host delivers more than one report per run; when a second host gets a message tool and no probe of this route ran on it; or 2027-03-08.
+Revisit: when a host delivers more than one report per run; or when a second host gets a message tool and no probe of this route ran on it.
 
 ## Context
 

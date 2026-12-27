@@ -1,10 +1,10 @@
 # ADR-0017: The key line and the ADR folder come from ports; a work unit gains `research/`, `mr-body.md` and `mr.md`
 
-Status: Accepted; partly superseded by ADR-0036 (`mr ready` also writes `mr.md`: its `Ready:` line) · Date: 2026-10-09 · Owner: VK · Revisit-by: 2026-12-01
+Status: Accepted; partly superseded by ADR-0036 (`mr ready` also writes `mr.md`: its `Ready:` line) · Date: 2026-10-09 · Owner: VK
 
 Decision: two new `REPLACE` ports, `key_line` (core default `Key`) and `adr_folder` (core default `docs/adr/`), name the ticket key line and the folder ADRs are moved into; the CLI still reads a `Jira:` key line until the switch-over. A work unit folder gains `research/NN-slug.md` (conduct's research notes), `mr-body.md` (written only by `mr body`) and `mr.md` (`Reviewed:`, `Verified:` and `MR:` lines of the unit's MR, written only by the CLI); `check pre-push` reads `mr.md`.
 Why: a vendor name in core text and a fixed ADR folder are org facts, which belong in the profile (ADR-0001, ADR-0007); the MR head of a work unit had no file that records its review and verify, so the "review before push" invariant could not be enforced from files and git.
-Revisit: when a tracker needs more than a line name (a key format or a link), when an org keeps its ADRs outside the repo, or 2026-12-01.
+Revisit: when a tracker needs more than a line name (a key format or a link), or when an org keeps its ADRs outside the repo.
 
 ## Context
 
@@ -35,11 +35,11 @@ A port keeps the org fact in the profile and leaves one owner for the line name.
 ## Accepted risks
 
 - [x] Two key-line names are read until the switch-over, so a ticket text may hold either. Owner: VK · Revisit: at the switch-over, or 2026-12-01. Closed 2026-10-09: see Consequences.
-- [ ] An org that keeps its ADRs outside the repo (a wiki) gets the core folder; reading such ADRs stays with the `gather` port. Owner: VK · Revisit: 2026-12-01.
+- [ ] An org that keeps its ADRs outside the repo (a wiki) gets the core folder; reading such ADRs stays with the `gather` port. Owner: VK.
 
 ## Revisit
 
-When a tracker needs more than a line name, when an org keeps its ADRs outside the repo, or 2026-12-01.
+When a tracker needs more than a line name, or when an org keeps its ADRs outside the repo.
 
 ## Sources
 
@@ -51,3 +51,5 @@ ADR-0001, ADR-0007, ADR-0011; main at 8afc68b (`plugins/anomaly/anomaly_loop/con
 - 2026-10-09: no switch-over ran (ADR-0008, Consequences), so the `Jira:` line is no longer read in place of
   the key line: the key is read only from the line the `key_line` port names. An org whose tickets keep a
   `Jira:` line sets `key_line: Jira` in its profile.
+
+Amended 2026-12-27: `mr cleanup` also writes a `Merged:` line to `mr.md`.

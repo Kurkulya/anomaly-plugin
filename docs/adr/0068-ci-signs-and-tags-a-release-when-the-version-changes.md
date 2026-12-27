@@ -1,10 +1,10 @@
 # ADR-0068: CI signs and tags a release when the version changes
 
-Status: Accepted · Date: 2026-12-06 · Owner: VK · Revisit-by: 2027-03-06
+Status: Accepted · Date: 2026-12-06 · Owner: VK
 
 Decision: a push to `main` whose `plugin.json` version has no `vX.Y.Z` tag yet makes CI create that tag, signed with a release-only SSH key, and a GitHub Release whose notes are the CHANGELOG section of that version. The version bump and the CHANGELOG section stay a human pull request; a unit test keeps `plugin.json`, `pyproject.toml` and the newest CHANGELOG section on one number.
 Why: the hand-made tag was the one release step done outside a pull request, and it could be forgotten or made on the wrong commit. A version number and the "action needed" notes need human judgement, so only the tag moves to CI.
-Revisit: when a release-PR tool would save more than it costs, or the signing secret is exposed; or 2027-03-06.
+Revisit: when a release-PR tool would save more than it costs, or the signing secret is exposed.
 
 ## Context
 
@@ -42,7 +42,7 @@ Releases are signed git tags `vX.Y.Z` (README, CHANGELOG). The maintainer bumped
 
 ## Revisit
 
-When a release-PR tool would save more than it costs, or the signing secret is exposed; or 2027-03-06.
+When a release-PR tool would save more than it costs, or the signing secret is exposed.
 
 ## Sources
 

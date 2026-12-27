@@ -1,10 +1,10 @@
 # ADR-0051: Tickets keep their copies, and a copy check holds them to the source
 
-Status: Accepted · Date: 2026-10-28 · Owner: VK · Revisit-by: 2027-01-28
+Status: Accepted · Date: 2026-10-28 · Owner: VK
 
 Decision: the work-unit files keep the shapes of ADR-0011. A ticket still copies the `D-n`, `T-n` and `AC-n` blocks it needs. `ticket gate` and `frontier` compare each copied block of a startable ticket with its source: a missing source `Amended` line is a warning with a ready `ticket amend` fix that build runs; a changed main line is an error that stops the build for a hand fix after the user's yes.
 Why: build passes the implementer only the ticket, never the spec (the "Pass only the ticket" rule of `plugins/anomaly/skills/build/BRIEFS.md` at f4bb706), so the copy is what the builder reads. Measured on 25 units: copied main lines almost never drift (1 of 695 D-n, 1 of 628 AC-n), but `Amended` lines go missing; 10 were provably missing at build start (3 D-n, 7 AC-n). A check fixes that gap without a new file shape.
-Revisit: when the copy check fires on more than one ticket in five; when copied text pushes an actor over its ADR-0050 budget; or 2027-01-28.
+Revisit: when the copy check fires on more than one ticket in five; or when copied text pushes an actor over its ADR-0050 budget.
 
 ## Context
 
@@ -41,7 +41,7 @@ A ticket is self-contained: slice copies every AC it covers verbatim and every `
 
 ## Revisit
 
-When the copy check fires on more than one ticket in five; when copied text pushes an actor over its ADR-0050 budget; or 2027-01-28.
+When the copy check fires on more than one ticket in five; or when copied text pushes an actor over its ADR-0050 budget.
 
 ## Sources
 

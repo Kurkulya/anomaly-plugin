@@ -1,10 +1,10 @@
 # ADR-0043: A plain change merges without an A/B replay
 
-Status: Accepted; extends ADR-0040; partly superseded by ADR-0083 (the wait of a lever the replay cannot run); one unit is an exception by ADR-0090; one unit is an exception by ADR-0106 and ADR-0107 · Date: 2026-10-25 · Owner: VK · Revisit-by: 2027-01-24
+Status: Accepted; extends ADR-0040; partly superseded by ADR-0083 (the wait of a lever the replay cannot run); one unit is an exception by ADR-0090; one unit is an exception by ADR-0106 and ADR-0107 · Date: 2026-10-25 · Owner: VK
 
 Decision: a change is a pipeline lever under ADR-0040 when it changes what an agent decides, which agent runs, or what a skill tells the model to do. A change that keeps every agent's inputs and steps the same and only makes a command or a test faster is a plain change: it is proven by a direct timing or behaviour test and merges with no A/B replay. Plain changes and levers of one roadmap unit ship as separate work units, and the levers' unit replays against the base with the plain changes already merged.
 Why: ADR-0040's words ("a change meant to make builds faster or cheaper") cover every item of roadmap unit U2, but its own accepted risk says 2 runs per arm cannot see effects under about 15%; a CLI import or test-fixture saving of seconds per ticket can never pass that rule, while a direct timing measures it exactly.
-Revisit: after the first three A/B results, or 2027-01-24.
+Revisit: after the first three A/B results.
 
 ## Context
 
@@ -34,7 +34,7 @@ The A/B spends its cost where it has power: on changes to the agents' flow, whos
 
 ## Revisit
 
-After the first three A/B results, or 2027-01-24.
+After the first three A/B results.
 
 ## Sources
 

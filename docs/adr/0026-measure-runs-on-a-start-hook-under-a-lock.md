@@ -1,10 +1,10 @@
 # ADR-0026: `measure` runs on a start hook and before the conduct report, under a lock in home
 
-Status: Accepted; partly supersedes ADR-0001 (the throwaway metrics.lock lives in home); partly superseded by ADR-0061 (`measure` moves to a `startup|resume` group of its own) · Date: 2026-10-12 · Owner: VK · Revisit-by: 2027-01-12
+Status: Accepted; partly supersedes ADR-0001 (the throwaway metrics.lock lives in home); partly superseded by ADR-0061 (`measure` moves to a `startup|resume` group of its own) · Date: 2026-10-12 · Owner: VK
 
 Decision: the plugin adds a third hook: an async `SessionStart` handler with matcher `startup` runs `anomaly.py measure --quiet`, beside the ADR-0004 nudge, and the conduct skill runs `measure --quiet` once before `conduct status`; every run holds a lock file `metrics.lock` in home.
 Why: the cost line of `conduct status` read 0 weighted tokens until someone ran `measure`; one run later it read 17,329,129. `conduct status` leaves sessions without a metrics row out of the sum and says nothing (`worklog.read_report`).
-Revisit: when the side pane needs fresher numbers than session start gives, when Claude Code changes async hook delivery, or 2027-01-12.
+Revisit: when the side pane needs fresher numbers than session start gives, or when Claude Code changes async hook delivery.
 
 ## Context
 

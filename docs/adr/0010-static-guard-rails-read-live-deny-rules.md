@@ -1,6 +1,6 @@
 # ADR-0010: Static guard rails read the live deny rules, and `ui_check` joins the ports
 
-Status: Accepted; partly superseded by ADR-0023 (the CLI reads the settings files at run time, for the write-time deny check of an addendum line) · Date: 2026-10-04 · Owner: VK · Revisit-by: 2026-12-01
+Status: Accepted; partly superseded by ADR-0023 (the CLI reads the settings files at run time, for the write-time deny check of an addendum line) · Date: 2026-10-04 · Owner: VK
 
 ## Context
 
@@ -74,13 +74,11 @@ walkthrough is the core default, and the skill text carries no org check.
   an MDM policy, the registry or server-managed settings are not files, and a machine with no
   readable file skips the test. Owner: VK · revisit 2026-12-01.
 - [ ] The macOS and Linux managed settings paths come from the documentation and were not tried.
-  Owner: VK · revisit when the tests first run on one of those systems, or 2026-12-01.
+  Owner: VK · revisit when the tests first run on one of those systems.
 - [ ] The text scan is a heuristic, not Claude Code's matcher: a shape that is only mentioned in
-  prose can be flagged, and an unusual spelling of a denied command can slip through. Owner: VK ·
-  revisit 2026-12-01.
+  prose can be flagged, and an unusual spelling of a denied command can slip through. Owner: VK.
 - [ ] Deny rules in a project's `.claude/settings.json` or `.claude/settings.local.json` are not
-  read: the test has no project to read from, and the pipeline runs in many. Owner: VK · revisit
-  2026-12-01.
+  read: the test has no project to read from, and the pipeline runs in many. Owner: VK.
 
 ## Revisit
 
@@ -98,3 +96,5 @@ path) and on settings (the user-scope file), read 2026-10-04; managed settings f
 machine, observed 2026-10-04.
 
 Amended 2026-10-08: the scan also covers the plugin's docs/ folder (planning formats and boundaries).
+
+Amended 2026-12-27: since 2026-12-05 the deny-shape test (`plugins/anomaly/tests/test_pipeline_files.py`) uses three fixed rules, so that its result does not depend on the machine. It no longer reads the deny rules of the machine, so the risk that it sees only the readable ones is gone as written.

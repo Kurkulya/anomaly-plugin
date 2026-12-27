@@ -1,10 +1,10 @@
 # ADR-0093: The review-economy levers ship on a failed replay and are judged on real runs
 
-Status: Accepted; an exception to ADR-0040 for the fix rule of ADR-0091 and the size band of ADR-0092 · Date: 2026-12-11 · Owner: VK · Revisit-by: 2027-02-28
+Status: Accepted; an exception to ADR-0040 for the fix rule of ADR-0091 and the size band of ADR-0092 · Date: 2026-12-11 · Owner: VK
 
 Decision: the fix rule (ADR-0091) and the size band (ADR-0092) merge although the A/B replay of the fix rule printed `fail` and the replay of the size band did not run. The fix rule is judged on real runs through one calibrate experiment declared before the merge; a `revert` verdict takes it off `main`. The size band is judged by ADR-0092's own Revisit triggers.
 Why: the replay's one clean B run used 1 fix round where main used 3 and 4, and cost about 12% less, but took about 10% more whole-run minutes on a 2-ticket unit; the second B run stopped on a refused commit, so the replay holds one valid B sample. A further replay costs about an hour and $20 on a toy unit, while real units are larger and hold more Lows to hold.
-Revisit: when the calibrate experiment ends `revert`, `inconclusive` or `unproven`; when ADR-0092's Revisit triggers fire; when a unit built with the fix rule hits `finish_cap`; or 2027-02-28.
+Revisit: when the calibrate experiment ends `revert`, `inconclusive` or `unproven`; when ADR-0092's Revisit triggers fire; or when a unit built with the fix rule hits `finish_cap`.
 
 ## Context
 

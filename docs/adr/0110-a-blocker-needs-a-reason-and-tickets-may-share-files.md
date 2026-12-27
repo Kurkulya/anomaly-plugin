@@ -1,10 +1,10 @@
 # ADR-0110: A blocker needs a real reason, and parallel tickets may share files
 
-Status: Accepted; supersedes the share-no-path rule of ADR-0038 and the shared-path check of ADR-0035 · Date: 2026-12-22 · Owner: VK · Revisit-by: 2027-03-22
+Status: Accepted; supersedes the share-no-path rule of ADR-0038 and the shared-path check of ADR-0035 · Date: 2026-12-22 · Owner: VK
 
 Decision: each number in `Blocked by:` carries a reason in parentheses. The reason is another ticket's code, behaviour or measured result, or documenting its finished work; the same file is not a reason. Parallel tickets may list the same file; tickets that touch one `seams.md` helper still wait for each other. A ticket that needs only a format of another ticket copies the same decision line and has no blocker.
 Why: blockers set the build time, not files. Of 206 past tickets 158 had a blocker, and in a hand check of 14 suspect blockers 8 had no real need. Of 96 independent past pairs that changed one file, 14 had a text conflict when replayed.
-Revisit: when more than one merged ticket in four of a unit needs a conflict fix; or 2027-03-22.
+Revisit: when more than one merged ticket in four of a unit needs a conflict fix.
 
 ## Context
 

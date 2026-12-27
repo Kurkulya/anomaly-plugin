@@ -8,7 +8,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, constants, digest, ideas, index, profile, records, worklog
+from anomaly_loop import addenda, constants, digest, ideas, index, metrics, profile, records, worklog
 from tests.fixtures import anomaly_text, context, run_cli, value_in, write_experiment_anomaly, write_text
 
 
@@ -61,7 +61,7 @@ class RegistryTest(DigestCase):
     def test_each_kind_of_record_is_loaded_once(self):
         loaders = {'anomalies': (records, 'load_anomalies'), 'ideas': (ideas, 'load_ideas'),
                    'lenses': (records, 'load_lenses'), 'session_kinds': (records, 'load_session_kinds'),
-                   'profile': (profile, 'load_profile'), 'metrics_rows': (digest, 'load_lines'),
+                   'profile': (profile, 'load_profile'), 'metrics_rows': (metrics, 'load_lines'),
                    'rechecks': (addenda, 'scan_rechecks')}
         for attribute, (module, name) in loaders.items():
             with self.subTest(attribute=attribute), \
@@ -356,6 +356,15 @@ class ElapsedAndDollarsSectionTest(DigestCase):
             self.closed('alpha', '01', '2026-10-01 10:00', fix_rounds=1),
             self.closed('alpha', None, '2026-10-01 11:00'),
         ]), '- fix rounds 1.0 (n=1; 2+ rounds 0%) vs -')
+
+    def test_the_eval_spend_against_the_cap_follows_the_per_ticket_section(self):
+        self.write_units([self.build('recent', 'r1', '01', '2026-10-01 10:00', '2026-10-01 10:34')],
+                         {'r1': 6.0, 'bench': 1.5}, {'bench': {'cwd_first': '/tmp/anomaly-bench-ab12cd34'}})
+        lines = digest.render(self.context)
+        headings = [line for line in lines if line.startswith('## ')]
+        per_ticket = headings.index(worklog.per_ticket_section(self.context)[0])
+        self.assertEqual(headings[per_ticket + 1:][:1], ['## Eval spend: October 2026'], headings)
+        self.assertIn('- $1.50 of $75.00 (2%) · bench run 1.50', lines)
 
 
 class RecheckSectionTest(DigestCase):

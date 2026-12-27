@@ -474,3 +474,13 @@ EFFORT_WINDOW_DAYS = 30              # the plan's effort line: problems first se
 # ---------- skill eval history ----------
 
 BENCH_SKILL_RUNS_FILE = 'bench-skill-runs.jsonl'   # one row per `bench skill` run, in the anomaly home
+
+# ---------- eval spend: what the paid bench sessions of one calendar month cost ----------
+
+EVAL_MONTH_KEY = 'eval_month_usd'    # profile key only (not in OVERRIDE_KEYS): the eval cap in list-price dollars
+EVAL_MONTH_DEFAULT = 75              # core default of EVAL_MONTH_KEY
+EVAL_SCRATCH_PREFIXES = (            # (bench command, prefix of its scratch folder), in the order the digest splits
+    ('bench run', 'anomaly-bench-'),
+    ('bench skill', 'anomaly-bench-skill-'),
+    ('bench replay', 'anomaly-replay-'),
+)

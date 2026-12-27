@@ -107,11 +107,11 @@ from datetime import datetime
 from pathlib import Path
 from statistics import median
 
-from . import (conduct, files, flags, gitrepo, hosts, metrics, paths, ports, privacy, profile, records, ticket,
-               trends, worklog)
-from .constants import (BENCH_FALSE_HIGH, BENCH_FOUND_FLOOR, BENCH_MAX_RUNS, BENCH_WINDOW, FINDING_SEVERITIES,
-                        FINDING_STATES, OWASP_2021, TICKET_NUMBER_DIGITS, TICKET_STATUS_READY, USER_STOP_VALUES,
-                        USER_STOPS_KEY, WORKLOG_BUILD_STAGE, BENCH_SKILL_MINUTES, BENCH_SKILL_MODEL)
+from . import (conduct, eval_spend, files, flags, gitrepo, hosts, metrics, paths, ports, privacy, profile, records,
+               ticket, trends, worklog)
+from .constants import (BENCH_FALSE_HIGH, BENCH_FOUND_FLOOR, BENCH_MAX_RUNS, BENCH_WINDOW, EVAL_SCRATCH_PREFIXES,
+                        FINDING_SEVERITIES, FINDING_STATES, OWASP_2021, TICKET_NUMBER_DIGITS, TICKET_STATUS_READY,
+                        USER_STOP_VALUES, USER_STOPS_KEY, WORKLOG_BUILD_STAGE, BENCH_SKILL_MINUTES, BENCH_SKILL_MODEL)
 from .files import RecordError
 
 SEVERITY_WORDS = '|'.join(FINDING_SEVERITIES)
@@ -769,7 +769,7 @@ def make_scratch(replay):
     """A new repository on SCRATCH_BRANCH in a new temporary folder whose one commit is a `git archive` of the
     start commit, made with SCRATCH_CONFIG and `core.hooksPath` at a new empty temporary folder, so neither a hook
     of the user's git configuration nor one in the new repository's own hooks folder runs on it."""
-    scratch = Path(tempfile.mkdtemp(prefix='anomaly-replay-'))
+    scratch = Path(tempfile.mkdtemp(prefix=dict(EVAL_SCRATCH_PREFIXES)['bench replay']))
     with tempfile.TemporaryDirectory() as folder:
         archive = Path(folder) / 'start.tar'
         gitrepo.run(replay.source, 'archive', '--format=tar', f'--output={archive}', replay.start)
@@ -1113,6 +1113,8 @@ def register(commands, common):
     replay = actions.add_parser('replay', parents=[common],
                                 help='run frozen tickets once headless in a scratch repository and record the run')
     replay.add_argument('config', help='the replay config (JSON)')
+    over_cap = 'start also when the eval spend of this month has reached the eval cap (profile key eval_month_usd)'
+    replay.add_argument('--over-cap', action='store_true', help=over_cap)
     replay.set_defaults(handler=run_replay)
     from . import bench_run   # here, not at the top: bench_run imports this module
     run = actions.add_parser('run', parents=[common],
@@ -1142,6 +1144,7 @@ def register(commands, common):
     run.add_argument('--mode', choices=bench_run.MODES, help="the prompt mode (default: the set's folder gives it)")
     run.add_argument('--before', help='the plugin folder from before a change: a holdout run is compared with the '
                                       'latest clean call of its agent file')
+    run.add_argument('--over-cap', action='store_true', help=over_cap)
     run.set_defaults(handler=bench_run.run_command)
     from . import bench_skill   # here, not at the top: bench_skill imports this module
     skill = actions.add_parser('skill', parents=[common],
@@ -1159,6 +1162,7 @@ def register(commands, common):
                        help=f'the model of both arms (default: {BENCH_SKILL_MODEL})')
     skill.add_argument('--plugin', help='the plugin folder of the with-arm (default: the one the CLI runs from); the '
                                         'cases always come from the latter')
+    skill.add_argument('--over-cap', action='store_true', help=over_cap)
     skill.set_defaults(handler=bench_skill.run_command)
 
 
@@ -1191,6 +1195,9 @@ def run_replay(args, environ):
     if host.replay is None:
         raise RecordError(f'bench replay is not supported for host {host.name}: no headless replay driver')
     require_auto_stops(replay.home)
+    home = paths.resolve_home(args.home, environ)   # of the user: the cap and the spend are not the config home's
+    eval_spend.check_cap('bench replay', home=home, data=args.data, host_name=host.name, now=args.now,
+                         over_cap=args.over_cap, environ=environ)
     if replay.ab is None:
         path = replay.home / REPLAY_RECORD_FILE
         scratch, first, _, record = build_run(replay, path, environ, runner=host.replay)

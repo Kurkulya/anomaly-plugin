@@ -33,6 +33,7 @@ USER_STOPS = (('context_stop', 'auto'), ('last_ticket', 'auto'),
 USER_STOP_LINE = 'user_stop {name} = {value} [{source}]'   # the printed line of one user stop
 BUDGET_LINE = 'budget mr_lines = {value} [{source}]'   # the printed line of the MR size budget
 PARALLEL_LINE = 'budget parallel_tickets = {value} [{source}]'   # the printed line of the ticket limit
+EVAL_LINE = 'budget eval_month_usd = {value} [{source}]'   # the printed line of the eval cap
 TEMPLATE = Path(__file__).resolve().parent.parent / 'templates' / 'profile.md'
 
 
@@ -301,8 +302,10 @@ class ProfileKeysTest(unittest.TestCase):
         self.assertLessEqual(new, set(profile.OPTIONAL_KEYS))
         template = profile.parse_profile(TEMPLATE.read_text(encoding='utf-8'))
         self.assertLessEqual(new, set(template))
-        commented = {constants.USER_STOPS_KEY, constants.MR_LINES_KEY, constants.PARALLEL_TICKETS_KEY}   # not port keys; commented there
+        commented = {constants.USER_STOPS_KEY, constants.MR_LINES_KEY, constants.PARALLEL_TICKETS_KEY,
+                     'eval_month_usd'}   # not port keys; commented there
         self.assertLessEqual(commented, set(profile.OPTIONAL_KEYS))
+        self.assertRegex(TEMPLATE.read_text(encoding='utf-8'), r'(?m)^# eval_month_usd:')
         for key in commented:
             self.assertIn(key, TEMPLATE.read_text(encoding='utf-8'))   # commented or not
         template_roles = re.findall(r'^  (\w+): <model>$', TEMPLATE.read_text(encoding='utf-8'), re.M)
@@ -600,11 +603,14 @@ class BudgetTest(PortsCase):
     def test_no_key_prints_1500_from_the_core_default(self):
         self.assertEqual(self.printed(), [BUDGET_LINE.format(value='1500', source='core default')])
         _, out, _ = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))
-        self.assertEqual(out.splitlines()[-1], BUDGET_LINE.format(value='1500', source='core default'))   # the last section
+        self.assertEqual(out.splitlines()[-1], EVAL_LINE.format(value='75', source='core default'))   # the last section
 
     def test_a_profile_value_is_printed_with_the_source_profile(self):
         self.write_profile('mr_lines: 900')
         self.assertEqual(self.printed(), [BUDGET_LINE.format(value='900', source='profile')])
+        self.write_profile('eval_month_usd: 120')
+        _, out, _ = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))
+        self.assertEqual(out.splitlines()[-1], EVAL_LINE.format(value='120', source='profile'))
 
     def test_only_the_profile_sets_it_an_override_file_value_changes_nothing(self):
         self.write_override('demo', 'mr_lines: 2000', 'parallel_tickets: 9')
@@ -614,16 +620,28 @@ class BudgetTest(PortsCase):
         self.assertEqual(self.printed(), [BUDGET_LINE.format(value='900', source='profile')])
         self.assertEqual(self.printed('parallel_tickets'), [PARALLEL_LINE.format(value='6', source='profile')])
 
+    def test_an_override_file_eval_cap_is_an_unknown_key_and_does_not_change_the_cap(self):
+        self.write_override('demo', 'eval_month_usd: 9000')
+        for lines, value, source in (((), '75', 'core default'), (('eval_month_usd: 120',), '120', 'profile')):
+            with self.subTest(source=source):
+                self.write_profile(*lines)
+                self.assertEqual(self.printed('eval_month_usd'), [EVAL_LINE.format(value=value, source=source)])
+                _, out, _ = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))
+                self.assertIn('repo unknown = eval_month_usd [override]', out.splitlines())
+
     def test_a_value_that_is_not_a_positive_whole_number_is_one_error_line_naming_the_profile_key(self):
-        for value in ('0', '-5', 'abc', '1.5'):
-            with self.subTest(value=value):
-                self.write_profile(f'mr_lines: {value}')
-                code, out, err = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))
-                self.assertEqual(code, 2)
-                self.assertEqual(out, '')
-                self.assertEqual(len(err.splitlines()), 1, err)
-                self.assertTrue(err.startswith('anomaly: profile key mr_lines'), err)   # the form of user_stops
-                self.assertIn(repr(value), err)   # the refused value is named
+        for key, values, ending in (('mr_lines', ('0', '-5', 'abc', '1.5'), ''),
+                                    ('eval_month_usd', ('0', '12.5', 'abc'), 'must be a positive whole number of dollars')):
+            for value in values:
+                with self.subTest(key=key, value=value):
+                    self.write_profile(f'{key}: {value}')
+                    code, out, err = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))
+                    self.assertEqual(code, 2)
+                    self.assertEqual(out, '')
+                    self.assertEqual(len(err.splitlines()), 1, err)
+                    self.assertTrue(err.startswith(f'anomaly: profile key {key}'), err)   # the form of user_stops
+                    self.assertIn(repr(value), err)   # the refused value is named
+                    self.assertIn(ending, err)
 
 
 class RepoLayerTest(PortsCase):

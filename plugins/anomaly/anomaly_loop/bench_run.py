@@ -18,8 +18,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
-from . import bench, files, gitrepo, paths, profile
-from .constants import BENCH_MAX_RUNS, BENCH_RUNS_FILE, RAISED_CAUSES
+from . import bench, eval_spend, files, gitrepo, paths, profile
+from .constants import BENCH_MAX_RUNS, BENCH_RUNS_FILE, EVAL_SCRATCH_PREFIXES, RAISED_CAUSES
 from .files import RecordError
 from .upgrade import VERSION
 
@@ -507,7 +507,7 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
     any_capped = False
     try:
         for number in range(1, runs + 1):
-            holder = Path(tempfile.mkdtemp(prefix='anomaly-bench-'))
+            holder = Path(tempfile.mkdtemp(prefix=dict(EVAL_SCRATCH_PREFIXES)['bench run']))
             try:
                 fields = build_scratch(folder, holder)
                 if mode in MODE_DOCS:
@@ -610,8 +610,11 @@ def run_command(args, environ):
                'runs': args.runs, 'before': args.before}
     for name, fixture_dir in jobs:
         job_plan(name, fixture_dir=fixture_dir, **options)
+    data = paths.resolve_data(args.data, environ, home)
+    eval_spend.check_cap('bench run', home=home, data=data, host_name=resolution.host_name, now=args.now,
+                         over_cap=args.over_cap, environ=environ)
     for name, fixture_dir in jobs:
-        lines = run_set(name, data=paths.resolve_data(args.data, environ, home), fixture_dir=fixture_dir, call=call,
+        lines = run_set(name, data=data, fixture_dir=fixture_dir, call=call,
                         refused=refused, capped=capped, environ=environ, **options)
         for line in lines:
             print(line)

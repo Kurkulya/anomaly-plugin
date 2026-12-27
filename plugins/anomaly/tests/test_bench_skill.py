@@ -22,12 +22,13 @@ from pathlib import Path
 from unittest import mock
 
 import anomaly_loop.bench_skill as bench_skill
-from anomaly_loop import bench, bench_run, constants, files, paths
+from anomaly_loop import bench, bench_run, constants, eval_spend, files, paths
 from anomaly_loop.hosts.claude.replay import ClaudeReplayRunner
 from tests.fixtures import (BENCH, NOW, PLUGIN, TICKET_KEY, GitFixture, assistant, run_cli, ts, write_jsonl,
-                            write_text)
+                            write_metrics_rows, write_text)
 from tests.test_bench import make_link
 from tests.test_bench_run import REAL_POPEN, FakeRunner
+from tests.test_eval_spend import NOON, refusal, spend_row, spends_in_first_run, write_eval_transcript
 
 PLANTED = '# Notes\n\nThe planted-fact stands here.\nStatus: proposed\n'
 
@@ -484,6 +485,7 @@ class BenchSkillCase(unittest.TestCase):
         (self.root / 'tmp').mkdir()
         self.home, self.projects = self.root / 'home', self.root / 'projects'
         write_text(self.home / 'profile.md', '---\n---\n')
+        self.projects.mkdir()
         self.plugin = self.plugin_folder('cli-plugin')
         self.cases = self.plugin / 'tests' / 'bench' / 'skill'
         self.environ = {paths.HOST_ENV: 'claude', paths.ANOMALY_HOME_ENV: str(self.home),
@@ -552,8 +554,9 @@ class SkillCaseListTests(BenchSkillCase):
     def test_with_no_case_and_no_all_the_case_names_are_printed_and_nothing_runs(self):
         for name in ('first-case', 'second-case'):
             self.add_case(name)
+        write_metrics_rows(self.home, [spend_row(82.40, day='2026-10-02')])
         code, out, err = self.skill()
-        self.assertEqual(code, 0, err)
+        self.assertEqual((code, err), (0, ''))
         self.assertEqual(sorted(out.split()), ['first-case', 'second-case'])
         self.assertEqual(self.runner.calls, [])
 
@@ -585,6 +588,7 @@ class BothArmsTests(BenchSkillCase):
             self.assertIn('Plan the demo-case.', call['prompt'])
             self.assertEqual((call['model'], call['setting_sources']), ('opus', 'project'))
             self.assertIsNone(call.get('agent'))
+            self.assertEqual(eval_spend.eval_command({'cwd_first': str(call['scratch'])}), 'bench skill')
 
     def test_runs_repeats_both_arms_and_the_arms_alternate(self):
         for runs in (2, 3):
@@ -622,7 +626,8 @@ class RunFolderTests(BenchSkillCase):
 
     def home_files(self):
         return {path.relative_to(self.home).as_posix(): (path.read_bytes(), path.stat().st_mtime_ns)
-                for path in self.home.rglob('*') if path.is_file()}
+                for path in self.home.rglob('*')
+                if path.is_file() and path.name != 'metrics.jsonl'}   # the refresh of the eval cap check writes it
 
     def test_each_run_gets_a_new_repository_home_data_folder_and_session_id_and_they_are_deleted(self):
         before = self.home_files()
@@ -665,6 +670,7 @@ class SkillRefusalTests(BenchSkillCase):
         self.assertEqual(self.runner.calls, [])
 
     def test_a_call_that_cannot_run_is_refused_before_any_run(self):
+        write_metrics_rows(self.home, [spend_row(82.40, day='2026-10-02')])   # each error stays, the cap used up
         money = ('--max-total-usd', '5')
         bare = self.root / 'bare-folder'
         (bare / '.claude-plugin' / 'plugin.json').mkdir(parents=True)   # a folder, not the manifest file
@@ -690,6 +696,53 @@ class SkillRefusalTests(BenchSkillCase):
         for reason, (fragment, argv) in refused.items():
             with self.subTest(reason):
                 self.refused(fragment, *argv)
+
+
+class EvalCapTests(BenchSkillCase):
+    """`bench skill` against the eval cap, in December 2026."""
+
+    def setUp(self):
+        super().setUp()
+        self.add_case('demo-case')
+
+    def capped(self, *argv):
+        return run_cli('bench', 'skill', *argv, '--max-total-usd', '1000', environ=self.environ, now=NOON)
+
+    def assert_refused(self, line, *argv):
+        self.assertEqual(self.capped('demo-case', *argv), (2, '', f'anomaly: {line}\n'))
+        self.assertEqual(self.runner.calls, [])
+        self.assertFalse((self.home / 'bench-skill-runs.jsonl').exists())
+        self.assertFalse((self.root / 'data' / 'bench-skill').exists())
+
+    def test_a_used_up_eval_cap_refuses_the_call_before_any_run(self):
+        write_metrics_rows(self.home, [spend_row(82.40)])
+        self.assert_refused(refusal('bench skill', '$82.40'))
+
+    def test_over_cap_runs_with_a_used_up_eval_cap_and_does_not_refresh_the_metrics(self):
+        write_metrics_rows(self.home, [spend_row(82.40)])
+        write_eval_transcript(self.projects)
+        before = (self.home / 'metrics.jsonl').read_bytes()
+        code, _, err = self.capped('demo-case', '--over-cap')
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(self.runner.calls), 2)
+        self.assertEqual((self.home / 'metrics.jsonl').read_bytes(), before)
+
+    def test_a_call_checks_the_eval_cap_once_and_does_all_its_runs_when_they_pass_it(self):
+        self.add_case('other-case')
+        spends_in_first_run(self.runner, self.home)
+        code, _, err = self.capped('--all', '--runs', '2')
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(self.runner.calls), 8)
+        code, _, err = self.capped('demo-case')
+        self.assertEqual((code, err), (2, f'anomaly: {refusal("bench skill", "$82.40")}\n'))
+        self.assertEqual(len(self.runner.calls), 8)
+
+    def test_a_bad_eval_cap_in_the_profile_refuses_the_call_also_with_over_cap(self):
+        write_text(self.home / 'profile.md', '---\neval_month_usd: 0\n---\n')
+        line = "profile key eval_month_usd: '0' must be a positive whole number of dollars"
+        for argv in ((), ('--over-cap',)):
+            with self.subTest(argv=argv):
+                self.assert_refused(line, *argv)
 
 
 class MoneyLimitTests(BenchSkillCase):

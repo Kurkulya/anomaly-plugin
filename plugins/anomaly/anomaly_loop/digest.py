@@ -18,8 +18,6 @@ from pathlib import Path
 from types import MappingProxyType
 
 from . import addenda, ideas, metrics, paths, profile, records
-from .constants import METRICS_FILE
-from .files import load_lines
 
 # Digest sections as (module, function), in output order. The trends come first so the digest
 # opens with direction; the index section follows them.
@@ -31,6 +29,7 @@ SECTIONS = (
     ('trends', 'experiment_results_section'),
     ('trends', 'reverted_section'),
     ('worklog', 'per_ticket_section'),
+    ('eval_spend', 'eval_spend_section'),
     ('index', 'digest_section'),
     ('assess', 'digest_section'),
     ('flags', 'plugin_repo_notice'),
@@ -70,7 +69,7 @@ class Context:
 
     @cached_property
     def all_metrics_rows(self):
-        return tuple(row for row in load_lines(self.home / METRICS_FILE) if metrics.row_host(row) is not None)
+        return tuple(metrics.all_host_rows(self.home))
 
     @cached_property
     def metrics_rows(self):

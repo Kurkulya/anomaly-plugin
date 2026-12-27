@@ -122,7 +122,6 @@ DEFAULT_TYPE = 'feat'
 BRANCH_TYPES = ('feat', 'fix', 'docs', 'style', 'refactor', 'perf', 'test', 'build', 'ci', 'chore', 'revert')
 NO_KEY = 'no-ticket'
 WIP_LINE = 'Work in progress'
-NO_CI_LINE = 'no CI ran'                 # said when the `ci` port is on its core default
 COUNTED = ('suites', 'type_checks', 'reviewer_passes', 'high')   # the Metrics counts the Tested section sums (ticket.METRIC_COUNTS keys)
 ATTRIBUTION = re.compile(r'\s*(?:co-authored-by:|generated with\b)', re.I)   # the start of an attribution line
 BREAKING_LINE = re.compile(r'\s*[-*+]\s+(?:D-\d+:\s*)?Breaking:\s*(\S.*?)\s*$')   # `- Breaking: x` or `- D-n: Breaking: x`
@@ -226,10 +225,9 @@ def title_line(kind, key, summary):
     return head + text
 
 
-def tested_lines(merged, docs_gate, resolution, verified=None):
+def tested_lines(merged, docs_gate, verified=None):
     """The facts of the Tested section: the counts summed over the merged tickets, the full-verify line when
-    `verified` (the sha of the `Verified:` line of the MR file) is set, the docs-gate result, and the no-CI line
-    when the `ci` port is on its core default."""
+    `verified` (the sha of the `Verified:` line of the MR file) is set, and the docs-gate result."""
     lines = []
     each = [ticket.metric_counts(parsed) for _, parsed in merged]
     counts = []
@@ -243,8 +241,6 @@ def tested_lines(merged, docs_gate, resolution, verified=None):
         lines.append(f'Full verify at the finish: passed on {verified}')
     if docs_gate:
         lines.append(f'Docs gate: {docs_gate}')
-    if ports.port(resolution, 'ci').is_default:
-        lines.append(NO_CI_LINE)
     return facts(lines)
 
 
@@ -319,7 +315,7 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
             *breaking, *(fact for fact in facts(ticket.values_of(finish, FINISH_LABELS['--breaking']))
                          if fact not in breaking)]]),
         ('Tested', [f'- {line}' for line in tested_lines(
-            merged, docs_gate, resolution,
+            merged, docs_gate,
             None if draft else gate_sha(read_state(folder / STATE_FILE), VERIFIED_LABEL))]),
         ('How to review', [HOW_TO_REVIEW_LINE, *review] if review else []),
     ]

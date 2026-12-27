@@ -393,7 +393,7 @@ class StartTest(WorklogCase):
         """`worklog.run_start` with the data-folder write raising `error` and `sys.platform` as `platform`;
         returns (exit code, stdout lines)."""
         args = argparse.Namespace(home=str(self.home), data=str(self.data), key='workflow-build', stage='build',
-                                  ticket=None, host=None, now=EARLIER)
+                                  ticket=None, host=None, session=None, now=EARLIER)
         out = io.StringIO()
         with mock.patch('anomaly_loop.worklog.files.append_line', side_effect=error), \
                 mock.patch('sys.platform', platform), contextlib.redirect_stdout(out):
@@ -973,6 +973,23 @@ class SessionFallbackTest(WorklogCase):
                                          '--data', str(self.data), environ={env_key: SID}, now=EARLIER)
                 self.assertEqual((code, err), (0, ''), out)
                 self.assertFalse([line for line in out.splitlines() if line.startswith('session:')], out)
+
+        for case, value, expected in (('given', SID, 0), ('empty', '', 1), ('unfilled', '${CLAUDE_SESSION_ID}', 1)):
+            with self.subTest(option=case):
+                code, out, err = run_cli('worklog', 'start', 'feat-a', 'build', '--session', value,
+                                         '--home', str(self.home), '--data', str(self.data), environ={}, now=EARLIER)
+                self.assertEqual((code, err), (0, ''), out)
+                self.assertEqual(len([line for line in out.splitlines() if line.startswith('session: ')]), expected, out)
+
+    def test_worklog_start_refuses_a_session_that_is_not_one_word_before_it_records_the_start(self):
+        for value in ('two words', 'sess\nnext', '../other'):
+            with self.subTest(value=value):
+                result = run_cli('worklog', 'start', 'feat-a', 'build', '--session', value,
+                                 '--home', str(self.home), '--data', str(self.data), environ={}, now=EARLIER)
+                assert_cli_error(self, result, 'session')
+                self.assertNotIn('unrecognized', result[2])
+                self.assertEqual(result[1], '')
+                self.assertFalse(self.data.exists())
 
 
 class ReviewStartNotesTest(WorklogCase):

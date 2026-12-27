@@ -217,7 +217,9 @@ class MergeRequestTest(unittest.TestCase):
     def test_update_sends_the_title_and_description_in_one_request_and_keeps_the_draft_mark(self):
         for title, draft, sent in (('feat(K-1): t', True, 'Draft: feat(K-1): t'),
                                    ('feat(K-1): t', False, 'feat(K-1): t'),
-                                   ('true', False, 'true'), ('@notes.md', False, '@notes.md')):
+                                   ('true', False, 'true'), ('@notes.md', False, '@notes.md'),
+                                   ('Draft: feat(K-1): t', True, 'Draft: feat(K-1): t'),
+                                   ('Draft: feat(K-1): t', False, 'feat(K-1): t')):
             with self.subTest(title=title, draft=draft):
                 self.answers(done('{}'))
                 glab.update_mr('g/p', 7, title, 'line one\nline two', draft)

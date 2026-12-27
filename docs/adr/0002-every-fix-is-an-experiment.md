@@ -41,7 +41,7 @@ after the change. One sighting is noise, so it must not revert a fix.
 
 - [ ] The weighted-token weights (input 1, cache write 1.25, cache read 0.1, output 5) are
   list-price ratios that are not re-checked (`plugins/anomaly/anomaly_loop/metrics.py`).
-  Owner: VK · revisit 2026-12-01.
+  Owner: VK.
 - [ ] Sighting-metric verdicts read "unknown" until 2026-10-20, because the backlog starts on
   2026-09-22. Owner: VK · revisit 2026-10-20.
 - [ ] Small samples: medians over fewer than 5 sessions are shown, not acted on.
@@ -56,4 +56,4 @@ When a kept fix is later undone for a quality loss that its guard did not show.
 Commits cd08c1f, e0bbb0c, 990aa71, 0ce07cc, b94daa6, c2edf78, bff9a27, 891a419. Design spec
 AC-26, AC-27, AC-31 (kept outside git, in `.scratch/anomaly-loop/spec.md`).
 
-Amended 2026-12-27: the weights now live in `plugins/anomaly/anomaly_loop/hosts/claude/transcript.py`, and ADR-0039 keeps them on purpose, which answers the risk that they are not re-checked. The risk that sighting verdicts read "unknown" until 2026-10-20 is over.
+Amended 2026-12-27: the weights now live in `plugins/anomaly/anomaly_loop/hosts/claude/transcript.py`, and ADR-0039 keeps them on purpose, so the risk that they are not re-checked stays open. The risk that sighting verdicts read "unknown" until 2026-10-20 is over.

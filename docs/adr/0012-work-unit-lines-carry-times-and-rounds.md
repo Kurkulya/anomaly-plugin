@@ -70,7 +70,7 @@ says it where the merge time hid it. Adding fields keeps every reader of an old 
   `started` and prints the warning. A failed home write loses the start; the retry warns. Owner:
   VK.
 - [ ] Two parallel stages of one feature with the same stage name and no `--ticket` share a start.
-  Owner: VK · Revisit: 2026-11-05.
+  Owner: VK.
 
 ## Revisit
 
@@ -86,4 +86,4 @@ Decisions G8, G17, G23 and G34 in `.scratch/workflow-build/status-2026-10-06.md`
 `fa2f4bc`, `6128b4a`, `b35d7e2`, `ffceb9c`, `a73938e` and `aae60b8` (the commit that added this
 change to the ADR is not listed); ADR-0001, ADR-0011.
 
-Amended 2026-12-27: `worklog report` is removed; `read_report` in `plugins/anomaly/anomaly_loop/worklog.py` does the join. The risk of a shared start happened once; it is recorded as the anomaly `worklog-start-lost-after-review`.
+Amended 2026-12-27: `worklog report` is removed; `read_report` in `plugins/anomaly/anomaly_loop/worklog.py` does the join. A related loss, a second review start that replaces the first one, was seen 3 times and is open as the anomaly `worklog-start-lost-after-review`. The risk of a shared start stays open.

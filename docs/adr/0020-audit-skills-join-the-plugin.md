@@ -33,4 +33,4 @@ One agent for both web research and test probes keeps one metrics key with enoug
 - [ ] The survey agent's tool set is broad: a tests brief could fetch pages, and a research brief could run commands. Owner: VK · Revisit: 2027-01-10.
 - [ ] The rewritten fixture hosts no longer match the real API answers byte for byte; only the live test (`LIVE=1`) sees the real hosts. Owner: VK · Revisit: 2027-01-10.
 
-Amended 2026-12-27: both deferred items are done. `anomaly:survey` has no Bash and no Write any more (`plugins/anomaly/agents/survey.md`). `terms-grep` accepts only http and https and refuses private and loopback addresses (`plugins/anomaly/anomaly_loop/terms_grep.py`).
+Amended 2026-12-27: both deferred items are done. `anomaly:survey` has no Bash and no Write any more (`plugins/anomaly/agents/survey.md`). `terms-grep` accepts only http and https and refuses private and loopback addresses (`plugins/anomaly/anomaly_loop/terms_grep.py`). `anomaly:survey` still has Read and WebFetch, so only its prompt text keeps a hostile page from steering it to read a file and send it out.

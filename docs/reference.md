@@ -4358,7 +4358,7 @@ under `plugins/anomaly/docs/`). They pass while those files do not exist. Once t
 - `rule_sentences` (`plugins/anomaly/tests/test_cli.py`) splits doc text on bullet, numbered-step, and
   paragraph boundaries so steps use short plain-English sentences.
 - No pipeline text holds a command shape that a deny rule of a fixed sample matches. The test
-  (`tests/test_pipeline_files.py`) writes the 3 rules of `RULES` into a temporary settings file and
+  (`tests/test_pipeline_files.py`) writes the rules of `RULES` into a temporary settings file and
   reads them back with `settings_files` and `deny_rules` of `hosts/claude/settings_scan.py`
   (delegated from `scans.py`). It never reads the settings of the machine. A failure names the rule
   and the `file:line`, never the text.

@@ -6,7 +6,7 @@ Decision: work bigger than one work unit is tracked as roadmap rows in one markd
 
 Why: a hand-kept roadmap had no command that read it. On 2026-12-22 its hand-kept "can start now" list was right on 24 of 24 rows, but 10 finished units were missing from the file. So the need is to catch drift between the file and the work, not to compute an order.
 
-Revisit: when a roadmap passes about 10,000 rows; when stored statuses drift from the units often enough that the owner wants them derived; or for the parts left out (roadmap row P3-21).
+Revisit: when a roadmap passes about 10,000 rows; when stored statuses drift from the units often enough that the owner wants them derived; or when the parts left out are needed (roadmap row P3-21).
 
 ## Context
 

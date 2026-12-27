@@ -70,4 +70,4 @@ to 9) and its code, merge `2f37beb` on `feat/track-f-02`; the ad-hoc fix ticket
 `.anomaly/adhoc/2026-10-07-fix-the-open-findings-of-track-f-ticket.md`, red test `a69c151`
 and code `ca1c28b`; VK's decisions of 2026-10-07; ADR-0001, ADR-0011, ADR-0012.
 
-Amended 2026-12-27: `worklog report` is removed; the minutes metric is active minutes.
+Amended 2026-12-27: `worklog report` is removed; the verdict metric is `active minutes per merged ticket` (`plugins/anomaly/anomaly_loop/verdict.py`), and the work-unit report still gives elapsed minutes (`plugins/anomaly/anomaly_loop/worklog.py`).

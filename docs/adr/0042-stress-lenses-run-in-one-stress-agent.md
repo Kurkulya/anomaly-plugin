@@ -39,3 +39,5 @@ When the metrics show one lens with a clearly different cost or failure kind fro
 ## Sources
 
 ADR-0006, ADR-0009, ADR-0018, ADR-0022. `MODEL_ROLES` and `SKILL_AGENTS` at main 7622834. Implementing commits: ticket 01 of work unit `decide` (the agent and the role); ticket 02 (the decide skill) follows.
+
+Amended 2026-12-27: there is no `AGENT_MAX_BYTES` cap now: `stress.md` shares the `helpers` budget of `ACTOR_BUDGETS` with the facts, digest, survey and label agents (`plugins/anomaly/tests/test_cli.py`).

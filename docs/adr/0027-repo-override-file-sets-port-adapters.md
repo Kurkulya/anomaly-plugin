@@ -48,3 +48,5 @@ The override file is already personal, per repository and outside the team repos
 - `46855e0` (ADR-0007, the repo layer and the ports).
 - `b30df88` (the upstream port; `repo_layer_names` reads the override file names for the privacy check).
 - `c308b49` (main at the time of writing).
+
+Amended 2026-12-27: the port keys are those of `PORTS`, now 16, not fifteen, and the override file may set `user_stops` too (`OVERRIDE_KEYS` in `plugins/anomaly/anomaly_loop/constants.py`). The `upstream` command and its port are removed (`VERSION_TABLE` in `plugins/anomaly/anomaly_loop/upgrade.py`), so `upstream_tool` and `upstream_repo` are no longer profile keys.

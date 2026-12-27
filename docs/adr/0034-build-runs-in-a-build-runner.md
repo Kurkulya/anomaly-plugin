@@ -41,3 +41,5 @@ Conduct then holds one short summary per ticket, plus any late hand-back it rela
 - `plugins/anomaly/anomaly_loop/check.py:864-916` at 6a95e19 (the shapes the hook denies).
 - code.claude.com/docs/en/sub-agents (nesting depth, tools withheld from subagents; a background nested subagent "reports to your main conversation if it outlasts the spawning subagent").
 - The 2026-10-24 conduct run of a two-fix-round ticket: both implementer hand-backs reached the main session after the runner's run had ended; the delta-round reviewers, which finished while the runner still ran, reached the runner.
+
+Amended 2026-12-27: the subagent shell-write check exempts no agent, `anomaly:survey` included, and survey has no Bash (`plugins/anomaly/anomaly_loop/shell.py`, `plugins/anomaly/agents/survey.md`). There are no waves: every runner that conduct dispatches stops before Merge (`plugins/anomaly/skills/conduct/SKILL.md`). The inline fallback also applies on `host nested_subagents = false`, and with `writable: worktrees — no` there is no inline fallback: conduct stops and asks (`plugins/anomaly/skills/conduct/RUNNER.md`).

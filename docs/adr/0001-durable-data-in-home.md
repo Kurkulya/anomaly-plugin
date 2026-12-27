@@ -62,3 +62,5 @@ b1e17f3, 0802f72 (`plugin_repo`), 704eab5 (retro-log retired). Design spec AC-2,
 (the spec is kept outside git, in `.scratch/anomaly-loop/spec.md`). The unfilled
 `${user_config.home}` risk: dogfood session 56db0ddc, `.scratch/workflow-build/digests/dogfood.md`
 (kept outside git).
+
+Amended 2026-12-27: the optional profile keys are no longer only `build_skills` and `plugin_repo`: the 9 required keys are `PROFILE_KEYS`, and every optional key, the per-host `models.<host>` keys included, is in `OPTIONAL_KEYS` (`plugins/anomaly/anomaly_loop/profile.py`).

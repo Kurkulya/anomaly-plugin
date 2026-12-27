@@ -40,3 +40,5 @@ When two decide runs in a row hand their question to research, or 2027-01-25.
 ## Sources
 
 ADR-0006, ADR-0018, ADR-0020. The research skill at main 7622834. Implementing commits: ticket 02 of work unit `decide` (the skill); ticket 03 (the session kind) follows.
+
+Amended 2026-12-27: there is no `SKILL_MAX_BYTES` cap now: decide's SKILL.md counts in the `main` budget of `ACTOR_BUDGETS` (`plugins/anomaly/tests/test_cli.py`). `anomaly:survey` has only the tools Read, Grep, Glob, WebSearch and WebFetch (`plugins/anomaly/agents/survey.md`), so it has no Bash or Write, and the subagent write check exempts no agent.

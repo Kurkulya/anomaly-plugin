@@ -39,3 +39,5 @@ A start hook costs no model tokens and no wait, because it is async and quiet. T
 - [ ] The hook keeps its own scan state in its data folder, so its first run rereads every transcript. Owner: VK · Revisit: 2026-11-12.
 - [ ] With a configured non-default home, the hook writes rows and its lock there, while conduct reads the default home (the ADR-0001 split). Owner: VK · Revisit: 2026-11-15.
 - [ ] Python starts at every session start with the plugin on, also in `claude -p` runs that kill it at exit. Owner: VK · Revisit: 2027-01-12.
+
+Amended 2026-12-27: the hook group that runs `measure --quiet` has the matcher `startup|resume` and also runs `backfill` and `raised collect` (`plugins/anomaly/hooks/hooks.json`). Conduct runs `measure --quiet` at its Report step, before `conduct next` (`plugins/anomaly/skills/conduct/SKILL.md`). The `conduct status` command is removed (`VERSION_TABLE` in `plugins/anomaly/anomaly_loop/upgrade.py`).

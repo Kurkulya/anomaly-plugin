@@ -55,3 +55,5 @@ After the first three cost-lever results; when ADR-0040's pass rule gains a doll
 ## Sources
 
 ADR-0002, ADR-0018, ADR-0019, ADR-0039, ADR-0040, ADR-0047. Implementing commits: the ticket merges 1c7a65f (the `review_combined` role), c18ab03 (the `model_pick_wide` tally), bc4d1e5 (`measure`'s agent parts and late resumes), d610a85 (the ui-check agent), 474db21 (the fix agent routing), e213806 (ticket 06) and 2c0c372 (ticket 07). The baselines, the `implement_wide` fix-round count included, ran on a5a4c49 (the time-levers-ab merge).
+
+Amended 2026-12-27: only a fix round of Low or Nit findings goes to `anomaly:fix`; a round with a Blocker, High or Medium open stays with the implementer (`plugins/anomaly/skills/build/SKILL.md`). The core default of the `implement` role is now `sonnet medium` (ADR-0121), so that later lever no longer waits. `anomaly:ui-check` now has an allow list of tools, not a deny of Edit and NotebookEdit, and it still has Bash and Write (`plugins/anomaly/agents/ui-check.md`).

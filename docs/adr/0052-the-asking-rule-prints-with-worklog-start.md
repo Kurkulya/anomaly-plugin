@@ -41,3 +41,5 @@ When a skill that asks decisions does not call `worklog start` and a confusing q
 ## Sources
 
 f4bb706 (main at specify).
+
+Amended 2026-12-27: the rule no longer lives only in code: beside `ASKING_LINE` in `plugins/anomaly/anomaly_loop/worklog.py`, the skills `assess`, `calibrate`, `findings`, `measure` and `observe`, which do not call `worklog start`, each hold a copy in their SKILL.md. The `pilot` skill is removed (ADR-0065).

@@ -35,3 +35,5 @@ The `auto:` lines turn a synchronous yes into a list the user reviews later, and
 ## Sources
 
 - `plugins/anomaly/skills/conduct/SKILL.md:48`, `:64`; `plugins/anomaly/skills/conduct/PARALLEL.md:5`; `plugins/anomaly/anomaly_loop/ticket.py:46` at 6a95e19.
+
+Amended 2026-12-27: the user stops and their defaults are those of `USER_STOPS` (`plugins/anomaly/anomaly_loop/constants.py`), now eight, and `parallel_pick` is not one. `conduct next` prints `schema: 2` with the action `start`, `wait`, `ask_user`, `fresh_session`, `finish` or `done`, and the only user stop it decides is `context_stop`: at 300k tokens or more no ticket starts, and the fresh session waits for the running tickets that are not stopped. A shared path alone holds no ticket back: two tickets are held apart when both touch an owner file of one seam line, and a ticket with no `Touches:` path still runs only alone (`plugins/anomaly/anomaly_loop/conduct.py`).

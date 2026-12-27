@@ -1,6 +1,6 @@
 # ADR-0116: The backlog has a limit that offers closings and never refuses
 
-Status: Proposed; extends ADR-0032 (problems seen more than once, and a second offer) and ADR-0004 (a new part of the weekly message) · Date: 2026-12-26 · Owner: VK · Revisit-by: 2027-03-26
+Status: Accepted; extends ADR-0032 (problems seen more than once, and a second offer) and ADR-0004 (a new part of the weekly message) · Date: 2026-12-26 · Owner: VK · Revisit-by: 2027-03-26
 
 Decision: the backlog should hold at most 150 active problems. Above that, `calibrate plan` offers the problems with the lowest score that are quiet for more than 14 days, and the weekly start message names the excess. A problem seen 2 or more times is offered as `stale` after more than 60 quiet days, whatever the size of the backlog. Nothing is refused and nothing closes without the user's yes.
 Why: the backlog only grew. ADR-0032 offers only problems seen once, so a repeated problem that went quiet stayed forever.

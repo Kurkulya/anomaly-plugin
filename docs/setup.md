@@ -30,7 +30,7 @@ A record write to home or the data folder that the sandbox denies (`worklog add`
 
 On native Windows, Claude Code runs commands unsandboxed, so this sandbox behaviour does not apply there.
 
-If you set the plugin `home` option to a custom folder, Claude Code gives it only to hooks. The session-start hook exports it as `ANOMALY_HOME` for later Bash calls, so skills use the same folder; the `home` row of the [Configuration](reference.md#configuration) table and [ADR-0071](adr/0071-session-start-hook-exports-anomaly-home.md) say when it does not. After an update, the first session shows an upgrade notice, and [`anomaly doctor`](reference.md#doctor) checks the install on demand.
+If you set the plugin `home` option to a custom folder, Claude Code gives it only to hooks. The session-start hook exports it as `ANOMALY_HOME` for later Bash calls, so skills use the same folder; the `home` row of the [Configuration](reference.md#configuration) table and [ADR-0119](adr/0119-session-start-hook-exports-anomaly-home.md) say when it does not. After an update, the first session shows an upgrade notice, and [`anomaly doctor`](reference.md#doctor) checks the install on demand.
 
 ## The profile and `/anomaly:setup`
 

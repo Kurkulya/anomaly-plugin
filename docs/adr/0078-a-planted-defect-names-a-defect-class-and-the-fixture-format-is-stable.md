@@ -1,6 +1,6 @@
 # ADR-0078: A planted defect names a defect class of its lens, and the fixture format is stable
 
-Status: Proposed · Date: 2026-12-08 · Owner: VK · Revisit-by: 2027-03-08
+Status: Accepted · Date: 2026-12-08 · Owner: VK · Revisit-by: 2027-03-08
 
 Decision: a planted defect is tied to a defect class of its lens (one kind of fault the lens must catch), held in an optional text field `class` of `defects.json`, never to a line of an agent file. A fixture plants one defect per class, plus 1 decoy per 3 planted defects. The fixture format is documented as stable. The plugin ships fixtures only for its own agents; a user keeps a fixture for an added reviewer in their own repository and passes its path to `bench score`.
 Why: a fixture that mirrors one agent file changes with every prompt rewrite, so scores before and after cannot be compared, and a reviewer added through the `reviewers` port has no exam at all. `bench score` reads finding lines and a defect list from any path and knows no agent, so one format can serve every reviewer.

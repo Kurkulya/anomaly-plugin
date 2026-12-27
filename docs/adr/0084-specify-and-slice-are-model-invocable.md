@@ -1,6 +1,6 @@
 # ADR-0084: The specify and slice skills are model-invocable
 
-Status: Proposed · Date: 2026-12-09 · Owner: VK · Revisit-by: 2027-03-09
+Status: Accepted · Date: 2026-12-09 · Owner: VK · Revisit-by: 2027-03-09
 
 Decision: the specify and slice skills lose `disable-model-invocation` and carry the guard of conduct in their description: "Model-invocable; acts only on an explicit request from the user." Explore stays slash-only. Stage ends do not change: each stage prints its next-step line, and the model starts the next stage only when the user says so in words.
 Why: a session that another session starts gets its first message as plain text, so a slash command in it loads no skill (probe in the desktop app, 2026-12-09, 1 run). A slash-only skill can then be started only by a line the user types, and the session card before slice ([ADR-0083](0083-a-started-session-is-detached-from-its-starter.md)) could not run slice.

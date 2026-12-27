@@ -1,6 +1,6 @@
 # ADR-0109: Conduct starts a ticket when its blockers are merged, with no waves
 
-Status: Proposed; supersedes the wave parts of ADR-0035 and ADR-0038, and the wave and prep-branch parts of ADR-0062 · Date: 2026-12-22 · Owner: VK · Revisit-by: 2027-03-22
+Status: Accepted; supersedes the wave parts of ADR-0035 and ADR-0038, and the wave and prep-branch parts of ADR-0062 · Date: 2026-12-22 · Owner: VK · Revisit-by: 2027-03-22
 
 Decision: conduct has no waves. `conduct next` (schema 2) returns `start` with the tickets to start now, or `wait`; conduct names its running tickets with `--running`. At most `parallel_tickets` tickets run at once (default 4). Each ticket a runner builds has its own worktree; without runners one ticket at a time builds in the main window.
 Why: a wave waits for its slowest ticket. In a simulation of 17 past units the change saves about 16% of build time together with ADR-0110, and a limit of 4 is as good as no limit.

@@ -1,6 +1,6 @@
 # ADR-0061: Records denied by a Bash sandbox are backfilled from transcripts, and agents work behind a fence card
 
-Status: Proposed; partly supersedes ADR-0001 (backfill's status and seen mark live in home), ADR-0004 (the backfill line prints at every start until marked seen) and ADR-0026 (`measure` moves to a `startup|resume` group of its own) · Date: 2026-12-04 · Owner: VK · Revisit-by: 2027-03-04
+Status: Accepted; partly supersedes ADR-0001 (backfill's status and seen mark live in home), ADR-0004 (the backfill line prints at every start until marked seen) and ADR-0026 (`measure` moves to a `startup|resume` group of its own) · Date: 2026-12-04 · Owner: VK · Revisit-by: 2027-03-04
 
 Decision: under a Bash sandbox, a new `backfill` command, run by the `SessionStart` hook outside the sandbox, rebuilds the `worklog` rows and `observe` batches that sandboxed CLI calls failed to write, from the session transcripts; every other denied home access prints `run in your own terminal: <command>`; a `preflight` builds a fence card that working agents get in their briefs, and a blocked agent stops with `blocked:`.
 Why: the sandbox makes home read-only for every Bash call, so each record the pipeline writes is lost today, and a close bundle that fails stops every ticket; a probe run (Linux, sandbox on) showed the transcript holds each denied call, its arguments and each observe batch in full.

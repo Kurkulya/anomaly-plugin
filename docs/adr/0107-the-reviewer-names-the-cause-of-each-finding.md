@@ -1,6 +1,6 @@
 # ADR-0107: The reviewer names the cause of each finding
 
-Status: Proposed; partly supersedes ADR-0100 (only the label agent or the owner gives a label) and ADR-0105 (the hand sample is a plain random sample); an exception to ADR-0040 and ADR-0043 · Date: 2026-12-21 · Owner: VK · Revisit-by: 2027-03-21
+Status: Accepted; partly supersedes ADR-0100 (only the label agent or the owner gives a label) and ADR-0105 (the hand sample is a plain random sample); an exception to ADR-0040 and ADR-0043 · Date: 2026-12-21 · Owner: VK · Revisit-by: 2027-03-21
 
 Decision: the code, feature, security and plan reviewers end each finding line with ` · cause: <value>`, one key of `RAISED_CAUSES`. The collector stores that word in the neutral row. The owner's hand label beats it, and it beats a label of the label agent. The reviewer gives no `origin`.
 

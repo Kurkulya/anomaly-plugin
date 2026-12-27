@@ -1,6 +1,6 @@
 # ADR-0069: Anomaly names a session once, over any name it finds, from a printed line
 
-Status: Proposed · Date: 2026-12-07 · Owner: VK · Revisit-by: 2027-03-07
+Status: Accepted · Date: 2026-12-07 · Owner: VK · Revisit-by: 2027-03-07
 
 Decision: each stage start prints `session name: <unit> · <stage>` (plus the ticket for build, and `from <NN>` once conduct picks its first wave), on every host, and saves nothing. On Claude a `UserPromptSubmit` hook reads its own session transcript, takes the first such line, and applies it as the session name on the user's next message, over whatever name the session has then: the desktop app's generated name and a name the user set by hand included. The only later write is conduct's start ticket, and it lands only while the session still shows anomaly's name.
 Why: the desktop app writes a `custom-title` record for every session before any skill runs (the first words of the prompt, then a generated title about a turn later; 8 of 8 sampled transcripts on 2026-12-07), and a hand-set name writes the same record, so the hook cannot tell them apart; a rule that never overwrites would name almost no desktop session. A saved name cannot reach the hook, because under the Bash sandbox the data folder and home are denied to Bash calls (ADR-0061); the transcript holds every Bash call's output, as `backfill` already uses.

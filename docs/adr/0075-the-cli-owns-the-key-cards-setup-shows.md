@@ -1,6 +1,6 @@
 # ADR-0075: The CLI owns the key cards that setup shows
 
-Status: Proposed; extends ADR-0058, replaces nothing · Date: 2026-12-07 · Owner: VK · Revisit-by: 2027-03-07
+Status: Accepted; extends ADR-0058, replaces nothing · Date: 2026-12-07 · Owner: VK · Revisit-by: 2027-03-07
 
 Decision: a new read-only command `profile explain [<key>] [--optional] [--repo <dir>]` prints a profile overview (one row per key: meaning, current value, suggestion, what a skip keeps) or a key card for one key. Its plain-words text lives in one table in core beside `PROFILE_KEYS` and `OPTIONAL_KEYS`; a test fails when a key has no entry. The CLI detects the suggestion for `glossary_file` and `mr_tool` only; the setup skill shows the overview first, adds labelled guesses for three keys, and offers "accept all" or "one by one". The skill change is a lever under ADR-0043 whose A/B replay the user waives; one setup run by the user is its proof.
 Why: the setup skill told the model to "say what it does" with no text to say (`plugins/anomaly/skills/setup/SKILL.md:27` at `6fb8a9c4`), so each run invented its own words, and the user did not understand the questions. Text in code is the same on every host, a coverage test keeps it complete, and the skill stays inside the `main` actor budget.

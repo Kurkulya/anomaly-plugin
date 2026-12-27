@@ -1,6 +1,6 @@
 # ADR-0031: One experiment per calibrate batch, with a limit on overdue experiments
 
-Status: Proposed; extends ADR-0002 · Date: 2026-10-23 · Owner: VK · Revisit-by: 2027-01-23
+Status: Accepted; extends ADR-0002 · Date: 2026-10-23 · Owner: VK · Revisit-by: 2027-01-23
 
 Decision: calibrate declares one experiment per batch of fixes: `calibrate declare` takes several `--signature` values and writes the same experiment block, with one `batch: <id>` field, into each anomaly; the verdict is computed once and written into every member. A member closed as `wontfix` or `stale` keeps its `batch` id in its file but leaves the batch: it is judged alone, the others go on without it, and its sightings after the fix still count for the batch verdict. `declare` refuses a new experiment while more than 10 experiments are past their check date with no verdict: a batch counts once, a switch-over is left out (its check date alone never makes it due), and an `inconclusive` experiment counts once its moved check date has come. `calibrate fix` refuses a fix commit that adds more lines than it removes in any plugin `SKILL.md`, unless `--budget` names the line removed or merged, or why none can go; the text is recorded with the fix.
 Why: with one experiment per fix, 33 experiments were pending and none kept; most single fixes never reach enough sessions for a verdict, and nothing stopped the pile from growing. In 28 days the review skill took 32 commits, build 27 and conduct 25.

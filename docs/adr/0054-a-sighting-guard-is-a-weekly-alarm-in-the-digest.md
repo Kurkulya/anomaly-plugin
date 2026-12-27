@@ -1,6 +1,6 @@
 # ADR-0054: A sighting guard is a weekly alarm in the digest
 
-Status: Proposed; amends the guard step of ADR-0002, ADR-0009 and ADR-0018, and supersedes ADR-0053's peer rule for `rework sightings` and `late-catch sightings` · Date: 2026-10-29 · Owner: VK · Revisit-by: 2026-12-15
+Status: Accepted; amends the guard step of ADR-0002, ADR-0009 and ADR-0018, and supersedes ADR-0053's peer rule for `rework sightings` and `late-catch sightings` · Date: 2026-10-29 · Owner: VK · Revisit-by: 2026-12-15
 
 Decision: `verify` no longer judges a guard that counts sightings of a category: it shows the reading and names the quality alarm. A new digest section reads each of those two categories per session kind that a recent experiment declares, the last 7 days against the 28 before, with the one-way guard test of ADR-0009 (10% per line) and at least 2 sightings. A firing line names the experiments of that kind, or of no kind, with a fix day in the last 14 days; the user picks which to revert, none included, and `calibrate decide --alarm` writes each revert whatever the experiment's result. `interrupts` stays a per-experiment guard under ADR-0053.
 Why: a category guard reads the whole period. On 2026-10-29 it reverted 8 of 8 experiments with 0 recurrences, and the same rise reads at every build fix day from 2026-10-20 on; with 2 to 5 fixes landing a day, ADR-0053 sends nearly every rise to the user one experiment at a time. One weekly line asks once.

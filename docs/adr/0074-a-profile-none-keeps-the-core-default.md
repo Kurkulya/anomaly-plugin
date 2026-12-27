@@ -1,6 +1,6 @@
 # ADR-0074: A profile `none` keeps a port's core default
 
-Status: Proposed; partly supersedes ADR-0027 (`none` "override file only") · Date: 2026-12-07 · Owner: VK · Revisit-by: 2027-03-07
+Status: Accepted; partly supersedes ADR-0027 (`none` "override file only") · Date: 2026-12-07 · Owner: VK · Revisit-by: 2027-03-07
 
 Decision: in `<home>/profile.md`, the value `none` (any case) on one of the 15 port keys keeps that port's core default, as on an empty profile, and the key counts as set, so the missing-keys line does not name it. In a map key (`implementers`, `test_writers`, `conventions`), a `none` line without a stack keeps the core default for that line, and stack lines still apply. Setup saves `none` when the user skips a required port key, and the default value itself when the user skips `glossary_file` (`CONTEXT.md`) or `ticket_key` (`[A-Z][A-Z0-9]+-\d+`). The 13 other optional entries keep today's handling.
 Why: an unset required key makes `assess`, `calibrate` and `measure` print `missing keys: … run /anomaly:setup` on every run (`profile.py:125-139` at `6fb8a9c4`), so a skip had no quiet end. Writing the default text of a port breaks `mr_tool`, which takes only `gh` or `glab` (`mr.py:49`, `ports.py:294`). The override file already gives `none` this meaning (ADR-0027:17).

@@ -1,6 +1,6 @@
 # ADR-0077: `bench score` prints recall and precision, both counted at the Medium floor
 
-Status: Proposed · Date: 2026-12-08 · Owner: VK · Revisit-by: 2027-03-08
+Status: Accepted · Date: 2026-12-08 · Owner: VK · Revisit-by: 2027-03-08
 
 Decision: `bench score` prints two numbers for each run and for the median of the runs. Recall is the planted defects found, divided by the planted defects. Precision is the findings of Medium or higher that match a planted defect, divided by all findings of Medium or higher. Low and Nit findings count in neither. A run with no finding of Medium or higher has no precision (`n/a`). The match rule and the `false High` count do not change.
 Why: at `f412ca09` `bench score` prints counts only, and a finding below High that matches nothing is not counted at all, so a reviewer that prints many wrong Mediums scores the same as one that prints none. Later comparisons of a reviewer prompt or model need one fixed way to count.

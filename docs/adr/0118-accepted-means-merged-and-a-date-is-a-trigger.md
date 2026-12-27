@@ -15,7 +15,7 @@ No rule said who changes `Proposed` to `Accepted`, and no code reads the two wor
 - `Accepted` says that the decision is in force. It does not say that it is proven.
 - The rules stand in `CLAUDE.md`. They are rules of this repo, not of the plugin.
 - `docs scan` still reports an overdue date. It reads `Revisit-by:` first and the `Revisit:` line second, so a removed date goes from both.
-- An open risk line has no revisit date either: no check reads one.
+- An open risk line has no revisit date either: no check reads one. A risk that an end line settles keeps its old text and date.
 
 ## Alternatives rejected
 

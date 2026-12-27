@@ -214,10 +214,23 @@ class MergeRequestTest(unittest.TestCase):
         self.assertIn('title=Draft: feat(K-1): t', args)
         self.assertIn('description=line one\nline two', args)
 
+    def test_update_sends_the_title_and_description_in_one_request_and_keeps_the_draft_mark(self):
+        for title, draft, sent in (('feat(K-1): t', True, 'Draft: feat(K-1): t'),
+                                   ('feat(K-1): t', False, 'feat(K-1): t'),
+                                   ('true', False, 'true'), ('@notes.md', False, '@notes.md')):
+            with self.subTest(title=title, draft=draft):
+                self.answers(done('{}'))
+                glab.update_mr('g/p', 7, title, 'line one\nline two', draft)
+                args = self.run.call_args.args
+                self.assertEqual(args[:4], ('api', 'projects/g%2Fp/merge_requests/7', '--method', 'PUT'))
+                self.assertCountEqual(zip(args[4::2], args[5::2]),
+                                      [('-f', f'title={sent}'), ('-f', 'description=line one\nline two')])
+                self.assertEqual((len(args), self.run.call_count), (8, 1))
+
     def test_a_write_is_not_repeated_after_a_network_error(self):
         self.answers(done(code=1, stderr='dial tcp: i/o timeout'))
         with self.assertRaisesRegex(glab.CiError, 'timeout'):
-            glab.update_mr('g/p', 7, 'body')
+            glab.update_mr('g/p', 7, 'title', 'body', False)
         self.assertEqual((self.run.call_count, self.pauses), (1, []))
 
     def test_ready_is_an_error_when_the_mutation_answers_errors(self):

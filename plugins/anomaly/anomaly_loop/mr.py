@@ -1,6 +1,6 @@
 """mr: the helpers of the `ship` skill.
 
-  mr body <work unit folder | ad-hoc ticket> [--draft] [--docs-gate '<text>'] [--repo <dir>]
+  mr body <work unit folder | ad-hoc ticket> [--draft] [--title '<text>'] [--docs-gate '<text>'] [--repo <dir>]
 
 Writes the MR body to a file (bodies go through files, ADR-0007). The file starts with `Title: <type>(<key>): <summary>`
 and a blank line; the body follows, in markdown (`## <Section>`). A work unit folder gives `<folder>/mr-body.md`; an
@@ -13,7 +13,9 @@ The title: the type is the part of the current branch name before the first `/` 
 `feat` (for a work unit and an ad-hoc ticket alike); the key of a unit is the key every keyed ticket shares, the unit
 folder name when the keyed tickets have different keys, and `no-ticket` when no ticket has a key (a key equal to
 `no-ticket` counts as no key); the summary is the first heading of the AC file, or the title of the ad-hoc ticket, cut
-at a word so the title is under 70 characters.
+at a word so the title is under 70 characters. `--title '<text>'` is used as the summary in place of that heading or
+title: one line, privacy-checked whole before the cut, and not stored. When the cut removes text of the summary, not
+only spaces or marks at its end, the file is written and one `note:` line on standard error says so.
 
 A work unit body has these sections, each left out when it has no facts: Why (the `Why:` line of the AC file, its
 first letter a capital), What changed (the title of each ticket that is `done`), Acceptance criteria (`n of m covered`
@@ -118,6 +120,8 @@ ADAPTER_ERRORS = tuple(module.ERROR for module in ADAPTERS.values())
 TITLE_LINE = re.compile(r'Title:[ \t]*(\S.*?)[ \t]*')
 MR_NUMBER = re.compile(r'.*/(\d+)/?')    # the end of a link: .../pull/7 or .../-/merge_requests/7
 TITLE_MAX_CHARS = 70                     # a title is under this
+TITLE_END_MARKS = ' -—:,;'               # removed from the end of a title; removing only these is no cut
+CUT_NOTE = "note: the title was cut; give a shorter one with --title '<text>'"
 DEFAULT_TYPE = 'feat'
 BRANCH_TYPES = ('feat', 'fix', 'docs', 'style', 'refactor', 'perf', 'test', 'build', 'ci', 'chore', 'revert')
 NO_KEY = 'no-ticket'
@@ -151,6 +155,9 @@ def register(commands, common):
     body.add_argument('target', help='a work-unit folder (writes mr-body.md in it) or an ad-hoc ticket file '
                                      '(writes <name>.mr-body.md beside it)')
     body.add_argument('--draft', action='store_true', help='a two-line body: the Why, then "Work in progress"')
+    body.add_argument('--title', metavar='TEXT',
+                      help='the summary of the title, one line, in place of the heading of the AC file or the title '
+                           'of the ad-hoc ticket; cut like it when too long')
     body.add_argument('--docs-gate', metavar='TEXT',
                       help='the docs-gate result for the Tested section, one line (work unit only)')
     body.add_argument('--repo', help=gitrepo.REPO_HELP)
@@ -210,7 +217,8 @@ def facts(texts):
 
 
 def title_line(kind, key, summary):
-    """`<kind>(<key>): <summary>` with the summary cut at a word so the whole title is under TITLE_MAX_CHARS."""
+    """(title, cut): the title is `<kind>(<key>): <summary>` with the summary cut at a word so the whole title is
+    under TITLE_MAX_CHARS; cut is True when that removed text of the summary, not only TITLE_END_MARKS at its end."""
     head = f'{kind}({key}): '
     room = TITLE_MAX_CHARS - 1 - len(head)
     summary = plain(summary)
@@ -219,11 +227,11 @@ def title_line(kind, key, summary):
         if len(f'{cut} {word}'.strip()) > room:
             break
         cut = f'{cut} {word}'.strip()
-    text = (cut or summary[:max(room, 0)]).rstrip(' -—:,;')
+    text = (cut or summary[:max(room, 0)]).rstrip(TITLE_END_MARKS)
     if room < 1 or not text:
         raise RecordError(f'no title under {TITLE_MAX_CHARS} characters: the key "{key}" is too long, or there is '
                           'no summary')
-    return head + text
+    return head + text, text != summary.rstrip(TITLE_END_MARKS)
 
 
 def tested_lines(merged, docs_gate, resolution, verified=None):
@@ -268,10 +276,11 @@ def read_held(folder, command):
     return ticket.split_lines(ticket.read_text(path, 'held file')) if path.is_file() else []
 
 
-def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
+def unit_parts(folder, repo, resolution, key_line, docs_gate, draft, title_text):
     """(title, why, sections) of a work unit folder; sections is [(name, lines)] after the Why, in body order. The
     title type is the one of the current branch of `repo` (`branch_type`), as for an ad-hoc ticket. A `draft` shows
-    no section, so it does not read the merges of the branch."""
+    no section, so it does not read the merges of the branch.
+    The title is the pair of `title_line`; `title_text` is the `--title` summary, or None for the heading."""
     tickets = frontier.load_tickets(frontier.tickets_folder(folder), key_line)
     if not tickets:
         raise RecordError(f'{folder}: no ticket files NN-*.md')
@@ -325,7 +334,7 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
     ]
     keys = {parsed.key for _, parsed in tickets if parsed.key and parsed.key != NO_KEY}
     key = (next(iter(keys)) if len(keys) == 1 else folder.resolve().name) if keys else NO_KEY
-    summary = ticket.draft_title(ticket.split_lines(text)) or folder.resolve().name
+    summary = title_text or ticket.draft_title(ticket.split_lines(text)) or folder.resolve().name
     why = plain(ticket.value_of(ticket.split_lines(text), WHY_KEY) or '')
     return title_line(branch_type(repo), key, summary), why, sections
 
@@ -367,12 +376,13 @@ def review_subjects(repo, base):
     return done.stdout.splitlines()
 
 
-def adhoc_parts(path, repo, resolution, key_line):
-    """(title, why, sections) of an ad-hoc ticket file."""
+def adhoc_parts(path, repo, resolution, key_line, title_text):
+    """(title, why, sections) of an ad-hoc ticket file; the title and `title_text` are as in `unit_parts`."""
     text, parsed = ticket.load(path, key_line)
     why = plain(ticket.value_of(ticket.split_lines(text), WHAT_TO_BUILD_KEY) or '')
     subjects = branch_subjects(repo, resolution.layer.base.value)
-    title = title_line(branch_type(repo), parsed.key or NO_KEY, parsed.title.removeprefix(ticket.ADHOC_TITLE_PREFIX))
+    title = title_line(branch_type(repo), parsed.key or NO_KEY,
+                       title_text or parsed.title.removeprefix(ticket.ADHOC_TITLE_PREFIX))
     return title, why, [('What changed', [f'- {fact}' for fact in facts(subjects)])]
 
 
@@ -435,20 +445,27 @@ def run_body(args, environ):
     if args.docs_gate is not None:
         docs_gate = records.require_one_line('--docs-gate', args.docs_gate)
         privacy.check_text('mr body', '--docs-gate', docs_gate)
+    title_text = None
+    if args.title is not None:
+        title_text = records.require_one_line('--title', args.title)
+        privacy.check_text('mr body', '--title', title_text)
     found = locate(target)
     repo = gitrepo.repo_for(args.repo)
     resolution = ports.resolve(home, repo)
     key_line = ports.key_line_of(resolution)
     if found.unit:
-        parts = unit_parts(target, repo, resolution, key_line, docs_gate, args.draft)
+        parts = unit_parts(target, repo, resolution, key_line, docs_gate, args.draft, title_text)
     else:
         if docs_gate is not None:
             raise RecordError('--docs-gate is for a work unit: the light-path body has no Tested section')
-        parts = adhoc_parts(target, repo, resolution, key_line)
-    text, body = render(*parts, args.draft)
-    check_privacy('mr body', parts[0], body)
+        parts = adhoc_parts(target, repo, resolution, key_line, title_text)
+    (title, cut), why, sections = parts
+    text, body = render(title, why, sections, args.draft)
+    check_privacy('mr body', title, body)
     files.write_text(found.body, text)
     print(found.body)
+    if cut:
+        print(CUT_NOTE, file=sys.stderr)
     return 0
 
 

@@ -252,7 +252,7 @@ def reviewed_ticket(args, ticket):
     is returned with --repo, both as given."""
     if not records.is_ticket_number(ticket):
         return ticket, args.repo
-    privacy.check_identifier('review close', 'feature', args.feature)
+    privacy.check_file_token('review close', 'feature', args.feature)
     folder = Path(args.repo) if args.repo else Path.cwd()
     repo = gitrepo.repo_for(str(progress.start_folder(folder)))
     unit = raised.unit_folder(gitrepo.shared_root(repo, repo), args.feature)

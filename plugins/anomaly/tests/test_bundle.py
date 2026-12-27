@@ -434,8 +434,10 @@ class ReviewCloseTest(BundleCase):
         path = self.repo.root / 'other' / 'tickets' / '02-ticket-commands.md'
         write_text(path, TICKET_TEXT)
         (self.repo.root / '.anomaly').mkdir()
-        result = self.close_bare(self.repo.root, feature='../other')
-        self.assert_refused_and_nothing_written(result, [path], 'feature')
+        for feature, fragment in (('../other', 'feature'), ('D:x', 'feature must not hold ":"')):
+            with self.subTest(feature=feature):
+                result = self.close_bare(self.repo.root, feature=feature)
+                self.assert_refused_and_nothing_written(result, [path], fragment)
 
     def test_a_unit_folder_and_number_names_that_folders_ticket_whatever_the_feature_is(self):
         self.write_ticket()

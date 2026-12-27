@@ -5,6 +5,7 @@ Each check is a function over file texts, run on a small made-up case and once o
 import re
 import tempfile
 import unittest
+from itertools import takewhile
 from pathlib import Path
 
 from anomaly_loop import docscan, gitrepo
@@ -15,7 +16,7 @@ ADR_FOLDER = 'docs/adr'
 NOT_SCANNED = BENCH.relative_to(REPO_ROOT).as_posix() + '/'   # its ADRs are invented
 CITE = re.compile(rf'(?<!\w)ADR-({docscan.ADR_NUMBER})(?!\d)')
 SETTLED = ('Accepted', 'Superseded')
-FIRST_WORD = re.compile(r'[^\s;·]*')
+FIRST_WORD = re.compile(r'\w*')
 
 
 def adr_number(path):
@@ -43,7 +44,8 @@ def unsettled_statuses(texts):
     """One message for each ADR of `texts` (path to lines) with no status line or an unsettled status."""
     findings = []
     for path, lines in texts.items():
-        status = next((line.removeprefix('Status:').strip() for line in lines if line.startswith('Status:')), None)
+        front = takewhile(lambda line: not line.startswith('## '), lines)
+        status = next((line.removeprefix('Status:').strip() for line in front if line.startswith('Status:')), None)
         if status is None:
             findings.append(f'{path}: no Status: line')
             continue
@@ -66,8 +68,7 @@ def tracked_texts(root):
 
 
 def adr_files(root):
-    return sorted(found.relative_to(root).as_posix()
-                  for found in (root / ADR_FOLDER).glob(f'{docscan.ADR_NUMBER}-*.md'))
+    return sorted(path for path in docscan.adr_paths(root, ADR_FOLDER) if path.startswith(ADR_FOLDER + '/'))
 
 
 class CiteTest(unittest.TestCase):
@@ -114,7 +115,8 @@ class StatusTest(unittest.TestCase):
     def test_an_accepted_or_superseded_status_passes(self):
         texts = {'a.md': ['# A', 'Status: Accepted · Date: 2026-10-04'],
                  'b.md': ['Status: Accepted; partly superseded by ADR-0001'],
-                 'c.md': ['Status: Superseded by ADR-0001']}
+                 'c.md': ['Status: Superseded by ADR-0001'],
+                 'd.md': ['Status: Accepted, amended by ADR-0001']}
         self.assertEqual(unsettled_statuses(texts), [])
 
     def test_a_status_that_starts_with_another_word_is_reported_with_its_file(self):
@@ -125,7 +127,9 @@ class StatusTest(unittest.TestCase):
                           'b.md: the status starts with "AcceptedInPart", not Accepted or Superseded'])
 
     def test_an_adr_with_no_status_line_is_reported_with_its_file(self):
-        self.assertEqual(unsettled_statuses({'a.md': ['# A', 'Accepted']}), ['a.md: no Status: line'])
+        texts = {'a.md': ['# A', 'Accepted'],
+                 'b.md': ['# B', '## Context', 'Status: Accepted']}
+        self.assertEqual(unsettled_statuses(texts), ['a.md: no Status: line', 'b.md: no Status: line'])
 
     def test_every_adr_of_the_repository_is_accepted_or_superseded(self):
         self.assertEqual(unsettled_statuses(read_texts(REPO_ROOT, adr_files(REPO_ROOT))), [])

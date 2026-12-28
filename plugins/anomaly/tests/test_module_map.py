@@ -227,10 +227,9 @@ def ways_from(start, graph):
     return ways
 
 
-def import_groups(texts):
-    """One sorted list of module names for each group of two or more modules that reach each other, the groups
-    ordered by their first name."""
-    graph = import_graph(texts)
+def import_groups(graph):
+    """One sorted list of module names for each group of two or more modules of `graph`, as `import_graph` gives
+    it, that reach each other, the groups ordered by their first name."""
     reached = {name: ways_from(name, graph) for name in graph}
     groups = {tuple(sorted(other for other in reached[name] if name in reached.get(other, {}))) for name in graph}
     return [list(group) for group in sorted(groups) if group]
@@ -239,7 +238,7 @@ def import_groups(texts):
 def check_circles(texts):
     """The message lines for the import circles in `texts`, one for each group."""
     graph = import_graph(texts)
-    ways = [ways_from(group[0], graph)[group[0]] for group in import_groups(texts)]
+    ways = [ways_from(group[0], graph)[group[0]] for group in import_groups(graph)]
     return [f'import circle: {" -> ".join(way)}; move the shared code down (ADR-0126)' for way in ways]
 
 
@@ -516,7 +515,7 @@ class CircleTest(unittest.TestCase):
                  'log.py': 'from . import check\n',   # imports into a group and is in none
                  'conduct.py': 'from . import check\n',
                  'check.py': 'from . import conduct\n'}
-        self.assertEqual(import_groups(texts), [['check', 'conduct'], ['metrics', 'ticket']])
+        self.assertEqual(import_groups(import_graph(texts)), [['check', 'conduct'], ['metrics', 'ticket']])
         self.assertCountEqual(check_circles(texts), [circle('check', 'conduct', 'check'),
                                                      circle('metrics', 'ticket', 'metrics')])
 
@@ -560,9 +559,8 @@ class LengthTest(unittest.TestCase):
     def test_the_limit_holds_in_a_sub_folder(self):
         texts = {'ticket.py': '\n' * 601, 'hosts/claude/new_thing.py': '\n' * 602, 'check.py': '\n' * 600}
         self.assertEqual(long_modules(texts), ['hosts.claude.new_thing', 'ticket'])
-        found = check_length(texts)
-        self.assertEqual(len(found), 2, found)
-        self.assertTrue(any(message.endswith(too_long('new_thing.py', 602)) for message in found), found)
+        self.assertCountEqual(check_length(texts),
+                              [too_long('ticket.py', 601), too_long('hosts/claude/new_thing.py', 602)])
 
 
 class RepositoryTest(unittest.TestCase):
@@ -570,7 +568,8 @@ class RepositoryTest(unittest.TestCase):
         self.assertEqual(long_modules(package_texts()), LONG_FOR_NOW)
 
     def test_the_modules_in_a_circle_are_the_listed_ones(self):
-        self.assertEqual(import_groups(package_texts()), [CIRCLE_FOR_NOW])
+        groups = import_groups(import_graph(package_texts()))
+        self.assertEqual(sorted(name for group in groups for name in group), CIRCLE_FOR_NOW)
 
     def test_the_package_keeps_its_import_directions(self):
         texts = package_texts()

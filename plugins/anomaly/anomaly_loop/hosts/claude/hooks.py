@@ -5,12 +5,11 @@ from pathlib import Path
 import shlex
 from typing import Any
 
-from ..base import HooksSpec
+from ..base import USER_PROMPT_SUBMIT_EVENT, HooksSpec
 
 ENV_FILE_ENV = 'CLAUDE_ENV_FILE'
 SESSION_START_EVENT = 'SessionStart'
 PRE_TOOL_USE_EVENT = 'PreToolUse'
-USER_PROMPT_SUBMIT_EVENT = 'UserPromptSubmit'
 SUBAGENT_START_EVENT = 'SubagentStart'
 READ_RULE = ('Open files in the plugin folder with Read, cat or head, never sed: '
              'some policy hooks block other commands there.')

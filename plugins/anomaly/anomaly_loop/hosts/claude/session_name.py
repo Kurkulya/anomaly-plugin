@@ -8,9 +8,9 @@ import re
 from typing import Any
 
 from ... import constants
+from ..base import USER_PROMPT_SUBMIT_EVENT
 from . import transcript
 from .backfill import cli_calls
-from .hooks import USER_PROMPT_SUBMIT_EVENT
 
 NAMING_CALLS = {('worklog', 'start'), ('worklog', 'name'), ('build', 'start'), ('review', 'start')}   # AC-17
 

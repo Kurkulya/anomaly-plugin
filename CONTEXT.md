@@ -148,3 +148,5 @@
 | **eval session** | One paid headless session started by `bench run`, `bench skill` or `bench replay`. How one is recognised is in `docs/reference.md`, The digest: trends. | eval run, bench run (that is one kind of it) |
 | **eval spend** | The **list-price dollars** of all eval sessions of one calendar month; not what a plan bills. | eval cost, eval bill |
 | **eval cap** | The **eval spend** at which the bench commands refuse to start; the key and the override are in `docs/reference.md`, Ports and the repo layer. | eval budget, **actor budget** (that is a byte limit), dollar cap (that limits one run or one call) |
+| **unit trace** | The timeline of one work unit as nested steps: ticket, stage and agent run. | tracing file, timeline |
+| **agent run** | The work of one subagent from one message to its next message or its end. | subagent session |

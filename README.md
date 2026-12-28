@@ -82,6 +82,10 @@ work → measure → observe ("retro") → calibrate (weekly)
 cut, `anomaly:research` compares options with sources, and `anomaly:decide` gives one
 stress-tested recommendation.
 
+**One work unit as a trace**: `anomaly trace <unit>` writes the stages and agent runs of one
+work unit to a trace file, and can send it to a trace viewer on your computer. See
+[the trace command](docs/reference.md#the-trace-command).
+
 ## Start
 
 - **A feature**: type `/anomaly:interview` and describe the idea. Each stage names the next one.

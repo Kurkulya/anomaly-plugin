@@ -332,8 +332,9 @@ def imported_names(tree, path, modules):
             for alias in node.names:
                 alone = ast.ImportFrom(module=node.module, names=[alias], level=node.level)
                 full = '.'.join(['.' * node.level + (node.module or ''), alias.name])
+                held = (node.module or '').split('.')[-1] == alias.name   # as `log` in `from .log import log`
                 for module in imported_modules(alone, path, modules):
-                    if module.split('.')[-1] == alias.name:   # the name is the module, not a name that it holds
+                    if module.split('.')[-1] == alias.name and not held:   # the name is the module, not what it holds
                         full = f'anomaly_loop.{module}'
                 names[alias.asname or alias.name] = full
     return names
@@ -761,14 +762,19 @@ class DirectCallTest(unittest.TestCase):
                       "os.fdopen(fd, mode='w')\n",
                       'os.fdopen(fd, mode)\n',
                       'os.open(path, os.O_RDONLY)\n',
-                      'os.open(path, flags)\n']),
-            (runs, ['subprocess.run(command)\n',
+                      'os.open(path, flags)\n',
+                      'open(*args)\n',
+                      'open(path, *rest)\n',
+                      'open(path, **options)\n']),
+            (runs,['subprocess.run(command)\n',
                     'subprocess.Popen(command)\n',
                     'subprocess.call(command)\n',
                     'subprocess.check_call(command)\n',
                     'subprocess.check_output(command)\n',
                     'from subprocess import run\nrun(command)\n',
-                    'from subprocess import Popen\nPopen(command)\n']),
+                    'from subprocess import Popen\nPopen(command)\n',
+                    'import subprocess as sp\nsp.run(command)\n',
+                    'from subprocess import run as r\nr(command)\n']),
             (connects, ['urllib.request.urlopen(url)\n',
                         'from urllib.request import urlopen\nurlopen(url)\n',
                         'urllib.request.build_opener()\n',
@@ -807,18 +813,20 @@ class DirectCallTest(unittest.TestCase):
         cases = [('nudge.py', 'from . import files\nfiles.write_text(path, text)\n'),
                  ('nudge.py', 'from . import files\nfiles.read_text(path)\n'),
                  ('nudge.py', 'def save():\n    from . import files\n    files.write_bytes(path, data)\n'),
-                 ('hosts/claude/hooks.py', 'from ... import files\nfiles.read_bytes(path)\n')]
+                 ('hosts/claude/hooks.py', 'from ... import files\nfiles.read_bytes(path)\n'),
+                 ('nudge.py', 'from . import files as f\nf.write_text(path, text)\n')]
         for path, source in cases:
             with self.subTest(source=source):
                 self.assertEqual(check_direct_calls({path: source, 'files.py': ''}, []), [])
 
     def test_a_method_is_reported_when_the_name_before_the_dot_is_no_imported_package_module(self):
-        cases = [('files.write_text(path, text)\n', 1),
-                 ('from . import files\npath.write_text(text)\n', 2)]
-        for source, line in cases:
+        cases = [(writes, 'files.write_text(path, text)\n', 1),
+                 (writes, 'from . import files\npath.write_text(text)\n', 2),
+                 (reads, 'from .log import log\nlog.read_text()\n', 2)]
+        for message, source, line in cases:
             with self.subTest(source=source):
-                self.assertEqual(check_direct_calls({'nudge.py': source, 'files.py': ''}, []),
-                                 [writes('nudge.py', line)])
+                self.assertEqual(check_direct_calls({'nudge.py': source, 'files.py': '', 'log.py': ''}, []),
+                                 [message('nudge.py', line)])
 
     def test_a_platform_module_may_make_only_the_calls_of_its_own_kind(self):
         cases = [

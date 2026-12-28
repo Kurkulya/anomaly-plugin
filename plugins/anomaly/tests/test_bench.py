@@ -18,7 +18,8 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import bench, bench_run, cli, conduct, constants, eval_spend, flags, metrics, paths, ticket
+from anomaly_loop import bench, bench_run, cli, constants, eval_spend, flags, metrics, paths, ticket
+from anomaly_loop.seams import SEAMS_FILE
 from tests.fixtures import (BENCH, NOW, PLUGIN, TICKET_KEY, GitFixture, SharedRepoMixin, assert_cli_error, assistant, run_cli, ts, write_jsonl,
                             write_metrics_rows, write_text)
 from tests.test_eval_spend import NOON, refusal, spend_row, write_eval_transcript
@@ -2507,7 +2508,7 @@ class ReplayRefusalTest(ReplayCase):
 
     def test_a_stories_path_that_is_no_file_or_a_name_that_cannot_be_copied_once_is_refused_naming_stories(self):
         story, other = self.root / 'frozen' / 'stories.md', self.root / 'other' / 'stories.md'
-        seams = self.root / 'frozen' / conduct.SEAMS_FILE
+        seams = self.root / 'frozen' / SEAMS_FILE
         for path in (story, other, seams):
             write_text(path, '# stories\n')
         cases = (('missing', [str(self.root / 'frozen' / 'missing.md')], 'names no file'),

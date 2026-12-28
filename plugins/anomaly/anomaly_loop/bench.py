@@ -104,7 +104,7 @@ from datetime import datetime
 from pathlib import Path
 from statistics import median
 
-from . import (conduct, eval_spend, files, flags, gitrepo, hosts, metrics, paths, ports, privacy, profile, records,
+from . import (eval_spend, files, flags, gitrepo, hosts, metrics, paths, ports, privacy, profile, records, seams,
                ticket, trends, worklog)
 from .constants import (BENCH_FALSE_HIGH, BENCH_FOUND_FLOOR, BENCH_MAX_RUNS, BENCH_WINDOW, EVAL_SCRATCH_PREFIXES,
                         FINDING, FINDING_SEVERITIES, LOOKS_LIKE_FINDING, OWASP_2021, TICKET_NUMBER_DIGITS,
@@ -691,8 +691,8 @@ def load_replay(config):
                 raise refused('stories', f'names no file: {path}')
         if len(set(names)) != len(names):
             raise refused('stories', 'names two files alike; each file name is copied once')
-        if conduct.SEAMS_FILE in names:
-            raise refused('stories', f'names a file {conduct.SEAMS_FILE}, which the seam ledger owns')
+        if seams.SEAMS_FILE in names:
+            raise refused('stories', f'names a file {seams.SEAMS_FILE}, which the seam ledger owns')
         stories = tuple((name, files.read_input(paths.expand(path))) for name, path in zip(names, input_paths))
     snapshot = paths.expand(text_of('snapshot'))
     if not snapshot.is_dir():
@@ -872,7 +872,7 @@ def build_run(replay, path, environ, timeout=None, runner=None):
         files.write_text(scratch / '.anomaly' / replay.unit / 'tickets' / name, text)
     for name, text in replay.stories:
         files.write_text(scratch / '.anomaly' / replay.unit / name, text)
-    files.write_text(scratch / '.anomaly' / replay.unit / conduct.SEAMS_FILE, '')
+    files.write_text(scratch / '.anomaly' / replay.unit / seams.SEAMS_FILE, '')
     run = runner.run(scratch=scratch, snapshot=replay.snapshot, home=replay.home, prompt=replay.prompt,
                      max_budget_usd=replay.max_budget_usd, timeout=timeout, run_limited=run_limited)
     session = run['session_id']

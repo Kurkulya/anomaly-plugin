@@ -34,6 +34,7 @@ from .files import RecordError
 BACKTICKED = re.compile(r'`([^`]+)`')
 NAME = re.compile(r'[A-Za-z_][\w.]*')
 PENDING = 'pending verdict'
+SEAMS_FILE = 'seams.md'   # the seam ledger of a unit
 
 
 # ---------- reading a line ----------
@@ -85,6 +86,40 @@ def has_name(text, name):
 
 def names_path(owner, path):
     return bool(owner) and (path == owner or path.endswith('/' + owner))
+
+
+# ---------- shared helpers ----------
+
+def ledger_owners(folder):
+    """[(seam name, owner paths)] of each line of the unit's seam ledger, read with the seams.py readers; none when
+    the unit has no ledger."""
+    text = read_ledger(Path(folder) / SEAMS_FILE, missing_ok=True)
+    found = []
+    for body, _ in ticket.split_lines(text):
+        fields = line_fields(body)
+        if fields:
+            found.append((fields[0], [owner for owner, _, _ in owner_groups(fields[1])]))
+    return found
+
+
+def same_path(one, two):
+    """True when two paths may be one file: equal, one a `/`-bounded end of the other (`loop/ports.py` and
+    `plugins/x/loop/ports.py`), or one a folder the other is under (`skills/build/` and `skills/build/SKILL.md`);
+    in either order."""
+    short, long = sorted((one.rstrip('/'), two.rstrip('/')), key=len)
+    return bool(short) and (short == long or long.endswith('/' + short) or long.startswith(short + '/'))
+
+
+def touched_owners(owners, touched):
+    """The owner paths of a ledger line that one of the touched paths is (same_path, either direction)."""
+    return [owner for owner in owners if any(same_path(owner, path) for path in touched)]
+
+
+def shared_helpers(touched, other_touched, ledger):
+    """The names of the seam lines whose owner files both lists of touched paths touch (the same file or two), in
+    ledger order. A shared path that is no owner file does not count."""
+    return [name for name, owners in ledger
+            if touched_owners(owners, touched) and touched_owners(owners, other_touched)]
 
 
 # ---------- prune ----------

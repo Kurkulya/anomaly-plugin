@@ -58,7 +58,7 @@ import sys
 from itertools import combinations
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
-from . import files, gitrepo, log, paths, ports, profile, ticket
+from . import files, gitrepo, log, paths, ports, profile, seams, ticket
 from .constants import (GLOSSARY_FILE_CORE, KEY_LINE_CORE, PROOF_KINDS, TICKET_ADHOC_DIR, TICKET_FIELD_SEPARATOR, TICKET_NUMBER_DIGITS, TICKET_STATUS_DONE,
                         TICKET_STATUS_HUMAN, TICKET_STATUS_IN_PROGRESS, TICKET_STATUS_NEEDS_INFO,
                         TICKET_STATUS_READY, TICKET_STATUS_WONTFIX)
@@ -854,11 +854,10 @@ def slice(folder, key_line=KEY_LINE_CORE, glossary_file=GLOSSARY_FILE_CORE):
 def plan_view(folder):
     """The lines of the build plan for a unit with no slice error, tickets of any status: `at the start:` (no
     blocker); one `after <blockers>:` line per set of blockers, fewer blockers first, then the lower numbers; one
-    `waits for` line per pair that shares a seam helper (conduct.shared_helpers) with no direct or indirect blocker
+    `waits for` line per pair that shares a seam helper (seams.shared_helpers) with no direct or indirect blocker
     between the two, the one with the longer blocker chain waiting, on a tie the one with the shorter chain behind
     it (graph.chain_lengths), then the higher number; then a `critical path:` line (the longest `Blocked by:` chain,
     a tie going to the lower numbers)."""
-    from . import conduct   # inside the function: conduct imports frontier, which imports this module
     folder = unit_folder(folder)
     tickets = {}
     for path in sorted((folder / 'tickets').glob('*.md')):
@@ -867,7 +866,7 @@ def plan_view(folder):
             tickets[found.group(1)] = ticket.load(path)[1]
     if not tickets:
         return []
-    ledger = conduct.ledger_owners(folder)
+    ledger = seams.ledger_owners(folder)
     pending, chains, before, groups = sorted(tickets), {}, {}, {}
     while pending:
         ready = [number for number in pending if all(blocker in chains for blocker in tickets[number].blockers)]
@@ -887,7 +886,7 @@ def plan_view(folder):
     for one, two in combinations(sorted(tickets), 2):
         if one in before[two] or two in before[one]:
             continue
-        shared = conduct.shared_helpers(tickets[one].touches, tickets[two].touches, ledger)
+        shared = seams.shared_helpers(tickets[one].touches, tickets[two].touches, ledger)
         if shared:
             first, waiter = sorted((one, two), key=lambda number: (len(chains[number]), -behind[number], number))
             lines.append(f'{waiter} waits for {first} (same helper: {", ".join(shared)})')

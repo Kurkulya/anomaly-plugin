@@ -52,7 +52,6 @@ if CONTEXT_STOP not in dict(USER_STOPS):   # a rename in constants.USER_STOPS fa
 IN_PROGRESS_STOP, FRONTIER_STOP = 'in_progress', 'frontier'   # the other stops it names: no user stop covers them,
 RED_TIP_STOP, STOPPED_STOP = 'red_tip', 'stopped'             # nor these
 _, ASK = USER_STOP_VALUES   # unpacked, so the words keep one owner (constants.py); a changed length fails here
-SEAMS_FILE = 'seams.md'   # the seam ledger of a unit (seams.py)
 READY_FIELD, STALE = 'ready', 'stale'   # the field of a `finish` whose mr.md Ready line is not its branch's tip (D-56)
 
 
@@ -169,43 +168,12 @@ def wave_lines(folder, home, host=None, environ=None, running=(), stopped=()):
             f'{LABELS[5]}: {fixed} of {counts["done"]} merged tickets']
 
 
-def ledger_owners(folder):
-    """[(seam name, owner paths)] of each line of the unit's seam ledger, read with the seams.py readers; none when
-    the unit has no ledger."""
-    text = seams.read_ledger(Path(folder) / SEAMS_FILE, missing_ok=True)
-    found = []
-    for body, _ in ticket.split_lines(text):
-        fields = seams.line_fields(body)
-        if fields:
-            found.append((fields[0], [owner for owner, _, _ in seams.owner_groups(fields[1])]))
-    return found
-
-
-def same_path(one, two):
-    """True when two paths may be one file: equal, one a `/`-bounded end of the other (`loop/ports.py` and
-    `plugins/x/loop/ports.py`), or one a folder the other is under (`skills/build/` and `skills/build/SKILL.md`);
-    in either order."""
-    short, long = sorted((one.rstrip('/'), two.rstrip('/')), key=len)
-    return bool(short) and (short == long or long.endswith('/' + short) or long.startswith(short + '/'))
-
-
-def touched_owners(owners, touched):
-    """The owner paths of a ledger line that one of the touched paths is (same_path, either direction)."""
-    return [owner for owner in owners if any(same_path(owner, path) for path in touched)]
-
-
-def shared_helpers(touched, other_touched, ledger):
-    """The names of the seam lines whose owner files both lists of touched paths touch (the same file or two), in
-    ledger order. A shared path that is no owner file does not count."""
-    return [name for name, owners in ledger
-            if touched_owners(owners, touched) and touched_owners(owners, other_touched)]
-
-
 def start_picks(startable, running, places, ledger):
     """(chosen, held): the startable tickets to start now beside the running ones, and why each held one cannot.
     Both lists are [(stem, touched paths)], `startable` in the order to take them and `running` in ticket order;
     `places` is what the ticket limit leaves free. A ticket is chosen, in that order, while a place is free and it
-    shares no helper (shared_helpers) with a running or chosen ticket. One with no touched path is chosen only when nothing runs or is chosen, and then nothing else is;
+    shares no helper (seams.shared_helpers) with a running or chosen ticket. One with no touched path is chosen only
+    when nothing runs or is chosen, and then nothing else is;
     while a running one has no touched path nothing is chosen. `held` names those causes, not the lack of a place."""
     held = [f'{stem} is running and lists no path in Touches:, so nothing starts beside it'
             for stem, touched in running if not touched]
@@ -216,7 +184,7 @@ def start_picks(startable, running, places, ledger):
             held.append(f'{stem} lists no path in Touches:, so it starts only alone')
             continue
         shared = [f'{stem} shares the helper of seam "{name}" with {other}'
-                  for other, theirs in beside for name in shared_helpers(touched, theirs, ledger)]
+                  for other, theirs in beside for name in seams.shared_helpers(touched, theirs, ledger)]
         held += shared
         if not shared and len(chosen) < places and all(theirs for _, theirs in beside):
             chosen.append((stem, touched))
@@ -332,7 +300,7 @@ def step_object(folder, repo, home, context, running=(), host=None, environ=None
     nested = resolution.host.capabilities.nested_subagents
     places = (1 if inline or not nested else int(resolution.parallel_tickets.value)) - len(named)
     chosen, held = start_picks(startable, [(entry.path.stem, parsed[entry.path].touches) for entry in named],
-                               0 if halted else places, ledger_owners(folder))   # a stopped ticket starts nothing
+                               0 if halted else places, seams.ledger_owners(folder))   # a stopped ticket starts nothing
     if chosen:
         return {'schema': SCHEMA, 'action': START,
                 'reason': f'{len(chosen)} of {len(startable)} startable tickets start now',

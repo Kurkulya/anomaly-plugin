@@ -1,4 +1,5 @@
 """`anomaly trace <unit>` (ADR-0123): the stages of one work unit as one OTLP JSON trace file."""
+import contextlib
 import json
 import os
 import re
@@ -121,13 +122,14 @@ class TraceTest(Base):
         self.assertEqual(code, 0, (out, err))
         return json.loads(self.trace_file(unit).read_bytes())
 
-    def assert_printed(self, counts, missing=MISSING_ONE, unit=UNIT, options=()):
+    def assert_printed(self, counts, missing=MISSING_ONE, unit=UNIT, options=(), estimated=None):
         code, out, err = self.trace(unit, *options)
         self.assertEqual(code, 0, (out, err))
         lines = out.splitlines()
-        self.assertEqual(len(lines), 3 if missing else 2, out)
+        after = [line for line in (estimated, missing) if line]
+        self.assertEqual(len(lines), 2 + len(after), out)
         self.assertEqual(lines[0], f'trace {unit}: {counts}')
-        self.assertEqual(lines[2:], [missing] if missing else [])
+        self.assertEqual(lines[2:], after)
         self.assertTrue(lines[1].startswith('file: '), out)
         self.assertEqual(Path(lines[1].removeprefix('file: ')).resolve(), self.trace_file(unit).resolve())
 
@@ -189,7 +191,7 @@ class TraceTest(Base):
                             {'boolValue': True})
 
     def test_two_equal_rows_are_two_steps_with_their_own_ids(self):
-        row = stage_row('review', '10:31', '10:40', '01')
+        row = stage_row('build', '10:31', '10:40', '01')
         self.work_units(row, row)
         spans = spans_of(self.written())
         self.assertEqual(len(spans), 4)
@@ -442,7 +444,7 @@ class TraceTest(Base):
         self.session([task('09:00')])
         self.session([task('09:00')], sid=SID2)
         self.one_run('a1', 'own-session', '11:00')
-        self.one_run('a2', 'shared-session', '11:00', sid=SID2)
+        self.one_run('a2', 'anomaly:fix', '11:00', sid=SID2)
         self.assert_printed('0 tickets, 2 stages, 1 subagent · $0.06', missing=None)
         steps = by_path(json.loads(self.trace_file().read_bytes()))
         self.assertEqual(sorted(steps), [(UNIT,), (UNIT, 'build'), (UNIT, 'own-session #1'), (UNIT, 'review')])
@@ -570,6 +572,139 @@ class TraceTest(Base):
                 self.one_run('a1', 'general-purpose', '10:01')
                 damage()
                 self.assertIn(good, by_path(self.written()))
+
+    def test_fix_runs_after_a_review_make_a_fix_round_below_the_ticket(self):
+        self.work_units(stage_row('review', '11:00', '11:10', '01'), stage_row('build', '10:00', '10:50', '01'),
+                        stage_row('review', '10:20', '10:30', '01'))
+        self.session([task('09:00')])
+        line = f'Ticket: {ticket_path("01")}'
+        self.one_run('a1', 'anomaly:fix', '11:20', line)
+        self.agent('a2', 'anomaly:implement', [task('10:05', line), reply('10:06', 'm1'),
+                                               task('10:40'), reply('10:41', 'm2')])
+        self.agent('a3', 'anomaly:fix', [task('10:25', line), reply('10:45', 'm3')])
+        steps = by_path(self.written())
+        below = (UNIT, 'ticket 01')
+        first, second = (*below, 'fix round 1'), (*below, 'fix round 2')
+        self.assertEqual(sorted(path for path in steps if len(path) == 4), [
+            (*below, 'build', 'anomaly:implement #1'), (*first, 'anomaly:fix #1'),
+            (*first, 'anomaly:implement #2'), (*second, 'anomaly:fix #2')])
+        self.assertEqual([(steps[path]['startTimeUnixNano'], steps[path]['endTimeUnixNano'])
+                          for path in (first, second)],
+                         [(nanos('10:25'), nanos('10:45')), (nanos('11:20'), nanos('11:20', 30))])
+        self.assert_totals(steps[first], (20000, 2000, 0), 0.12)
+        self.assert_totals(steps[second], (10000, 1000, 0), 0.06)
+        self.assert_totals(steps[(*below, 'build')], (10000, 1000, 0), 0.06)
+        self.assert_totals(steps[below], (40000, 4000, 0), 0.24)
+        self.assert_totals(steps[(UNIT,)], (40000, 4000, 0), 0.24)
+        for path in (first, second):
+            for key in ('anomaly.estimated', 'anomaly.ticket', 'anomaly.stage'):
+                self.assertNotIn(key, attributes(steps[path]))
+        self.assert_printed('1 ticket, 3 stages, 3 subagents · $0.24', missing=None)
+
+        # what a fix run started is in its round, at any depth; what an earlier run started stays with its stage
+        self.one_run('h1', 'of-build', '10:05', second=40, parentAgentId='a2')
+        self.one_run('h2', 'of-fix', '10:40', second=40, parentAgentId='a2')
+        self.one_run('h3', 'of-helper', '10:40', second=50, parentAgentId='h2')
+        self.one_run('h4', 'of-itself', '10:45', parentAgentId='h4')
+        steps = by_path(self.written())
+        self.assertEqual(sorted(path[2:] for path in steps if path[-1].startswith('of-')),
+                         [('build', 'of-build #1'), ('build', 'of-itself #1'), ('fix round 1', 'of-fix #1'),
+                          ('fix round 1', 'of-helper #1')])
+        self.assert_totals(steps[first], (40000, 4000, 0), 0.24)
+        self.assert_totals(steps[(*below, 'build')], (30000, 3000, 0), 0.18)
+
+        # a helper outside every stage is in the round also when another unit shares the session
+        self.work_units(stage_row('review', '11:00', '11:10', '01'), stage_row('build', '10:00', '10:50', '01'),
+                        stage_row('review', '10:20', '10:30', '01'),
+                        stage_row('build', '14:00', '14:10', unit=OTHER_UNIT))
+        self.one_run('f1', 'anomaly:fix', '10:46')
+        self.one_run('h5', 'shared', '10:55', parentAgentId='f1')
+        steps = by_path(self.written())
+        self.assertIn((*first, 'shared #1'), steps)
+        self.assert_totals(steps[first], (60000, 6000, 0), 0.36)
+        self.assert_totals(steps[(UNIT,)], (100000, 10000, 0), 0.6)
+
+        # a helper is numbered under the ticket of its round, also when its message names another ticket
+        self.one_run('h6', 'pair', '10:47', parentAgentId='f1')
+        self.one_run('h7', 'pair', '10:48', f'Ticket: {ticket_path("02")}', parentAgentId='f1')
+        found = sorted(path[2:] for path in by_path(self.written()) if path[-1].startswith('pair'))
+        self.assertEqual(found, [('fix round 1', 'pair #1'), ('fix round 1', 'pair #2')])
+
+    def test_only_a_fix_agent_or_an_implementer_makes_a_fix_run(self):
+        self.work_units(stage_row('build', '10:00', '11:00', '01'), stage_row('review', '10:10', '10:15', '01'))
+        files.write_lines(self.home / 'profile.md',
+                          ['---', 'implementers:', '  web: acme:web-builder', '  mobile: app-builder', '---'])
+        # the override file of the repository that holds the current folder counts too
+        files.write_lines(self.home / 'repos' / 'demo.md',
+                          ['---', 'implementers:', '  api: acme:api-builder', '---'])
+        repo = self.root / 'demo'
+        repo.mkdir()
+        self.session([task('09:00')])
+        for name, agent_type, clock in (('a1', 'acme:web-builder', '10:20'), ('a2', 'app-builder', '10:25'),
+                                        ('a3', 'anomaly:implement', '10:30'), ('a4', 'general-purpose', '10:35'),
+                                        ('a5', 'anomaly:code', '10:40'), ('a6', 'acme:api-builder', '10:45')):
+            self.one_run(name, agent_type, clock, f'Ticket: {ticket_path("01")}')
+        with contextlib.chdir(repo):
+            document = self.written()
+        found = sorted(path[2:] for path in by_path(document) if '#' in path[-1])
+        self.assertEqual(found, [
+            ('anomaly:code #1',), ('build', 'general-purpose #1'), ('fix round 1', 'acme:api-builder #1'),
+            ('fix round 1', 'acme:web-builder #1'), ('fix round 1', 'anomaly:implement #1'),
+            ('fix round 1', 'app-builder #1')])
+
+    def test_reviews_with_no_ticket_make_fix_rounds_in_an_adhoc_unit_only(self):
+        self.work_units(stage_row('build', '10:00', '10:30'), stage_row('review', '10:31', '10:40'),
+                        stage_row('review', '10:42', '10:44'))
+        self.session([task('09:00')])
+        self.one_run('a1', 'anomaly:implement', '10:05')
+        self.one_run('a2', 'anomaly:fix', '10:45')
+        self.assertEqual(sorted(by_path(self.written())), [
+            (UNIT,), (UNIT, 'build'), (UNIT, 'build', 'anomaly:implement #1'), (UNIT, 'fix round 1'),
+            (UNIT, 'fix round 2'), (UNIT, 'fix round 2', 'anomaly:fix #1'), (UNIT, 'review')])
+
+        self.work_units(stage_row('review', '09:00', '09:10'), stage_row('review', '09:20', '09:30'),
+                        stage_row('build', '10:00', '10:30', '01'), stage_row('review', '10:31', '10:40'),
+                        stage_row('build', '11:00', '11:10'))
+        self.one_run('a1', 'anomaly:implement', '10:05', f'Ticket: {ticket_path("01")}')
+        self.one_run('a2', 'anomaly:fix', '11:05')
+        steps = by_path(self.written())
+        self.assertEqual(sorted(path[1:] for path in steps if '#' in path[-1]),
+                         [('build', 'anomaly:fix #1'), ('ticket 01', 'build', 'anomaly:implement #1')])
+        self.assertEqual([path for path in steps if path[-1].startswith('fix round')], [])
+
+        # a review of the spec or the tickets shows a planned unit, also before its first ticket line
+        rows = [{**stage_row('review', '10:31', '10:40'), 'mode': 'delta'},
+                {**stage_row('review', '10:42', '10:44'), 'mode': 'cumulative'}]
+        both = ['fix round 1', 'fix round 2']
+        for modes, rounds in ((('spec', 'delta'), []), (('tickets', 'delta'), []), ((['spec'], 5), both),
+                              (('delta', 'cumulative'), both)):
+            with self.subTest(modes=modes):
+                self.work_units(*({**row, 'mode': mode} for row, mode in zip(rows, modes)))
+                found = [path[-1] for path in by_path(self.written()) if path[-1].startswith('fix round')]
+                self.assertEqual(sorted(found), rounds)
+
+    def test_two_reviews_with_no_fix_run_between_make_an_estimated_fix_round(self):
+        twice = stage_row('review', '12:00', '12:05', '02')
+        self.work_units(twice, stage_row('review', '11:00', '11:05', '01'),
+                        stage_row('review', '10:00', '10:10', '01'), stage_row('review', '11:05', '11:10', '01'),
+                        stage_row('build', '09:30', '09:50', '01'), twice,
+                        {**stage_row('build', '13:00', '13:15', '02'), 'session': SID2})
+        self.session([task('09:00')])
+        self.one_run('a1', 'anomaly:fix', '11:20', f'Ticket: {ticket_path("01")}')
+        self.assert_printed('2 tickets, 7 stages, 1 subagent · at least $0.06', estimated='estimated: 3 fix rounds',
+                            missing='missing: transcripts of 1 of 2 sessions; their stages have no subagents')
+        steps = by_path(json.loads(self.trace_file().read_bytes()))
+        rounds = {path[1:]: span for path, span in steps.items() if path[-1].startswith('fix round')}
+        self.assertEqual({path: (span['startTimeUnixNano'], span['endTimeUnixNano'])
+                          for path, span in rounds.items()}, {
+            ('ticket 01', 'fix round 1'): (nanos('10:10', 59), nanos('11:00')),
+            ('ticket 01', 'fix round 2'): (nanos('11:05'), nanos('11:05')),
+            ('ticket 01', 'fix round 3'): (nanos('11:20'), nanos('11:20', 30)),
+            ('ticket 02', 'fix round 1'): (nanos('12:00'), nanos('12:00'))})
+        exact = rounds.pop(('ticket 01', 'fix round 3'))
+        self.assertNotIn('anomaly.estimated', attributes(exact))
+        for span in rounds.values():
+            self.assertEqual(attributes(span), {'anomaly.estimated': {'boolValue': True}})
 
 
 if __name__ == '__main__':

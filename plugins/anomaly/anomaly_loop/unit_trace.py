@@ -352,11 +352,18 @@ def trace_document(steps):
 
 def write_trace(path, document):
     """Replace the trace file in one step, through a temporary file that only this run uses, so two runs at the
-    same time never mix their bytes."""
+    same time never mix their bytes. A failed write or rename removes that file, when it can, and raises."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f'{path.name}.{os.getpid()}-{os.urandom(8).hex()}.tmp')
-    tmp.write_bytes((json.dumps(document, indent=2, ensure_ascii=False) + '\n').encode('utf-8'))
-    os.replace(tmp, path)
+    try:
+        tmp.write_bytes((json.dumps(document, indent=2, ensure_ascii=False) + '\n').encode('utf-8'))
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
 
 
 def run_trace(args, environ):

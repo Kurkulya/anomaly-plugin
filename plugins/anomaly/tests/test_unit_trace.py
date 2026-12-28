@@ -285,6 +285,21 @@ class TraceTest(Base):
             self.assertEqual(source.parent.resolve(), target.parent.resolve())
         self.assertEqual(os.listdir(self.data / 'traces'), [f'{UNIT}.json'])
 
+    def test_a_failed_replace_keeps_the_old_file_and_leaves_no_temporary_file(self):
+        self.work_units(*self.two_tickets())
+        self.written()
+        first = self.trace_file().read_bytes()
+        self.work_units(*self.two_tickets(), stage_row('review', '11:16', '11:20', '02'))
+        held = mock.patch('os.replace', side_effect=PermissionError('the file is held'))
+        with held:
+            assert_cli_error(self, self.trace(), 'the file is held')
+        self.assertEqual(self.trace_file().read_bytes(), first)
+        self.assertEqual(os.listdir(self.data / 'traces'), [f'{UNIT}.json'])
+
+        with self.subTest(case='the temporary file cannot be removed either'):
+            with held, mock.patch.object(Path, 'unlink', side_effect=OSError('cannot remove')):
+                assert_cli_error(self, self.trace(), 'the file is held')
+
     def test_the_command_prints_the_agents_and_the_dollars(self):
         self.work_units(stage_row('build', '10:00', '10:30', '01'), stage_row('verify', '10:40', None, '01'))
         self.session([task('09:00')])

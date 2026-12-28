@@ -33,18 +33,11 @@ DOMAINS = {   # domain name -> module names, as `hosts.claude.hooks`
 KNOWN = [   # the wrong imports that are left, as `importer -> imported`
     'bench_run -> upgrade',
     'conduct -> worklog',
-    'denied -> preflight',
     'hosts.claude.hooks -> shell',
     'hosts.claude.replay -> bench',
     'hosts.claude.session_name -> hosts.claude.backfill',
-    'hosts.claude.transcript -> metrics',
-    'log -> worklog',
-    'privacy -> metrics',
     'progress -> worklog',
-    'raised -> bench',
-    'roadmap -> pkg_facts',
     'scans -> flags',
-    'trace_send -> pkg_facts',
 ]
 LONG_FOR_NOW = [   # the modules that are still over the length limit; the list only gets shorter
     'bench',
@@ -62,11 +55,10 @@ LONG_FOR_NOW = [   # the modules that are still over the length limit; the list 
     'verdict',
 ]
 CIRCLE_FOR_NOW = [   # the modules that are still in an import circle; the list only gets shorter
-    'addenda', 'bench', 'bench_run', 'bench_skill', 'check', 'conduct', 'denied', 'eval_spend', 'flags', 'frontier',
-    'glab', 'held', 'hosts', 'hosts.claude', 'hosts.claude.backfill', 'hosts.claude.hooks', 'hosts.claude.replay',
-    'hosts.claude.session_name', 'hosts.claude.transcript', 'index', 'lens', 'log', 'metrics', 'mr', 'observe',
-    'ports', 'preflight', 'privacy', 'progress', 'records', 'scans', 'seams', 'shell', 'subagent_gate', 'ticket',
-    'trends', 'upgrade', 'verdict', 'worklog',
+    'addenda', 'bench', 'bench_run', 'bench_skill', 'check', 'conduct', 'eval_spend', 'flags', 'frontier', 'held',
+    'hosts', 'hosts.claude', 'hosts.claude.backfill', 'hosts.claude.hooks', 'hosts.claude.replay',
+    'hosts.claude.session_name', 'lens', 'log', 'metrics', 'mr', 'observe', 'ports', 'progress', 'scans', 'seams',
+    'shell', 'subagent_gate', 'ticket', 'trends', 'upgrade', 'verdict', 'worklog',
 ]
 DIRECT_CALLS = [   # (module, call, reason) for each direct call outside its platform module; one entry is one call
     # these stay

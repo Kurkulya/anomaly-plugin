@@ -81,6 +81,7 @@ BLOCKER_NUMBER = re.compile(rf'\b([0-9]{{{TICKET_NUMBER_DIGITS}}})\b')
 BLOCKED_UNREADABLE = 'is not only two-digit ticket numbers (NN)'   # the end of every message about an unreadable Blocked by: value
 TOUCH_NOTE = re.compile(r'\([^()]*\)')   # a bracketed note with no bracket inside it
 TOUCH_WORD = re.compile(r'(`?)([\w.\-/]+)\1')   # a word, with the backticks around it when it has them
+FILE_EXTENSION = re.compile(r'(?:[\w\-]{2}\.[a-z]|\.[a-z]{2})[a-z0-9]*$')   # `main.c`, `a.py`, `.gitignore`; not `e.g`
 
 
 # ---------- lines ----------
@@ -306,18 +307,25 @@ def proof_kind(value):
     return next(iter(value.split()), '')
 
 
+def looks_like_file(span):
+    """True when a backticked part is a file path: it holds a `/`, or ends in a lowercase file extension that
+    starts with a letter and has two letters or follows two characters (`a.py`, `notes.md`, `main.c`, `.gitignore`;
+    not `constants.LIMIT`, `e.g` or `v1.2`). `touched_paths` and `seams.owner_groups` use it. The narrowing is meant:
+    in `owner_groups` a later span such as `v1.2`, `e.g` or `a.c` is a name of the path before it, not an owner path."""
+    return '/' in span or FILE_EXTENSION.search(span) is not None
+
+
 def touched_paths(value):
     """The file paths of a `Touches:` value, each once, in order. A bracketed note (`(new)`, `(`register`, ...)`,
     nested ones too) is dropped whole, so a path or a comma inside it counts for nothing; a path is a word outside
-    the brackets that looks like a file (`seams.looks_like_file`: `a/b`, `a.py`, `main.c`, `.gitignore`; not `e.g`
+    the brackets that looks like a file (`looks_like_file`: `a/b`, `a.py`, `main.c`, `.gitignore`; not `e.g`
     or `v1.2`) or a backticked word that starts with a capital (`Makefile`), so `X and Y` needs no special case."""
-    from . import seams   # a lazy import: seams.py imports this module at its top
     value = value or ''
     while (bare := TOUCH_NOTE.sub(' ', value)) != value:
         value = bare
     words = ((tick, word.rstrip('.')) for tick, word in TOUCH_WORD.findall(value))
     return tuple(dict.fromkeys(word for tick, word in words
-                               if seams.looks_like_file(word) or (tick and word[:1].isupper())))
+                               if looks_like_file(word) or (tick and word[:1].isupper())))
 
 
 def state_lines(text, key_line=KEY_LINE_CORE):

@@ -1,8 +1,10 @@
-"""Each module of `anomaly_loop/` has a domain and imports only the domains that its domain allows (ADR-0125).
+"""Each module of `anomaly_loop/` has a domain and imports only the domains that its domain allows (ADR-0125), no
+modules import each other in a circle, and no module is over the length limit (ADR-0126).
 
-The check is a function over file texts, run on small made-up cases and once on the repository.
+Each check is a function over file texts, run on small made-up cases and once on the repository.
 """
 import ast
+import functools
 import unittest
 
 from tests.fixtures import PLUGIN
@@ -42,8 +44,28 @@ KNOWN = [   # the wrong imports that are left, as `importer -> imported`
     'scans -> flags',
     'trace_send -> pkg_facts',
 ]
-LONG_FOR_NOW = []
-CIRCLE_FOR_NOW = []
+LONG_FOR_NOW = [   # the modules that are still over the length limit; the list only gets shorter
+    'bench',
+    'bench_run',
+    'bench_skill',
+    'calibrate',
+    'check',
+    'hosts.claude.backfill',
+    'hosts.claude.transcript',
+    'mr',
+    'ports',
+    'raised',
+    'records',
+    'ticket',
+    'verdict',
+]
+CIRCLE_FOR_NOW = [   # the modules that are still in an import circle; the list only gets shorter
+    'addenda', 'bench', 'bench_run', 'bench_skill', 'check', 'conduct', 'denied', 'eval_spend', 'flags', 'frontier',
+    'glab', 'held', 'hosts', 'hosts.claude', 'hosts.claude.backfill', 'hosts.claude.hooks', 'hosts.claude.replay',
+    'hosts.claude.session_name', 'hosts.claude.transcript', 'index', 'lens', 'log', 'metrics', 'mr', 'observe',
+    'ports', 'preflight', 'privacy', 'progress', 'records', 'scans', 'seams', 'shell', 'subagent_gate', 'ticket',
+    'trends', 'upgrade', 'verdict', 'worklog',
+]
 
 MAY_IMPORT = {   # domain -> the other domains that it may import
     'base': (),
@@ -57,6 +79,7 @@ MAY_IMPORT = {   # domain -> the other domains that it may import
 }
 LOADS_BY_NAME = ('cli.py', 'digest.py', 'mr.py', 'profile_set.py')   # the files that may load a module by name
 LOAD_CALLS = ('import_module', '__import__')
+LINE_LIMIT = 600   # the most lines that a module may have
 
 
 def package_texts():
@@ -91,6 +114,15 @@ def imported_modules(node, path, modules):
         submodule = '.'.join([*parts, alias.name])
         found.add(submodule if submodule in modules else '.'.join(parts))   # a name is held by the module before it
     return found & modules
+
+
+@functools.cache
+def parse(path, text):
+    """The syntax tree of the file `path`, or its SyntaxError; all the checks share one parse of a file."""
+    try:
+        return ast.parse(text, path)
+    except SyntaxError as error:
+        return error
 
 
 def uses_a_loader(node):
@@ -141,10 +173,9 @@ def check_imports(texts, domains, known):
     findings, unparsed, wrong_imports = [], set(), set()
     for path, text in texts.items():
         name = module_name(path)
-        try:
-            tree = ast.parse(text, path)
-        except SyntaxError as error:
-            findings.append(f'{path} does not parse: {error}')
+        tree = parse(path, text)
+        if isinstance(tree, SyntaxError):
+            findings.append(f'{path} does not parse: {tree}')
             unparsed.add(name)
             continue
         if path == '__init__.py':   # the package's own file has no domain, so it may hold nothing
@@ -172,25 +203,62 @@ def check_imports(texts, domains, known):
     return findings
 
 
+def import_graph(texts):
+    """Module name -> the other modules that it imports, sorted, for each file of `texts` that parses."""
+    modules = {module_name(path) for path in texts} - {''}
+    graph = {}
+    for path, text in texts.items():
+        name, tree = module_name(path), parse(path, text)
+        if name and not isinstance(tree, SyntaxError):
+            found = set().union(*(imported_modules(node, path, modules) for node in ast.walk(tree)))
+            graph[name] = sorted(found - {name})
+    return graph
+
+
+def ways_from(start, graph):
+    """Each module that `start` reaches by imports -> a shortest way there, both ends included. `start` is one of
+    them only when it is in a circle."""
+    ways, queue = {}, [[start]]
+    for way in queue:   # grows in the loop, so the shorter ways come first
+        for target in graph.get(way[-1], []):
+            if target not in ways:
+                ways[target] = [*way, target]
+                queue.append(ways[target])
+    return ways
+
+
 def import_groups(texts):
     """One sorted list of module names for each group of two or more modules that reach each other, the groups
     ordered by their first name."""
-    return []
+    graph = import_graph(texts)
+    reached = {name: ways_from(name, graph) for name in graph}
+    groups = {tuple(sorted(other for other in reached[name] if name in reached.get(other, {}))) for name in graph}
+    return [list(group) for group in sorted(groups) if group]
 
 
 def check_circles(texts):
     """The message lines for the import circles in `texts`, one for each group."""
-    return []
+    graph = import_graph(texts)
+    ways = [ways_from(group[0], graph)[group[0]] for group in import_groups(texts)]
+    return [f'import circle: {" -> ".join(way)}; move the shared code down (ADR-0126)' for way in ways]
+
+
+def long_files(texts):
+    """Path -> line count, for each file of `texts` that parses and is over the length limit."""
+    counts = {path: text.count('\n') for path, text in texts.items()
+              if not isinstance(parse(path, text), SyntaxError)}
+    return {path: lines for path, lines in counts.items() if lines > LINE_LIMIT}
 
 
 def long_modules(texts):
     """The sorted names of the modules over the length limit."""
-    return []
+    return sorted(module_name(path) for path in long_files(texts))
 
 
 def check_length(texts):
     """The message lines for the files of `texts` over the length limit."""
-    return []
+    return [f'{path} has {lines} lines, limit {LINE_LIMIT}; split it by job'
+            for path, lines in long_files(texts).items()]
 
 
 def wrong(path, line, module, source, target):

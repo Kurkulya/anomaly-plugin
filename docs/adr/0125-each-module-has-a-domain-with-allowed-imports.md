@@ -29,6 +29,7 @@ ADR-0055 keeps `anomaly_loop/` one flat folder, so a folder cannot show which mo
 - Four modules may load others by name: `cli`, `digest`, `mr` and `profile_set`. The test does not check the names they load.
 - `anomaly_loop/__init__.py` must stay empty and has no domain.
 - The module list and the known list live only in [test_module_map.py](../../plugins/anomaly/tests/test_module_map.py).
+- [ADR-0126](0126-modules-have-no-import-circle-a-length-limit-and-listed-direct-calls.md) extends this record with three more rules for the modules.
 
 ## Why
 

@@ -2,25 +2,164 @@
 
 The check is a function over file texts, run on small made-up cases and once on the repository.
 """
+import ast
 import unittest
 
 from tests.fixtures import PLUGIN
 
 PACKAGE = PLUGIN / 'anomaly_loop'
 
-DOMAINS = {}   # domain name -> module names, as `hosts.claude.hooks`
-KNOWN = []     # the wrong imports that are left, as `importer -> imported`
+DOMAINS = {   # domain name -> module names, as `hosts.claude.hooks`
+    'base': ['constants', 'denied', 'files', 'frontmatter', 'paths', 'permutation', 'privacy', 'records', 'scratch'],
+    'tools': ['pkg_facts', 'terms_grep'],
+    'hosts': ['hosts', 'hosts.antigravity', 'hosts.base', 'hosts.claude', 'hosts.claude.hooks', 'hosts.claude.replay',
+              'hosts.claude.session_name', 'hosts.claude.settings_scan', 'hosts.claude.transcript', 'hosts.codex',
+              'hosts.generic'],
+    'environment': ['ci', 'gh', 'gitrepo', 'glab', 'host_cmd', 'ports', 'preflight', 'profile', 'profile_set',
+                    'repolayer', 'risk', 'scans'],
+    'pipeline': ['check', 'conduct', 'docscan', 'finding', 'frontier', 'held', 'log', 'mr', 'progress', 'roadmap',
+                 'seams', 'shell', 'subagent_gate', 'ticket'],
+    'loop': ['addenda', 'alarm', 'assess', 'calibrate', 'digest', 'eval_spend', 'flags',
+             'hosts.claude.backfill',   # placed by its job, which is to rebuild loop records, not by its folder
+             'ideas', 'index', 'lens', 'metrics', 'observe', 'raised', 'repeats', 'trace_send', 'trends', 'unit_trace',
+             'verdict', 'worklog'],
+    'bench': ['bench', 'bench_run', 'bench_skill'],
+    'entry': ['backfill', 'bundle', 'cli', 'nudge', 'upgrade'],
+}
+KNOWN = [   # the wrong imports that are left, as `importer -> imported`
+    'bench_run -> upgrade',
+    'conduct -> worklog',
+    'denied -> preflight',
+    'hosts.claude.hooks -> shell',
+    'hosts.claude.replay -> bench',
+    'hosts.claude.session_name -> hosts.claude.backfill',
+    'hosts.claude.transcript -> metrics',
+    'log -> worklog',
+    'privacy -> metrics',
+    'progress -> worklog',
+    'raised -> bench',
+    'roadmap -> pkg_facts',
+    'scans -> flags',
+    'trace_send -> pkg_facts',
+]
+
+MAY_IMPORT = {   # domain -> the other domains that it may import
+    'base': (),
+    'tools': ('base',),
+    'hosts': ('base',),
+    'environment': ('base', 'hosts'),
+    'pipeline': ('base', 'hosts', 'environment'),
+    'loop': ('base', 'hosts', 'environment', 'pipeline'),
+    'bench': ('base', 'hosts', 'environment', 'pipeline', 'loop'),
+    'entry': ('base', 'tools', 'hosts', 'environment', 'pipeline', 'loop', 'bench'),
+}
+LOADS_BY_NAME = ('cli.py', 'digest.py', 'mr.py', 'profile_set.py')   # the files that may load a module by name
+LOAD_CALLS = ('import_module', '__import__')
 
 
 def package_texts():
     """Path from `anomaly_loop/`, with `/`, to text, for every `.py` file of the package."""
-    return {}
+    return {path.relative_to(PACKAGE).as_posix(): path.read_text(encoding='utf-8') for path in PACKAGE.rglob('*.py')}
+
+
+def module_name(path):
+    """`hosts/claude/hooks.py` -> `hosts.claude.hooks`; an `__init__.py` has the name of its folder, and the one of
+    the package itself has the empty name."""
+    parts = path.removesuffix('.py').split('/')
+    return '.'.join(parts[:-1] if parts[-1] == '__init__' else parts)
+
+
+def imported_modules(node, path, modules):
+    """The names of `modules` that `node`, a part of the syntax tree of the file `path`, imports."""
+    if isinstance(node, ast.Import):
+        return {alias.name.removeprefix('anomaly_loop.') for alias in node.names
+                if alias.name.startswith('anomaly_loop.')} & modules
+    if not isinstance(node, ast.ImportFrom):
+        return set()
+    parts = node.module.split('.') if node.module else []
+    if node.level:
+        folder = path.split('/')[:-1]
+        parts = folder[:len(folder) - node.level + 1] + parts
+    elif parts[0] == 'anomaly_loop':
+        parts = parts[1:]
+    else:
+        return set()
+    found = set()
+    for alias in node.names:
+        submodule = '.'.join([*parts, alias.name])
+        found.add(submodule if submodule in modules else '.'.join(parts))   # a name is held by the module before it
+    return found & modules
+
+
+def is_load_by_name(node):
+    if not isinstance(node, ast.Call):
+        return False
+    called = node.func
+    name = called.id if isinstance(called, ast.Name) else getattr(called, 'attr', None)
+    return name in LOAD_CALLS
+
+
+def domains_by_module(domains):
+    placed = {}
+    for domain, names in domains.items():
+        for name in names:
+            placed.setdefault(name, []).append(domain)
+    return placed
+
+
+def placement_finding(path, found):
+    """The message for a module that the map gives the domains `found`, none or more than one."""
+    if not found:
+        return f'{path} has no domain; add it to DOMAINS in test_module_map.py'
+    return f'{path} is in two domains, {found[0]} and {found[1]}; keep one in DOMAINS'
+
+
+def forbidden_imports(node, path, modules, domain_of):
+    """(imported module, its domain) for each import of `node` that the domain of the file `path` may not have.
+    `domain_of` holds the modules that have one domain; an import of another module is not judged."""
+    source = domain_of[module_name(path)]
+    for imported in sorted(imported_modules(node, path, modules)):
+        target = domain_of.get(imported)
+        if target and target != source and target not in MAY_IMPORT[source]:
+            yield imported, target
 
 
 def check_imports(texts, domains, known):
     """The message lines for `texts` (path from `anomaly_loop/` to text), checked against the map `domains`
     (domain name to module names) and the list `known` of wrong imports (`importer -> imported`)."""
-    return []
+    modules = {module_name(path) for path in texts} - {''}
+    placed = domains_by_module(domains)
+    domain_of = {name: found[0] for name, found in placed.items() if name in modules and len(found) == 1}
+    findings, unparsed, wrong_imports = [], set(), set()
+    for path, text in texts.items():
+        name = module_name(path)
+        try:
+            tree = ast.parse(text, path)
+        except SyntaxError as error:
+            findings.append(f'{path} does not parse: {error}')
+            unparsed.add(name)
+            continue
+        if name and name not in domain_of:   # the package's own `__init__.py` has no name and needs no domain
+            findings.append(placement_finding(path, placed.get(name, [])))
+            continue
+        for node in ast.walk(tree):
+            if path not in LOADS_BY_NAME and is_load_by_name(node):
+                findings.append(f'{path}:{node.lineno} loads a module by name; only cli, digest, mr and profile_set may')
+            if not name:
+                continue
+            for imported, target in forbidden_imports(node, path, modules, domain_of):
+                wrong_imports.add(f'{name} -> {imported}')
+                if f'{name} -> {imported}' not in known:
+                    findings.append(f'{path}:{node.lineno} imports {imported}: {domain_of[name]} may not import '
+                                    f'{target}; move the shared code down (ADR-0125)')
+    findings += [f'{name.replace(".", "/")}.py is gone; remove it from DOMAINS in test_module_map.py'
+                 for name in placed if name not in modules]
+    for known_import in known:
+        source, target = known_import.split(' -> ')
+        unjudged = source in unparsed or any(name in modules and name not in domain_of for name in (source, target))
+        if not unjudged and known_import not in wrong_imports:
+            findings.append(f'{known_import} is fixed; remove it from KNOWN')
+    return findings
 
 
 def wrong(path, line, module, source, target):

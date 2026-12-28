@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import time
 import unittest
 from datetime import datetime
 from pathlib import Path
@@ -122,22 +123,46 @@ class TraceTest(Base):
     def test_step_times_come_from_the_recorded_minutes(self):
         self.work_units(
             stage_row('specify', None, '09:20'),
-            stage_row('build', '10:00', '10:30', '01'),
             stage_row('review', '10:31', '10:31', '01'),
+            stage_row('build', '10:00', '10:45', '01'),
+            stage_row('check', '10:20', '10:25', '01'),
+            {**stage_row('retro', None, '09:40'), 'started': 'later'},
             stage_row('verify', '12:00', None, '01'),
             {**stage_row('ship', '12:00', None, '01'), 'ended': 'later'},
             stage_row('observe', '13:00', '12:59', '01'))
         steps = by_path(self.written())
         times = {path: (span['startTimeUnixNano'], span['endTimeUnixNano']) for path, span in steps.items()}
         self.assertEqual(times, {
-            (UNIT,): (nanos('09:20'), nanos('10:31', 59)),
+            (UNIT,): (nanos('09:20'), nanos('10:45', 59)),
             (UNIT, 'specify'): (nanos('09:20'), nanos('09:20', 59)),
-            (UNIT, 'ticket 01'): (nanos('10:00'), nanos('10:31', 59)),
-            (UNIT, 'ticket 01', 'build'): (nanos('10:00'), nanos('10:30', 59)),
+            (UNIT, 'retro'): (nanos('09:40'), nanos('09:40', 59)),
+            (UNIT, 'ticket 01'): (nanos('10:00'), nanos('10:45', 59)),
+            (UNIT, 'ticket 01', 'build'): (nanos('10:00'), nanos('10:45', 59)),
+            (UNIT, 'ticket 01', 'check'): (nanos('10:20'), nanos('10:25', 59)),
             (UNIT, 'ticket 01', 'review'): (nanos('10:31'), nanos('10:31', 59))})
+        self.assertEqual(attributes(steps[(UNIT, 'retro')])['anomaly.no_start'], {'boolValue': True})
         self.assertEqual(attributes(steps[(UNIT, 'specify')])['anomaly.no_start'], {'boolValue': True})
         self.assertNotEqual(attributes(steps[(UNIT, 'ticket 01', 'build')]).get('anomaly.no_start'),
                             {'boolValue': True})
+
+    def test_two_equal_rows_are_two_steps_with_their_own_ids(self):
+        row = stage_row('review', '10:31', '10:40', '01')
+        self.work_units(row, row)
+        spans = spans_of(self.written())
+        self.assertEqual(len(spans), 4)
+        self.assertEqual(len({span['spanId'] for span in spans}), 4)
+
+    @unittest.skipUnless(hasattr(time, 'tzset'), 'no tzset on this platform')
+    def test_step_times_are_utc_in_a_zone_that_is_not_utc(self):
+        self.addCleanup(time.tzset)
+        zone = mock.patch.dict(os.environ, {'TZ': 'JST-9'})
+        zone.start()
+        self.addCleanup(zone.stop)
+        time.tzset()
+        self.work_units(stage_row('build', '10:00', '10:30'))
+        span = spans_of(self.written())[0]
+        self.assertEqual((span['startTimeUnixNano'], span['endTimeUnixNano']),
+                         ('1791075600000000000', '1791077459000000000'))
 
     def test_the_command_prints_the_counts_and_the_file(self):
         self.work_units(*self.two_tickets())
@@ -154,7 +179,13 @@ class TraceTest(Base):
                          [(UNIT,), (UNIT, 'build'), (UNIT, 'review')])
 
     def test_a_broken_line_is_skipped(self):
+        no_stage = stage_row('build', '11:00', '11:10', '01')
+        del no_stage['stage']
         files.write_lines(self.rows_path, [files.dump(stage_row('build', '10:00', '10:30', '01')), '{"feature": ',
+                                           files.dump(no_stage),
+                                           files.dump(stage_row(5, '11:00', '11:10', '01')),
+                                           files.dump(stage_row('build', '11:00', '11:10', ['02'])),
+                                           files.dump(stage_row('build', '11:00', '11:10', 3)),
                                            files.dump(stage_row('review', '10:31', '10:40', '01'))])
         self.assert_printed('1 ticket, 2 stages, 0 subagents')
 

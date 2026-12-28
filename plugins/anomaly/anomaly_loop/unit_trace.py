@@ -35,15 +35,16 @@ def nanos(value, second):
 def stage_step(row):
     """The step of a work-unit line, without its parent: from the first second of its start minute to the last
     second of its end minute. A line with no readable start lasts its end minute and is marked
-    `anomaly.no_start`. None when the line has no readable end, or ends before it starts."""
-    started, ended = row.get('started'), row.get('ended')
-    if not records.is_ticket_time(ended):
+    `anomaly.no_start`. None when the stage is not text, the ticket is given and is not text, or the line has no
+    readable end or ends before it starts."""
+    stage, ticket, started, ended = (row.get(key) for key in ('stage', 'ticket', 'started', 'ended'))
+    if not (isinstance(stage, str) and isinstance(ticket, str | None) and records.is_ticket_time(ended)):
         return None
-    attributes = {'anomaly.stage': row['stage']}
+    attributes = {'anomaly.stage': stage}
     if not records.is_ticket_time(started):
         started, attributes['anomaly.no_start'] = ended, True
     start, end = nanos(started, 0), nanos(ended, 59)
-    return None if end < start else {'name': row['stage'], 'start': start, 'end': end, 'attributes': attributes}
+    return None if end < start else {'name': stage, 'start': start, 'end': end, 'attributes': attributes}
 
 
 def group_step(name, attributes, below):

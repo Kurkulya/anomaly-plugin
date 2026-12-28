@@ -497,7 +497,8 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
     ticket_key = profile.ticket_key_pattern(profile.load_profile(home))
     projects = paths.resolve_projects(None, os.environ if environ is None else environ)
     stamp = {'call': call, 'host': host, 'set': label, 'agent': agent, 'model': model, 'effort': effort,
-             'plugin': scans.plugin_version(paths.DEFAULT_PLUGIN_ROOT), 'sha': sha, 'dirty': dirty, 'fixture_sha': folder_sha(folder), 'runs': runs,
+             'plugin': scans.plugin_version(paths.DEFAULT_PLUGIN_ROOT), 'sha': sha, 'dirty': dirty,
+             'fixture_sha': folder_sha(folder), 'runs': runs,
              'mode': mode, 'prompt_sha': prompt_sha(mode), 'agent_sha': file_sha(agent_file)}
     if fixture.holdout:
         stamp['holdout'] = True

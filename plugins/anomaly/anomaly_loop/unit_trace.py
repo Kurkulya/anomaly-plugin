@@ -378,14 +378,17 @@ def run_trace(args, environ):
         summary += f' · {partial}${math.fsum(prices):,.2f}'
     print(summary)
     print(f'file: {path}')
-    if address is not None:
-        trace_send.send(document, address, LABEL)
-        trace_id = document['resourceSpans'][0]['scopeSpans'][0]['spans'][0]['traceId']
-        print(f'sent: {address} · trace id {trace_id}')
-    estimated = sum('anomaly.estimated' in step['attributes'] for step in steps)
-    if estimated:
-        print(f'estimated: {plural(estimated, "fix round")}')
-    if missing:
-        print(f'missing: transcripts of {missing} of {plural(len(sessions), "session")}; their stages have no '
-              'subagents')
+    try:
+        if address is not None:
+            trace_send.send(document, address, LABEL)
+            trace_id = document['resourceSpans'][0]['scopeSpans'][0]['spans'][0]['traceId']
+            print(f'sent: {address} · trace id {trace_id}')
+    finally:
+        # a failed send keeps the file, so what the file lacks or guesses is said before the error
+        estimated = sum('anomaly.estimated' in step['attributes'] for step in steps)
+        if estimated:
+            print(f'estimated: {plural(estimated, "fix round")}')
+        if missing:
+            print(f'missing: transcripts of {missing} of {plural(len(sessions), "session")}; their stages have no '
+                  'subagents')
     return 0

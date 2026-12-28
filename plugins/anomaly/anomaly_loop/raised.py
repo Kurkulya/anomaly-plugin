@@ -20,11 +20,11 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import constants, denied, files, finding, held, hosts, metrics, paths, privacy, profile, records, ticket, worklog
-from .bench import FINDING, LOOKS_LIKE_FINDING
-from .constants import (METRICS_FILE, RAISED_CAUSES, RAISED_FINDINGS_FILE, RAISED_LABELS_FILE, RAISED_LOCK_FILE,
-                        RAISED_ORIGINS, RAISED_PENDING_LABELS_FILE, RAISED_PENDING_LOCK_FILE, RAISED_PROJECT_DIR,
-                        RAISED_SCAN_FILE, RAISED_TEXT_FILE, TICKET_NUMBER_DIGITS, TICKET_STATUS_DONE,
-                        TICKET_TIME_FORMAT, WORK_UNITS_FILE, WORKLOG_REVIEW_STAGE)
+from .constants import (FINDING, LOOKS_LIKE_FINDING, METRICS_FILE, RAISED_CAUSES, RAISED_FINDINGS_FILE,
+                        RAISED_LABELS_FILE, RAISED_LOCK_FILE, RAISED_ORIGINS, RAISED_PENDING_LABELS_FILE,
+                        RAISED_PENDING_LOCK_FILE, RAISED_PROJECT_DIR, RAISED_SCAN_FILE, RAISED_TEXT_FILE,
+                        TICKET_NUMBER_DIGITS, TICKET_STATUS_DONE, TICKET_TIME_FORMAT, WORK_UNITS_FILE,
+                        WORKLOG_REVIEW_STAGE)
 from .held import FINISH_TICKET, HELD_FILE
 
 OFF_LINE = 'raised: off (set finding_text: on in the profile)'
@@ -205,7 +205,7 @@ def clock(value, fmt=None):
             return datetime.strptime(value, fmt)
     except (TypeError, ValueError):
         return None
-    epoch = metrics.parse_ts(value)
+    epoch = records.parse_ts(value)
     return None if epoch is None else datetime.fromtimestamp(epoch)
 
 

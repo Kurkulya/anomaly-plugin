@@ -3,6 +3,7 @@
 Change a value here, never at the place that uses it.
 """
 import json
+import re
 from importlib.resources import files as resource_files
 from pathlib import Path
 
@@ -484,3 +485,16 @@ EVAL_SCRATCH_PREFIXES = (            # (bench command, prefix of its scratch fol
     ('bench skill', 'anomaly-bench-skill-'),
     ('bench replay', 'anomaly-replay-'),
 )
+
+# ---------- web responses ----------
+
+MAX_RESPONSE_BYTES = 5 * 1024 * 1024   # a response this big or bigger counts as not read in full
+
+# ---------- finding lines ----------
+
+SEVERITY_WORDS = '|'.join(FINDING_SEVERITIES)
+FINDING = re.compile(
+    rf'^\s*-\s+\[(?P<severity>{SEVERITY_WORDS})\]\s+(?P<path>\S.*?):(?P<line>\d+)\s+—\s+'
+    r'(?P<problem>.*)\s+—\s+fix:\s*(?P<fix>.*?)\s+—\s+(?P<state>' + '|'.join(FINDING_STATES) + r')(?:[\s(.,;:][^—]*?)??'
+    r'(?:\s+·\s+cause:\s*(?P<cause>[\w-]+)\s*)?$')
+LOOKS_LIKE_FINDING = re.compile(rf'^\s*(?:[-*+]|\d+[.)])\s+(?:\*\*)?\[(?:{SEVERITY_WORDS})\]', re.IGNORECASE)

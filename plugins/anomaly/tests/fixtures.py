@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from unittest import mock
 
-from anomaly_loop import cli, denied, digest, files, gitrepo, preflight, profile, records
+from anomaly_loop import cli, denied, digest, files, gitrepo, profile, records
 
 SID = '11111111-aaaa-bbbb-cccc-000000000001'
 TICKET_KEY = profile.ticket_key_pattern(profile.Profile(values={}, exists=False))
@@ -297,10 +297,10 @@ def value_in(text, value):
 def denied_writes(*folders, number=30, platform='linux', probe=True):
     """Every `files.append_lines` write below one of `folders` raises `OSError(number)`, as a sandbox that denies
     the folder does; other writes run for real. With `probe` (and a number of a denied write: 1, 13 or 30),
-    `preflight.writable` also answers False for a folder below one of them. `sys.platform` reads as `platform`
+    `files.writable` also answers False for a folder below one of them. `sys.platform` reads as `platform`
     meanwhile."""
     real = files.append_lines
-    real_writable = preflight.writable
+    real_writable = files.writable
     roots = [Path(folder) for folder in folders]
 
     def refuse(path, objs):
@@ -316,7 +316,7 @@ def denied_writes(*folders, number=30, platform='linux', probe=True):
     with contextlib.ExitStack() as stack:
         stack.enter_context(mock.patch('anomaly_loop.files.append_lines', refuse))
         if probe and number in (1, 13, 30):
-            stack.enter_context(mock.patch('anomaly_loop.preflight.writable', refuse_probe))
+            stack.enter_context(mock.patch('anomaly_loop.files.writable', refuse_probe))
         stack.enter_context(mock.patch('sys.platform', platform))
         yield
 

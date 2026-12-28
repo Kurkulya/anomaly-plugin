@@ -248,7 +248,7 @@ class SendTest(Base):
 
     def test_an_answer_not_read_in_full_is_never_success(self):
         long_answer = json.dumps({'partialSuccess': {'rejectedSpans': 1}})
-        with mock.patch('anomaly_loop.pkg_facts.MAX_RESPONSE_BYTES', 10):
+        with mock.patch('anomaly_loop.trace_send.MAX_RESPONSE_BYTES', 10):
             for name, status, answer, headers, message in (
                     ('200 at the limit', 200, long_answer, {}, 'does not answer'),
                     ('500 at the limit', 500, long_answer, {}, 'refused the data: status 500'),

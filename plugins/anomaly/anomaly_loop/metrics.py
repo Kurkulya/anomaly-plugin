@@ -15,16 +15,13 @@ Backward-compatible Claude transcript helpers (`summarize_session`, `list_sessio
 """
 import contextlib
 from collections import Counter
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
 from . import constants, denied, hosts, paths, profile
 from .constants import METRICS_FILE, METRICS_LOCK_FILE, PROMPT_CACHE_DAYS, PROMPT_CACHE_FILE, STATE_FILE
 from .files import dump, file_lock, load_lines, write_lines
 from .hosts.claude.transcript import (
-    BEARER,
     COMMAND_NAME,
-    CREDENTIAL,
-    EMAIL,
     HEX_ID,
     INTERRUPT_PREFIX,
     LONG_RUN,
@@ -35,10 +32,8 @@ from .hosts.claude.transcript import (
     NUMBER,
     PROMPT_CHARS,
     PROMPT_SOURCE_CHARS,
-    SECRET_KEYWORD,
     SPLIT_FIELDS,
     SUBSTITUTED_VALUE,
-    URL_QUERY,
     USAGE_FIELDS,
     WEIGHTS,
     WORDY_RUN,
@@ -79,7 +74,7 @@ from .hosts.claude.transcript import (
     weighted,
     with_weighted,
 )
-from .records import number
+from .records import number, parse_ts
 
 CORE_FIELDS = ('host', 'session_id', 'first_ts', 'last_ts', 'wall_min', 'active_min')
 CORE_TEXT_FIELDS = ('session_id', 'first_ts', 'last_ts')
@@ -87,19 +82,6 @@ CORE_NUMBER_FIELDS = ('wall_min', 'active_min')
 
 
 # ---------- row validation and host normalization ----------
-
-def parse_ts(value):
-    """Parse an ISO timestamp string into UTC epoch seconds, or None when invalid."""
-    if not isinstance(value, str):
-        return None
-    try:
-        parsed = datetime.fromisoformat(value)
-    except ValueError:
-        return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.timestamp()
-
 
 def row_host(row):
     """Return the normalized lowercase host name of a metrics row: legacy rows without `host`

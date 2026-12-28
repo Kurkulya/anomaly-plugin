@@ -10,7 +10,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import (addenda, calibrate, cli, constants, files, gitrepo, hosts, index, preflight, records,
+from anomaly_loop import (addenda, calibrate, cli, constants, files, gitrepo, hosts, index, records,
                           trends)
 from anomaly_loop.hosts.base import PackagingSpec
 from tests.fixtures import (NOW, PLUGIN, GitFixture, assert_cli_error, context, metrics_row, run_cli, write_anomaly_with,
@@ -1765,7 +1765,7 @@ class HousekeepingCommandTest(CalibrateCase):
         index_path = self.home / constants.INDEX_FILE
         index_before = index_path.read_bytes() if index_path.exists() else None
         only_anomalies = lambda folder, kind='folder', strict=False: Path(folder) == self.home / 'anomalies'
-        with posix_terminal(), mock.patch.object(preflight, 'writable', side_effect=only_anomalies):
+        with posix_terminal(), mock.patch.object(files, 'writable', side_effect=only_anomalies):
             code, out, err = self.cli('close', '--signature', 'lonely')
         self.assertEqual((code, err), (0, ''))
         self.assertEqual(path.read_bytes(), before)

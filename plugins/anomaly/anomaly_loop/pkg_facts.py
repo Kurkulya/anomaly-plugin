@@ -26,13 +26,13 @@ Standard library only.
 """
 import http.client
 import json
-import re
 import sys
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from .files import RecordError
+from .constants import MAX_RESPONSE_BYTES
+from .files import RecordError, printable
 
 COLUMNS = ['package', 'latest version', 'date', 'licence', 'deprecated', 'repository',
            'stars', 'open issues', 'scorecard', 'downloads']
@@ -42,10 +42,8 @@ PUB_DEV = 'https://pub.dev/api/packages'
 DEPS_DEV_SYSTEMS = {'npm': 'NPM', 'pypi': 'PYPI', 'go': 'GO', 'maven': 'MAVEN', 'cargo': 'CARGO', 'nuget': 'NUGET'}
 MANIFESTS = {'package.json': 'npm', 'pubspec.yaml': 'pub', 'go.mod': 'go', 'pyproject.toml': 'pypi',
              'requirements.txt': 'pypi', 'Cargo.toml': 'cargo'}
-MAX_RESPONSE_BYTES = 5 * 1024 * 1024   # a response this big or bigger is a FETCH FAILED
 PUB_LICENCE_CLASSES = {'license:fsf-libre', 'license:osi-approved'}   # pub.dev tags that classify a licence, not name one
 FETCH_ERRORS = (OSError, ValueError, http.client.HTTPException, KeyError, TypeError, AttributeError)
-CONTROL_CHARACTER = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]')   # C0, DEL and C1, but not tab, line feed or carriage return
 
 
 def fetch(url):
@@ -73,12 +71,6 @@ def text(value):
     if value is None or value == '':
         return UNKNOWN
     return printable(str(value).encode('utf-8', 'replace').decode('utf-8'))
-
-
-def printable(value):
-    """Remote text with each control character other than tab, line feed and carriage return as `?`,
-    so a registry or a page cannot send terminal escapes (terms_grep shares it)."""
-    return CONTROL_CHARACTER.sub('?', value)
 
 
 def first_ten(stamp):

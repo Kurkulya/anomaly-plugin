@@ -14,13 +14,11 @@ own commands are never run. In no git repository the project probe uses the fold
 current one), and the worktrees probe and the repo-command deny check print `not checked: worktrees` and
 `not checked: repo commands`. On native Windows the sandbox does not run: it prints `sandbox: none` and no card.
 """
-import os
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
-from . import gitrepo, paths, ports, scans, scratch
+from . import files, gitrepo, paths, ports, scans, scratch
 
 DASH = '—'
 VERSION_TIMEOUT = 10   # seconds a `--version` run may take before the tool is called denied
@@ -36,29 +34,6 @@ def register(commands, common):
     command.set_defaults(handler=run_preflight)
 
 
-def writable(folder, kind='folder', strict=False):
-    """True when a file can be made in `folder` and removed again; a folder that does not exist is probed as its
-    nearest existing parent. A probe file that cannot be removed is named in one line (its `kind` of folder and file
-    name) so the person can delete it; the result stays False. An OSError of making the probe file is the answer
-    False, or with `strict` it is raised again, so the caller sees its errno."""
-    folder = Path(folder)
-    while not folder.exists() and folder != folder.parent:
-        folder = folder.parent
-    try:
-        handle, name = tempfile.mkstemp(prefix='anomaly-probe-', dir=folder)
-    except OSError:
-        if strict:
-            raise
-        return False
-    os.close(handle)
-    try:
-        os.unlink(name)
-    except OSError:
-        print(f'probe left behind: {kind} {Path(name).name} {DASH} delete it')
-        return False
-    return True
-
-
 def worktrees_writable(repo):
     """True when a file can be made in the shared `.git/worktrees` folder; a folder made for the probe is removed."""
     folder = gitrepo.common_dir(repo) / 'worktrees'
@@ -68,7 +43,7 @@ def worktrees_writable(repo):
     except OSError:
         return False
     try:
-        return writable(folder, 'worktrees')
+        return files.writable(folder, 'worktrees')
     finally:
         if made:
             try:
@@ -130,7 +105,7 @@ def run_preflight(args, environ):
     resolution = ports.checked(ports.resolve(home, repo))
     temp = scratch.scratch_folder(environ).parent
     for name, folder in (('home', home), ('project', repo), ('temp', temp)):
-        print(card_line(name, writable(folder, name)))
+        print(card_line(name, files.writable(folder, name)))
     print(card_line('worktrees', worktrees_writable(repo)) if in_git else 'not checked: worktrees')
     for name in tool_names(resolution):
         print(tool_line(name))

@@ -16,7 +16,7 @@ from typing import NamedTuple
 
 from . import files, gitrepo, mr, progress
 from .check import blocker_cycle
-from .pkg_facts import printable
+from .files import printable
 
 ROADMAP_FILE = '.anomaly/roadmap.md'
 STATUSES = ('idea', 'planned', 'in-unit', 'done', 'dropped')

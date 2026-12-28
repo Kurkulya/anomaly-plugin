@@ -37,10 +37,10 @@ import dataclasses
 import math
 import re
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 
-from . import frontmatter, paths
+from . import frontmatter, paths, privacy
 from .constants import (ACTIVE_STATUSES, ANOMALIES_DIR, CATEGORIES, EFFORTS, EXPERIMENT_RESULTS,
                         FIXED_BY_SEPARATOR, IMPACT_RANGE, KINDS, LENSES_FILE, NAMEABLE_LENSES, REVIEW_MODES, SESSION_KINDS,
                         SESSION_KINDS_FILE, SIGHTING_SEPARATOR, STATUSES, TICKET_NUMBER_DIGITS, TICKET_TIME_FORMAT,
@@ -588,7 +588,6 @@ def check_review_mode(mode):
 def check_lenses(lenses):
     """Refuse a work-unit lenses value that is not `<lens>=<agent>` pairs joined by `,`, each lens one of
     NAMEABLE_LENSES, in that order, each lens once, each agent a single-token identifier (privacy.is_identifier)."""
-    from . import privacy   # a lazy import: privacy imports metrics, which imports this module at its top
     pairs = [pair.partition('=') for pair in lenses.split(',')] if isinstance(lenses, str) else []
     names = [lens for lens, _, _ in pairs]
     if (not pairs or any(lens not in NAMEABLE_LENSES or not privacy.is_identifier(agent) for lens, _, agent in pairs)
@@ -682,3 +681,20 @@ def load_session_kinds(home):
         if row.get('session_id') and row.get('kind') in SESSION_KINDS:
             kinds[row['session_id']] = row
     return kinds
+
+
+def parse_ts(value):
+    """Parse an ISO timestamp string into UTC epoch seconds, or None when invalid."""
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.timestamp()
+
+
+def now_text(args):
+    return args.now.strftime(TICKET_TIME_FORMAT)

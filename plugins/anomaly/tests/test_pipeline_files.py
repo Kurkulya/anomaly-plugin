@@ -878,7 +878,7 @@ class ConductWorktreePlaceTest(unittest.TestCase):
                              'no sentence that reuses the listed worktree wherever it sits and names it <wt>')
 
     def test_the_other_preflight_outputs_keep_git_worktree_add_under_main_worktrees(self):
-        """AC-20, D-24 (sandbox-review-fixes ticket 08); preflight.py:121-131 prints these lines."""
+        """AC-20, D-24 (sandbox-review-fixes ticket 08); preflight.py:96-106 prints these lines."""
         self.assert_sentence('skills/conduct/SKILL.md', (r'writable: worktrees — yes', r'not checked: worktrees', r'sandbox: none',
                                                          r'git worktree add', r'<main>/\.worktrees/', r'stays'),
                              'no sentence that keeps git worktree add under <main>/.worktrees/ on yes, not checked and sandbox: none')

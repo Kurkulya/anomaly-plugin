@@ -4,11 +4,13 @@ import errno
 import json
 import os
 import sys
+import tempfile
 import time
 from contextlib import contextmanager
 from pathlib import Path
 
 LOCK_POLL_SECONDS = 0.05
+DASH = '—'
 
 
 class RecordError(ValueError):
@@ -254,3 +256,26 @@ def write_text_single_link(path, text, command):
 def is_link(path):
     """True for a symlink or a Windows junction, which os.path.islink alone does not report."""
     return os.path.islink(path) or os.path.isjunction(path)
+
+
+def writable(folder, kind='folder', strict=False):
+    """True when a file can be made in `folder` and removed again; a folder that does not exist is probed as its
+    nearest existing parent. A probe file that cannot be removed is named in one line (its `kind` of folder and file
+    name) so the person can delete it; the result stays False. An OSError of making the probe file is the answer
+    False, or with `strict` it is raised again, so the caller sees its errno."""
+    folder = Path(folder)
+    while not folder.exists() and folder != folder.parent:
+        folder = folder.parent
+    try:
+        handle, name = tempfile.mkstemp(prefix='anomaly-probe-', dir=folder)
+    except OSError:
+        if strict:
+            raise
+        return False
+    os.close(handle)
+    try:
+        os.unlink(name)
+    except OSError:
+        print(f'probe left behind: {kind} {Path(name).name} {DASH} delete it')
+        return False
+    return True

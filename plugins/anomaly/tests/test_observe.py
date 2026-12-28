@@ -9,7 +9,7 @@ from datetime import timedelta
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, constants, observe, preflight, records
+from anomaly_loop import addenda, constants, files, observe, records
 from tests.fixtures import (NOW, SID, GitFixture, anomaly_text, bulk_problems, denied_writes, observed, run_cli,
                             write_anomaly_text, write_batch, write_experiment_anomaly, write_text)
 
@@ -777,8 +777,8 @@ class DeniedApplyTest(ObserveCase):
     def test_every_target_is_probed_before_the_first_write_so_no_half_batch_is_written(self):
         """AC-4 (D-3): only the home folder itself is denied (the index, the lens and kind files); the anomaly
         folder below it is writable, and it is not written either."""
-        real = preflight.writable
-        with mock.patch('anomaly_loop.preflight.writable',
+        real = files.writable
+        with mock.patch('anomaly_loop.files.writable',
                         lambda folder, kind='folder', strict=False: Path(folder) != self.home and real(folder, kind, strict)):
             code, out, err = self.apply_full()
         self.assertEqual((code, err), (0, ''), out)

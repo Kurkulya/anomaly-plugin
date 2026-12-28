@@ -8,7 +8,7 @@ from unittest import mock
 
 from datetime import date
 
-from anomaly_loop import addenda, assess, constants, digest, ideas, preflight, records
+from anomaly_loop import addenda, assess, constants, digest, files, ideas, records
 from tests.fixtures import (GitFixture, NOW, anomaly_text, context, run_cli, write_anomaly_text, write_experiment_anomaly,
                             posix_terminal, write_idea_file, write_text)
 
@@ -330,7 +330,7 @@ class AdoptTest(HomeCase):
 
     def test_an_adopt_with_a_second_target_denied_writes_nothing_and_prints_the_terminal_line(self):
         only_anomalies = lambda folder, kind='folder', strict=False: Path(folder) == self.home / 'anomalies'   # the index folder (home) is denied
-        with posix_terminal(), mock.patch.object(preflight, 'writable', side_effect=only_anomalies):
+        with posix_terminal(), mock.patch.object(files, 'writable',side_effect=only_anomalies):
             code, out, err = self.adopt(*self.NEW, *EXPERIMENT)
         self.assertEqual((code, err), (0, ''))
         self.assertEqual([p for p in self.home.rglob('*') if p.is_file()], [])

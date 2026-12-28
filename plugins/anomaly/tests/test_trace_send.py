@@ -165,9 +165,10 @@ class SendTest(Base):
     def test_any_other_address_is_refused_before_a_file_is_written(self):
         port = self.viewer.port
         here = f'127.0.0.1:{port}'
-        for address in (f'https://{here}', f'ftp://{here}', here, 'http://example.com:4318',
-                        f'http://127.0.0.2:{port}', f'http://localhost.example.com:{port}',
-                        f'http://user@{here}', f'http://user:secret@{here}', f'http://{here}/v1/traces',
+        other_loopback = '127.0.0.2'
+        for address in ('', f'https://{here}', f'ftp://{here}', here, 'http://example.com:4318',
+                        f'http://{other_loopback}:{port}', f'http://localhost.example.com:{port}',
+                        f'http://person@{here}', f'http://person:secret@{here}', f'http://{here}/v1/traces',
                         f'http://{here}//', f'http://{here}?a=1', f'http://{here}#a',
                         'http://127.0.0.1:port', 'http://127.0.0.1:99999', f'http://[::1:{port}'):
             with self.subTest(address=address):
@@ -206,6 +207,10 @@ class SendTest(Base):
             for name, address in (('no answer', self.viewer.url), ('no connection', nobody)):
                 with self.subTest(case=name):
                     self.assert_failed(self.send(address), f'{address} does not answer')
+        with self.subTest(case='the connection closes before the whole body'):
+            self.viewer.hang = False
+            self.viewer.answers.append((200, '{}', {'Content-Length': '100'}))
+            self.assert_failed(self.send(self.viewer.url), f'{self.viewer.url} does not answer')
 
     def test_a_refusing_answer_is_one_line_with_its_reason(self):
         def rejected(count, **partial):
@@ -217,6 +222,7 @@ class SendTest(Base):
                 (201, '{}', 'status 201'),
                 (400, json.dumps({'code': 3, 'message': 'bad step'}), 'status 400: bad step'),
                 (400, json.dumps({'message': 'x' * 300}), 'status 400: ' + 'x' * 200),
+                (400, json.dumps({'message': {'text': 'bad step'}}), 'status 400'),
                 (200, rejected(1), '1 step rejected'),
                 (200, rejected(2), '2 steps rejected'),
                 (200, rejected('3', errorMessage='too old'), '3 steps rejected: too old'),
@@ -235,10 +241,13 @@ class SendTest(Base):
                              [])
 
     def test_an_answer_with_no_rejected_step_is_success(self):
-        for answer in ({'partialSuccess': {}}, {'partialSuccess': {'rejectedSpans': 0, 'errorMessage': 'a note'}},
-                       {'partialSuccess': {'rejectedSpans': '0'}}):
+        partials = ({}, {'rejectedSpans': 0, 'errorMessage': 'a note'}, {'rejectedSpans': '0'},
+                    {'rejectedSpans': 'many'}, {'rejectedSpans': True}, {'rejectedSpans': None})
+        others = ([1], {'partialSuccess': [1]}, {'partialSuccess': 'none'})
+        for answer in ('', 'not JSON', *map(json.dumps, others),
+                       *(json.dumps({'partialSuccess': partial}) for partial in partials)):
             with self.subTest(answer=answer):
-                self.viewer.answers.append((200, json.dumps(answer), {}))
+                self.viewer.answers.append((200, answer, {}))
                 self.assert_sent(self.send(self.viewer.url), self.viewer.url)
 
     def test_no_group_follows_a_failed_one_and_the_next_run_sends_the_same_ids(self):

@@ -62,6 +62,7 @@ from . import files, gitrepo, log, paths, ports, profile, ticket
 from .constants import (GLOSSARY_FILE_CORE, KEY_LINE_CORE, PROOF_KINDS, TICKET_ADHOC_DIR, TICKET_FIELD_SEPARATOR, TICKET_NUMBER_DIGITS, TICKET_STATUS_DONE,
                         TICKET_STATUS_HUMAN, TICKET_STATUS_IN_PROGRESS, TICKET_STATUS_NEEDS_INFO,
                         TICKET_STATUS_READY, TICKET_STATUS_WONTFIX)
+from .graph import blocker_cycle, chain_lengths
 from .hosts.claude.hooks import subagent_bash
 from .records import is_date
 
@@ -606,21 +607,6 @@ HYPOTHESES_MIN, HYPOTHESES_MAX = 3, 5
 CLI_LINES = ('Result', 'Metrics', 'Built', 'Reviewed', 'Verified', 'Green', 'Red', 'Red-changed', 'Proof')   # written later by the CLI
 
 
-def blocker_cycle(graph, start):
-    """The path [start, ..., start] of a blocker cycle through `start`, or None. `graph` maps a ticket
-    number to the numbers that block it."""
-    stack, seen = [(start, [start])], set()
-    while stack:
-        node, path = stack.pop()
-        for blocker in graph.get(node, ()):
-            if blocker == start:
-                return path + [start]
-            if blocker not in seen:
-                seen.add(blocker)
-                stack.append((blocker, path + [blocker]))
-    return None
-
-
 def where(lines, key):
     """The 1-based number of the first line of this key."""
     return ticket.find_lines(lines, key)[0] + 1
@@ -883,7 +869,8 @@ def plan_view(folder):
     blocker); one `after <blockers>:` line per set of blockers, fewer blockers first, then the lower numbers; one
     `waits for` line per pair that shares a seam helper (conduct.shared_helpers) with no direct or indirect blocker
     between the two, the one with the longer blocker chain waiting, on a tie the one with the shorter chain behind
-    it (conduct.chain_lengths), then the higher number; then a `critical path:` line (the longest `Blocked by:` chain, a tie going to the lower numbers)."""
+    it (graph.chain_lengths), then the higher number; then a `critical path:` line (the longest `Blocked by:` chain,
+    a tie going to the lower numbers)."""
     from . import conduct   # inside the function: conduct imports frontier, which imports this module
     folder = unit_folder(folder)
     tickets = {}
@@ -909,7 +896,7 @@ def plan_view(folder):
         names = f'{", ".join(blockers[:-1])} and {blockers[-1]}' if len(blockers) > 1 else ''.join(blockers)
         head = f'after {names}' if blockers else 'at the start'
         lines.append(f'{head}: {", ".join(sorted(groups[blockers]))}')
-    behind = conduct.chain_lengths({number: found.blockers for number, found in tickets.items()})
+    behind = chain_lengths({number: found.blockers for number, found in tickets.items()})
     for one, two in combinations(sorted(tickets), 2):
         if one in before[two] or two in before[one]:
             continue

@@ -36,6 +36,7 @@ from pathlib import Path
 
 from . import check, files, frontier, gitrepo, log, mr, paths, ports, profile, records, scans, seams, ticket, worklog
 from .constants import TICKET_STATUS_DONE, USER_STOP_VALUES, USER_STOPS
+from .graph import chain_lengths
 
 LABELS = ('done', 'failed', 'open', 'next', 'cost', 'conflict fixes')   # the order of the lines
 SCHEMA = 2
@@ -198,18 +199,6 @@ def shared_helpers(touched, other_touched, ledger):
     ledger order. A shared path that is no owner file does not count."""
     return [name for name, owners in ledger
             if touched_owners(owners, touched) and touched_owners(owners, other_touched)]
-
-
-def chain_lengths(blockers):
-    """{number: the length of the longest chain of unfinished tickets behind it}; `blockers` maps the number of each
-    unfinished ticket to its blockers. The rounds are bounded by the number of tickets, so a blocker cycle ends."""
-    lengths = dict.fromkeys(blockers, 0)
-    for _ in blockers:
-        for number, waits_on in blockers.items():
-            for blocker in waits_on:
-                if blocker in lengths:
-                    lengths[blocker] = max(lengths[blocker], lengths[number] + 1)
-    return lengths
 
 
 def start_picks(startable, running, places, ledger):

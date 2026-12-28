@@ -110,8 +110,9 @@ from statistics import median
 from . import (conduct, eval_spend, files, flags, gitrepo, hosts, metrics, paths, ports, privacy, profile, records,
                ticket, trends, worklog)
 from .constants import (BENCH_FALSE_HIGH, BENCH_FOUND_FLOOR, BENCH_MAX_RUNS, BENCH_WINDOW, EVAL_SCRATCH_PREFIXES,
-                        FINDING, FINDING_SEVERITIES, LOOKS_LIKE_FINDING, OWASP_2021, TICKET_NUMBER_DIGITS, TICKET_STATUS_READY,
-                        USER_STOP_VALUES, USER_STOPS_KEY, WORKLOG_BUILD_STAGE, BENCH_SKILL_MINUTES, BENCH_SKILL_MODEL)
+                        FINDING, FINDING_SEVERITIES, LOOKS_LIKE_FINDING, OWASP_2021, TICKET_NUMBER_DIGITS,
+                        TICKET_STATUS_READY, USER_STOP_VALUES, USER_STOPS_KEY, WORKLOG_BUILD_STAGE,
+                        BENCH_SKILL_MINUTES, BENCH_SKILL_MODEL)
 from .files import RecordError
 
 RANK = {name: number for number, name in enumerate(FINDING_SEVERITIES)}

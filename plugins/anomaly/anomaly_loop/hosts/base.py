@@ -88,6 +88,13 @@ class TranscriptImporter(Protocol):
         not be read."""
         ...
 
+    def session_runs(self, main: Path, subs: Sequence[Path]) -> dict[str, Any]:
+        """Return the calls of one session as plain data, times in UTC epoch seconds: `calls` of the main window
+        (`start`, `end`, `model`, `tokens`, list-price `dollars` or None) and `agents`, each with its `id`, `type`,
+        `reviewer`, `parent` id or None, first `message` and `runs` (`start`, `end`, `calls`). A transcript that
+        cannot be read raises OSError."""
+        ...
+
 
 @runtime_checkable
 class ReplayRunner(Protocol):

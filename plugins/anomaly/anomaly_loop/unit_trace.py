@@ -1,22 +1,35 @@
-"""`trace <unit>` (ADR-0123): write the recorded stages of one work unit as one OTLP JSON trace file,
-`traces/<unit>.json` in the data folder, and print its counts and path.
+"""`trace <unit>` (ADR-0123): write the recorded stages of one work unit and their agent runs as one OTLP JSON
+trace file, `traces/<unit>.json` in the data folder, and print its counts, list-price dollars and path.
 
-The steps are the unit, below it each ticket with a stage to show, and below each ticket (or the unit, for a
-line that names none) its stages, one for each line of `work-units.jsonl` that gives one (stage_step)."""
+The steps are the unit, below it each ticket with a stage or an agent run to show, below each ticket (or the
+unit, for a line that names none) its stages, one for each line of `work-units.jsonl` that gives one
+(stage_step), and below a stage its agent runs; a run that no stage holds is directly below its ticket or the
+unit. Runs and model calls come from the transcripts, through the transcript importer of the host; a session
+with no readable transcript keeps its stages only, and the output says so."""
 import hashlib
 import json
+import math
 import os
+import re
+from collections import Counter
 from datetime import datetime
 
-from . import paths, privacy, records
-from .constants import TICKET_TIME_FORMAT
+from . import hosts, paths, privacy, profile, records
+from .constants import TICKET_TIME_FORMAT, WORKLOG_REVIEW_STAGE
 from .files import RecordError, dump
 from .flags import plural
+from .raised import NUMBER, RUNNER_TICKET, UNIT_NAME
 
 LABEL = 'trace'
 FOLDER = 'traces'
 SERVICE = 'anomaly'
 SPAN_KIND_INTERNAL = 1
+SECOND = 10**9   # in nanoseconds
+TICKET_FILE_PATH = re.compile(rf'(?<![\w-])\.anomaly[\\/](?P<unit>{UNIT_NAME.pattern})[\\/]tickets[\\/]'
+                              rf'(?P<ticket>{NUMBER})-')
+# the field names of the input tokens (the cached ones included), output tokens and cache read tokens
+RUN_TOKENS = ('gen_ai.usage.input_tokens', 'gen_ai.usage.output_tokens', 'gen_ai.usage.cache_read.input_tokens')
+TOTAL_TOKENS = ('anomaly.input_tokens', 'anomaly.output_tokens', 'anomaly.cache_read_tokens')
 
 
 def register(commands, common):
@@ -53,28 +66,192 @@ def group_step(name, attributes, below):
             'attributes': attributes}
 
 
-def unit_steps(unit, rows):
-    """The steps of the trace of `unit` from the work-unit lines `rows`, the unit first and each parent before its
-    children; a child's `parent` is the place of its parent in the list. [] when no line of the unit gives a stage."""
-    stages = {}   # ticket number, None for a line with no ticket -> its stage steps
-    for row in rows:
-        step = stage_step(row) if row.get('feature') == unit else None
-        if step:
-            stages.setdefault(row.get('ticket'), []).append(step)
-    if not stages:
-        return []
-    steps = [group_step(unit, {'anomaly.unit': unit}, [step for group in stages.values() for step in group])]
-    for number, group in stages.items():
-        parent = 0
+def stage_list(rows):
+    """`(row, step)` of each work-unit line that gives a stage, of every unit, in file order."""
+    return [(row, step) for row in rows if (step := stage_step(row))]
+
+
+def read_sessions(transcript, root, sessions):
+    """The session_runs data of each session id of `sessions` whose main transcript is under `root` and can be read,
+    by id; {} for a host with no transcript importer (`transcript` None)."""
+    wanted = {session for session in sessions if isinstance(session, str)}
+    found = {}
+    if transcript is None:
+        return found
+    try:
+        for _, main, subs in transcript.list_sessions(root):
+            if main.stem in wanted:
+                wanted.remove(main.stem)
+                try:
+                    found[main.stem] = transcript.session_runs(main, subs)
+                except OSError:
+                    pass   # no data for the session: the output counts it as missing
+    except OSError:
+        pass   # no readable transcript folder: the sessions not read yet are missing
+    return found
+
+
+def named_ticket(message):
+    """`(unit, ticket number)` of the `Ticket:` line of `message` (RUNNER_TICKET), else of the one ticket whose file
+    path it names; None when it names none or several."""
+    line = RUNNER_TICKET.search(message)
+    if line:
+        return line['unit'], line['ticket']
+    named = set(TICKET_FILE_PATH.findall(message))
+    return named.pop() if len(named) == 1 else None
+
+
+def agent_ticket(agent, agents):
+    """named_ticket of the first message of `agent`, else of the agent above it, up the chain of `agents` (by id)."""
+    seen = set()
+    while agent and agent['id'] not in seen:
+        seen.add(agent['id'])
+        found = named_ticket(agent['message'])
+        if found:
+            return found
+        agent = agents.get(agent['parent'])
+    return None
+
+
+def to_nanos(epoch):
+    """The UTC nanoseconds of the UTC seconds `epoch`, to the millisecond that transcript times have."""
+    return round(epoch * 1000) * 10**6
+
+
+def shortest_stage(stages, moment):
+    """The shortest of the `(row, step)` `stages` that holds the nanosecond `moment`, up to the end of its last
+    second; of equal lengths the later start, then the first. None when none holds it."""
+    holding = [pair for pair in stages if pair[1]['start'] <= moment < pair[1]['end'] + SECOND]
+    return min(holding, key=lambda pair: (pair[1]['end'] - pair[1]['start'], -pair[1]['start']), default=None)
+
+
+def amounts(calls, names):
+    """The token fields `names` and the `anomaly.cost_usd` of `calls`; no field for no call, and no dollars when no
+    call has a price."""
+    if not calls:
+        return {}
+    tokens = [call['tokens'] for call in calls]
+    sums = (sum(t['input'] + t['cache_write'] + t['cache_read'] for t in tokens),
+            sum(t['output'] for t in tokens), sum(t['cache_read'] for t in tokens))
+    found = dict(zip(names, sums))
+    prices = [call['dollars'] for call in calls if call['dollars'] is not None]
+    if prices:
+        found['anomaly.cost_usd'] = round(math.fsum(prices), 6)
+    return found
+
+
+def run_step(agent, run, number):
+    """The step of the run `run` of `agent`, the `number`th of its agent type in its place."""
+    attributes = {'gen_ai.operation.name': 'invoke_agent', 'gen_ai.agent.name': agent['type'],
+                  'gen_ai.agent.id': agent['id']}
+    if run['calls']:
+        attributes['gen_ai.request.model'] = run['calls'][0]['model']
+    attributes.update(amounts(run['calls'], RUN_TOKENS))
+    return {'name': f'{agent["type"]} #{number}', 'start': to_nanos(run['start']), 'end': to_nanos(run['end']),
+            'attributes': attributes}
+
+
+def place_runs(unit, rows, stages, transcripts):
+    """Where the agent runs of `transcripts` (session_runs data by session id) belong in `unit`: `(start, session id,
+    agent, run, stage step or None, ticket number or None)` of each, in the order of start."""
+    own = [pair for pair in stages if pair[0].get('feature') == unit]
+    placed = []
+    for session, data in sorted(transcripts.items()):
+        units = {row['feature'] for row in rows
+                 if row.get('session') == session and isinstance(row.get('feature'), str)}
+        agents = {agent['id']: agent for agent in data['agents']}
+        for agent in data['agents']:
+            named = agent_ticket(agent, agents)
+            if named and named[0] != unit:
+                continue
+            candidates = [(row, step) for row, step in own
+                          if (named is None or row.get('ticket') == named[1])
+                          and (row['stage'] == WORKLOG_REVIEW_STAGE) == agent['reviewer']]
+            for run in agent['runs']:
+                found = shortest_stage(candidates, to_nanos(run['start']))
+                if found:
+                    stage, ticket = found[1], found[0].get('ticket')
+                elif named or units == {unit}:
+                    stage, ticket = None, named[1] if named else None
+                else:
+                    continue
+                placed.append((run['start'], session, agent, run, stage, ticket))
+    return sorted(placed, key=lambda item: (item[0], item[1], item[2]['id']))
+
+
+def main_calls(unit, stages, transcripts):
+    """The main-window calls of `transcripts` that count for a stage of `unit`, by the id() of its step: each goes
+    to the shortest stage of any unit that its session has a line of."""
+    calls = {}
+    for session, data in sorted(transcripts.items()):
+        of_session = [pair for pair in stages if pair[0].get('session') == session]
+        for call in data['calls']:
+            found = shortest_stage(of_session, to_nanos(call['start']))
+            if found and found[0].get('feature') == unit:
+                calls.setdefault(id(found[1]), []).append(call)
+    return calls
+
+
+def unit_steps(unit, rows, stages, transcripts):
+    """`(steps, calls, agents)` of the trace of `unit`, from the work-unit lines `rows`, their stage_list `stages` and
+    the session_runs data `transcripts`: the steps, the unit first and each parent before its children (a child's
+    `parent` is the place of its parent in the list), the model calls counted in them and the number of agents with
+    a run among them. `stages` must hold a stage of `unit`."""
+    in_stage, in_ticket, numbers, agents = {}, {}, Counter(), set()
+    for _, session, agent, run, stage, ticket in place_runs(unit, rows, stages, transcripts):
+        numbers[ticket, agent['type']] += 1
+        node = (run_step(agent, run, numbers[ticket, agent['type']]), run['calls'])
+        if stage:
+            in_stage.setdefault(id(stage), []).append(node)
+        else:
+            in_ticket.setdefault(ticket, []).append(node)
+        agents.add((session, agent['id']))
+    tickets = {}   # ticket number, None for a line with no ticket -> its stage steps
+    for row, step in stages:
+        if row.get('feature') == unit:
+            tickets.setdefault(row.get('ticket'), []).append(step)
+    for number in sorted(number for number in in_ticket if number is not None):
+        tickets.setdefault(number, [])
+
+    main, steps, calls, below_unit = main_calls(unit, stages, transcripts), [None], [], []
+    for number, group in tickets.items():
+        parent, first, below = 0, len(calls), []
         if number is not None:
             parent = len(steps)
-            steps.append({**group_step(f'ticket {number}', {'anomaly.ticket': number}, group), 'parent': 0})
-        steps += [{**step, 'parent': parent} for step in group]
-    return steps
+            steps.append(None)   # filled when all that is below the ticket is known
+        for stage in group:
+            place, own = len(steps), list(main.get(id(stage), []))
+            steps.append(None)
+            for step, run_calls in in_stage.get(id(stage), []):
+                steps.append({**step, 'parent': place})
+                below.append(step)
+                own += run_calls
+            steps[place] = {**stage, 'attributes': {**stage['attributes'], **amounts(own, TOTAL_TOKENS)},
+                            'parent': parent}
+            below.append(stage)
+            calls += own
+        if number is not None:
+            for step, run_calls in in_ticket.get(number, []):
+                steps.append({**step, 'parent': parent})
+                below.append(step)
+                calls += run_calls
+            attributes = {'anomaly.ticket': number, **amounts(calls[first:], TOTAL_TOKENS)}
+            steps[parent] = {**group_step(f'ticket {number}', attributes, below), 'parent': 0}
+        below_unit += below
+    for step, run_calls in in_ticket.get(None, []):
+        steps.append({**step, 'parent': 0})
+        below_unit.append(step)
+        calls += run_calls
+    steps[0] = group_step(unit, {'anomaly.unit': unit, **amounts(calls, TOTAL_TOKENS)}, below_unit)
+    return steps, calls, len(agents)
 
 
 def attribute(key, value):
-    return {'key': key, 'value': {'boolValue' if isinstance(value, bool) else 'stringValue': value}}
+    if isinstance(value, bool):
+        return {'key': key, 'value': {'boolValue': value}}
+    if isinstance(value, int):
+        return {'key': key, 'value': {'intValue': str(value)}}
+    return {'key': key, 'value': {'doubleValue' if isinstance(value, float) else 'stringValue': value}}
 
 
 def trace_document(steps):
@@ -105,13 +282,29 @@ def write_trace(path, document):
 def run_trace(args, environ):
     privacy.check_file_token(LABEL, 'unit', args.unit)
     home = paths.resolve_home(args.home, environ)
-    steps = unit_steps(args.unit, records.load_work_units(home))
-    if not steps:
+    rows = records.load_work_units(home)
+    stages = stage_list(rows)
+    # the sessions of the shown stages, each once; a value that is not text is a session with no transcript
+    sessions = {dump(row.get('session')): row.get('session') for row, _ in stages if row.get('feature') == args.unit}
+    if not sessions:
         raise RecordError(f'{LABEL}: no recorded stages for {args.unit}')
+    host = paths.resolve_host(args.host, environ, profile.default_host(profile.load_profile(home)))
+    transcripts = read_sessions(hosts.get_host(host).transcript, paths.resolve_projects(None, environ),
+                                sessions.values())
+    steps, calls, agents = unit_steps(args.unit, rows, stages, transcripts)
     path = paths.resolve_data(args.data, environ, home) / FOLDER / f'{args.unit}.json'
     write_trace(path, trace_document(steps))
     tickets = sum('anomaly.ticket' in step['attributes'] for step in steps)
-    stages = sum('anomaly.stage' in step['attributes'] for step in steps)
-    print(f'trace {args.unit}: {plural(tickets, "ticket")}, {plural(stages, "stage")}, {plural(0, "subagent")}')
+    shown = sum('anomaly.stage' in step['attributes'] for step in steps)
+    missing = len(sessions) - len(transcripts)
+    summary = f'trace {args.unit}: {plural(tickets, "ticket")}, {plural(shown, "stage")}, {plural(agents, "subagent")}'
+    if transcripts:
+        prices = [call['dollars'] for call in calls if call['dollars'] is not None]
+        partial = 'at least ' if missing or len(prices) < len(calls) else ''
+        summary += f' · {partial}${math.fsum(prices):,.2f}'
+    print(summary)
     print(f'file: {path}')
+    if missing:
+        print(f'missing: transcripts of {missing} of {plural(len(sessions), "session")}; their stages have no '
+              'subagents')
     return 0

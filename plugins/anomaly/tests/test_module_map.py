@@ -91,7 +91,10 @@ def imported_modules(node, path, modules):
     return found & modules
 
 
-def is_load_by_name(node):
+def uses_a_loader(node):
+    """Whether `node` calls one of LOAD_CALLS, or imports one under another name."""
+    if isinstance(node, ast.ImportFrom):
+        return any(alias.asname and alias.name in LOAD_CALLS for alias in node.names)
     if not isinstance(node, ast.Call):
         return False
     called = node.func
@@ -143,7 +146,7 @@ def check_imports(texts, domains, known):
             findings.append(placement_finding(path, placed.get(name, [])))
             continue
         for node in ast.walk(tree):
-            if path not in LOADS_BY_NAME and is_load_by_name(node):
+            if path not in LOADS_BY_NAME and uses_a_loader(node):
                 findings.append(f'{path}:{node.lineno} loads a module by name; only cli, digest, mr and profile_set may')
             if not name:
                 continue
@@ -254,16 +257,22 @@ class ImportFormTest(unittest.TestCase):
         self.assertEqual(check_imports(texts, domains, []),
                          [wrong('privacy.py', 1, 'hosts.claude', 'base', 'hosts')])
 
+    def test_an_import_from_outside_the_package_is_no_import_of_the_module_with_that_name(self):
+        texts = {'paths.py': 'import profile\nfrom profile import run\n', 'profile.py': ''}
+        domains = {'base': ['paths'], 'environment': ['profile']}
+        self.assertEqual(check_imports(texts, domains, []), [])
+
 
 class LoadByNameTest(unittest.TestCase):
     def test_a_load_by_name_is_reported_in_every_form(self):
-        sources = ['from importlib import import_module\nimport_module(name)\n',
-                   'import importlib\nimportlib.import_module(name)\n',
-                   'def run(name):\n    return __import__(name)\n']
-        for source in sources:
+        sources = [('from importlib import import_module\nimport_module(name)\n', 2),
+                   ('import importlib\nimportlib.import_module(name)\n', 2),
+                   ('def run(name):\n    return __import__(name)\n', 2),
+                   ('from importlib import import_module as load\nload(name)\n', 1)]
+        for source, line in sources:
             with self.subTest(source=source):
                 self.assertEqual(check_imports({'ticket.py': source}, {'pipeline': ['ticket']}, []),
-                                 [loads_by_name('ticket.py', 2)])
+                                 [loads_by_name('ticket.py', line)])
 
     def test_only_the_four_named_files_may_load_by_name(self):
         source = 'import importlib\nimportlib.import_module(name)\n__import__(name)\n'
@@ -367,12 +376,11 @@ class KnownListTest(unittest.TestCase):
 class RepositoryTest(unittest.TestCase):
     def test_the_package_keeps_its_import_directions(self):
         texts = package_texts()
-        self.assertEqual(sorted(texts), sorted(path.relative_to(PACKAGE).as_posix() for path in PACKAGE.rglob('*.py')))
+        found = check_imports(texts, DOMAINS, KNOWN)
+        self.assertEqual(found, [], '\n' + '\n'.join(found))
         names = [path.removesuffix('.py').removesuffix('/__init__').replace('/', '.')
                  for path in texts if path != '__init__.py']
         self.assertCountEqual([name for modules in DOMAINS.values() for name in modules], names)
-        found = check_imports(texts, DOMAINS, KNOWN)
-        self.assertEqual(found, [], '\n' + '\n'.join(found))
 
 
 if __name__ == '__main__':

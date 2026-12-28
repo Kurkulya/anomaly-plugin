@@ -8,7 +8,8 @@ unit. A ticket, or an ad-hoc unit (no line names a ticket, and no review is of a
 beside its stages (fix_rounds); a fix run is below its fix round only. With `--calls`, each model call and tool
 call is a step below its agent run, or below its stage for the main window. Runs, model calls and tool calls come
 from the transcripts, through the transcript importer of the host; a session with no readable transcript keeps its
-stages only, and the output says so."""
+stages only, and the output says so. With `--send`, the written trace is also posted to a viewer on this computer
+(trace_send, ADR-0124); the address is checked before anything is read or written."""
 import hashlib
 import json
 import math
@@ -17,7 +18,7 @@ import re
 from collections import Counter
 from datetime import datetime
 
-from . import paths, ports, privacy, records, worklog
+from . import paths, ports, privacy, records, trace_send, worklog
 from .constants import TICKET_TIME_FORMAT, WORKLOG_REVIEW_STAGE
 from .files import RecordError, dump
 from .flags import plural
@@ -45,6 +46,8 @@ def register(commands, common):
                                   help='write the recorded stages of a work unit as one OTLP JSON trace file')
     command.add_argument('unit', help='the name of the work unit')
     command.add_argument('--calls', action='store_true', help='add each model call and each tool call as a step')
+    command.add_argument('--send', nargs='?', const=trace_send.DEFAULT_ADDRESS, metavar='address',
+                         help='also post the trace to a viewer on this computer (default: %(const)s)')
     command.set_defaults(handler=run_trace)
 
 
@@ -357,6 +360,7 @@ def write_trace(path, document):
 
 
 def run_trace(args, environ):
+    address = None if args.send is None else trace_send.check_address(args.send, LABEL)
     privacy.check_file_token(LABEL, 'unit', args.unit)
     home = paths.resolve_home(args.home, environ)
     rows = records.load_work_units(home)
@@ -371,7 +375,8 @@ def run_trace(args, environ):
                   *(value for line in resolution.ports if line.name == 'implementer' for value in line.values)}
     steps, calls, agents = unit_steps(args.unit, rows, stages, transcripts, fix_agents, args.calls)
     path = paths.resolve_data(args.data, environ, home) / FOLDER / f'{args.unit}.json'
-    write_trace(path, trace_document(steps))
+    document = trace_document(steps)
+    write_trace(path, document)
     tickets = sum('anomaly.ticket' in step['attributes'] for step in steps)
     shown = sum('anomaly.stage' in step['attributes'] for step in steps)
     missing = len(sessions) - len(transcripts)
@@ -382,6 +387,10 @@ def run_trace(args, environ):
         summary += f' · {partial}${math.fsum(prices):,.2f}'
     print(summary)
     print(f'file: {path}')
+    if address is not None:
+        trace_send.send(document, address, LABEL)
+        trace_id = document['resourceSpans'][0]['scopeSpans'][0]['spans'][0]['traceId']
+        print(f'sent: {address} · trace id {trace_id}')
     estimated = sum('anomaly.estimated' in step['attributes'] for step in steps)
     if estimated:
         print(f'estimated: {plural(estimated, "fix round")}')

@@ -4587,8 +4587,7 @@ The default start of Jaeger 2.23.0 opens the web page and the API to the network
 read unit names.
 
 1. Run `anomaly trace <unit> --calls --send`.
-2. Open `http://127.0.0.1:16686/trace/<trace id>`, with the id from the `sent:` line. In the test the
-   trace was read back through the API; the web page was not looked at.
+2. Open `http://127.0.0.1:16686/trace/<trace id>`, with the id from the `sent:` line.
 
 The query API is under `/api/v3`: `GET http://127.0.0.1:16686/api/v3/traces/<trace id>`. A 404 right
 after the send means "not yet". Jaeger keeps traces in memory, so send again after a restart. A second

@@ -130,10 +130,6 @@ def register(commands, common):
     name.set_defaults(handler=run_name)
 
 
-def now_text(args):
-    return args.now.strftime(TICKET_TIME_FORMAT)
-
-
 def docs_folder(folder):
     """The `--docs` folder as a path, refused when it is not a folder."""
     root = paths.expand(folder)
@@ -208,7 +204,7 @@ def run_start(args, environ):
     check_ticket(args.stage, args.ticket)
     check_session(LABEL, args.session)
     data = paths.resolve_data(args.data, environ, home)
-    started = now_text(args)
+    started = records.now_text(args)
     try:
         files.append_line(data / WORKLOG_START_FILE, {**unit_key(args.key, args.stage, args.ticket), 'started': started})
         print(f'start: {args.key} {args.stage} {started}')
@@ -254,7 +250,7 @@ def run_add(args, environ):
     start_path = data / WORKLOG_START_FILE
     key = unit_key(args.feature, args.stage, args.ticket)
     started = started_at(files.load_lines(start_path), key)
-    ended = now_text(args)
+    ended = records.now_text(args)
     record = records.work_unit_record(args.feature, args.stage, session, args.today.isoformat(),
                                       started=started, ended=ended, doc_bytes=bytes_total,
                                       ticket=args.ticket, mode=args.mode, lenses=args.lenses,

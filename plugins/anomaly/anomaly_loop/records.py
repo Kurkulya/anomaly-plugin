@@ -694,3 +694,7 @@ def parse_ts(value):
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=timezone.utc)
     return parsed.timestamp()
+
+
+def now_text(args):
+    return args.now.strftime(TICKET_TIME_FORMAT)

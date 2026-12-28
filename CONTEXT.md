@@ -150,3 +150,5 @@
 | **eval cap** | The **eval spend** at which the bench commands refuse to start; the key and the override are in `docs/reference.md`, Ports and the repo layer. | eval budget, **actor budget** (that is a byte limit), dollar cap (that limits one run or one call) |
 | **unit trace** | The timeline of one work unit as nested steps: ticket, stage and agent run. | tracing file, timeline |
 | **agent run** | The work of one subagent from one message to its next message or its end. | subagent session |
+| **domain** | A group of modules of `anomaly_loop/` with one job and a rule for which other domains it may import (ADR-0125). | layer, package, area |
+| **known list** | The imports that broke a **domain** rule when the rule was made; it only gets shorter (`KNOWN` in `plugins/anomaly/tests/test_module_map.py`; ADR-0125). | allow list, exceptions |

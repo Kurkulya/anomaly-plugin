@@ -42,6 +42,8 @@ KNOWN = [   # the wrong imports that are left, as `importer -> imported`
     'scans -> flags',
     'trace_send -> pkg_facts',
 ]
+LONG_FOR_NOW = []
+CIRCLE_FOR_NOW = []
 
 MAY_IMPORT = {   # domain -> the other domains that it may import
     'base': (),
@@ -170,6 +172,27 @@ def check_imports(texts, domains, known):
     return findings
 
 
+def import_groups(texts):
+    """One sorted list of module names for each group of two or more modules that reach each other, the groups
+    ordered by their first name."""
+    return []
+
+
+def check_circles(texts):
+    """The message lines for the import circles in `texts`, one for each group."""
+    return []
+
+
+def long_modules(texts):
+    """The sorted names of the modules over the length limit."""
+    return []
+
+
+def check_length(texts):
+    """The message lines for the files of `texts` over the length limit."""
+    return []
+
+
 def wrong(path, line, module, source, target):
     return f'{path}:{line} imports {module}: {source} may not import {target}; move the shared code down (ADR-0125)'
 
@@ -204,6 +227,14 @@ def loads_by_name(path, line):
 
 def does_not_parse(path):
     return f'{path} does not parse: '
+
+
+def circle(*names):
+    return f'import circle: {" -> ".join(names)}; move the shared code down (ADR-0126)'
+
+
+def too_long(path, lines):
+    return f'{path} has {lines} lines, limit 600; split it by job'
 
 
 class DirectionTest(unittest.TestCase):
@@ -322,6 +353,19 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(len(found), 1, found)
         self.assert_parse_message(found[0])
 
+    def test_a_file_that_does_not_parse_is_reported_once_by_all_checks_and_the_others_are_still_checked(self):
+        texts = {'ticket.py': 'def (:\n' + '\n' * 700,
+                 'check.py': 'from . import conduct\n',
+                 'conduct.py': 'from . import check\n',
+                 'log.py': '\n' * 601}
+        domains = {'pipeline': ['ticket', 'check', 'conduct', 'log']}
+        found = check_imports(texts, domains, []) + check_circles(texts) + check_length(texts)
+        others = [circle('check', 'conduct', 'check'), too_long('log.py', 601)]
+        self.assertEqual(len(found), 3, found)
+        for other in others:
+            self.assertIn(other, found)
+        self.assert_parse_message(next(message for message in found if message not in others))
+
 
 class MapTest(unittest.TestCase):
     def test_a_file_with_no_domain_is_reported_and_the_package_init_needs_none(self):
@@ -397,7 +441,69 @@ class KnownListTest(unittest.TestCase):
                                       [gone(f'{removed}.py'), fixed('privacy -> metrics')])
 
 
+class CircleTest(unittest.TestCase):
+    def test_each_group_gets_one_line_that_starts_at_its_first_module_by_name(self):
+        texts = {'ticket.py': 'from . import metrics\n',
+                 'metrics.py': 'from . import ticket\n',
+                 'log.py': 'from . import check\n',   # imports into a group and is in none
+                 'conduct.py': 'from . import check\n',
+                 'check.py': 'from . import conduct\n'}
+        self.assertEqual(import_groups(texts), [['check', 'conduct'], ['metrics', 'ticket']])
+        self.assertCountEqual(check_circles(texts), [circle('check', 'conduct', 'check'),
+                                                     circle('metrics', 'ticket', 'metrics')])
+
+    def test_the_line_shows_the_shortest_way_back_in_the_direction_of_the_imports(self):
+        cases = [
+            ({'check.py': 'from . import conduct, ticket\n',
+              'conduct.py': 'from . import log\n',
+              'log.py': 'from . import check\n',
+              'ticket.py': 'from . import check\n'},
+             circle('check', 'ticket', 'check')),
+            ({'check.py': 'from . import ticket\n',
+              'ticket.py': 'from . import conduct\n',
+              'conduct.py': 'from . import check\n'},
+             circle('check', 'ticket', 'conduct', 'check')),
+        ]
+        for texts, message in cases:
+            with self.subTest(message=message):
+                self.assertEqual(check_circles(texts), [message])
+
+    def test_a_circle_is_found_in_one_domain_between_domains_and_through_an_import_in_a_function(self):
+        cases = [
+            ('one domain', 'conduct', 'from . import check\n', 'from . import conduct\n'),
+            ('between domains', 'metrics', 'from . import check\n', 'from . import metrics\n'),
+            ('in a function', 'conduct', 'from . import check\n', 'def run():\n    from . import conduct\n'),
+        ]
+        for case, other, other_text, check_text in cases:
+            with self.subTest(case=case):
+                texts = {'check.py': check_text, f'{other}.py': other_text}
+                self.assertEqual(check_circles(texts), [circle('check', other, 'check')])
+
+
+class LengthTest(unittest.TestCase):
+    def test_a_module_of_601_lines_is_reported_and_one_of_600_is_not(self):
+        cases = [('601 lines', '\n' * 601, [too_long('new_thing.py', 601)]),
+                 ('600 lines', '\n' * 600, []),
+                 ('600 lines and an open one', '\n' * 600 + 'pass', [])]   # `wc -l` counts newlines
+        for case, text, expected in cases:
+            with self.subTest(case=case):
+                self.assertEqual(check_length({'new_thing.py': text}), expected)
+
+    def test_the_limit_holds_in_a_sub_folder(self):
+        texts = {'ticket.py': '\n' * 601, 'hosts/claude/new_thing.py': '\n' * 602, 'check.py': '\n' * 600}
+        self.assertEqual(long_modules(texts), ['hosts.claude.new_thing', 'ticket'])
+        found = check_length(texts)
+        self.assertEqual(len(found), 2, found)
+        self.assertTrue(any(message.endswith(too_long('new_thing.py', 602)) for message in found), found)
+
+
 class RepositoryTest(unittest.TestCase):
+    def test_the_long_modules_are_the_listed_ones(self):
+        self.assertEqual(long_modules(package_texts()), LONG_FOR_NOW)
+
+    def test_the_modules_in_a_circle_are_the_listed_ones(self):
+        self.assertEqual(import_groups(package_texts()), [CIRCLE_FOR_NOW])
+
     def test_the_package_keeps_its_import_directions(self):
         texts = package_texts()
         found = check_imports(texts, DOMAINS, KNOWN)

@@ -1,4 +1,5 @@
 """`anomaly trace <unit>` (ADR-0123): the stages of one work unit as one OTLP JSON trace file."""
+import contextlib
 import json
 import os
 import re
@@ -604,15 +605,23 @@ class TraceTest(Base):
         self.work_units(stage_row('build', '10:00', '11:00', '01'), stage_row('review', '10:10', '10:15', '01'))
         files.write_lines(self.home / 'profile.md',
                           ['---', 'implementers:', '  web: acme:web-builder', '  mobile: app-builder', '---'])
+        # the override file of the repository that holds the current folder counts too
+        files.write_lines(self.home / 'repos' / 'demo.md',
+                          ['---', 'implementers:', '  api: acme:api-builder', '---'])
+        repo = self.root / 'demo'
+        repo.mkdir()
         self.session([task('09:00')])
         for name, agent_type, clock in (('a1', 'acme:web-builder', '10:20'), ('a2', 'app-builder', '10:25'),
                                         ('a3', 'anomaly:implement', '10:30'), ('a4', 'general-purpose', '10:35'),
-                                        ('a5', 'anomaly:code', '10:40')):
+                                        ('a5', 'anomaly:code', '10:40'), ('a6', 'acme:api-builder', '10:45')):
             self.one_run(name, agent_type, clock, f'Ticket: {ticket_path("01")}')
-        found = sorted(path[2:] for path in by_path(self.written()) if '#' in path[-1])
+        with contextlib.chdir(repo):
+            document = self.written()
+        found = sorted(path[2:] for path in by_path(document) if '#' in path[-1])
         self.assertEqual(found, [
-            ('anomaly:code #1',), ('build', 'general-purpose #1'), ('fix round 1', 'acme:web-builder #1'),
-            ('fix round 1', 'anomaly:implement #1'), ('fix round 1', 'app-builder #1')])
+            ('anomaly:code #1',), ('build', 'general-purpose #1'), ('fix round 1', 'acme:api-builder #1'),
+            ('fix round 1', 'acme:web-builder #1'), ('fix round 1', 'anomaly:implement #1'),
+            ('fix round 1', 'app-builder #1')])
 
     def test_reviews_with_no_ticket_make_fix_rounds_in_an_adhoc_unit_only(self):
         self.work_units(stage_row('build', '10:00', '10:30'), stage_row('review', '10:31', '10:40'),
@@ -638,11 +647,12 @@ class TraceTest(Base):
         twice = stage_row('review', '12:00', '12:05', '02')
         self.work_units(twice, stage_row('review', '11:00', '11:05', '01'),
                         stage_row('review', '10:00', '10:10', '01'), stage_row('review', '11:05', '11:10', '01'),
-                        stage_row('build', '09:30', '09:50', '01'), twice)
+                        stage_row('build', '09:30', '09:50', '01'), twice,
+                        {**stage_row('build', '13:00', '13:15', '02'), 'session': SID2})
         self.session([task('09:00')])
         self.one_run('a1', 'anomaly:fix', '11:20', f'Ticket: {ticket_path("01")}')
-        self.assert_printed('2 tickets, 6 stages, 1 subagent · $0.06', missing=None,
-                            estimated='estimated: 3 fix rounds')
+        self.assert_printed('2 tickets, 7 stages, 1 subagent · at least $0.06', estimated='estimated: 3 fix rounds',
+                            missing='missing: transcripts of 1 of 2 sessions; their stages have no subagents')
         steps = by_path(json.loads(self.trace_file().read_bytes()))
         rounds = {path[1:]: span for path, span in steps.items() if path[-1].startswith('fix round')}
         self.assertEqual({path: (span['startTimeUnixNano'], span['endTimeUnixNano'])
@@ -655,13 +665,6 @@ class TraceTest(Base):
         self.assertNotIn('anomaly.estimated', attributes(exact))
         for span in rounds.values():
             self.assertEqual(attributes(span), {'anomaly.estimated': {'boolValue': True}})
-
-    def test_the_estimated_line_comes_before_the_missing_line(self):
-        self.work_units(stage_row('review', '10:00', '10:10', '01'), stage_row('review', '10:20', '10:30', '01'),
-                        {**stage_row('build', '11:00', '11:15', '02'), 'session': SID2})
-        self.session([task('10:05'), reply('10:06', 'm1')])
-        self.assert_printed('2 tickets, 3 stages, 0 subagents · at least $0.06', estimated='estimated: 1 fix round',
-                            missing='missing: transcripts of 1 of 2 sessions; their stages have no subagents')
 
 
 if __name__ == '__main__':

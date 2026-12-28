@@ -15,7 +15,7 @@ import re
 from collections import Counter
 from datetime import datetime
 
-from . import hosts, paths, privacy, profile, records, scans, worklog
+from . import paths, ports, privacy, records, worklog
 from .constants import TICKET_TIME_FORMAT, WORKLOG_REVIEW_STAGE
 from .files import RecordError, dump
 from .flags import plural
@@ -26,7 +26,7 @@ FOLDER = 'traces'
 SERVICE = 'anomaly'
 SPAN_KIND_INTERNAL = 1
 SECOND = 10**9   # in nanoseconds
-# the agent types whose run after a review is a fix run; the profile key `implementers` adds more
+# the agent types whose run after a review is a fix run; the `implementer` port adds more
 FIX_AGENTS = ('anomaly:fix', 'anomaly:implement')
 TICKET_FILE_PATH = re.compile(rf'(?<![\w-])\.anomaly[\\/](?P<unit>{UNIT_NAME.pattern})[\\/]tickets[\\/]'
                               rf'(?P<ticket>{NUMBER})-')
@@ -216,9 +216,9 @@ def fix_rounds(reviews, fixes):
     return rounds
 
 
-def unit_steps(unit, rows, stages, transcripts, implementers):
+def unit_steps(unit, rows, stages, transcripts, fix_agents):
     """`(steps, calls, agents)` of the trace of `unit`, from the work-unit lines `rows`, their stage_list `stages`,
-    the session_runs data `transcripts` and the agent types `implementers`, whose runs after a review are fix runs:
+    the session_runs data `transcripts` and the agent types `fix_agents`, whose runs after a review are fix runs:
     the steps, the unit first and each parent before its children (a child's `parent` is the place of its parent in
     the list), the model calls counted in them and the number of agents with a run among them. `stages` must hold a
     stage of `unit`."""
@@ -236,7 +236,7 @@ def unit_steps(unit, rows, stages, transcripts, implementers):
         numbers[ticket, agent['type']] += 1
         node = (run_step(agent, run, numbers[ticket, agent['type']]), run['calls'])
         earlier = [step for step in reviews.get(ticket, []) if step['start'] < to_nanos(start)]
-        if earlier and agent['type'] in implementers:
+        if earlier and agent['type'] in fix_agents:
             fixes.setdefault(id(earlier[-1]), []).append(node)
         elif stage:
             in_step.setdefault(id(stage), []).append(node)
@@ -325,12 +325,11 @@ def run_trace(args, environ):
     sessions = {dump(row.get('session')): row.get('session') for row, _ in stages if row.get('feature') == args.unit}
     if not sessions:
         raise RecordError(f'{LABEL}: no recorded stages for {args.unit}')
-    settings = profile.load_profile(home)
-    host = paths.resolve_host(args.host, environ, profile.default_host(settings))
-    transcripts = read_sessions(hosts.get_host(host).transcript, paths.resolve_projects(None, environ),
-                                sessions.values())
-    implementers = {*FIX_AGENTS, *scans.stack_values(settings.values.get('implementers', ''))}
-    steps, calls, agents = unit_steps(args.unit, rows, stages, transcripts, implementers)
+    resolution = ports.resolve(home, host=args.host, environ=environ)
+    transcripts = read_sessions(resolution.host.transcript, paths.resolve_projects(None, environ), sessions.values())
+    fix_agents = {*FIX_AGENTS,
+                  *(value for line in resolution.ports if line.name == 'implementer' for value in line.values)}
+    steps, calls, agents = unit_steps(args.unit, rows, stages, transcripts, fix_agents)
     path = paths.resolve_data(args.data, environ, home) / FOLDER / f'{args.unit}.json'
     write_trace(path, trace_document(steps))
     tickets = sum('anomaly.ticket' in step['attributes'] for step in steps)

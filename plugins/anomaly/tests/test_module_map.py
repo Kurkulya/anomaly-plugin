@@ -1,9 +1,11 @@
 """Each module of `anomaly_loop/` has a domain and imports only the domains that its domain allows (ADR-0125), no
-modules import each other in a circle, and no module is over the length limit (ADR-0126).
+modules import each other in a circle, no module is over the length limit, and a direct call to a program, the network
+or a file is made only by its platform module or named in `DIRECT_CALLS` (ADR-0126).
 
 Each check is a function over file texts, run on small made-up cases and once on the repository.
 """
 import ast
+import collections
 import functools
 import unittest
 
@@ -66,6 +68,41 @@ CIRCLE_FOR_NOW = [   # the modules that are still in an import circle; the list 
     'ports', 'preflight', 'privacy', 'progress', 'records', 'scans', 'seams', 'shell', 'subagent_gate', 'ticket',
     'trends', 'upgrade', 'verdict', 'worklog',
 ]
+DIRECT_CALLS = [   # (module, call, reason) for each direct call outside its platform module; one entry is one call
+    # these stay
+    ('bench_skill', 'open', 'reads at most a set size'),
+    ('constants', 'read_text', 'package data, not a path of the user'),
+    ('host_cmd', 'replace', 'a checked write inside one folder'),
+    ('hosts.claude.hooks', 'open', 'reads and appends through one handle'),
+    ('hosts.claude.settings_scan', 'read_text', 'a byte order mark is allowed'),
+    ('pkg_facts', 'urlopen', 'fixed package sites'),
+    ('terms_grep', 'getaddrinfo', 'address and link checks'),
+    ('terms_grep', 'create_connection', 'address and link checks'),
+    ('terms_grep', 'build_opener', 'address and link checks'),
+    ('terms_grep', 'open', 'address and link checks'),
+    ('terms_grep', 'fdopen', 'address and link checks'),
+    ('trace_send', 'HTTPConnection', 'this computer only'),
+    # these move to a platform module; this part only gets shorter
+    ('addenda', 'read_bytes', 'moves in this unit'),
+    ('addenda', 'read_bytes', 'moves in this unit'),
+    ('bench', 'run', 'moves in this unit'),
+    ('bench', 'Popen', 'moves in this unit'),
+    ('bench_run', 'read_text', 'moves in this unit'),
+    ('bench_run', 'read_bytes', 'moves in this unit'),
+    ('bench_run', 'read_bytes', 'moves in this unit'),
+    ('bench_skill', 'read_text', 'moves in this unit'),
+    ('check', 'read_text', 'moves in this unit'),
+    ('flags', 'read_text', 'moves in this unit'),
+    ('host_cmd', 'read_bytes', 'moves in this unit'),
+    ('hosts.claude.backfill', 'read_text', 'moves in this unit'),
+    ('hosts.claude.backfill', 'read_text', 'moves in this unit'),
+    ('hosts.claude.transcript', 'open', 'moves in this unit'),
+    ('hosts.claude.transcript', 'read_text', 'moves in this unit'),
+    ('nudge', 'read_text', 'moves in this unit'),
+    ('preflight', 'run', 'moves in this unit'),
+    ('upgrade', 'run', 'moves in this unit'),
+    ('upgrade', 'read_text', 'moves in this unit'),
+]
 
 MAY_IMPORT = {   # domain -> the other domains that it may import
     'base': (),
@@ -80,6 +117,30 @@ MAY_IMPORT = {   # domain -> the other domains that it may import
 LOADS_BY_NAME = ('cli.py', 'digest.py', 'mr.py', 'profile_set.py')   # the files that may load a module by name
 LOAD_CALLS = ('import_module', '__import__')
 LINE_LIMIT = 600   # the most lines that a module may have
+CALLS = {   # full name of a direct call -> what it does; `None`: its mode says whether it reads or writes
+    'open': None,
+    'os.fdopen': None,
+    'os.open': 'writes',   # its flags cannot be read safely from the source
+    'os.replace': 'writes',
+    **dict.fromkeys(['subprocess.run', 'subprocess.Popen', 'subprocess.call', 'subprocess.check_call',
+                     'subprocess.check_output'], 'runs'),
+    **dict.fromkeys(['urllib.request.urlopen', 'urllib.request.build_opener', 'http.client.HTTPConnection',
+                     'http.client.HTTPSConnection', 'socket.create_connection', 'socket.getaddrinfo'], 'connects'),
+}
+METHOD_CALLS = {'read_text': 'reads', 'read_bytes': 'reads', 'write_text': 'writes', 'write_bytes': 'writes'}
+PLATFORM_CALLS = {   # platform module -> what its direct calls may do; no module may connect
+    'files': ('reads', 'writes'),
+    'programs': ('runs',),
+    'gitrepo': ('runs',),
+    'gh': ('runs',),
+    'glab': ('runs',),
+}
+CALL_MESSAGES = {
+    'reads': 'reads a file directly; use files.py',
+    'writes': 'writes a file directly; use files.py',
+    'runs': 'runs a program directly; use programs.py',
+    'connects': 'opens a connection directly; list it with its reason',
+}
 
 
 def package_texts():
@@ -258,6 +319,86 @@ def check_length(texts):
     """The message lines for the files of `texts` over the length limit."""
     return [f'{path} has {lines} lines, limit {LINE_LIMIT}; split it by job'
             for path, lines in long_files(texts).items()]
+
+
+def imported_names(tree, path, modules):
+    """Local name -> the full dotted name that an import in `tree`, the file `path`, gives it; a module of the
+    package is `anomaly_loop.<name>`."""
+    names = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names.update({alias.asname: alias.name for alias in node.names if alias.asname})
+        elif isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                alone = ast.ImportFrom(module=node.module, names=[alias], level=node.level)
+                full = '.'.join(['.' * node.level + (node.module or ''), alias.name])
+                for module in imported_modules(alone, path, modules):
+                    if module.split('.')[-1] == alias.name:   # the name is the module, not a name that it holds
+                        full = f'anomaly_loop.{module}'
+                names[alias.asname or alias.name] = full
+    return names
+
+
+def full_name(node, names):
+    """The dotted name of `node`, with its first part as `names` imports it; empty when `node` is no chain of names."""
+    if isinstance(node, ast.Name):
+        return names.get(node.id, node.id)
+    before = full_name(node.value, names) if isinstance(node, ast.Attribute) else ''
+    return f'{before}.{node.attr}' if before else ''
+
+
+def opens_to_write(call):
+    """Whether the `open` or `fdopen` of `call` may write: its mode says so, or is no plain text in the source."""
+    keywords = {keyword.arg: keyword.value for keyword in call.keywords}
+    starred = [argument for argument in call.args[:2] if isinstance(argument, ast.Starred)]
+    given = starred or call.args[1:2]
+    mode = given[0] if given else keywords.get('mode', keywords.get(None))   # the name `None` is a `**` part
+    if mode is None:
+        return False
+    plain = isinstance(mode, ast.Constant) and isinstance(mode.value, str)
+    return not plain or bool(set(mode.value) & set('wax+'))
+
+
+def direct_calls(tree, path, modules):
+    """(line, column, call, what it does) for each direct call in `tree`, the file `path`, in no order."""
+    names = imported_names(tree, path, modules)
+    package = {f'anomaly_loop.{module}' for module in modules}
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        name = full_name(node.func, names)
+        if name in CALLS:
+            call, does = name.split('.')[-1], CALLS[name] or ('writes' if opens_to_write(node) else 'reads')
+        elif (isinstance(node.func, ast.Attribute) and node.func.attr in METHOD_CALLS
+              and full_name(node.func.value, names) not in package):
+            call, does = node.func.attr, METHOD_CALLS[node.func.attr]
+        else:
+            continue
+        yield node.lineno, node.col_offset, call, does
+
+
+def check_direct_calls(texts, listed):
+    """The message lines for the direct calls in `texts`, checked against `listed`, one (module, call, reason) for
+    each call that may stay. A file that does not parse is skipped."""
+    modules = {module_name(path) for path in texts} - {''}
+    unused = collections.Counter((module, call) for module, call, _ in listed)
+    findings, unparsed = [], set()
+    for path, text in texts.items():
+        module, tree = module_name(path), parse(path, text)
+        if isinstance(tree, SyntaxError):
+            unparsed.add(module)
+            continue
+        for line, _, call, does in sorted(direct_calls(tree, path, modules)):
+            if does in PLATFORM_CALLS.get(module, ()):
+                continue
+            if unused[module, call]:
+                unused[module, call] -= 1
+            else:
+                findings.append(f'{path}:{line} {CALL_MESSAGES[does]}')
+    findings += [f'{module}: {call} is gone; remove it from DIRECT_CALLS'
+                 for module, call in unused.elements() if module not in unparsed]
+    findings += [f'{module}: {call} has no reason; say why it stays' for module, call, reason in listed if not reason]
+    return findings
 
 
 def wrong(path, line, module, source, target):

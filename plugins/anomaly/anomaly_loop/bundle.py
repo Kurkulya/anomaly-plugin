@@ -6,21 +6,24 @@ parser (the step's argv is built from the bundle's options) and its handler runs
 prints `anomaly: <bundle> stopped at <step> (exit <code>)` on stderr and exits with that code. A step that
 raises one of the errors cli.main handles counts as exit 2, with the same `anomaly: <message>` line. The
 bundled commands are unchanged and still run alone. Option values go to a step as `--flag=value` and
-positional values after `--`, so a value that starts with `-` survives. One value is not an option of the
-bundle as given: `build close` passes `worklog add` the changed lines it reads from the ticket's `Metrics:` line
-after `ticket result` wrote it.
+positional values after `--`, so a value that starts with `-` survives. Some step values are not options of the
+bundle as given, for example: `build close` passes `worklog add` the changed lines it reads from the ticket's
+`Metrics:` line after `ticket result` wrote it, and `review close`, for a bare NN, passes `ticket reviewed` the
+ticket file and the repository that `reviewed_ticket` finds.
 """
 import argparse
 import sys
+from pathlib import Path
 
-from . import cli, constants, gitrepo, lens, paths, ports, privacy, records, worklog
-from .ticket import load as load_ticket, metric_counts
+from . import cli, constants, gitrepo, lens, paths, ports, privacy, progress, raised, records, worklog
+from .ticket import load as load_ticket, metric_counts, resolve_reference
 
 RESULT_OPTIONS = (('--branch', 'branch'), ('--merge', 'merge'), ('--open', 'open'), ('--suites', 'suites'),
                   ('--type-checks', 'type_checks'), ('--reviewer-passes', 'reviewer_passes'), ('--high', 'high'),
                   ('--fix-rounds', 'fix_rounds'), ('--changed-lines', 'changed_lines'))
 OF_CHOICES = ('spec', 'tickets', 'cumulative', 'combined')   # the reviews a delta close with no ticket can belong to
 TICKET_HELP = 'the ticket number NN, as --ticket of `worklog start` and `worklog add`'
+START_SESSION_HELP = 'the session id (one word), as --session of `worklog start`'
 
 
 def item_text(text):
@@ -61,6 +64,7 @@ def register(commands, common):
     start.add_argument('ticket', help='path of the ticket file')
     start.add_argument('--feature', required=True, help='the work-unit key, as --feature of `worklog add`')
     start.add_argument('--ticket', dest='ticket_number', help=TICKET_HELP)
+    start.add_argument('--session', help=START_SESSION_HELP)
     start.add_argument('--repo', help=gitrepo.REPO_HELP)
     start.set_defaults(handler=run_build_start)
     verify = build_actions.add_parser('verify', parents=[common], help='ticket verified (or ticket green with --green), then ci log')
@@ -103,6 +107,7 @@ def register(commands, common):
     begin.add_argument('--feature', required=True, help='the work-unit key, as --feature of `worklog add`')
     begin.add_argument('--range', help='A..B or A...B, as `risk`; without it `risk` does not run')
     begin.add_argument('--ticket', dest='ticket_number', help=TICKET_HELP)
+    begin.add_argument('--session', help=START_SESSION_HELP)
     begin.add_argument('--repo', help=gitrepo.REPO_HELP)
     begin.set_defaults(handler=run_review_start)
     end = review_actions.add_parser('close', parents=[common],
@@ -111,7 +116,9 @@ def register(commands, common):
     end.add_argument('--feature', required=True, help='the work-unit key, as --feature of `worklog add`')
     end.add_argument('--session', help='the session id (one word; defaults to session env var)')
     end.add_argument('--mode', type=mode_text, help='the review mode, as `worklog add`')
-    end.add_argument('--reviewed', nargs=2, metavar=('TICKET', 'HEAD'), help='the ticket file and the head reviewed')
+    end.add_argument('--reviewed', nargs=2, metavar=('TICKET', 'HEAD'),
+                     help='the ticket and the head reviewed; TICKET is the ticket file, <unit folder>/NN, or a bare NN '
+                          'of the unit --feature names, in the main checkout')
     end.add_argument('--item', action='append', type=item_text,
                      metavar='LENS:ACCEPTED:REJECTED[:REVISED[:SERIOUS]]',
                      help='one lens and its counts, as `lens tally add --item` (repeatable; the counts a `--severity` of that lens must sum to)')
@@ -163,9 +170,10 @@ def run_steps(args, environ, name, steps):
 
 
 def run_build_start(args, environ):
-    ticket = passed(args, [('--ticket', 'ticket_number')])
+    worklog.check_session('build start', args.session)
+    start = passed(args, [('--ticket', 'ticket_number'), ('--session', 'session')])
     return run_steps(args, environ, 'build start', [
-        step(args, 'worklog start', ['worklog', 'start'], ticket, [args.feature, 'build']),
+        step(args, 'worklog start', ['worklog', 'start'], start, [args.feature, 'build']),
         step(args, 'ports', ['ports'], passed(args, [('--repo', 'repo')])),
         step(args, 'ticket show', ['ticket', 'show'], (), [args.ticket]),
         step(args, 'ticket gate', ['ticket', 'gate'], (), [args.ticket]),
@@ -219,9 +227,10 @@ def run_build_close(args, environ):
 
 
 def run_review_start(args, environ):
+    worklog.check_session('review start', args.session)
     repo = passed(args, [('--repo', 'repo')])
-    steps = [step(args, 'worklog start', ['worklog', 'start'], passed(args, [('--ticket', 'ticket_number')]),
-                  [args.feature, 'review'])]
+    start = passed(args, [('--ticket', 'ticket_number'), ('--session', 'session')])
+    steps = [step(args, 'worklog start', ['worklog', 'start'], start, [args.feature, 'review'])]
     if args.range is not None:
         steps.append(step(args, 'risk', ['risk'], repo, [args.range]))
     steps.append(step(args, 'ports', ['ports'], repo))
@@ -234,6 +243,20 @@ def swapped_lenses(resolution):
     agents = {port.stack: port.value for port in resolution.ports
               if port.name == constants.REVIEWERS_KEY and port.stack in constants.NAMEABLE_LENSES}
     return ','.join(f'{name}={agents[name]}' for name in constants.NAMEABLE_LENSES if name in agents)
+
+
+def reviewed_ticket(args, ticket):
+    """(ticket argument, `--repo` value) of `ticket reviewed` for the TICKET of `--reviewed`. A bare NN is the one
+    ticket file `NN-*.md` of the unit --feature names, in the main checkout; the repository is the one of --repo,
+    else of the working folder, looked up from `progress.start_folder`, and is the value returned. Any other TICKET
+    is returned with --repo, both as given."""
+    if not records.is_ticket_number(ticket):
+        return ticket, args.repo
+    privacy.check_file_token('review close', 'feature', args.feature)
+    folder = Path(args.repo) if args.repo else Path.cwd()
+    repo = gitrepo.repo_for(str(progress.start_folder(folder)))
+    unit = raised.unit_folder(gitrepo.shared_root(repo, repo), args.feature)
+    return str(resolve_reference(unit / ticket)), str(repo)
 
 
 def run_review_close(args, environ):
@@ -249,15 +272,16 @@ def run_review_close(args, environ):
         lens.severity_by_lens('review close', [lens.item_option(item) for item in args.item or ()],
                               [lens.severity_option(text) for text in args.severity])
     review = lens.review_mark(args.feature, args.ticket_number, args.mode, args.of)
+    ticket, repo = (None, args.repo) if args.reviewed is None else reviewed_ticket(args, args.reviewed[0])
     lenses = swapped_lenses(ports.resolve(paths.resolve_home(args.home, environ),
-                                          gitrepo.repo_for(args.repo, outside_git=True), host=args.host,
+                                          gitrepo.repo_for(repo, outside_git=True), host=args.host,
                                           environ=environ))
     if lenses:   # before any step, so a refused agent name writes no `Reviewed:` line and no worklog row
         records.check_lenses(lenses)
     steps = []
     if args.reviewed is not None:
-        ticket, head = args.reviewed
-        steps.append(step(args, 'ticket reviewed', ['ticket', 'reviewed'], passed(args, [('--repo', 'repo')]),
+        head = args.reviewed[1]
+        steps.append(step(args, 'ticket reviewed', ['ticket', 'reviewed'], [] if repo is None else [f'--repo={repo}'],
                           [ticket, head]))
     steps.append(step(args, 'worklog add', ['worklog', 'add'],
                       [f'--feature={args.feature}', '--stage=review', f'--session={session}',

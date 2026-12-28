@@ -1,6 +1,6 @@
 """worklog: one line per pipeline stage run, so the cost of one work unit can be read per stage.
 
-  worklog start K S [--ticket NN]                    stamp the start of stage S on work unit K; print the stage's addenda
+  worklog start K S [--ticket NN] [--session ID]     stamp the start of stage S on work unit K; print the stage's addenda
   worklog name K S [--ticket NN]                     print the session name of stage S, starting at ticket NN when given; writes nothing
   worklog add --feature K --stage S --session ID     write the line when the stage ends
               [--docs FOLDER] [--ticket NN] [--mode M] [--lenses L] [--fix-rounds N] [--changed-lines N]
@@ -117,6 +117,7 @@ def register(commands, common):
     start.add_argument('stage', help='the pipeline stage, one word, as --stage of `add`')
     start.add_argument('--ticket', help=f'stages {TICKET_STAGES}: the ticket number NN; only an `add` with the '
                                         'same --ticket reads this start (parallel tickets of one feature)')
+    start.add_argument('--session', help='the session id (one word); with it no `session:` line is printed')
     start.set_defaults(handler=run_start)
     name = actions.add_parser('name', parents=[common],
                               help='print the session name of a session about to start (writes no file)',
@@ -162,6 +163,14 @@ def check_mode(stage, mode):
         raise RecordError(f'{LABEL}: --mode is for stage {WORKLOG_REVIEW_STAGE} only, not {stage}')
 
 
+def check_session(label, option):
+    """Refuse the `--session` value of a start command when it is given and is not one plain word; an empty value
+    or an unfilled `${...}` is not given."""
+    session = paths.resolve_session(option, {})
+    if session is not None:
+        privacy.check_identifier(label, 'session', session)
+
+
 def unit_key(feature, stage, ticket):
     """The fields that tie a `start` to its `add`; `ticket` is absent from a row that has none."""
     key = {'feature': feature, 'stage': stage}
@@ -197,6 +206,7 @@ def run_start(args, environ):
     privacy.check_identifier(LABEL, 'key', args.key)
     privacy.check_identifier(LABEL, 'stage', args.stage)
     check_ticket(args.stage, args.ticket)
+    check_session(LABEL, args.session)
     data = paths.resolve_data(args.data, environ, home)
     started = now_text(args)
     try:
@@ -210,7 +220,7 @@ def run_start(args, environ):
     loaded = profile.load_profile(home)
     if profile.session_names(loaded):
         print(session_name_line(args.key, args.stage, args.ticket))
-    if paths.resolve_session(None, environ) is None:
+    if paths.resolve_session(args.session, environ) is None:
         print(f'session: {uuid.uuid4()}')
     host_name = paths.resolve_host(args.host, environ, profile.default_host(loaded))
     host = hosts.get_host(host_name)

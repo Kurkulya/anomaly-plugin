@@ -191,9 +191,12 @@ def create_mr(project, title, body, source, target, environ=None):
     return answer['web_url']
 
 
-def update_mr(project, number, body, environ=None):
-    """Replace the description of merge request `number`."""
-    send(mr_path(project, number), [('description', body)], method='PUT', environ=environ)
+def update_mr(project, number, title, body, draft, environ=None):
+    """Replace the title and description of merge request `number` in one call; with `draft` (its state now)
+    DRAFT_PREFIX stands before the title, and one exact DRAFT_PREFIX that the title already has is taken off first."""
+    title = title.removeprefix(DRAFT_PREFIX)
+    send(mr_path(project, number), [('title', DRAFT_PREFIX + title if draft else title), ('description', body)],
+         method='PUT', environ=environ)
 
 
 def ready_mr(project, number, environ=None):

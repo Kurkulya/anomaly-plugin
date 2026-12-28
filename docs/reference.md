@@ -96,7 +96,7 @@ Runtime paths, host selection, and session identity are resolved in `plugins/ano
 | `data` (`--data`) | `--data` → `ANOMALY_DATA` | OS cache outside `home` ([`paths._default_data_dir`](../plugins/anomaly/anomaly_loop/paths.py#L104)) |
 | `temp` (`scratch`) | `anomaly scratch <name>` (per-session skill input/batch files; never under plugins folder) | `<temp>/anomaly` |
 | `host` (`--host`) | `--host` → `ANOMALY_HOST` → live AI env vars (`ANTIGRAVITY_AGENT`, `CLAUDECODE`, `CLAUDE_PLUGIN_ROOT`, `CODEX_SANDBOX`, `CODEX_CI`, `CURSOR_TRACE_ID`) → `profile.md` `default_host:` | `claude` |
-| `session` (`--session`) | `--session` → `ANOMALY_SESSION_ID` → `ANTIGRAVITY_CONVERSATION_ID` → `CLAUDE_SESSION_ID` → `CLAUDE_CODE_SESSION_ID` | `None` (`worklog start` / `build start` / `review start` mint `session: <uuid>`) |
+| `session` (`--session`) | `--session` → `ANOMALY_SESSION_ID` → `ANTIGRAVITY_CONVERSATION_ID` → `CLAUDE_SESSION_ID` → `CLAUDE_CODE_SESSION_ID` | `None` (`worklog start` / `build start` / `review start` mint `session: <uuid>`; with `--session` given they mint none, see [worklog](#worklog)) |
 | `projects` (`--projects`) | `--projects` → `ANOMALY_PROJECTS` → `$CLAUDE_CONFIG_DIR/projects` (when `CLAUDE_CONFIG_DIR` is set) | `~/.claude/projects` |
 | `user_config` (`--user-config`) | `--user-config` → `ANOMALY_USER_CONFIG` | `~/.claude` |
 | `plugin_root` | option → `CLAUDE_PLUGIN_ROOT` | package root (`plugins/anomaly`) |
@@ -2401,7 +2401,7 @@ commit subjects of the branch, so the `ship` skill never writes it by hand (bodi
 ADR-0007). It writes the file and prints its path; it does not create or update the MR.
 
 ```
-anomaly mr body <work unit folder | ad-hoc ticket> [--draft] [--docs-gate '<text>'] [--repo <dir>] [--home <dir>]
+anomaly mr body <work unit folder | ad-hoc ticket> [--draft] [--title '<text>'] [--docs-gate '<text>'] [--repo <dir>] [--home <dir>]
 ```
 
 - The file starts with `Title: <type>(<key>): <summary>` and a blank line, then the body in markdown
@@ -2416,8 +2416,13 @@ anomaly mr body <work unit folder | ad-hoc ticket> [--draft] [--docs-gate '<text
   shares; when the keyed tickets have different keys it is the unit folder name. A key of
   `no-ticket` counts as no key, and a unit with no key at all gets `no-ticket`. `<summary>` is the
   first heading of the AC file or the title of the ad-hoc ticket. The summary is cut at a word so
-  the whole title is under 70 characters; a summary with no word left after the cut is an error.
-  The AC file is `stories.md` (ADR-0011), as in `frontier`.
+  the whole title is under `TITLE_MAX_CHARS` characters (a first word that does not fit is cut inside); a title with
+  no summary left is an error.
+  The AC file is `stories.md` (ADR-0011), as in `frontier`. `--title '<text>'` (one line) is the
+  summary in place of that heading or title, for this call only: it is not stored, so the next
+  `mr body` call needs it again. When the cut removes text of the summary, a `--title` one too, not
+  only spaces or marks at its end (`TITLE_END_MARKS`), the file is written and one `note:` line on
+  standard error says so (`CUT_NOTE`; all three names are in [`mr.py`](../plugins/anomaly/anomaly_loop/mr.py)).
 - **Work unit sections.** Each is left out when it has no facts, and they come in this order. Only the
   tickets with `Status: done` count as merged.
   - Why: the `Why:` line of the AC file, its first letter a capital (the rest as written).
@@ -2441,12 +2446,14 @@ anomaly mr body <work unit folder | ad-hoc ticket> [--draft] [--docs-gate '<text
   - Tested: the `full suites`, `type-checks`, `reviewer passes` and `High` counts of the merged tickets'
     `Metrics:` lines, summed (`ticket.metric_counts` reads them; a ticket built under `conduct`
     records `full suites 0`); then `- Full verify at the finish: passed on <sha>`, the `Verified:` value
-    of `mr.md`, left out when `mr.md` has no such value (`mr.tested_lines`); `Docs gate: <text>` when
-    `--docs-gate '<text>'` is given (one line, checked for private content); and `no CI ran` when the
-    `ci` port is on its core default.
+    of `mr.md`, left out when `mr.md` has no such value (`mr.tested_lines`); and `Docs gate: <text>` when
+    `--docs-gate '<text>'` is given (one line, checked for private content).
   - How to review: the line `Review the commits one at a time, in order:`, then one
     `- <subject>` line per commit (merge or not) on the first-parent chain of the current branch that
-    is not on the base, oldest first (`mr.review_subjects`). The base is the local ref `origin/<repo base>`
+    is not on the base, oldest first (`mr.review_subjects`). Equal lines in a row are one line that ends
+    ` (<n> merges)` when every commit of the row is a merge, else ` (<n> commits)`; equal lines with
+    another line between them stay apart, and a subject the body drops is not counted and does not
+    separate a row (`mr.review_lines`). The base is the local ref `origin/<repo base>`
     when it exists (no fetch), else the repo base. The line adds no commit id of its own. It is left out when there
     is no such commit. When neither names a commit, the body is an error naming How to review and the base.
 - `--draft` writes a two-line body: the Why, then `Work in progress`. With no Why, the draft is the one
@@ -2467,6 +2474,8 @@ anomaly mr body <work unit folder | ad-hoc ticket> [--draft] [--docs-gate '<text
   an email address, a credential, pasted program output, a long opaque identifier). A problem is
   an error (exit 2) that names the section it is in, and no file is written. `mr put` runs the same
   check on the title and body of the file before any tool call, since the file can be edited by hand.
+  The whole `--title` text is checked before the cut, so private content in the part that is cut off
+  is refused too.
 
 ## MR
 
@@ -2495,7 +2504,7 @@ anomaly mr cleanup  [<work unit folder>] [--repo <dir>] [--home <dir>]
   any call. `gh` is called only through
   `anomaly_loop/gh.py` and `glab` through `anomaly_loop/glab.py`, with argument lists and no shell.
   The body reaches `gh` on its standard input (`--body-file -` for `gh pr create`, `-F body=@-` for the
-  REST call `gh api -X PATCH repos/<project>/pulls/<number>` that replaces a body, since `gh pr edit`
+  REST call `gh api -X PATCH repos/<project>/pulls/<number>` that replaces the title and body, since `gh pr edit`
   fails on gh 2.46 with the deprecated Projects classic query) and `glab api` as one argument; a write
   is tried once, and a failed call prints the tool's message (exit 2; see **A blocked `glab`** below).
   TODO(VK, revisit 2027-01-15): verify mr put, ready and show against a live gitlab.com project
@@ -2503,9 +2512,12 @@ anomaly mr cleanup  [<work unit folder>] [--repo <dir>] [--home <dir>]
   `<name>.mr-body.md` of an ad-hoc ticket) and the body from the lines after the blank line that follows
   it; a missing file says to run `mr body` first. With no `MR:` line in the MR file it opens a draft MR
   from the current branch to the repo base (`ports` prints it as `repo base`) and writes the link as
-  the `MR:` line. With an `MR:` line it replaces the body of that MR; the title and the draft state stay.
+  the `MR:` line. With an `MR:` line it replaces the title and the body of that MR in one call, each time,
+  so a repeated `put` sends the same again; the draft state stays. On GitLab one exact `Draft: ` mark is
+  taken off the title of the file, and the sent title gets the mark only while the MR is a draft
+  (`update_mr` in [`glab.py`](../plugins/anomaly/anomaly_loop/glab.py)).
   It prints the link. It refuses the body file when its title or a line has a privacy problem (see MR body).
-- **The MR link check.** Before `put` replaces a body and before `ready` acts, the CLI views the MR
+- **The MR link check.** Before `put` replaces the title and body and before `ready` acts, the CLI views the MR
   that the origin project has under the number of the `MR:` link. It refuses (exit 2, no change)
   when that MR has another link than the line, which is the case for a link of another project, or
   when its source branch is not the current branch. `view_mr` of both adapters returns the source
@@ -3341,7 +3353,7 @@ anomaly held close <work unit folder> <n> (--fixed <sha> | --dropped <reason> | 
 ```
 
 `held add` appends one line to the unit's `held.md` and refuses a line twice; `--ask` is needed with `--kind ask` and refused with `fix`, and `Medium` goes only with `ask`; `held close` ends the n-th
-line, and refuses a line that already has an ending, except an old `open:` ending, replaced once. Only these two commands write
+line, and refuses a line that already has an ending, with two exceptions: an old `open:` ending is replaced once, and `--fixed` replaces an owner's answer (`accepted:` or `later:`, `ANSWERED` in [`held.py`](../plugins/anomaly/anomaly_loop/held.py)). A `fixed` or `dropped:` ending stays final. Only these two commands write
 `held.md`; its line shape is in [formats.md](../plugins/anomaly/docs/formats.md) (the `held.md` section).
 
 ```
@@ -3875,7 +3887,7 @@ each close and sums after the close when its caller said "last review: yes".
 ### worklog
 
 ```
-anomaly worklog start <key> <stage> [--home <dir>] [--data <dir>] [--host <host>] [--ticket <NN>]
+anomaly worklog start <key> <stage> [--home <dir>] [--data <dir>] [--host <host>] [--ticket <NN>] [--session <id>]
 anomaly worklog add [--home <dir>] --feature <key> --stage <stage> [--session <id>] [--data <dir>] [--docs <folder>] [--ticket <NN>] [--mode <mode>] [--lenses <lens=agent[,...]>] [--fix-rounds <n>] [--changed-lines <n>]
 anomaly worklog name <key> <stage> [--ticket <NN>] [--home <dir>] [--data <dir>] [--host <host>]
 ```
@@ -3903,7 +3915,9 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   POSIX, it prints `start: <key> <stage> not recorded (data folder is read-only); this row gets no
   start time` instead and goes on, exit 0; native Windows and any other error keep `anomaly: <message>`,
   exit 2), then the **asking rule** as one `asking:` line (`ASKING_LINE` in
-  `anomaly_loop/worklog.py`; ADR-0052), then `session: <uuid>` when no session env var is set, then
+  `anomaly_loop/worklog.py`; ADR-0052), then `session: <uuid>` when neither `--session` nor a session env var gives an id (a
+  `--session` value is checked as an identifier before the start is recorded, exit 2 and nothing written;
+  an empty value or an unfilled `${...}` counts as not given; the value is not stored), then
   any `host.hooks.start_notes(stage)` lines (on `claude`, `START_NOTES_BY_STAGE` in
   `hosts/claude/hooks.py:27-31` emits `host note (claude):` guidance for `build`, `review`, and
   `conduct`: `build` and `review` route subagent answers through `SubagentHandback` and follow-ups/resumes
@@ -3921,7 +3935,7 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   output and exits 0. A data folder inside home is refused by `add` as well as by `start`, and no
   line is written.
 - `worklog start` also prints the **session name** as one line, `session name: <key> · <stage>`,
-  between the `asking:` line and the `session:` line. On stage `build` with `--ticket <NN>` the name
+  after the `asking:` line and before the `session:` line, when there is one. On stage `build` with `--ticket <NN>` the name
   ends with ` · <NN>`. The line starts with `SESSION_NAME_PREFIX` and the parts are joined with
   `SESSION_NAME_SEPARATOR` (both in `plugins/anomaly/anomaly_loop/constants.py`). It is printed only
   while the profile key `session_names` is not `off` (`session_names` in
@@ -4078,10 +4092,10 @@ A saved-later line is no failure, and the command is never run again outside the
 ## Bundle commands
 
 ```
-anomaly build  start <ticket> --feature <key> [--ticket <NN>] [--repo <dir>]
+anomaly build  start <ticket> --feature <key> [--ticket <NN>] [--session <id>] [--repo <dir>]
 anomaly build  verify <ticket> <sha> [--green] --integration <ref> [--repo <dir>]
 anomaly build  close <ticket> --feature <key> --session <id> --branch <branch> [--merge <ref>] [--open <text>] [--ac <AC-n>]... [--suites <n>] [--type-checks <n>] [--reviewer-passes <n>] [--high <n>] [--fix-rounds <n>] [--changed-lines <n>] [--model-pick-accepted <n> --model-pick-rejected <n>] [--ticket <NN>] [--docs <folder>] [--repo <dir>]
-anomaly review start --feature <key> [--range <A..B>] [--ticket <NN>] [--repo <dir>]
+anomaly review start --feature <key> [--range <A..B>] [--ticket <NN>] [--session <id>] [--repo <dir>]
 anomaly review close --feature <key> --session <id> [--mode <mode>] [--ticket <NN>] [--reviewed <ticket> <head>] [--item <lens:accepted:rejected[:revised[:serious]]>]... [--severity <lens:first|fix:B,H,M,L,N>]... [--of <review>] [--repo <dir>]
 ```
 
@@ -4096,7 +4110,7 @@ their own output and exit codes; a bundle copies none of their logic. All output
 | `build verify` | `ticket verified <ticket> <sha>` (`ticket green <ticket> <sha>` with `--green`), `ci log <integration>` |
 | `build close` | `ticket result`, `lens tally add --lens model_pick` only when both `--model-pick-accepted` and `--model-pick-rejected` are given, `lens tally add --lens model_pick_wide` only when both `--model-pick-wide-accepted` and `--model-pick-wide-rejected` are given, `worklog add --stage build` (with the `--fix-rounds` given to `build close` and the changed lines of the ticket's `Metrics:` line, when there are any; it can warn, see [worklog](#worklog)) |
 | `review start` | `worklog start <key> review`, `risk <range>` only with `--range`, `ports` |
-| `review close` | first resolves the ports, and refuses, writing nothing, when they do not resolve; then `ticket reviewed` only with `--reviewed`, `worklog add --stage review` (with `--lenses` only when `ports` prints a `reviewers.<lens>` line, see `swapped_lenses` in [`bundle.py`](../plugins/anomaly/anomaly_loop/bundle.py)), then one `lens tally add` with one `--item` per item, each `--severity` as given and the `--review` mark (from `lens.review_mark`, when it gives one: a `--ticket`, or a `--mode`), only when `--item` is given |
+| `review close` | first resolves the ports (for a bare `--reviewed` number it finds the ticket before that and uses the ticket's repository), and refuses, writing nothing, when they do not resolve; then `ticket reviewed` only with `--reviewed`, `worklog add --stage review` (with `--lenses` only when `ports` prints a `reviewers.<lens>` line, see `swapped_lenses` in [`bundle.py`](../plugins/anomaly/anomaly_loop/bundle.py)), then one `lens tally add` with one `--item` per item, each `--severity` as given and the `--review` mark (from `lens.review_mark`, when it gives one: a `--ticket`, or a `--mode`), only when `--item` is given |
 
 A bundle stops at the first step that exits nonzero, runs no later step, prints
 `anomaly: <bundle> stopped at <step> (exit <code>)` on stderr and exits with that code. A step that
@@ -4104,7 +4118,16 @@ raises an error counts as exit 2, with the same `anomaly: <message>` line as whe
 `ticket result`'s options reach it as given. `build start`, `build close`, `review start` and
 `review close` take an optional `--ticket <NN>`, and `build close` an optional `--docs <folder>`;
 they go to `worklog start` and `worklog add`, which check them, and without `--ticket` those calls
-run without it. `build close` refuses one model_pick or one model_pick_wide count given alone, and `review close` refuses
+run without it. `build start` and `review start` also take an optional `--session <id>`, check it before
+the first step (a refusal is one `anomaly:` line with exit 2 and no `stopped at` line) and pass it to
+`worklog start` (see [worklog](#worklog)). `--reviewed` of `review close` also takes a bare ticket number
+`NN`: the one `tickets/NN-*.md` file in `.anomaly/<feature>/` of the main checkout of the repository that
+`--repo` names, else the one of the working folder, so it works from a linked worktree too and the unit of
+the working folder is not read. A folder inside `.anomaly/` counts as the folder that holds `.anomaly/`
+(`progress.start_folder`), and `ticket reviewed` gets the repository found this way as `--repo`. Before any step, so nothing is written, it refuses a `--feature` that is
+not one plain word or holds `:`, a folder outside a repository, and no such file or more than one (naming the folder and the
+number). `<unit folder>/NN` and a full path reach `ticket reviewed` as given (`reviewed_ticket` in
+[`bundle.py`](../plugins/anomaly/anomaly_loop/bundle.py)). `build close` refuses one model_pick or one model_pick_wide count given alone, and `review close` refuses
 a malformed `--item`, and a `--mode delta` close with `--item` and no `--ticket` and no `--of`
 (`anomaly: review close: a --mode delta close with --item and no --ticket needs --of spec|tickets|cumulative|combined`), before any step runs; `--of` names the review such a close belongs to (its values are `OF_CHOICES` in [`bundle.py`](../plugins/anomaly/anomaly_loop/bundle.py)), and the mark is built by `lens.review_mark`; so do `build close` for a malformed `--ticket` or a `--docs` that is not a folder, and `review close` for a bad `--mode` or a malformed `--ticket`. `review close` also refuses a `--severity` that `severity_by_lens` in `anomaly_loop/lens.py` refuses (the same refusals as `lens tally add`, see lens tally) before any step runs, so a refusal writes no `Reviewed:` line and no worklog row.
 

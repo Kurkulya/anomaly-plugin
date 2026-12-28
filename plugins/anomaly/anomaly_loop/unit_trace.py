@@ -4,8 +4,8 @@ trace file, `traces/<unit>.json` in the data folder, and print its counts, list-
 The steps are the unit, below it each ticket with a stage or an agent run to show, below each ticket (or the
 unit, for a line that names none) its stages, one for each line of `work-units.jsonl` that gives one
 (stage_step), and below a stage its agent runs; a run that no stage holds is directly below its ticket or the
-unit. A ticket, or an ad-hoc unit, also has its fix rounds beside its stages (fix_rounds); a fix run is below its
-fix round only. Runs and model calls come from the transcripts, through the transcript importer of the host; a
+unit. A ticket, or an ad-hoc unit (no line names a ticket, and no review is of a plan), also has its fix rounds
+beside its stages (fix_rounds); a fix run is below its fix round only. Runs and model calls come from the transcripts, through the transcript importer of the host; a
 session with no readable transcript keeps its stages only, and the output says so."""
 import hashlib
 import json
@@ -28,6 +28,7 @@ SPAN_KIND_INTERNAL = 1
 SECOND = 10**9   # in nanoseconds
 # the agent types whose run after a review is a fix run; the `implementer` port adds more
 FIX_AGENTS = ('anomaly:fix', 'anomaly:implement')
+PLAN_MODES = ('spec', 'tickets')   # the review modes that only a planned unit has
 TICKET_FILE_PATH = re.compile(rf'(?<![\w-])\.anomaly[\\/](?P<unit>{UNIT_NAME.pattern})[\\/]tickets[\\/]'
                               rf'(?P<ticket>{NUMBER})-')
 # a `Ticket:` line whose path RUNNER_TICKET does not take: a relative one, or one with a space
@@ -226,7 +227,9 @@ def unit_steps(unit, rows, stages, transcripts, fix_agents):
     for row, step in stages:
         if row.get('feature') == unit:
             tickets.setdefault(row.get('ticket'), []).append(step)
-    adhoc = worklog.is_adhoc([row for row in rows if row.get('feature') == unit])
+    lines = [row for row in rows if row.get('feature') == unit]
+    planned = any(row.get('stage') == WORKLOG_REVIEW_STAGE and row.get('mode') in PLAN_MODES for row in lines)
+    adhoc = worklog.is_adhoc(lines) and not planned
     reviews = {number: sorted((step for step in group if step['name'] == WORKLOG_REVIEW_STAGE),
                               key=lambda step: step['start'])
                for number, group in tickets.items() if number is not None or adhoc}

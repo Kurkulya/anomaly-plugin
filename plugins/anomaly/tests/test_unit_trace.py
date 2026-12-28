@@ -643,6 +643,17 @@ class TraceTest(Base):
                          [('build', 'anomaly:fix #1'), ('ticket 01', 'build', 'anomaly:implement #1')])
         self.assertEqual([path for path in steps if path[-1].startswith('fix round')], [])
 
+        # a review of the spec or the tickets shows a planned unit, also before its first ticket line
+        rows = [{**stage_row('review', '10:31', '10:40'), 'mode': 'delta'},
+                {**stage_row('review', '10:42', '10:44'), 'mode': 'cumulative'}]
+        both = ['fix round 1', 'fix round 2']
+        for modes, rounds in ((('spec', 'delta'), []), (('tickets', 'delta'), []), ((['spec'], 5), both),
+                              (('delta', 'cumulative'), both)):
+            with self.subTest(modes=modes):
+                self.work_units(*({**row, 'mode': mode} for row, mode in zip(rows, modes)))
+                found = [path[-1] for path in by_path(self.written()) if path[-1].startswith('fix round')]
+                self.assertEqual(sorted(found), rounds)
+
     def test_two_reviews_with_no_fix_run_between_make_an_estimated_fix_round(self):
         twice = stage_row('review', '12:00', '12:05', '02')
         self.work_units(twice, stage_row('review', '11:00', '11:05', '01'),

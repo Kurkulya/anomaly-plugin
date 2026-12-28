@@ -1,13 +1,16 @@
 """Scans of the environment that tests and runtime checks share: host-delegated settings scanning,
-the profile's environment markers, the same markers from the repo override files and their match rule."""
+the profile's environment markers, the same markers from the repo override files and their match rule,
+and the plugin's name and version from its manifest."""
+import json
 import re
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import flags, frontmatter, hosts, paths, repolayer
+from . import frontmatter, hosts, paths, repolayer
 from .constants import OVERRIDE_KEYS, REPOS_DIR
 
 IDENTIFIER = re.compile(r'[A-Za-z][A-Za-z0-9]*(?:[-:][A-Za-z0-9]+)+')
+MANIFEST = Path('.claude-plugin') / 'plugin.json'
 
 
 def _claude_scanner():
@@ -89,10 +92,35 @@ def stack_values(value):
     return list(named.values()) + other
 
 
+def plugin_name(plugin_root, plugin_folder):
+    """The plugin's name from its manifest, else the name of its folder."""
+    try:
+        name = json.loads((Path(plugin_root) / MANIFEST).read_text(encoding='utf-8')).get('name')
+    except (OSError, ValueError, AttributeError):
+        name = None
+    return name if isinstance(name, str) and name else Path(plugin_folder).name
+
+
+def plugin_version(plugin):
+    """The `version` text of the manifest of the plugin folder `plugin`, or None when there is none to read."""
+    try:
+        version = json.loads((plugin / MANIFEST).read_text(encoding='utf-8')).get('version')
+    except (OSError, ValueError, AttributeError, RecursionError):
+        return None
+    return version if isinstance(version, str) and version.strip() else None
+
+
+def names_this_plugin(context, qualifier, plugin):
+    """True when `qualifier` (the part before `:` of a target) is this plugin's name, in any case.
+    The name is the manifest's, else the plugin folder's (that of the checkout when there is one)."""
+    folder = plugin[1] if plugin else context.plugin_root
+    return qualifier.strip().lower() == plugin_name(context.plugin_root, folder).lower()
+
+
 def is_this_plugins(identifier, plugin_root):
-    """True for `<plugin>:<name>` qualified by this plugin's name, in any case (flags.names_this_plugin)."""
+    """True for `<plugin>:<name>` qualified by this plugin's name, in any case (names_this_plugin)."""
     qualifier, colon, _ = identifier.partition(':')
-    return bool(colon) and flags.names_this_plugin(SimpleNamespace(plugin_root=plugin_root), qualifier, None)
+    return bool(colon) and names_this_plugin(SimpleNamespace(plugin_root=plugin_root), qualifier, None)
 
 
 def profile_markers(values, plugin_root):

@@ -1,13 +1,11 @@
 """shell: the shell-line tokenizer and the write detection behind the subagent-bash hook check (ADR-0022).
 
-`subagent_bash_reason` takes the parsed hook input and returns the pure-data deny reason for a subagent's
-Bash call that writes a file through the shell, or None.
+`subagent_bash_reason` takes the parsed hook input of a subagent's Bash call and returns the pure-data deny
+reason when the call writes a file through the shell, or None. The caller checks that the call is a subagent's.
 """
 
 import re
 from pathlib import PurePosixPath
-
-from . import subagent_gate
 
 SHELL_OPERATOR_CHARS = ';&|<>()`'
 SHELL_OPERATOR = re.compile(r'&>>|&>|>>|>\||>&|<<<|<<|<&|&&|\|\||\|&|.')
@@ -259,10 +257,8 @@ def shell_write(command):
 
 
 def subagent_bash_reason(data):
-    """The pure-data deny reason for a subagent's Bash call (parsed hook input) that writes a file through
-    the shell, or None to allow it. Calls without `agent_id` return None before the command is read."""
-    if not subagent_gate.reads(data):
-        return None
+    """The pure-data deny reason for a subagent's Bash call (parsed hook input, a dict) that writes a file through
+    the shell, or None to allow it. It does not check who runs the call: the caller does that first."""
     tool_input = data.get('tool_input')
     command = tool_input.get('command') if isinstance(tool_input, dict) else None
     found = shell_write(command) if isinstance(command, str) else None

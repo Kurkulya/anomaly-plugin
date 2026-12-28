@@ -659,6 +659,14 @@ class HistoryRowTest(RunCase):
         self.run_set('code', FakeRunner(), models={**MODELS, 'review_code': 'm-code high'})
         self.assertEqual(self.rows()[1]['effort'], 'high')
 
+    def test_the_row_plugin_is_null_when_the_folder_of_the_running_plugin_has_no_manifest(self):
+        # the manifest of the --plugin folder is there, and its version must not reach the row
+        (self.plugin / '.claude-plugin').mkdir()
+        (self.plugin / '.claude-plugin' / 'plugin.json').write_text('{"version": "9.9.9"}', encoding='utf-8')
+        with mock.patch.object(paths, 'DEFAULT_PLUGIN_ROOT', self.root / 'no-manifest'):
+            self.run_set('code', FakeRunner(), bench_dir=BENCH)
+        self.assertIsNone(self.rows()[0]['plugin'])
+
     def test_the_row_set_key_is_the_label_of_a_users_fixture(self):
         fixture_dir = self.root / 'mine-fixture'
         shutil.copytree(BENCH / 'code', fixture_dir)

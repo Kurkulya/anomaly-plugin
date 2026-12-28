@@ -15,15 +15,15 @@ PACKAGE = PLUGIN / 'anomaly_loop'
 
 DOMAINS = {   # domain name -> module names, as `hosts.claude.hooks`
     'base': ['constants', 'denied', 'files', 'frontmatter', 'graph', 'paths', 'permutation', 'privacy', 'programs',
-             'records', 'scratch'],
+             'records', 'scratch', 'shell'],
     'tools': ['pkg_facts', 'terms_grep'],
-    'hosts': ['hosts', 'hosts.antigravity', 'hosts.base', 'hosts.claude', 'hosts.claude.hooks', 'hosts.claude.replay',
-              'hosts.claude.session_name', 'hosts.claude.settings_scan', 'hosts.claude.transcript', 'hosts.codex',
-              'hosts.generic'],
+    'hosts': ['hosts', 'hosts.antigravity', 'hosts.base', 'hosts.claude', 'hosts.claude.backfill_calls',
+              'hosts.claude.hooks', 'hosts.claude.replay', 'hosts.claude.session_name', 'hosts.claude.settings_scan',
+              'hosts.claude.transcript', 'hosts.codex', 'hosts.generic'],
     'environment': ['ci', 'gh', 'gitrepo', 'glab', 'host_cmd', 'ports', 'preflight', 'profile', 'profile_set',
                     'repolayer', 'risk', 'scans'],
     'pipeline': ['check', 'conduct', 'docscan', 'finding', 'frontier', 'held', 'log', 'mr', 'progress', 'roadmap',
-                 'seams', 'shell', 'subagent_gate', 'ticket', 'units'],
+                 'seams', 'ticket', 'units'],
     'loop': ['addenda', 'alarm', 'assess', 'calibrate', 'digest', 'eval_spend', 'flags',
              'hosts.claude.backfill',   # placed by its job, which is to rebuild loop records, not by its folder
              'ideas', 'index', 'lens', 'metrics', 'observe', 'raised', 'repeats', 'trace_send', 'trends', 'unit_trace',
@@ -32,12 +32,8 @@ DOMAINS = {   # domain name -> module names, as `hosts.claude.hooks`
     'entry': ['backfill', 'bundle', 'cli', 'nudge', 'upgrade'],
 }
 KNOWN = [   # the wrong imports that are left, as `importer -> imported`
-    'bench_run -> upgrade',
     'conduct -> worklog',
-    'hosts.claude.hooks -> shell',
-    'hosts.claude.session_name -> hosts.claude.backfill',
     'progress -> worklog',
-    'scans -> flags',
 ]
 LONG_FOR_NOW = [   # the modules that are still over the length limit; the list only gets shorter
     'bench',
@@ -55,10 +51,8 @@ LONG_FOR_NOW = [   # the modules that are still over the length limit; the list 
     'verdict',
 ]
 CIRCLE_FOR_NOW = [   # the modules that are still in an import circle; the list only gets shorter
-    'addenda', 'bench', 'bench_run', 'bench_skill', 'check', 'flags', 'frontier', 'held', 'hosts',
-    'hosts.claude', 'hosts.claude.backfill', 'hosts.claude.hooks', 'hosts.claude.session_name', 'lens', 'log',
-    'metrics', 'mr', 'observe', 'ports', 'seams', 'shell', 'subagent_gate', 'ticket', 'trends', 'verdict',
-    'worklog',
+    'addenda', 'bench', 'bench_run', 'bench_skill', 'check', 'flags', 'frontier', 'held', 'log', 'mr',
+    'observe', 'seams', 'ticket', 'trends', 'verdict', 'worklog',
 ]
 DIRECT_CALLS = [   # (module, call, reason) for each direct call outside its platform module; one entry is one call
     # these stay
@@ -80,15 +74,15 @@ DIRECT_CALLS = [   # (module, call, reason) for each direct call outside its pla
     ('bench_run', 'read_text', 'moves in this unit'),
     ('bench_run', 'read_bytes', 'moves in this unit'),
     ('bench_run', 'read_bytes', 'moves in this unit'),
-    ('bench_skill', 'read_text', 'moves in this unit'),
     ('check', 'read_text', 'moves in this unit'),
-    ('flags', 'read_text', 'moves in this unit'),
     ('host_cmd', 'read_bytes', 'moves in this unit'),
     ('hosts.claude.backfill', 'read_text', 'moves in this unit'),
     ('hosts.claude.backfill', 'read_text', 'moves in this unit'),
     ('hosts.claude.transcript', 'open', 'moves in this unit'),
     ('hosts.claude.transcript', 'read_text', 'moves in this unit'),
     ('nudge', 'read_text', 'moves in this unit'),
+    ('scans', 'read_text', 'moves in this unit'),
+    ('scans', 'read_text', 'moves in this unit'),
     ('upgrade', 'read_text', 'moves in this unit'),
 ]
 

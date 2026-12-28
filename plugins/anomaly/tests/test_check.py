@@ -17,7 +17,8 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import check, cli, subagent_gate
+from anomaly_loop import check, cli
+from anomaly_loop.hosts.claude import hooks
 from tests.fixtures import PLUGIN, GitFixture, assert_cli_error, run_cli, write_text
 
 TEST_PATH = 'tests/test_a.py'
@@ -1888,7 +1889,7 @@ class SubagentBashVerdictTest(unittest.TestCase):
 
     def test_the_survey_agent_is_denied_like_all_other_subagents(self):
         """Fix 15: `anomaly:survey` exemption is removed; it is denied like any other subagent."""
-        self.assertFalse(hasattr(subagent_gate, 'SUBAGENT_BASH_EXEMPT'))
+        self.assertFalse(hasattr(hooks, 'SUBAGENT_BASH_EXEMPT'))
         self.assert_denied('echo x > f', agent_type='anomaly:survey')
 
     def test_a_command_it_cannot_parse_or_a_missing_command_is_allowed(self):

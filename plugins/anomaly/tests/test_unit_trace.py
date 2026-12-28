@@ -444,7 +444,7 @@ class TraceTest(Base):
         self.session([task('09:00')])
         self.session([task('09:00')], sid=SID2)
         self.one_run('a1', 'own-session', '11:00')
-        self.one_run('a2', 'shared-session', '11:00', sid=SID2)
+        self.one_run('a2', 'anomaly:fix', '11:00', sid=SID2)
         self.assert_printed('0 tickets, 2 stages, 1 subagent · $0.06', missing=None)
         steps = by_path(json.loads(self.trace_file().read_bytes()))
         self.assertEqual(sorted(steps), [(UNIT,), (UNIT, 'build'), (UNIT, 'own-session #1'), (UNIT, 'review')])

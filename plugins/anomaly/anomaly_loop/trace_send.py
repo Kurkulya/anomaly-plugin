@@ -10,7 +10,7 @@ import re
 import threading
 
 from . import pkg_facts
-from .files import RecordError, dump
+from .files import RecordError, dump, printable
 from .flags import plural
 from .profile import one_line
 
@@ -117,7 +117,7 @@ def refusal(status, answer):
     else:
         return None
     for text in (data.get('message'), partial.get('errorMessage')):
-        if isinstance(text, str) and (line := pkg_facts.printable(one_line(text))):
+        if isinstance(text, str) and (line := printable(one_line(text))):
             return f'{reason}: {line[:REASON_TEXT_LIMIT]}'
     return reason
 

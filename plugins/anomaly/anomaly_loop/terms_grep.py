@@ -6,7 +6,7 @@ Prints, per URL or local file: the content type, the "last modified" or "effecti
 then every hit of every term with --context characters on each side (default 300). Tags become
 spaces and all whitespace (also &nbsp;) becomes one space before matching, so a term split by a
 tag or a line break still matches. --word matches whole words only. A control character in the
-page, source name, or FETCH FAILED note prints as `?` (pkg_facts.printable).
+page, source name, or FETCH FAILED note prints as `?` (files.printable).
 
 A failed fetch, a refused host/redirect (loopback, link-local, private, unspecified, multicast,
 reserved or non-global IP), an empty page, a page at or over pkg_facts.MAX_RESPONSE_BYTES or a
@@ -31,7 +31,7 @@ import urllib.parse
 import urllib.request
 
 from . import pkg_facts
-from .files import RecordError
+from .files import RecordError, printable
 
 YEAR = r'\b(?:19|20)\d\d(?:[-/.]\d{1,2}){0,2}\b'   # ends a date excerpt: whitespace is collapsed, so no line end stops it
 DATE_PATTERNS = [rf'[Ll]ast (?:modified|updated).{{0,40}}?{YEAR}', rf'[Ee]ffective (?:date|as of).{{0,40}}?{YEAR}',
@@ -351,7 +351,7 @@ def pattern(term, word):
 
 def grep_page(source, content_type, raw, terms, word=False, context=300):
     """Clean `raw`, locate any date excerpt and find hits for each term; returns a PageResult."""
-    text = pkg_facts.printable(clean(raw))
+    text = printable(clean(raw))
     if not text:
         return PageResult(source=source, error='no visible text')
     date_line = ''
@@ -420,9 +420,9 @@ def run_terms_grep(args, environ):
     failed = False
     for res in results:
         print('=' * 100)
-        print(pkg_facts.printable(res.source))
+        print(printable(res.source))
         if res.error:
-            print(pkg_facts.printable(f'FETCH FAILED: {res.error} (cannot prove absence)'))
+            print(printable(f'FETCH FAILED: {res.error} (cannot prove absence)'))
             failed = True
             continue
         short = '  (suspiciously short: JS-rendered page? cannot prove absence)' if res.short else ''

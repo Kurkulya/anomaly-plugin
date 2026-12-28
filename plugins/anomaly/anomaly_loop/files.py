@@ -3,6 +3,7 @@ ending translation); and the one reader of a UTF-8 text input (a record file, a 
 import errno
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -11,6 +12,7 @@ from pathlib import Path
 
 LOCK_POLL_SECONDS = 0.05
 DASH = '—'
+CONTROL_CHARACTER = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]')   # C0, DEL and C1, but not tab, line feed or carriage return
 
 
 class RecordError(ValueError):
@@ -279,3 +281,9 @@ def writable(folder, kind='folder', strict=False):
         print(f'probe left behind: {kind} {Path(name).name} {DASH} delete it')
         return False
     return True
+
+
+def printable(value):
+    """Remote text with each control character other than tab, line feed and carriage return as `?`,
+    so a registry or a page cannot send terminal escapes (terms_grep shares it)."""
+    return CONTROL_CHARACTER.sub('?', value)

@@ -117,8 +117,8 @@ class TraceTest(Base):
     def trace_file(self, unit=UNIT):
         return self.data / 'traces' / f'{unit}.json'
 
-    def written(self, unit=UNIT):
-        code, out, err = self.trace(unit)
+    def written(self, unit=UNIT, *options):
+        code, out, err = self.trace(unit, *options)
         self.assertEqual(code, 0, (out, err))
         return json.loads(self.trace_file(unit).read_bytes())
 
@@ -529,12 +529,16 @@ class TraceTest(Base):
                       {'type': 'custom-title', 'customTitle': 'MARK-title'}])
         self.agent('a1', 'general-purpose', [
             task('10:10', f'Ticket: {ticket_path("01")}\nMARK-task'),
-            reply('10:11', 'm2', tools=[('t1', 'Bash', {'command': 'MARK-command'})], cwd='/MARK-cwd')],
+            reply('10:11', 'm2', tools=[('t1', 'Bash', {'command': 'MARK-command'})], cwd='/MARK-cwd'),
+            result(utc('10:12'), 't1', 'MARK-result', is_error=True)],
             description='MARK-description')
-        self.assertIn((UNIT, 'ticket 01', 'build', 'general-purpose #1'), by_path(self.written()))
-        text = self.trace_file().read_text(encoding='utf-8')
-        for secret in ('MARK', '.anomaly/', '-work.md'):
-            self.assertNotIn(secret, text)
+        run = (UNIT, 'ticket 01', 'build', 'general-purpose #1')
+        for options, step in (((), run), (('--calls',), (*run, 'Bash'))):
+            with self.subTest(options=options):
+                self.assertIn(step, by_path(self.written(UNIT, *options)))
+                text = self.trace_file().read_text(encoding='utf-8')
+                for secret in ('MARK', '.anomaly/', '-work.md'):
+                    self.assertNotIn(secret, text)
 
     def test_a_broken_transcript_line_is_skipped(self):
         self.work_units(stage_row('build', '10:00', '10:30', '01'))
@@ -572,6 +576,11 @@ class TraceTest(Base):
                 self.one_run('a1', 'general-purpose', '10:01')
                 damage()
                 self.assertIn(good, by_path(self.written()))
+
+        self.work_units(row)
+        broken = reply('10:06', 'm1', tools=[(['x'], 'Read', {}), ('t2', 5, {}), ('t1', 'Bash', {})])
+        self.session([task('10:05'), broken, result(utc('10:07'), ['t1'], 'text')])
+        self.assertIn((UNIT, 'ticket 01', 'build', 'Bash'), by_path(self.written(UNIT, '--calls')))
 
     def test_fix_runs_after_a_review_make_a_fix_round_below_the_ticket(self):
         self.work_units(stage_row('review', '11:00', '11:10', '01'), stage_row('build', '10:00', '10:50', '01'),
@@ -705,6 +714,54 @@ class TraceTest(Base):
         self.assertNotIn('anomaly.estimated', attributes(exact))
         for span in rounds.values():
             self.assertEqual(attributes(span), {'anomaly.estimated': {'boolValue': True}})
+
+    def test_calls_adds_each_model_and_tool_call_below_its_run_or_stage(self):
+        self.work_units(stage_row('build', '10:00', '10:30', '01'), stage_row('review', '10:31', '10:40', '01'),
+                        stage_row('review', '10:12', '10:14', unit=OTHER_UNIT))
+        first = reply('10:06', 'm1', inp=1000, out=200, cache_read=3000, cache_write=400,
+                      tools=[('t1', 'Bash', {})])
+        no_usage = reply('10:08', 'm2', tools=[('t3', 'Read', {})])
+        del no_usage['message']['usage']
+        self.session([
+            task('10:05'), first, first, reply('10:06', 'm1', 20, inp=1000, out=200, cache_read=3000,
+                                               cache_write=400),
+            result(utc('10:07'), 't1', 'text'), no_usage,
+            task('10:13'), reply('10:13', 'in-the-other-unit', 10, tools=[('t8', 'Grep', {})]),
+            task('11:30'), reply('11:30', 'outside', 10, tools=[('t9', 'Glob', {})])])
+        self.agent('a1', 'anomaly:fix', [
+            task('10:45', f'Ticket: {ticket_path("01")}'),
+            reply('10:46', 'f1', model=SONNET, tools=[('t2', 'Edit', {})]), result(utc('10:47'), 't2', 'text')])
+        plain = by_path(self.written())
+        plain_line = self.trace()[1].splitlines()[0]
+        document = self.written(UNIT, '--calls')
+        steps = by_path(document)
+        self.assertEqual(self.trace(UNIT, '--calls')[1].splitlines()[0], plain_line)
+
+        build = (UNIT, 'ticket 01', 'build')
+        run = (UNIT, 'ticket 01', 'fix round 1', 'anomaly:fix #1')
+        times = {path: (span['startTimeUnixNano'], span['endTimeUnixNano'])
+                 for path, span in steps.items() if path not in plain}
+        self.assertEqual(times, {
+            (*build, OPUS): (nanos('10:05'), nanos('10:06', 20)),
+            (*build, 'Bash'): (nanos('10:06'), nanos('10:07')),
+            (*build, 'Read'): (nanos('10:08'), nanos('10:08')),
+            (*run, SONNET): (nanos('10:45'), nanos('10:46')),
+            (*run, 'Edit'): (nanos('10:46'), nanos('10:47'))})
+        self.assertEqual(len(spans_of(document)), len(plain) + len(times))
+        self.assertEqual({path: attributes(steps[path]) for path in plain},
+                         {path: attributes(span) for path, span in plain.items()})
+        self.assertNotEqual(spans_of(document)[0]['traceId'], plain[(UNIT,)]['traceId'])
+
+        call = attributes(steps[(*build, OPUS)])
+        self.assertAlmostEqual(call.pop('anomaly.cost_usd')['doubleValue'], 0.0106)
+        self.assertEqual(call, {
+            'gen_ai.operation.name': {'stringValue': 'chat'},
+            'gen_ai.request.model': {'stringValue': OPUS},
+            'gen_ai.usage.input_tokens': {'intValue': '4400'},
+            'gen_ai.usage.output_tokens': {'intValue': '200'},
+            'gen_ai.usage.cache_read.input_tokens': {'intValue': '3000'}})
+        self.assertEqual(attributes(steps[(*build, 'Bash')]), {
+            'gen_ai.operation.name': {'stringValue': 'execute_tool'}, 'gen_ai.tool.name': {'stringValue': 'Bash'}})
 
 
 if __name__ == '__main__':

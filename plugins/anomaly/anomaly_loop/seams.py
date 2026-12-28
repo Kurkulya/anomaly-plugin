@@ -91,8 +91,8 @@ def names_path(owner, path):
 # ---------- shared helpers ----------
 
 def ledger_owners(folder):
-    """[(seam name, owner paths)] of each line of the unit's seam ledger, read with the seams.py readers; none when
-    the unit has no ledger."""
+    """[(seam name, owner paths)] of each line of the unit's seam ledger, read with `read_ledger`, `line_fields` and
+    `owner_groups`; none when the unit has no ledger."""
     text = read_ledger(Path(folder) / SEAMS_FILE, missing_ok=True)
     found = []
     for body, _ in ticket.split_lines(text):

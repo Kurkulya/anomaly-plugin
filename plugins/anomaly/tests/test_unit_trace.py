@@ -601,6 +601,18 @@ class TraceTest(Base):
                 self.assertNotIn(key, attributes(steps[path]))
         self.assert_printed('1 ticket, 3 stages, 3 subagents · $0.24', missing=None)
 
+        # what a fix run started is in its round, at any depth; what an earlier run started stays with its stage
+        self.one_run('h1', 'of-build', '10:05', second=40, parentAgentId='a2')
+        self.one_run('h2', 'of-fix', '10:40', second=40, parentAgentId='a2')
+        self.one_run('h3', 'of-helper', '10:40', second=50, parentAgentId='h2')
+        self.one_run('h4', 'of-itself', '10:45', parentAgentId='h4')
+        steps = by_path(self.written())
+        self.assertEqual(sorted(path[2:] for path in steps if path[-1].startswith('of-')),
+                         [('build', 'of-build #1'), ('build', 'of-itself #1'), ('fix round 1', 'of-fix #1'),
+                          ('fix round 1', 'of-helper #1')])
+        self.assert_totals(steps[first], (40000, 4000, 0), 0.24)
+        self.assert_totals(steps[(*below, 'build')], (30000, 3000, 0), 0.18)
+
     def test_only_a_fix_agent_or_an_implementer_makes_a_fix_run(self):
         self.work_units(stage_row('build', '10:00', '11:00', '01'), stage_row('review', '10:10', '10:15', '01'))
         files.write_lines(self.home / 'profile.md',

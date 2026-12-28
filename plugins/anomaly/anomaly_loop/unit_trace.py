@@ -5,8 +5,9 @@ The steps are the unit, below it each ticket with a stage or an agent run to sho
 unit, for a line that names none) its stages, one for each line of `work-units.jsonl` that gives one
 (stage_step), and below a stage its agent runs; a run that no stage holds is directly below its ticket or the
 unit. A ticket, or an ad-hoc unit (no line names a ticket, and no review is of a plan), also has its fix rounds
-beside its stages (fix_rounds); a fix run is below its fix round only. Runs and model calls come from the transcripts, through the transcript importer of the host; a
-session with no readable transcript keeps its stages only, and the output says so."""
+beside its stages (fix_rounds); a fix run is below its fix round only. Runs and model calls come from the
+transcripts, through the transcript importer of the host; a session with no readable transcript keeps its stages
+only, and the output says so."""
 import hashlib
 import json
 import math
@@ -202,9 +203,9 @@ def main_calls(unit, stages, transcripts):
 
 def fix_rounds(reviews, fixes):
     """`(step, runs)` of each fix round after the review steps `reviews`, given in the order of start; `fixes` holds
-    the fix runs by the id() of their review step. A review with fix runs gives a round that lasts as long as they
-    do. A review with none that another review follows gives an estimated round: the gap between the two, of zero
-    length when the first ends after the next one starts."""
+    by the id() of a review step the fix runs after it and the runs of the agents they started. A review with such
+    runs gives a round that lasts as long as they do. A review with none that another review follows gives an
+    estimated round: the gap between the two, of zero length when the first ends after the next one starts."""
     rounds = []
     for review, following in zip(reviews, [*reviews[1:], None]):
         runs, name = fixes.get(id(review), []), f'fix round {len(rounds) + 1}'
@@ -219,10 +220,10 @@ def fix_rounds(reviews, fixes):
 
 def unit_steps(unit, rows, stages, transcripts, fix_agents):
     """`(steps, calls, agents)` of the trace of `unit`, from the work-unit lines `rows`, their stage_list `stages`,
-    the session_runs data `transcripts` and the agent types `fix_agents`, whose runs after a review are fix runs:
-    the steps, the unit first and each parent before its children (a child's `parent` is the place of its parent in
-    the list), the model calls counted in them and the number of agents with a run among them. `stages` must hold a
-    stage of `unit`."""
+    the session_runs data `transcripts` and the agent types `fix_agents`, whose runs after a review are fix runs (a
+    fix round also holds the runs of the agents that such a run started, at any depth): the steps, the unit first
+    and each parent before its children (a child's `parent` is the place of its parent in the list), the model calls
+    counted in them and the number of agents with a run among them. `stages` must hold a stage of `unit`."""
     tickets = {}   # ticket number, None for a line with no ticket -> its stage steps, then its fix-round steps
     for row, step in stages:
         if row.get('feature') == unit:
@@ -235,12 +236,17 @@ def unit_steps(unit, rows, stages, transcripts, fix_agents):
                for number, group in tickets.items() if number is not None or adhoc}
 
     in_step, in_ticket, fixes, numbers, agents = {}, {}, {}, Counter(), set()
+    round_of = {}   # (session, agent id) -> the review whose fix round holds the agent's latest run so far, or None
     for start, session, agent, run, stage, ticket in place_runs(unit, rows, stages, transcripts):
         numbers[ticket, agent['type']] += 1
         node = (run_step(agent, run, numbers[ticket, agent['type']]), run['calls'])
         earlier = [step for step in reviews.get(ticket, []) if step['start'] < to_nanos(start)]
-        if earlier and agent['type'] in fix_agents:
-            fixes.setdefault(id(earlier[-1]), []).append(node)
+        review = round_of.get((session, agent['parent']))
+        if not review and earlier and agent['type'] in fix_agents:
+            review = earlier[-1]
+        round_of[session, agent['id']] = review
+        if review:
+            fixes.setdefault(id(review), []).append(node)
         elif stage:
             in_step.setdefault(id(stage), []).append(node)
         else:

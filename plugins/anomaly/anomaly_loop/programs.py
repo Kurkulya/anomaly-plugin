@@ -1,4 +1,4 @@
-"""Run programs: a run under a wall-time limit and the kill of its process tree."""
+"""Run programs: a run under a wall-time limit, the kill of its process tree and a program's `--version` call."""
 import os
 import signal
 import subprocess
@@ -57,3 +57,10 @@ def run_limited(command, folder, timeout, env=None, text=None):
             stdout, stderr = process.communicate()
             timed_out = True
     return subprocess.CompletedProcess(command, process.returncode, stdout, stderr), timed_out
+
+
+def version_call(program, timeout):
+    """The completed process of `<program> --version`, run with an empty input under a wall-time limit of `timeout`
+    seconds. Every error is raised to the caller."""
+    return subprocess.run([program, '--version'], capture_output=True, text=True, encoding='utf-8', errors='replace',
+                          stdin=subprocess.DEVNULL, timeout=timeout)

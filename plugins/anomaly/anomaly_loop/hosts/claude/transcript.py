@@ -760,6 +760,80 @@ def session_stamp(main, subs):
     return stamp
 
 
+def message_text(entry):
+    """The text of a `user` entry that is a message to its agent: it has text and no tool result, and is no
+    compaction summary, no text that a tool call put into the transcript (`isMeta` with a `sourceToolUseID`, such
+    as a loaded skill) and no interrupt marker. '' for any other entry."""
+    if entry.get('type') != 'user' or entry.get('isCompactSummary'):
+        return ''
+    if entry.get('isMeta') and isinstance(entry.get('sourceToolUseID'), str):
+        return ''
+    blocks = content_blocks(entry.get('message'))
+    if any(b.get('type') == 'tool_result' for b in blocks):
+        return ''
+    text = '\n'.join(str(b.get('text', '')) for b in blocks if b.get('type') == 'text')
+    return text if text.strip() and not text.startswith(INTERRUPT_PREFIX) else ''
+
+
+def timed_calls(path, is_agent):
+    """`(first message, runs, loose calls)` of the transcript `path`, each call as session_runs gives it. An
+    agent's transcript has runs: one starts at a message when a model reply came since the start of the run
+    before it, ends at its last entry and holds the calls that start in it; entries before the first message
+    count for nothing. The main transcript has no runs and no first message, and all its calls are loose. An
+    entry with no readable time is skipped. A file that cannot be read raises OSError."""
+    first, runs, loose, previous, replied = '', [], [], None, False
+    calls, spans, holders = {}, {}, {}
+    for entry in iter_entries(path):
+        epoch = _parse_ts(entry.get('timestamp'))
+        if epoch is None:
+            continue
+        if is_agent:
+            text = message_text(entry)
+            if text and (replied or not runs):
+                first = first if runs else text
+                runs.append({'start': epoch, 'end': epoch, 'calls': []})
+                replied = False
+            if not runs:
+                continue
+            runs[-1]['end'] = max(runs[-1]['end'], epoch)
+        if entry.get('type') == 'assistant':
+            replied = True
+            message = entry.get('message') if isinstance(entry.get('message'), dict) else {}
+            found = {}   # read alone first, to learn the key of the call of this entry
+            read_call(entry, message, found)
+            for key in found:
+                read_call(entry, message, calls)
+                span = spans.setdefault(key, [epoch if previous is None else min(previous, epoch), epoch])
+                span[1] = max(span[1], epoch)
+                holders.setdefault(key, runs[-1]['calls'] if runs else loose)
+        previous = epoch
+    for key, call in calls.items():
+        dollars = call_dollars(call['model'], call['tokens'], call['split'])
+        holders[key].append({'start': spans[key][0], 'end': spans[key][1], 'model': call['model'],
+                             'tokens': call['tokens'],
+                             'dollars': None if dollars is None else sum(dollars.values())})
+    return first, runs, loose
+
+
+def session_runs(main, subs):
+    """The calls of one session as plain data, times in UTC epoch seconds: `calls`, those of the main
+    transcript `main`, and `agents`, one for each subagent transcript of `subs` with its `id`, `type`
+    (`unknown` when its meta file gives none), `reviewer`, `parent` (the id of the agent above it, else None),
+    `message` (its first one) and `runs` (`start`, `end`, `calls`). A call has `start`, `end`, `model`,
+    `tokens` (the bucket) and `dollars` (list price, None for a model with no price). A transcript that cannot
+    be read raises OSError."""
+    agents = []
+    for path in subs:
+        meta = load_json(meta_path(path), {})
+        meta = meta if isinstance(meta, dict) else {}
+        kind, parent = meta.get('agentType'), meta.get('parentAgentId')
+        kind = kind if isinstance(kind, str) and kind else 'unknown'
+        message, runs, _ = timed_calls(path, True)
+        agents.append({'id': path.stem.removeprefix('agent-'), 'type': kind, 'reviewer': kind in REVIEWER_AGENTS,
+                       'parent': parent if isinstance(parent, str) else None, 'message': message, 'runs': runs})
+    return {'calls': timed_calls(main, False)[2], 'agents': agents}
+
+
 @dataclass(frozen=True)
 class ClaudeTranscriptImporter:
     """Plug 3: Claude Code JSONL transcript importer."""
@@ -782,3 +856,7 @@ class ClaudeTranscriptImporter:
                          stamps: dict[str, list[int]] | None = None) -> tuple[list[dict[str, Any]], int]:
         """Return `(rows, skipped)`: every report of each core reviewer transcript under `root` whose stamp is not in `stamps`."""
         return reviewer_reports(root, stamps)
+
+    def session_runs(self, main: Path, subs: Sequence[Path]) -> dict[str, Any]:
+        """Return the calls and agent runs of one Claude transcript session (see `session_runs`)."""
+        return session_runs(main, subs)

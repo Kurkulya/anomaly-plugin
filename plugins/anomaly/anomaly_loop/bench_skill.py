@@ -536,15 +536,6 @@ def report_lines(cases, results, compare):
     return lines
 
 
-def plugin_version(plugin):
-    """The `version` text of the manifest of the plugin folder `plugin`, or None when there is none to read."""
-    try:
-        version = json.loads((plugin / scans.MANIFEST).read_text(encoding='utf-8')).get('version')
-    except (OSError, ValueError, AttributeError, RecursionError):
-        return None
-    return version if isinstance(version, str) and version.strip() else None
-
-
 def write_results(path, about, results):
     """Write the result file of one call to `path`; `about` holds what the file says of the with-arm's plugin
     folder: `plugin` (its version), `sha` and `dirty` (see plugin_state)."""
@@ -607,7 +598,7 @@ def run_command(args, environ):
     data = paths.resolve_data(args.data, environ, resolution.home)
     path = data / RESULT_FOLDER / f'{args.now:%Y%m%d-%H%M%S}-{uuid.uuid4().hex}.json'
     sha, dirty = plugin_state(plugin)   # before any run: a git failure costs nothing
-    about = {'plugin': plugin_version(plugin), 'sha': sha, 'dirty': dirty}
+    about = {'plugin': scans.plugin_version(plugin), 'sha': sha, 'dirty': dirty}
     history_path = Path(resolution.home) / BENCH_SKILL_RUNS_FILE
     history = files.load_lines(history_path)   # before any run: an unreadable history costs nothing
     shared = {'call': args.now.isoformat(timespec='seconds'), 'host': resolution.host_name, 'model': args.model,

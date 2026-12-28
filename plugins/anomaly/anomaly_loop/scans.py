@@ -1,6 +1,6 @@
 """Scans of the environment that tests and runtime checks share: host-delegated settings scanning,
 the profile's environment markers, the same markers from the repo override files and their match rule,
-and the plugin's name from its manifest."""
+and the plugin's name and version from its manifest."""
 import json
 import re
 from pathlib import Path
@@ -99,6 +99,15 @@ def plugin_name(plugin_root, plugin_folder):
     except (OSError, ValueError, AttributeError):
         name = None
     return name if isinstance(name, str) and name else Path(plugin_folder).name
+
+
+def plugin_version(plugin):
+    """The `version` text of the manifest of the plugin folder `plugin`, or None when there is none to read."""
+    try:
+        version = json.loads((plugin / MANIFEST).read_text(encoding='utf-8')).get('version')
+    except (OSError, ValueError, AttributeError, RecursionError):
+        return None
+    return version if isinstance(version, str) and version.strip() else None
 
 
 def names_this_plugin(context, qualifier, plugin):

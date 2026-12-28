@@ -111,15 +111,18 @@ def domains_by_module(domains):
 
 
 def placement_finding(path, found):
-    """The message for a module that the map gives the domains `found`, none or more than one."""
+    """The message for a module that the map does not list exactly once; `found` has the domain of each listing."""
     if not found:
         return f'{path} has no domain; add it to DOMAINS in test_module_map.py'
-    return f'{path} is in two domains, {found[0]} and {found[1]}; keep one in DOMAINS'
+    distinct = list(dict.fromkeys(found))
+    if len(distinct) == 1:
+        return f'{path} is twice in {distinct[0]}; keep one in DOMAINS'
+    return f'{path} is in two domains, {distinct[0]} and {distinct[1]}; keep one in DOMAINS'
 
 
 def forbidden_imports(node, path, modules, domain_of):
     """(imported module, its domain) for each import of `node` that the domain of the file `path` may not have.
-    `domain_of` holds the modules that have one domain; an import of another module is not judged."""
+    `domain_of` holds the modules that the map lists once; an import of another module is not judged."""
     source = domain_of[module_name(path)]
     for imported in sorted(imported_modules(node, path, modules)):
         target = domain_of.get(imported)
@@ -142,14 +145,16 @@ def check_imports(texts, domains, known):
             findings.append(f'{path} does not parse: {error}')
             unparsed.add(name)
             continue
-        if name and name not in domain_of:   # the package's own `__init__.py` has no name and needs no domain
+        if path == '__init__.py':   # the package's own file has no domain, so it may hold nothing
+            if text:
+                findings.append('__init__.py must stay empty; put the code in a module with a domain')
+            continue
+        if name not in domain_of:
             findings.append(placement_finding(path, placed.get(name, [])))
             continue
         for node in ast.walk(tree):
             if path not in LOADS_BY_NAME and uses_a_loader(node):
                 findings.append(f'{path}:{node.lineno} loads a module by name; only cli, digest, mr and profile_set may')
-            if not name:
-                continue
             for imported, target in forbidden_imports(node, path, modules, domain_of):
                 wrong_imports.add(f'{name} -> {imported}')
                 if f'{name} -> {imported}' not in known:
@@ -179,6 +184,14 @@ def gone(path):
 
 def two_domains(path, first, second):
     return f'{path} is in two domains, {first} and {second}; keep one in DOMAINS'
+
+
+def twice(path, domain):
+    return f'{path} is twice in {domain}; keep one in DOMAINS'
+
+
+def init_not_empty():
+    return '__init__.py must stay empty; put the code in a module with a domain'
 
 
 def fixed(known_import):
@@ -323,6 +336,17 @@ class MapTest(unittest.TestCase):
         domains = {'pipeline': ['ticket'], 'loop': ['ticket']}
         self.assertEqual(check_imports({'ticket.py': ''}, domains, []),
                          [two_domains('ticket.py', 'pipeline', 'loop')])
+
+    def test_a_module_listed_twice_in_one_domain_gets_only_that_message(self):
+        texts = {'ticket.py': 'from . import bench\n', 'bench.py': ''}
+        domains = {'loop': ['ticket', 'ticket'], 'bench': ['bench']}
+        self.assertEqual(check_imports(texts, domains, []), [twice('ticket.py', 'loop')])
+
+    def test_a_package_init_that_is_not_empty_gets_only_that_message(self):
+        for source in ('from . import metrics\n__import__(name)\n', '# the package\n'):
+            with self.subTest(source=source):
+                texts = {'__init__.py': source, 'metrics.py': ''}
+                self.assertEqual(check_imports(texts, {'loop': ['metrics']}, []), [init_not_empty()])
 
     def test_a_module_with_no_domain_or_two_gets_only_that_message(self):
         texts = {'paths.py': 'from . import ticket\n',

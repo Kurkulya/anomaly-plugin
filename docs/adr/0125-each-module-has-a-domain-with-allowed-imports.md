@@ -27,7 +27,7 @@ ADR-0055 keeps `anomaly_loop/` one flat folder, so a folder cannot show which mo
 - A module goes where its job is, not where its folder is.
 - An import inside a function counts like one at the top of the file.
 - Four modules may load others by name: `cli`, `digest`, `mr` and `profile_set`. The test does not check the names they load.
-- `anomaly_loop/__init__.py` is empty and has no domain.
+- `anomaly_loop/__init__.py` must stay empty and has no domain.
 - The module list and the known list live only in [test_module_map.py](../../plugins/anomaly/tests/test_module_map.py).
 
 ## Why

@@ -37,6 +37,7 @@ from ...constants import (ACTIVE_GAP_SECONDS, LATE_RESUME_SECONDS, LONG_PROMPT_F
                           LONG_PROMPT_PRICES, LONG_PROMPT_TOKENS, MODEL_FACTORS, PRICE_PARTS, PRICES,
                           REPLY_WAIT_SECONDS, SKILL_AGENTS)
 from ...privacy import BEARER, CREDENTIAL, EMAIL, SECRET_KEYWORD, URL_QUERY
+from ...records import parse_ts
 
 # Relative price ratios per token kind (input = 1); only the ratios matter here.
 # TODO(VK, revisit 2027-02-28): re-check the weights against current list prices — see ADR-0002
@@ -74,11 +75,6 @@ def iter_entries(path):
                 continue
             if isinstance(entry, dict):
                 yield entry
-
-
-def _parse_ts(value):
-    from ...metrics import parse_ts
-    return parse_ts(value)
 
 
 def subagent_files(main):
@@ -259,7 +255,7 @@ class Accumulator:
             self.reply_seconds += min(end - start, REPLY_WAIT_SECONDS)
 
     def add_ts(self, value):
-        epoch = _parse_ts(value)
+        epoch = parse_ts(value)
         if epoch is None:
             return
         self.epochs.append(epoch)
@@ -426,7 +422,7 @@ def read_approvals(acc, entry, results, tool_names):
 
 def read_waits(acc, entry, results, interrupted, typed, tool_names):
     """The waits of one `user` entry of the main file: an answered dialog's own, or a typed reply's to the stop."""
-    epoch = _parse_ts(entry.get('timestamp'))
+    epoch = parse_ts(entry.get('timestamp'))
     for block in results:
         call_id = result_id(block)
         if call_id is not None and tool_names.get(call_id) == 'AskUserQuestion' and dialog_answered(entry):
@@ -504,7 +500,7 @@ def scan_file(acc, path, is_main, session_id, prompts, prompt_excerpts=None):
                 acc.add_context(entry)
             else:
                 agent = agent or entry.get('attributionAgent')
-                epoch = _parse_ts(entry.get('timestamp'))
+                epoch = parse_ts(entry.get('timestamp'))
                 if epoch is not None:
                     timed = True
                     if (previous is not None and entry.get('type') == 'user' and epoch - previous > LATE_RESUME_SECONDS
@@ -519,7 +515,7 @@ def scan_file(acc, path, is_main, session_id, prompts, prompt_excerpts=None):
                 acc.skipped_entries += read_call(entry, message, calls)
                 read_tool_uses(acc, message, is_main, tool_names)
                 if is_main:
-                    acc.stop = _parse_ts(entry.get('timestamp'))
+                    acc.stop = parse_ts(entry.get('timestamp'))
                     for block in content_blocks(message):
                         if block.get('type') == 'tool_use' and call_id_of(block) is not None:
                             acc.called.setdefault(call_id_of(block), acc.stop)
@@ -788,7 +784,7 @@ def timed_calls(path, is_agent):
     first, runs, loose, previous, replied = '', [], {'calls': [], 'tools': []}, None, False
     calls, spans, holders, tools = {}, {}, {}, {}
     for entry in iter_entries(path):
-        epoch = _parse_ts(entry.get('timestamp'))
+        epoch = parse_ts(entry.get('timestamp'))
         if epoch is None:
             continue
         if is_agent:

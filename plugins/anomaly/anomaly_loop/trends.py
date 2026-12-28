@@ -24,7 +24,7 @@ from .constants import (BASELINE_DAYS, DIGEST_TOP_SKILLS, EXPERIMENT_CHECK_SESSI
                         EXPERIMENT_RESULTS, GUARD_LEVEL, LOOP_SKILLS, PLAN_SKILLS, RESEARCH_SKILLS,
                         REVERTED_FIX_CHARS, SESSION_KINDS, TREND_WINDOW_DAYS, VERDICT_LEVEL, VERDICT_MIN_CHANGE,
                         VERDICT_MIN_SAMPLES, VERDICT_MIN_UNITS)
-from .records import archived_reverts, fix_date, is_date, is_due, number, one_per_batch
+from .records import archived_reverts, fix_date, is_date, is_due, number, one_per_batch, parse_ts
 
 SIZE_UNITS = ((1_000_000, 'M', 1), (1_000, 'k', 0))   # (from, suffix, decimals)
 DUE_BY_DATE = 'check date reached'                     # experiment_due reasons
@@ -108,7 +108,7 @@ def context_session_kind(context, row):
 
 def session_day(row, tz, key='first_ts'):
     """The day a session started (with `key` 'last_ts': ended), in the clock `tz`; None without a usable time."""
-    epoch = metrics.parse_ts(row.get(key))
+    epoch = parse_ts(row.get(key))
     return None if epoch is None else datetime.fromtimestamp(epoch, tz).date()
 
 

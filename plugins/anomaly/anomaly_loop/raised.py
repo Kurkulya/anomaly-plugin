@@ -204,7 +204,7 @@ def clock(value, fmt=None):
             return datetime.strptime(value, fmt)
     except (TypeError, ValueError):
         return None
-    epoch = metrics.parse_ts(value)
+    epoch = records.parse_ts(value)
     return None if epoch is None else datetime.fromtimestamp(epoch)
 
 

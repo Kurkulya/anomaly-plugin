@@ -37,7 +37,7 @@ import dataclasses
 import math
 import re
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from . import frontmatter, paths, privacy
@@ -681,3 +681,16 @@ def load_session_kinds(home):
         if row.get('session_id') and row.get('kind') in SESSION_KINDS:
             kinds[row['session_id']] = row
     return kinds
+
+
+def parse_ts(value):
+    """Parse an ISO timestamp string into UTC epoch seconds, or None when invalid."""
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.timestamp()

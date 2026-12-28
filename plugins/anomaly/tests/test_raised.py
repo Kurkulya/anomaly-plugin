@@ -11,7 +11,7 @@ from unittest import mock
 
 from anomaly_loop import constants, files, raised
 from anomaly_loop.constants import TICKET_TIME_FORMAT
-from anomaly_loop.metrics import parse_ts
+from anomaly_loop.records import parse_ts
 from tests.fixtures import SID, assert_cli_error, metrics_row, run_cli, ts, user, write_metrics_rows, write_text
 from tests.test_metrics import Base
 from tests.test_raised_reports import handback

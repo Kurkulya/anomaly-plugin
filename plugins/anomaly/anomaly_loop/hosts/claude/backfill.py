@@ -353,7 +353,7 @@ def saved_tally(payloads):
 
 def local_times(stamp):
     """(`date`, `ended`) of a transcript timestamp, in local time; None when it does not parse."""
-    epoch = metrics.parse_ts(stamp)
+    epoch = records.parse_ts(stamp)
     if epoch is None:
         return None
     when = datetime.fromtimestamp(epoch).astimezone()
@@ -405,7 +405,7 @@ def denied_events(path, since=None):
     or false), in file order, each id once; `denied` tells the first. `writes` maps each path of a Write so far to
     its last `content`; use it before the next step.
     A call whose entry is older than `since` (an ISO time text, D-1) is left out; a call whose time does not parse is kept."""
-    since_epoch = metrics.parse_ts(since)
+    since_epoch = records.parse_ts(since)
     pending, writes, seen = {}, {}, set()
     try:
         for entry in metrics.iter_entries(path):
@@ -429,7 +429,7 @@ def denied_events(path, since=None):
                     if not (old or denied.SAVED_LATER in text and saved_lines(text)):
                         continue
                     seen.add(call_id)
-                    called = metrics.parse_ts(pending[call_id][1].get('timestamp'))
+                    called = records.parse_ts(pending[call_id][1].get('timestamp'))
                     if since_epoch is not None and called is not None and called < since_epoch:
                         continue
                     yield call_id, *pending[call_id], writes, text, old

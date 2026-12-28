@@ -624,6 +624,12 @@ class TraceTest(Base):
         self.assert_totals(steps[first], (60000, 6000, 0), 0.36)
         self.assert_totals(steps[(UNIT,)], (100000, 10000, 0), 0.6)
 
+        # a helper is numbered under the ticket of its round, also when its message names another ticket
+        self.one_run('h6', 'pair', '10:47', parentAgentId='f1')
+        self.one_run('h7', 'pair', '10:48', f'Ticket: {ticket_path("02")}', parentAgentId='f1')
+        found = sorted(path[2:] for path in by_path(self.written()) if path[-1].startswith('pair'))
+        self.assertEqual(found, [('fix round 1', 'pair #1'), ('fix round 1', 'pair #2')])
+
     def test_only_a_fix_agent_or_an_implementer_makes_a_fix_run(self):
         self.work_units(stage_row('build', '10:00', '11:00', '01'), stage_row('review', '10:10', '10:15', '01'))
         files.write_lines(self.home / 'profile.md',

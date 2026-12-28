@@ -235,6 +235,7 @@ def unit_steps(unit, rows, stages, transcripts, fix_agents):
     reviews = {number: sorted((step for step in group if step['name'] == WORKLOG_REVIEW_STAGE),
                               key=lambda step: step['start'])
                for number, group in tickets.items() if number is not None or adhoc}
+    ticket_of = {id(step): number for number, found in reviews.items() for step in found}
 
     in_step, in_ticket, fixes, numbers, agents = {}, {}, {}, Counter(), set()
     round_of = {}   # (session, agent id) -> the review whose fix round holds the agent's latest run so far, or None
@@ -246,6 +247,8 @@ def unit_steps(unit, rows, stages, transcripts, fix_agents):
         round_of[session, agent['id']] = review
         if not (review or has_place):
             continue
+        if review:
+            ticket = ticket_of[id(review)]   # a helper counts where it is shown, not where its message puts it
         numbers[ticket, agent['type']] += 1
         node = (run_step(agent, run, numbers[ticket, agent['type']]), run['calls'])
         if review:

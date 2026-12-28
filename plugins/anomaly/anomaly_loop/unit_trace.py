@@ -4,8 +4,9 @@ trace file, `traces/<unit>.json` in the data folder, and print its counts, list-
 The steps are the unit, below it each ticket with a stage or an agent run to show, below each ticket (or the
 unit, for a line that names none) its stages, one for each line of `work-units.jsonl` that gives one
 (stage_step), and below a stage its agent runs; a run that no stage holds is directly below its ticket or the
-unit. Runs and model calls come from the transcripts, through the transcript importer of the host; a session
-with no readable transcript keeps its stages only, and the output says so."""
+unit. A ticket, or an ad-hoc unit, also has its fix rounds beside its stages (fix_rounds); a fix run is below its
+fix round only. Runs and model calls come from the transcripts, through the transcript importer of the host; a
+session with no readable transcript keeps its stages only, and the output says so."""
 import hashlib
 import json
 import math
@@ -14,7 +15,7 @@ import re
 from collections import Counter
 from datetime import datetime
 
-from . import hosts, paths, privacy, profile, records
+from . import hosts, paths, privacy, profile, records, scans, worklog
 from .constants import TICKET_TIME_FORMAT, WORKLOG_REVIEW_STAGE
 from .files import RecordError, dump
 from .flags import plural
@@ -25,6 +26,8 @@ FOLDER = 'traces'
 SERVICE = 'anomaly'
 SPAN_KIND_INTERNAL = 1
 SECOND = 10**9   # in nanoseconds
+# the agent types whose run after a review is a fix run; the profile key `implementers` adds more
+FIX_AGENTS = ('anomaly:fix', 'anomaly:implement')
 TICKET_FILE_PATH = re.compile(rf'(?<![\w-])\.anomaly[\\/](?P<unit>{UNIT_NAME.pattern})[\\/]tickets[\\/]'
                               rf'(?P<ticket>{NUMBER})-')
 # a `Ticket:` line whose path RUNNER_TICKET does not take: a relative one, or one with a space
@@ -196,24 +199,54 @@ def main_calls(unit, stages, transcripts):
     return calls
 
 
-def unit_steps(unit, rows, stages, transcripts):
-    """`(steps, calls, agents)` of the trace of `unit`, from the work-unit lines `rows`, their stage_list `stages` and
-    the session_runs data `transcripts`: the steps, the unit first and each parent before its children (a child's
-    `parent` is the place of its parent in the list), the model calls counted in them and the number of agents with
-    a run among them. `stages` must hold a stage of `unit`."""
-    in_stage, in_ticket, numbers, agents = {}, {}, Counter(), set()
-    for _, session, agent, run, stage, ticket in place_runs(unit, rows, stages, transcripts):
-        numbers[ticket, agent['type']] += 1
-        node = (run_step(agent, run, numbers[ticket, agent['type']]), run['calls'])
-        if stage:
-            in_stage.setdefault(id(stage), []).append(node)
-        else:
-            in_ticket.setdefault(ticket, []).append(node)
-        agents.add((session, agent['id']))
-    tickets = {}   # ticket number, None for a line with no ticket -> its stage steps
+def fix_rounds(reviews, fixes):
+    """`(step, runs)` of each fix round after the review steps `reviews`, given in the order of start; `fixes` holds
+    the fix runs by the id() of their review step. A review with fix runs gives a round that lasts as long as they
+    do. A review with none that another review follows gives an estimated round: the gap between the two, of zero
+    length when the first ends after the next one starts."""
+    rounds = []
+    for review, following in zip(reviews, [*reviews[1:], None]):
+        runs, name = fixes.get(id(review), []), f'fix round {len(rounds) + 1}'
+        if runs:
+            rounds.append((group_step(name, {}, [step for step, _ in runs]), runs))
+        elif following:
+            gap = {'name': name, 'start': min(review['end'], following['start']), 'end': following['start'],
+                   'attributes': {'anomaly.estimated': True}}
+            rounds.append((gap, []))
+    return rounds
+
+
+def unit_steps(unit, rows, stages, transcripts, implementers):
+    """`(steps, calls, agents)` of the trace of `unit`, from the work-unit lines `rows`, their stage_list `stages`,
+    the session_runs data `transcripts` and the agent types `implementers`, whose runs after a review are fix runs:
+    the steps, the unit first and each parent before its children (a child's `parent` is the place of its parent in
+    the list), the model calls counted in them and the number of agents with a run among them. `stages` must hold a
+    stage of `unit`."""
+    tickets = {}   # ticket number, None for a line with no ticket -> its stage steps, then its fix-round steps
     for row, step in stages:
         if row.get('feature') == unit:
             tickets.setdefault(row.get('ticket'), []).append(step)
+    adhoc = worklog.is_adhoc([row for row in rows if row.get('feature') == unit])
+    reviews = {number: sorted((step for step in group if step['name'] == WORKLOG_REVIEW_STAGE),
+                              key=lambda step: step['start'])
+               for number, group in tickets.items() if number is not None or adhoc}
+
+    in_step, in_ticket, fixes, numbers, agents = {}, {}, {}, Counter(), set()
+    for start, session, agent, run, stage, ticket in place_runs(unit, rows, stages, transcripts):
+        numbers[ticket, agent['type']] += 1
+        node = (run_step(agent, run, numbers[ticket, agent['type']]), run['calls'])
+        earlier = [step for step in reviews.get(ticket, []) if step['start'] < to_nanos(start)]
+        if earlier and agent['type'] in implementers:
+            fixes.setdefault(id(earlier[-1]), []).append(node)
+        elif stage:
+            in_step.setdefault(id(stage), []).append(node)
+        else:
+            in_ticket.setdefault(ticket, []).append(node)
+        agents.add((session, agent['id']))
+    for number, found in reviews.items():
+        for step, runs in fix_rounds(found, fixes):
+            tickets[number].append(step)
+            in_step[id(step)] = runs
     for number in sorted(number for number in in_ticket if number is not None):
         tickets.setdefault(number, [])
 
@@ -223,16 +256,16 @@ def unit_steps(unit, rows, stages, transcripts):
         if number is not None:
             parent = len(steps)
             steps.append(None)   # filled when all that is below the ticket is known
-        for stage in group:
-            place, own = len(steps), list(main.get(id(stage), []))
+        for holder in group:
+            place, own = len(steps), list(main.get(id(holder), []))
             steps.append(None)
-            for step, run_calls in in_stage.get(id(stage), []):
+            for step, run_calls in in_step.get(id(holder), []):
                 steps.append({**step, 'parent': place})
                 below.append(step)
                 own += run_calls
-            steps[place] = {**stage, 'attributes': {**stage['attributes'], **amounts(own, TOTAL_TOKENS)},
+            steps[place] = {**holder, 'attributes': {**holder['attributes'], **amounts(own, TOTAL_TOKENS)},
                             'parent': parent}
-            below.append(stage)
+            below.append(holder)
             calls += own
         if number is not None:
             for step, run_calls in in_ticket.get(number, []):
@@ -292,10 +325,12 @@ def run_trace(args, environ):
     sessions = {dump(row.get('session')): row.get('session') for row, _ in stages if row.get('feature') == args.unit}
     if not sessions:
         raise RecordError(f'{LABEL}: no recorded stages for {args.unit}')
-    host = paths.resolve_host(args.host, environ, profile.default_host(profile.load_profile(home)))
+    settings = profile.load_profile(home)
+    host = paths.resolve_host(args.host, environ, profile.default_host(settings))
     transcripts = read_sessions(hosts.get_host(host).transcript, paths.resolve_projects(None, environ),
                                 sessions.values())
-    steps, calls, agents = unit_steps(args.unit, rows, stages, transcripts)
+    implementers = {*FIX_AGENTS, *scans.stack_values(settings.values.get('implementers', ''))}
+    steps, calls, agents = unit_steps(args.unit, rows, stages, transcripts, implementers)
     path = paths.resolve_data(args.data, environ, home) / FOLDER / f'{args.unit}.json'
     write_trace(path, trace_document(steps))
     tickets = sum('anomaly.ticket' in step['attributes'] for step in steps)
@@ -308,6 +343,9 @@ def run_trace(args, environ):
         summary += f' · {partial}${math.fsum(prices):,.2f}'
     print(summary)
     print(f'file: {path}')
+    estimated = sum('anomaly.estimated' in step['attributes'] for step in steps)
+    if estimated:
+        print(f'estimated: {plural(estimated, "fix round")}')
     if missing:
         print(f'missing: transcripts of {missing} of {plural(len(sessions), "session")}; their stages have no '
               'subagents')

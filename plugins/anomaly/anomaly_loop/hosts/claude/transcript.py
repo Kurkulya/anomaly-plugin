@@ -776,13 +776,14 @@ def message_text(entry):
 
 
 def timed_calls(path, is_agent):
-    """`(first message, runs, loose calls)` of the transcript `path`, each call as session_runs gives it. An
-    agent's transcript has runs: one starts at a message when a model reply came since the start of the run
-    before it, ends at its last entry and holds the calls that start in it; entries before the first message
-    count for nothing. The main transcript has no runs and no first message, and all its calls are loose. An
-    entry with no readable time is skipped. A file that cannot be read raises OSError."""
-    first, runs, loose, previous, replied = '', [], [], None, False
-    calls, spans, holders = {}, {}, {}
+    """`(first message, runs, loose)` of the transcript `path`, each model and tool call as session_runs gives it.
+    An agent's transcript has runs: one starts at a message when a model reply came since the start of the run
+    before it, ends at its last entry and holds the model and tool calls that start in it; entries before the first
+    message count for nothing. The main transcript has no runs and no first message, and all its model and tool
+    calls are in `loose` (`calls`, `tools`). An entry with no readable time is skipped. A file that cannot be read
+    raises OSError."""
+    first, runs, loose, previous, replied = '', [], {'calls': [], 'tools': []}, None, False
+    calls, spans, holders, tools = {}, {}, {}, {}
     for entry in iter_entries(path):
         epoch = _parse_ts(entry.get('timestamp'))
         if epoch is None:
@@ -791,7 +792,7 @@ def timed_calls(path, is_agent):
             text = message_text(entry)
             if text and (replied or not runs):
                 first = first if runs else text
-                runs.append({'start': epoch, 'end': epoch, 'calls': []})
+                runs.append({'start': epoch, 'end': epoch, 'calls': [], 'tools': []})
                 replied = False
             if not runs:
                 continue
@@ -805,7 +806,24 @@ def timed_calls(path, is_agent):
                 read_call(entry, message, calls)
                 span = spans.setdefault(key, [epoch if previous is None else min(previous, epoch), epoch])
                 span[1] = max(span[1], epoch)
-                holders.setdefault(key, runs[-1]['calls'] if runs else loose)
+                holders.setdefault(key, (runs[-1] if runs else loose)['calls'])
+            for block in content_blocks(message):
+                if block.get('type') != 'tool_use':
+                    continue
+                call_id = call_id_of(block)
+                if call_id is None:
+                    call_id = object()   # its own call: no other block and no result can match it
+                if call_id in tools:
+                    continue
+                name = block.get('name')
+                tools[call_id] = {'start': epoch, 'end': epoch,
+                                  'name': name if isinstance(name, str) and name else 'unknown'}
+                (runs[-1] if runs else loose)['tools'].append(tools[call_id])
+        elif entry.get('type') == 'user':
+            for block in content_blocks(entry.get('message')):
+                call = tools.get(result_id(block)) if block.get('type') == 'tool_result' else None
+                if call:
+                    call['end'] = max(call['end'], epoch)
         previous = epoch
     for key, call in calls.items():
         dollars = call_dollars(call['model'], call['tokens'], call['split'])
@@ -816,12 +834,13 @@ def timed_calls(path, is_agent):
 
 
 def session_runs(main, subs):
-    """The calls of one session as plain data, times in UTC epoch seconds: `calls`, those of the main
-    transcript `main`, and `agents`, one for each subagent transcript of `subs` with its `id`, `type`
-    (`unknown` when its meta file gives none), `reviewer`, `parent` (the id of the agent above it, else None),
-    `message` (its first one) and `runs` (`start`, `end`, `calls`). A call has `start`, `end`, `model`,
-    `tokens` (the bucket) and `dollars` (list price, None for a model with no price). A transcript that cannot
-    be read raises OSError."""
+    """The model and tool calls of one session as plain data, times in UTC epoch seconds: `calls` (model) and
+    `tools`, those of the main transcript `main`, and `agents`, one for each subagent transcript of `subs` with its
+    `id`, `type` (`unknown` when its meta file gives none), `reviewer`, `parent` (the id of the agent above it, else
+    None), `message` (its first one) and `runs` (`start`, `end`, `calls`, `tools`). A model call has `start`, `end`,
+    `model`, `tokens` (the bucket) and `dollars` (list price, None for a model with no price). A tool call has
+    `start`, `end` (that of its result; its start when it has none) and `name`. A transcript that cannot be read
+    raises OSError."""
     agents = []
     for path in subs:
         meta = load_json(meta_path(path), {})
@@ -831,7 +850,7 @@ def session_runs(main, subs):
         message, runs, _ = timed_calls(path, True)
         agents.append({'id': path.stem.removeprefix('agent-'), 'type': kind, 'reviewer': kind in REVIEWER_AGENTS,
                        'parent': parent if isinstance(parent, str) else None, 'message': message, 'runs': runs})
-    return {'calls': timed_calls(main, False)[2], 'agents': agents}
+    return {**timed_calls(main, False)[2], 'agents': agents}
 
 
 @dataclass(frozen=True)
@@ -858,5 +877,5 @@ class ClaudeTranscriptImporter:
         return reviewer_reports(root, stamps)
 
     def session_runs(self, main: Path, subs: Sequence[Path]) -> dict[str, Any]:
-        """Return the calls and agent runs of one Claude transcript session (see `session_runs`)."""
+        """Return the model and tool calls and agent runs of one Claude transcript session (see `session_runs`)."""
         return session_runs(main, subs)

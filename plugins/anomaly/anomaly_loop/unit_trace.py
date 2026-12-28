@@ -5,9 +5,10 @@ The steps are the unit, below it each ticket with a stage or an agent run to sho
 unit, for a line that names none) its stages, one for each line of `work-units.jsonl` that gives one
 (stage_step), and below a stage its agent runs; a run that no stage holds is directly below its ticket or the
 unit. A ticket, or an ad-hoc unit (no line names a ticket, and no review is of a plan), also has its fix rounds
-beside its stages (fix_rounds); a fix run is below its fix round only. Runs and model calls come from the
-transcripts, through the transcript importer of the host; a session with no readable transcript keeps its stages
-only, and the output says so."""
+beside its stages (fix_rounds); a fix run is below its fix round only. With `--calls`, each model call and tool
+call is a step below its agent run, or below its stage for the main window. Runs, model calls and tool calls come
+from the transcripts, through the transcript importer of the host; a session with no readable transcript keeps its
+stages only, and the output says so."""
 import hashlib
 import json
 import math
@@ -43,6 +44,7 @@ def register(commands, common):
     command = commands.add_parser('trace', parents=[common],
                                   help='write the recorded stages of a work unit as one OTLP JSON trace file')
     command.add_argument('unit', help='the name of the work unit')
+    command.add_argument('--calls', action='store_true', help='add each model call and each tool call as a step')
     command.set_defaults(handler=run_trace)
 
 
@@ -160,6 +162,19 @@ def run_step(agent, run, number):
             'attributes': attributes}
 
 
+def call_steps(parent, calls, tools):
+    """The steps of the model calls `calls` and the tool calls `tools` below the step at the place `parent`, in the
+    order of start, a model call first at an equal start."""
+    steps = [{'name': call['model'], 'start': to_nanos(call['start']), 'end': to_nanos(call['end']),
+              'attributes': {'gen_ai.operation.name': 'chat', 'gen_ai.request.model': call['model'],
+                             **amounts([call], RUN_TOKENS)},
+              'parent': parent} for call in calls]
+    steps += [{'name': tool['name'], 'start': to_nanos(tool['start']), 'end': to_nanos(tool['end']),
+               'attributes': {'gen_ai.operation.name': 'execute_tool', 'gen_ai.tool.name': tool['name']},
+               'parent': parent} for tool in tools]
+    return sorted(steps, key=lambda step: step['start'])
+
+
 def place_runs(unit, rows, stages, transcripts):
     """Where the agent runs of `transcripts` (session_runs data by session id) belong in `unit`: `(start, session id,
     agent, run, stage step or None, ticket number or None, has a place)` of each run that does not name another unit,
@@ -189,13 +204,14 @@ def place_runs(unit, rows, stages, transcripts):
     return sorted(placed, key=lambda item: (item[0], item[1], item[2]['id']))
 
 
-def main_calls(unit, stages, transcripts):
-    """The main-window calls of `transcripts` that count for a stage of `unit`, by the id() of its step: each goes
-    to the shortest stage of any unit that its session has a line of."""
+def main_calls(unit, stages, transcripts, kind):
+    """The main-window calls of `kind` (`calls` for model calls, `tools` for tool calls) of `transcripts` that count
+    for a stage of `unit`, by the id() of its step: each goes to the shortest stage of any unit that its session has
+    a line of."""
     calls = {}
     for session, data in sorted(transcripts.items()):
         of_session = [pair for pair in stages if pair[0].get('session') == session]
-        for call in data['calls']:
+        for call in data[kind]:
             found = shortest_stage(of_session, to_nanos(call['start']))
             if found and found[0].get('feature') == unit:
                 calls.setdefault(id(found[1]), []).append(call)
@@ -219,12 +235,13 @@ def fix_rounds(reviews, fixes):
     return rounds
 
 
-def unit_steps(unit, rows, stages, transcripts, fix_agents):
+def unit_steps(unit, rows, stages, transcripts, fix_agents, with_calls):
     """`(steps, calls, agents)` of the trace of `unit`, from the work-unit lines `rows`, their stage_list `stages`,
     the session_runs data `transcripts` and the agent types `fix_agents`, whose runs after a review are fix runs (a
     fix round also holds the runs of the agents that such a run started, at any depth): the steps, the unit first
     and each parent before its children (a child's `parent` is the place of its parent in the list), the model calls
-    counted in them and the number of agents with a run among them. `stages` must hold a stage of `unit`."""
+    counted in them and the number of agents with a run among them. With `with_calls`, the steps also hold the
+    call_steps of each run and of each stage's main-window calls. `stages` must hold a stage of `unit`."""
     tickets = {}   # ticket number, None for a line with no ticket -> its stage steps, then its fix-round steps
     for row, step in stages:
         if row.get('feature') == unit:
@@ -250,7 +267,7 @@ def unit_steps(unit, rows, stages, transcripts, fix_agents):
         if review:
             ticket = ticket_of[id(review)]   # a helper counts where it is shown, not where its message puts it
         numbers[ticket, agent['type']] += 1
-        node = (run_step(agent, run, numbers[ticket, agent['type']]), run['calls'])
+        node = (run_step(agent, run, numbers[ticket, agent['type']]), run)
         if review:
             fixes.setdefault(id(review), []).append(node)
         elif stage:
@@ -265,7 +282,14 @@ def unit_steps(unit, rows, stages, transcripts, fix_agents):
     for number in sorted(number for number in in_ticket if number is not None):
         tickets.setdefault(number, [])
 
-    main, steps, calls, below_unit = main_calls(unit, stages, transcripts), [None], [], []
+    main, steps, calls, below_unit = main_calls(unit, stages, transcripts, 'calls'), [None], [], []
+    main_tools = main_calls(unit, stages, transcripts, 'tools')
+
+    def add_run(step, run, parent):
+        steps.append({**step, 'parent': parent})
+        if with_calls:
+            steps.extend(call_steps(len(steps) - 1, run['calls'], run['tools']))
+
     for number, group in tickets.items():
         parent, first, below = 0, len(calls), []
         if number is not None:
@@ -274,26 +298,28 @@ def unit_steps(unit, rows, stages, transcripts, fix_agents):
         for holder in group:
             place, own = len(steps), list(main.get(id(holder), []))
             steps.append(None)
-            for step, run_calls in in_step.get(id(holder), []):
-                steps.append({**step, 'parent': place})
+            if with_calls:
+                steps.extend(call_steps(place, own, main_tools.get(id(holder), [])))
+            for step, run in in_step.get(id(holder), []):
+                add_run(step, run, place)
                 below.append(step)
-                own += run_calls
+                own += run['calls']
             steps[place] = {**holder, 'attributes': {**holder['attributes'], **amounts(own, TOTAL_TOKENS)},
                             'parent': parent}
             below.append(holder)
             calls += own
         if number is not None:
-            for step, run_calls in in_ticket.get(number, []):
-                steps.append({**step, 'parent': parent})
+            for step, run in in_ticket.get(number, []):
+                add_run(step, run, parent)
                 below.append(step)
-                calls += run_calls
+                calls += run['calls']
             attributes = {'anomaly.ticket': number, **amounts(calls[first:], TOTAL_TOKENS)}
             steps[parent] = {**group_step(f'ticket {number}', attributes, below), 'parent': 0}
         below_unit += below
-    for step, run_calls in in_ticket.get(None, []):
-        steps.append({**step, 'parent': 0})
+    for step, run in in_ticket.get(None, []):
+        add_run(step, run, 0)
         below_unit.append(step)
-        calls += run_calls
+        calls += run['calls']
     steps[0] = group_step(unit, {'anomaly.unit': unit, **amounts(calls, TOTAL_TOKENS)}, below_unit)
     return steps, calls, len(agents)
 
@@ -344,7 +370,7 @@ def run_trace(args, environ):
     transcripts = read_sessions(resolution.host.transcript, paths.resolve_projects(None, environ), sessions.values())
     fix_agents = {*FIX_AGENTS,
                   *(value for line in resolution.ports if line.name == 'implementer' for value in line.values)}
-    steps, calls, agents = unit_steps(args.unit, rows, stages, transcripts, fix_agents)
+    steps, calls, agents = unit_steps(args.unit, rows, stages, transcripts, fix_agents, args.calls)
     path = paths.resolve_data(args.data, environ, home) / FOLDER / f'{args.unit}.json'
     write_trace(path, trace_document(steps))
     tickets = sum('anomaly.ticket' in step['attributes'] for step in steps)

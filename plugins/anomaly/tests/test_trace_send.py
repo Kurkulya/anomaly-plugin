@@ -277,6 +277,7 @@ class SendTest(Base):
                 (200, rejected(1), '1 step rejected'),
                 (200, rejected(2), '2 steps rejected'),
                 (200, rejected(2.0), '2 steps rejected'),
+                (200, rejected(0.5), '0.5 steps rejected'),
                 (200, rejected('3', errorMessage='too old'), '3 steps rejected: too old'),
                 (200, rejected('4', errorMessage='y' * 300), '4 steps rejected: ' + 'y' * 200)):
             with self.subTest(status=status, reason=reason[:40]):

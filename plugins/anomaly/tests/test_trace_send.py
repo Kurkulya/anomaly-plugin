@@ -1,7 +1,7 @@
 """`anomaly trace <unit> --send [<address>]` (ADR-0124): post the written trace to a viewer on this computer.
 
 No test reaches a port that it did not open: each connection goes through `_guard_connections`, which leads the
-default address to the test server and refuses every other address outside 127.0.0.1."""
+default address and port 80 of localhost to the test server and refuses every other address outside 127.0.0.1."""
 import json
 import os
 import socket
@@ -26,6 +26,9 @@ class Handler(BaseHTTPRequestHandler):
         self.server.requests.append((self.command, self.path, self.headers.get('Content-Type'), body))
         if self.server.hang and self.server.release.wait(30):
             return
+        if self.server.drip:
+            self.drip()
+            return
         status, answer, headers = self.server.answers.pop(0) if self.server.answers else (200, '{}', {})
         data = answer.encode('utf-8')
         self.send_response(status)
@@ -35,6 +38,23 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     do_GET = do_POST
+
+    def drip(self):
+        """A full 200 answer whose header or body (`server.drip`) comes one byte at a time. The dripped body has
+        no Content-Length, so a cut one looks complete."""
+        status = b'HTTP/1.1 200 OK\r\n'
+        head = status + b'Content-Length: 20\r\n\r\n'
+        body = b' ' * 18 + b'{}'
+        at_once, slow, last = (b'', head, body) if self.server.drip == 'header' else (status + b'\r\n', body, b'')
+        try:
+            self.wfile.write(at_once)
+            for byte in slow:
+                if self.server.release.wait(0.1):
+                    return
+                self.wfile.write(bytes([byte]))
+            self.wfile.write(last)
+        except OSError:
+            pass   # the client is gone
 
     def log_message(self, *args):
         pass
@@ -47,6 +67,7 @@ class Viewer(ThreadingHTTPServer):
     def __init__(self, test):
         super().__init__(('127.0.0.1', 0), Handler)
         self.requests, self.answers, self.hang, self.release = [], [], False, threading.Event()
+        self.drip = None
         self.port = self.server_address[1]
         self.url = f'http://127.0.0.1:{self.port}'
         thread = threading.Thread(target=self.serve_forever, kwargs={'poll_interval': 0.05})
@@ -86,7 +107,8 @@ class SendTest(Base):
         def guarded_create(address, *args, **kwargs):
             host, port = address[:2]
             self.connections.append((host, port))
-            if (host in LOCAL_HOSTS and port == self.viewer.port) or (host, port) == ('localhost', DEFAULT_PORT):
+            default = host == 'localhost' and port in (DEFAULT_PORT, 80)
+            if default or (host in LOCAL_HOSTS and port == self.viewer.port):
                 address = ('127.0.0.1', self.viewer.port)
             elif not allowed(address):
                 raise ConnectionRefusedError(f'the test refuses {address}')
@@ -212,6 +234,35 @@ class SendTest(Base):
             self.viewer.answers.append((200, '{}', {'Content-Length': '100'}))
             self.assert_failed(self.send(self.viewer.url), f'{self.viewer.url} does not answer')
 
+    def test_an_answer_that_drips_past_the_deadline_is_no_answer(self):
+        trace_send = self.sender()
+        with mock.patch.object(trace_send, 'TIMEOUT_SECONDS', 0.5):
+            for part in ('header', 'body'):
+                with self.subTest(part=part):
+                    self.viewer.drip = part
+                    self.assert_failed(self.send(self.viewer.url), f'{self.viewer.url} does not answer')
+
+    def test_an_address_without_a_port_means_port_80(self):
+        self.assert_sent(self.send('http://localhost'), 'http://localhost')
+        self.assertEqual(self.connections, [('localhost', 80)])
+
+    def test_an_answer_not_read_in_full_is_never_success(self):
+        long_answer = json.dumps({'partialSuccess': {'rejectedSpans': 1}})
+        with mock.patch('anomaly_loop.pkg_facts.MAX_RESPONSE_BYTES', 10):
+            for name, status, answer, headers, message in (
+                    ('200 at the limit', 200, long_answer, {}, 'does not answer'),
+                    ('500 at the limit', 500, long_answer, {}, 'refused the data: status 500'),
+                    ('500 cut short', 500, '{}', {'Content-Length': '8'}, 'refused the data: status 500')):
+                with self.subTest(case=name):
+                    self.viewer.answers.append((status, answer, headers))
+                    self.assert_failed(self.send(self.viewer.url), f'{self.viewer.url} {message}')
+
+    def test_nothing_is_sent_when_the_connected_address_is_not_this_computer(self):
+        with mock.patch.object(socket.socket, 'getpeername', lambda sock: ('192.0.2.1', self.viewer.port)):
+            result = self.send(self.viewer.url)
+        self.assert_failed(result, f'{self.viewer.url} does not answer')
+        self.assertEqual(self.viewer.requests, [])
+
     def test_a_refusing_answer_is_one_line_with_its_reason(self):
         def rejected(count, **partial):
             return json.dumps({'partialSuccess': {'rejectedSpans': count, **partial}})
@@ -225,6 +276,7 @@ class SendTest(Base):
                 (400, json.dumps({'message': {'text': 'bad step'}}), 'status 400'),
                 (200, rejected(1), '1 step rejected'),
                 (200, rejected(2), '2 steps rejected'),
+                (200, rejected(2.0), '2 steps rejected'),
                 (200, rejected('3', errorMessage='too old'), '3 steps rejected: too old'),
                 (200, rejected('4', errorMessage='y' * 300), '4 steps rejected: ' + 'y' * 200)):
             with self.subTest(status=status, reason=reason[:40]):
@@ -242,7 +294,8 @@ class SendTest(Base):
 
     def test_an_answer_with_no_rejected_step_is_success(self):
         partials = ({}, {'rejectedSpans': 0, 'errorMessage': 'a note'}, {'rejectedSpans': '0'},
-                    {'rejectedSpans': 'many'}, {'rejectedSpans': True}, {'rejectedSpans': None})
+                    {'rejectedSpans': 'many'}, {'rejectedSpans': True}, {'rejectedSpans': None},
+                    {'rejectedSpans': float('inf')}, {'rejectedSpans': float('nan')}, {'rejectedSpans': -1})
         others = ([1], {'partialSuccess': [1]}, {'partialSuccess': 'none'})
         for answer in ('', 'not JSON', *map(json.dumps, others),
                        *(json.dumps({'partialSuccess': partial}) for partial in partials)):

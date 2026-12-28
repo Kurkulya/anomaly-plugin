@@ -2,9 +2,12 @@
 groups of steps. The connection goes straight to the checked address, so no proxy is used and no redirect is
 followed. Every refusal and failure is a RecordError that starts with the name of the command."""
 import http.client
+import ipaddress
 import json
 import math
+import queue
 import re
+import threading
 
 from . import pkg_facts
 from .files import RecordError, dump
@@ -17,7 +20,7 @@ GROUP_SIZE = 500   # steps in one request
 TIMEOUT_SECONDS = 10
 REASON_TEXT_LIMIT = 200   # characters of the viewer's error text
 ADDRESS = re.compile(r'http://(localhost|127\.0\.0\.1|\[::1\])(?::([0-9]{1,5}))?/?', re.IGNORECASE | re.ASCII)
-COUNT_TEXT = re.compile(r'[0-9]{1,19}')   # an unsigned 64-bit integer written as text
+COUNT_TEXT = re.compile(r'[0-9]{1,19}')   # a count written as text; a signed 64-bit integer has at most 19 digits
 
 
 def host_and_port(address, command):
@@ -46,20 +49,45 @@ def groups(document):
         yield {'resourceSpans': [{**resource, 'scopeSpans': [part]}]}
 
 
+def exchange(connection, body):
+    """`(status, answer bytes)` of one POST of `body` over `connection`; the answer is read up to
+    pkg_facts.MAX_RESPONSE_BYTES. Nothing is sent unless the connected address is a loopback one."""
+    connection.connect()
+    if not ipaddress.ip_address(connection.sock.getpeername()[0]).is_loopback:
+        raise ConnectionRefusedError('the connected address is not on this computer')
+    connection.request('POST', PATH, body, {'Content-Type': 'application/json'})
+    with connection.getresponse() as response:
+        answer = response.read(pkg_facts.MAX_RESPONSE_BYTES)
+        # read(n) does not raise for a body that ends before its Content-Length
+        cut_short = response.length or len(answer) >= pkg_facts.MAX_RESPONSE_BYTES
+        if response.status == 200 and cut_short:
+            raise http.client.IncompleteRead(answer)
+        return response.status, answer
+
+
 def post(host, port, body):
-    """`(status, answer bytes)` of one POST of `body`; the answer is read up to pkg_facts.MAX_RESPONSE_BYTES.
-    Raises OSError or http.client.HTTPException when there is no full answer."""
+    """exchange with one deadline of TIMEOUT_SECONDS for all of it, the connection included. A socket timeout limits
+    only each operation, so the exchange runs in a daemon thread that is left behind when the time has passed.
+    Raises what exchange raises, and TimeoutError after the deadline."""
     connection = http.client.HTTPConnection(host, port, timeout=TIMEOUT_SECONDS)
+    outcome = queue.SimpleQueue()
+
+    def run():
+        try:
+            outcome.put(exchange(connection, body))
+        except Exception as error:   # the waiting caller raises it
+            outcome.put(error)
+        finally:
+            connection.close()
+
+    threading.Thread(target=run, daemon=True).start()
     try:
-        connection.request('POST', PATH, body, {'Content-Type': 'application/json'})
-        with connection.getresponse() as response:
-            answer = response.read(pkg_facts.MAX_RESPONSE_BYTES)
-            # read(n) does not raise for a body that ends before its Content-Length
-            if response.length and len(answer) < pkg_facts.MAX_RESPONSE_BYTES:
-                raise http.client.IncompleteRead(answer, response.length)
-            return response.status, answer
-    finally:
-        connection.close()
+        result = outcome.get(timeout=TIMEOUT_SECONDS)
+    except queue.Empty:
+        raise TimeoutError('no full answer in time') from None
+    if isinstance(result, Exception):
+        raise result
+    return result
 
 
 def rejected_steps(partial):
@@ -67,14 +95,9 @@ def rejected_steps(partial):
     count = partial.get('rejectedSpans')
     if isinstance(count, str):
         return int(count) if COUNT_TEXT.fullmatch(count) else 0
-    if isinstance(count, float):
-        if not math.isfinite(count):
-            return 0
-        if count.is_integer():
-            count = int(count)
-    elif isinstance(count, bool) or not isinstance(count, int):
+    if isinstance(count, bool) or not isinstance(count, int | float) or not 0 < count < math.inf:
         return 0
-    return max(count, 0)
+    return int(count) if count == int(count) else count
 
 
 def refusal(status, answer):

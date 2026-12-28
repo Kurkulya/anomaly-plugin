@@ -21,10 +21,7 @@ from . import constants, denied, hosts, paths, profile
 from .constants import METRICS_FILE, METRICS_LOCK_FILE, PROMPT_CACHE_DAYS, PROMPT_CACHE_FILE, STATE_FILE
 from .files import dump, file_lock, load_lines, write_lines
 from .hosts.claude.transcript import (
-    BEARER,
     COMMAND_NAME,
-    CREDENTIAL,
-    EMAIL,
     HEX_ID,
     INTERRUPT_PREFIX,
     LONG_RUN,
@@ -35,10 +32,8 @@ from .hosts.claude.transcript import (
     NUMBER,
     PROMPT_CHARS,
     PROMPT_SOURCE_CHARS,
-    SECRET_KEYWORD,
     SPLIT_FIELDS,
     SUBSTITUTED_VALUE,
-    URL_QUERY,
     USAGE_FIELDS,
     WEIGHTS,
     WORDY_RUN,

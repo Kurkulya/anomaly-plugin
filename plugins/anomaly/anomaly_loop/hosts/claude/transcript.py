@@ -36,6 +36,7 @@ from typing import Any
 from ...constants import (ACTIVE_GAP_SECONDS, LATE_RESUME_SECONDS, LONG_PROMPT_FACTORS,
                           LONG_PROMPT_PRICES, LONG_PROMPT_TOKENS, MODEL_FACTORS, PRICE_PARTS, PRICES,
                           REPLY_WAIT_SECONDS, SKILL_AGENTS)
+from ...privacy import BEARER, CREDENTIAL, EMAIL, SECRET_KEYWORD, URL_QUERY
 
 # Relative price ratios per token kind (input = 1); only the ratios matter here.
 # TODO(VK, revisit 2027-02-28): re-check the weights against current list prices — see ADR-0002
@@ -107,11 +108,6 @@ def load_json(path, default):
 
 # ---------- redaction and command shapes ----------
 
-SECRET_KEYWORD = re.compile(r'(?<![A-Za-z])(password|token|secret|bearer)(?![A-Za-z])[^\n]*', re.I)
-URL_QUERY = re.compile(r'(https?://[^\s?#]*)\?\S*')
-EMAIL = re.compile(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+')
-CREDENTIAL = re.compile(r'(?<![A-Za-z])(?:password|passwd|pw|token|secret|api[_-]?key)\s*[:=]\s*\S+', re.I)
-BEARER = re.compile(r'(?<![A-Za-z])bearer\s+(?=\S*[\d._~+/=-])\S{8,}', re.I)
 LONG_RUN = re.compile(r'[A-Za-z0-9+/=_-]{20,}')
 WORDY_RUN = re.compile(r'[a-z]+(?:[-/_][a-z]+)+')
 HEX_ID = re.compile(r'(?<![A-Za-z0-9])(?=[0-9a-f]*\d)[0-9a-f]{7,}(?![A-Za-z0-9])')

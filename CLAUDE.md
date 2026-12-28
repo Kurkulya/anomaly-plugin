@@ -56,3 +56,5 @@ Standard library only (Python 3.13+). Runtime paths and host/session discovery u
   guards the statuses.
 - **A revisit date only when the date is the trigger.** An ADR has a revisit date only when the date
   itself is the trigger; otherwise it names the event that reopens it (ADR-0118).
+- **A new module needs a domain.** Give each new module of `anomaly_loop/` a domain in
+  `plugins/anomaly/tests/test_module_map.py` (ADR-0125).

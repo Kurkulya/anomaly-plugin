@@ -580,7 +580,11 @@ class TraceTest(Base):
         self.work_units(row)
         broken = reply('10:06', 'm1', tools=[(['x'], 'Read', {}), ('t2', 5, {}), ('t1', 'Bash', {})])
         self.session([task('10:05'), broken, result(utc('10:07'), ['t1'], 'text')])
-        self.assertIn((UNIT, 'ticket 01', 'build', 'Bash'), by_path(self.written(UNIT, '--calls')))
+        steps = by_path(self.written(UNIT, '--calls'))
+        build = (UNIT, 'ticket 01', 'build')
+        for name in ('Read', 'unknown', 'Bash'):
+            self.assertIn((*build, name), steps)
+        self.assertEqual(steps[(*build, 'Read')]['endTimeUnixNano'], nanos('10:06'))
 
     def test_fix_runs_after_a_review_make_a_fix_round_below_the_ticket(self):
         self.work_units(stage_row('review', '11:00', '11:10', '01'), stage_row('build', '10:00', '10:50', '01'),

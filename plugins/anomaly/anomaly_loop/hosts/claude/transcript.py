@@ -368,16 +368,7 @@ def read_call(entry, message, calls):
 
 
 def read_tool_uses(acc, message, is_main, tool_names):
-    for block in content_blocks(message):
-        if block.get('type') != 'tool_use':
-            continue
-        call_id = call_id_of(block)
-        if call_id is None:
-            call_id = object()   # its own call: no other block and no result can match it
-        if call_id in tool_names:
-            continue
-        name = block.get('name')
-        name = name if isinstance(name, str) and name else 'unknown'
+    for call_id, name, block in new_tool_uses(message, tool_names):
         tool_names[call_id] = name
         acc.tools[name] += 1
         tool_input = block.get('input') if isinstance(block.get('input'), dict) else {}
@@ -406,6 +397,22 @@ def call_id_of(block):
     """The `id` of a `tool_use` block, or None when it is not a string."""
     call_id = block.get('id')
     return call_id if isinstance(call_id, str) else None
+
+
+def new_tool_uses(message, seen):
+    """Yield `(call id, name, block)` for each `tool_use` block of `message` whose id is not in `seen`, which the
+    caller fills between the yields. A block with no text id gets a new object as its id, and a name that is not text
+    or is empty is `unknown`."""
+    for block in content_blocks(message):
+        if block.get('type') != 'tool_use':
+            continue
+        call_id = call_id_of(block)
+        if call_id is None:
+            call_id = object()   # its own call: no other block and no result can match it
+        if call_id in seen:
+            continue
+        name = block.get('name')
+        yield call_id, name if isinstance(name, str) and name else 'unknown', block
 
 
 def read_approvals(acc, entry, results, tool_names):
@@ -807,17 +814,8 @@ def timed_calls(path, is_agent):
                 span = spans.setdefault(key, [epoch if previous is None else min(previous, epoch), epoch])
                 span[1] = max(span[1], epoch)
                 holders.setdefault(key, (runs[-1] if runs else loose)['calls'])
-            for block in content_blocks(message):
-                if block.get('type') != 'tool_use':
-                    continue
-                call_id = call_id_of(block)
-                if call_id is None:
-                    call_id = object()   # its own call: no other block and no result can match it
-                if call_id in tools:
-                    continue
-                name = block.get('name')
-                tools[call_id] = {'start': epoch, 'end': epoch,
-                                  'name': name if isinstance(name, str) and name else 'unknown'}
+            for call_id, name, _ in new_tool_uses(message, tools):
+                tools[call_id] = {'start': epoch, 'end': epoch, 'name': name}
                 (runs[-1] if runs else loose)['tools'].append(tools[call_id])
         elif entry.get('type') == 'user':
             for block in content_blocks(entry.get('message')):

@@ -163,8 +163,7 @@ def run_step(agent, run, number):
 
 
 def call_steps(parent, calls, tools):
-    """The steps of the model calls `calls` and the tool calls `tools` below the step at the place `parent`, in the
-    order of start, a model call first at an equal start."""
+    """The steps of the model calls `calls` and the tool calls `tools` below the step at the place `parent`."""
     steps = [{'name': call['model'], 'start': to_nanos(call['start']), 'end': to_nanos(call['end']),
               'attributes': {'gen_ai.operation.name': 'chat', 'gen_ai.request.model': call['model'],
                              **amounts([call], RUN_TOKENS)},
@@ -172,7 +171,7 @@ def call_steps(parent, calls, tools):
     steps += [{'name': tool['name'], 'start': to_nanos(tool['start']), 'end': to_nanos(tool['end']),
                'attributes': {'gen_ai.operation.name': 'execute_tool', 'gen_ai.tool.name': tool['name']},
                'parent': parent} for tool in tools]
-    return sorted(steps, key=lambda step: step['start'])
+    return steps
 
 
 def place_runs(unit, rows, stages, transcripts):

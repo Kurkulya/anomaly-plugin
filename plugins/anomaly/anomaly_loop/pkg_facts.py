@@ -31,6 +31,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from .constants import MAX_RESPONSE_BYTES
 from .files import RecordError, printable
 
 COLUMNS = ['package', 'latest version', 'date', 'licence', 'deprecated', 'repository',
@@ -41,7 +42,6 @@ PUB_DEV = 'https://pub.dev/api/packages'
 DEPS_DEV_SYSTEMS = {'npm': 'NPM', 'pypi': 'PYPI', 'go': 'GO', 'maven': 'MAVEN', 'cargo': 'CARGO', 'nuget': 'NUGET'}
 MANIFESTS = {'package.json': 'npm', 'pubspec.yaml': 'pub', 'go.mod': 'go', 'pyproject.toml': 'pypi',
              'requirements.txt': 'pypi', 'Cargo.toml': 'cargo'}
-MAX_RESPONSE_BYTES = 5 * 1024 * 1024   # a response this big or bigger is a FETCH FAILED
 PUB_LICENCE_CLASSES = {'license:fsf-libre', 'license:osi-approved'}   # pub.dev tags that classify a licence, not name one
 FETCH_ERRORS = (OSError, ValueError, http.client.HTTPException, KeyError, TypeError, AttributeError)
 

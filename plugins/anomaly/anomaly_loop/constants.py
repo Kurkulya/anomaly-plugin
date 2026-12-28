@@ -484,3 +484,7 @@ EVAL_SCRATCH_PREFIXES = (            # (bench command, prefix of its scratch fol
     ('bench skill', 'anomaly-bench-skill-'),
     ('bench replay', 'anomaly-replay-'),
 )
+
+# ---------- web responses ----------
+
+MAX_RESPONSE_BYTES = 5 * 1024 * 1024   # a response this big or bigger is a FETCH FAILED

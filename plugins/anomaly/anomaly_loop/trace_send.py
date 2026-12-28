@@ -9,7 +9,7 @@ import queue
 import re
 import threading
 
-from . import pkg_facts
+from .constants import MAX_RESPONSE_BYTES
 from .files import RecordError, dump, printable
 from .flags import plural
 from .profile import one_line
@@ -51,15 +51,15 @@ def groups(document):
 
 def exchange(connection, body):
     """`(status, answer bytes)` of one POST of `body` over `connection`; the answer is read up to
-    pkg_facts.MAX_RESPONSE_BYTES. Nothing is sent unless the connected address is a loopback one."""
+    constants.MAX_RESPONSE_BYTES. Nothing is sent unless the connected address is a loopback one."""
     connection.connect()
     if not ipaddress.ip_address(connection.sock.getpeername()[0]).is_loopback:
         raise ConnectionRefusedError('the connected address is not on this computer')
     connection.request('POST', PATH, body, {'Content-Type': 'application/json'})
     with connection.getresponse() as response:
-        answer = response.read(pkg_facts.MAX_RESPONSE_BYTES)
+        answer = response.read(MAX_RESPONSE_BYTES)
         # read(n) does not raise for a body that ends before its Content-Length
-        cut_short = response.length or len(answer) >= pkg_facts.MAX_RESPONSE_BYTES
+        cut_short = response.length or len(answer) >= MAX_RESPONSE_BYTES
         if response.status == 200 and cut_short:
             raise http.client.IncompleteRead(answer)
         return response.status, answer

@@ -9,7 +9,7 @@ tag or a line break still matches. --word matches whole words only. A control ch
 page, source name, or FETCH FAILED note prints as `?` (files.printable).
 
 A failed fetch, a refused host/redirect (loopback, link-local, private, unspecified, multicast,
-reserved or non-global IP), an empty page, a page at or over pkg_facts.MAX_RESPONSE_BYTES or a
+reserved or non-global IP), an empty page, a page at or over constants.MAX_RESPONSE_BYTES or a
 non-HTML page (a PDF or unknown local file type) prints FETCH FAILED and the command exits with
 code 1, a negative result: that output cannot prove absence. A very short page is likely built by
 JavaScript; the command warns, and the page then needs a browser. --terms with no word, no URL or
@@ -30,7 +30,7 @@ import stat
 import urllib.parse
 import urllib.request
 
-from . import pkg_facts
+from .constants import MAX_RESPONSE_BYTES
 from .files import RecordError, printable
 
 YEAR = r'\b(?:19|20)\d\d(?:[-/.]\d{1,2}){0,2}\b'   # ends a date excerpt: whitespace is collapsed, so no line end stops it
@@ -235,8 +235,8 @@ class SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
 
 def decode_page(body, content_type, charset=None):
     """Validate size, content type and body, then decode with the declared charset, <meta> tag or UTF-8."""
-    if len(body) >= pkg_facts.MAX_RESPONSE_BYTES:
-        raise FetchError(f'page at or over {pkg_facts.MAX_RESPONSE_BYTES} bytes')
+    if len(body) >= MAX_RESPONSE_BYTES:
+        raise FetchError(f'page at or over {MAX_RESPONSE_BYTES} bytes')
     if content_type not in TEXT_TYPES:
         raise FetchError(f'content type {content_type}, not HTML')
     if not body.strip():
@@ -263,7 +263,7 @@ def fetch(url):
     )
     try:
         with opener.open(req, timeout=60) as r:
-            body = r.read(pkg_facts.MAX_RESPONSE_BYTES)
+            body = r.read(MAX_RESPONSE_BYTES)
             content_type = r.headers.get_content_type()
             charset = r.headers.get_content_charset()
     except FetchError:
@@ -297,7 +297,7 @@ def read_local(path):
             raise FetchError(f'refused non-regular file {path}')
         with os.fdopen(fd, 'rb') as f:
             fd = None
-            body = f.read(pkg_facts.MAX_RESPONSE_BYTES)
+            body = f.read(MAX_RESPONSE_BYTES)
     except OSError as e:
         raise FetchError(str(e)) from e
     finally:

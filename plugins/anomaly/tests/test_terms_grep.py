@@ -15,7 +15,7 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import pkg_facts, terms_grep
+from anomaly_loop import terms_grep
 from tests.fixtures import run_cli
 
 DEFAULT_CONTEXT = 300
@@ -121,7 +121,7 @@ class TermsGrepTest(unittest.TestCase):
         path = self.page('needle')
         size = Path(path).stat().st_size
         for cap, expected_code in ((size - 1, 1), (size, 1), (size + 1, 0)):
-            with self.subTest(cap=cap), mock.patch.object(pkg_facts, 'MAX_RESPONSE_BYTES', cap):
+            with self.subTest(cap=cap), mock.patch.object(terms_grep, 'MAX_RESPONSE_BYTES', cap):
                 code, out, _ = run_cli('terms-grep', '--terms', 'needle', '--file', path)
                 self.assertEqual(code, expected_code)
                 self.assertEqual('FETCH FAILED' in out, expected_code == 1)

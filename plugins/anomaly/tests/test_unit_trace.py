@@ -4,16 +4,21 @@ import os
 import re
 import time
 import unittest
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
 from anomaly_loop import files
 from anomaly_loop.constants import TICKET_TIME_FORMAT
-from tests.fixtures import SID, assert_cli_error, run_cli
+from tests.fixtures import SID, assert_cli_error, assistant, result, run_cli, user, write_jsonl
 from tests.test_metrics import Base
 
 UNIT = 'p1-99-example'
+OTHER_UNIT = 'p1-98-other'
+SID2 = '22222222-aaaa-bbbb-cccc-000000000002'
+OPUS = 'claude-opus-5-6'       # per million: input 4, 5-minute cache write 5, cache read 0.2, output 20
+SONNET = 'claude-sonnet-5-6'   # per million: input 2, output 10
+MISSING_ONE = 'missing: transcripts of 1 of 1 session; their stages have no subagents'
 
 
 def stage_row(stage, started, ended, ticket=None, unit=UNIT):
@@ -30,6 +35,26 @@ def nanos(clock, second=0):
     """The UTC nanoseconds, as decimal text, of the local minute `clock` of the rows' day."""
     moment = datetime.strptime(f'2026-10-04 {clock}', TICKET_TIME_FORMAT).replace(second=second)
     return str(int(moment.timestamp()) * 10**9)
+
+
+def utc(clock, second=0):
+    """The transcript time (ISO `…Z`) of the second `second` of the local minute `clock` of the rows' day."""
+    moment = datetime.fromtimestamp(int(nanos(clock)) // 10**9 + second, timezone.utc)
+    return moment.strftime('%Y-%m-%dT%H:%M:%S.%f')[:-3] + 'Z'
+
+
+def task(clock, text='work', second=0, **extra):
+    return user(utc(clock, second), text, **extra)
+
+
+def reply(clock, msg_id, second=0, model=OPUS, inp=10000, out=1000, cache_read=0, cache_write=0, **kwargs):
+    """One model call; with the default model and tokens it costs $0.06."""
+    return assistant(utc(clock, second), msg_id, model=model, inp=inp, out=out, cache_read=cache_read,
+                     cache_write=cache_write, **kwargs)
+
+
+def ticket_path(number, unit=UNIT):
+    return f'/w/.anomaly/{unit}/tickets/{number}-work.md'
 
 
 def attributes(span):
@@ -68,8 +93,24 @@ class TraceTest(Base):
                 stage_row('review', '10:31', '10:40', '01'),
                 stage_row('build', '11:00', '11:15', '02')]
 
-    def trace(self, unit=UNIT):
-        return run_cli('trace', unit, '--home', str(self.home), '--data', str(self.data))
+    def trace(self, unit=UNIT, *options):
+        return run_cli('trace', unit, '--home', str(self.home), '--data', str(self.data), *options,
+                       environ={'ANOMALY_PROJECTS': str(self.projects)})
+
+    def agent(self, name, agent_type, entries, sid=SID, **meta):
+        self.subagent(f'agent-{name}', entries, {'agentType': agent_type, **meta}, sid=sid)
+
+    def one_run(self, name, agent_type, clock, text='work', second=0, sid=SID, **meta):
+        """An agent with one run of one $0.06 call, from `clock` to 30 seconds later."""
+        entries = [task(clock, text, second), reply(clock, f'm-{name}', second + 30)]
+        self.agent(name, agent_type, entries, sid=sid, **meta)
+
+    def assert_totals(self, step, tokens, dollars):
+        """`tokens` are (input with cache, output, cache read)."""
+        found = attributes(step)
+        self.assertEqual(tuple(found.get(f'anomaly.{kind}_tokens') for kind in ('input', 'output', 'cache_read')),
+                         tuple({'intValue': str(count)} for count in tokens), step['name'])
+        self.assertAlmostEqual(found['anomaly.cost_usd']['doubleValue'], dollars, msg=step['name'])
 
     def trace_file(self, unit=UNIT):
         return self.data / 'traces' / f'{unit}.json'
@@ -79,12 +120,13 @@ class TraceTest(Base):
         self.assertEqual(code, 0, (out, err))
         return json.loads(self.trace_file(unit).read_bytes())
 
-    def assert_printed(self, counts, unit=UNIT):
-        code, out, err = self.trace(unit)
+    def assert_printed(self, counts, missing=MISSING_ONE, unit=UNIT, options=()):
+        code, out, err = self.trace(unit, *options)
         self.assertEqual(code, 0, (out, err))
         lines = out.splitlines()
-        self.assertEqual(len(lines), 2, out)
+        self.assertEqual(len(lines), 3 if missing else 2, out)
         self.assertEqual(lines[0], f'trace {unit}: {counts}')
+        self.assertEqual(lines[2:], [missing] if missing else [])
         self.assertTrue(lines[1].startswith('file: '), out)
         self.assertEqual(Path(lines[1].removeprefix('file: ')).resolve(), self.trace_file(unit).resolve())
 
@@ -239,6 +281,261 @@ class TraceTest(Base):
         for source, target in renamed:
             self.assertEqual(source.parent.resolve(), target.parent.resolve())
         self.assertEqual(os.listdir(self.data / 'traces'), [f'{UNIT}.json'])
+
+    def test_the_command_prints_the_agents_and_the_dollars(self):
+        self.work_units(stage_row('build', '10:00', '10:30', '01'), stage_row('verify', '10:40', None, '01'))
+        self.session([task('09:00')])
+        self.agent('a1', 'general-purpose', [task('10:01'), reply('10:02', 'm1'),
+                                             task('10:05'), reply('10:06', 'm2')])
+        self.one_run('a2', 'general-purpose', '10:10')
+        self.assert_printed('1 ticket, 1 stage, 2 subagents · $0.18', missing=None)
+
+    def test_an_adhoc_unit_counts_one_subagent_in_the_singular(self):
+        self.work_units(stage_row('build', '10:00', '10:30'))
+        self.session([task('09:00')])
+        self.one_run('a1', 'general-purpose', '10:10')
+        self.assert_printed('0 tickets, 1 stage, 1 subagent · $0.06', missing=None)
+        self.assertIn((UNIT, 'build', 'general-purpose #1'), by_path(json.loads(self.trace_file().read_bytes())))
+
+    def test_an_agent_run_has_its_model_tokens_and_dollars(self):
+        self.work_units(stage_row('build', '10:00', '10:30', '01'))
+        self.session([task('09:00')])
+        self.agent('a1', 'general-purpose', [
+            task('10:01'), reply('10:02', 'm1', inp=1000, out=200, cache_read=3000, cache_write=400),
+            reply('10:03', 'm2', model=SONNET, inp=1000, out=200)])
+        run = by_path(self.written())[(UNIT, 'ticket 01', 'build', 'general-purpose #1')]
+        found = attributes(run)
+        self.assertAlmostEqual(found.pop('anomaly.cost_usd')['doubleValue'], 0.0146)
+        self.assertEqual(found, {
+            'gen_ai.operation.name': {'stringValue': 'invoke_agent'},
+            'gen_ai.agent.name': {'stringValue': 'general-purpose'},
+            'gen_ai.agent.id': {'stringValue': 'a1'},
+            'gen_ai.request.model': {'stringValue': OPUS},
+            'gen_ai.usage.input_tokens': {'intValue': '5400'},
+            'gen_ai.usage.output_tokens': {'intValue': '400'},
+            'gen_ai.usage.cache_read.input_tokens': {'intValue': '3000'}})
+
+    def test_each_message_to_an_agent_starts_a_run_numbered_by_start_time(self):
+        self.work_units(stage_row('build', '10:00', '10:30', '01'))
+        self.session([task('09:00')])
+        self.agent('a1', 'general-purpose', [task('10:05'), reply('10:06', 'm1')])
+        self.agent('a2', 'general-purpose', [
+            task('10:01'), reply('10:02', 'm2', tools=[('t1', 'Read', {})]), result(utc('10:03'), 't1', 'text'),
+            reply('10:04', 'm3'), task('10:10', 'and more', isMeta=True), reply('10:12', 'm4')])
+        self.one_run('a3', 'other-type', '10:03')
+        steps = by_path(self.written())
+        below = (UNIT, 'ticket 01', 'build')
+        runs = {path[-1]: (attributes(span)['gen_ai.agent.id']['stringValue'], span['startTimeUnixNano'],
+                           span['endTimeUnixNano'])
+                for path, span in steps.items() if path[:3] == below and len(path) == 4}
+        self.assertEqual(runs, {
+            'general-purpose #1': ('a2', nanos('10:01'), nanos('10:04')),
+            'general-purpose #2': ('a1', nanos('10:05'), nanos('10:06')),
+            'general-purpose #3': ('a2', nanos('10:10'), nanos('10:12')),
+            'other-type #1': ('a3', nanos('10:03'), nanos('10:03', 30))})
+
+    def test_old_entries_reminders_results_and_summaries_start_no_run(self):
+        self.work_units(stage_row('build', '10:00', '10:30', '01'))
+        self.session([task('09:00')])
+        self.agent('a1', 'general-purpose', [
+            {'type': 'attachment', 'timestamp': utc('10:00')}, reply('10:01', 'm0'),
+            task('10:05'), task('10:05', 'reminder', 1), task('10:05', 'reminder', 2, isMeta=True),
+            reply('10:06', 'm1', tools=[('t1', 'Read', {})]), result(utc('10:07'), 't1', 'text'),
+            task('10:08', 'summary', isCompactSummary=True), reply('10:09', 'm2')])
+        steps = by_path(self.written())
+        runs = [span for path, span in steps.items() if len(path) == 4]
+        self.assertEqual([(span['name'], span['startTimeUnixNano'], span['endTimeUnixNano']) for span in runs],
+                         [('general-purpose #1', nanos('10:05'), nanos('10:09'))])
+        self.assert_totals(steps[(UNIT,)], (20000, 2000, 0), 0.12)
+
+    def test_the_ticket_of_a_run_comes_from_the_first_messages(self):
+        self.work_units(stage_row('build', '10:00', '10:30', '01'), stage_row('build', '10:00', '10:40', '02'))
+        self.session([task('09:00')])
+        several = f'Read {ticket_path("02")} and {ticket_path("01")}'
+        self.one_run('a1', 'ticket-line', '10:01', f'Ticket: {ticket_path("02")}\nAlso read {ticket_path("01")}')
+        self.one_run('a2', 'one-path', '10:02', f'Read {ticket_path("02")}, then {ticket_path("02")} again')
+        self.one_run('a3', 'parent', '10:03', f'Ticket: {ticket_path("02")}')
+        self.one_run('a4', 'child', '10:04', several, parentAgentId='a3')
+        self.one_run('a5', 'grandchild', '10:05', parentAgentId='a4')
+        self.one_run('a6', 'own-path', '10:06', f'Read {ticket_path("01")}', parentAgentId='a3')
+        self.one_run('a7', 'several-paths', '10:07', several)
+        found = sorted(path for path in by_path(self.written()) if len(path) == 4)
+        self.assertEqual(found, sorted([
+            *((UNIT, 'ticket 02', 'build', f'{name} #1')
+              for name in ('ticket-line', 'one-path', 'parent', 'child', 'grandchild')),
+            (UNIT, 'ticket 01', 'build', 'own-path #1'),
+            (UNIT, 'ticket 01', 'build', 'several-paths #1')]))
+
+    def test_a_run_of_another_unit_is_left_out(self):
+        self.work_units(stage_row('build', '10:00', '10:30', '01'))
+        self.session([task('09:00')])
+        self.one_run('a1', 'general-purpose', '10:01')
+        self.one_run('a2', 'other-unit', '10:02', f'Ticket: {ticket_path("01", OTHER_UNIT)}')
+        self.one_run('a3', 'below-it', '10:03', parentAgentId='a2')
+        self.assert_printed('1 ticket, 1 stage, 1 subagent · $0.06', missing=None)
+        names = [span['name'] for span in spans_of(json.loads(self.trace_file().read_bytes()))]
+        self.assertEqual(names, [UNIT, 'ticket 01', 'build', 'general-purpose #1'])
+
+    def test_a_run_that_no_stage_of_its_ticket_holds_is_below_the_ticket(self):
+        self.work_units(stage_row('specify', '09:00', '12:00'), stage_row('build', '10:00', '10:30', '01'))
+        self.session([task('09:00')])
+        self.one_run('a1', 'late', '11:00', f'Ticket: {ticket_path("01")}')
+        self.one_run('a2', 'no-stage-row', '10:05', f'Ticket: {ticket_path("07")}')
+        steps = by_path(self.written())
+        self.assertIn((UNIT, 'ticket 01', 'late #1'), steps)
+        self.assertIn((UNIT, 'ticket 07', 'no-stage-row #1'), steps)
+        self.assertEqual(attributes(steps[(UNIT, 'ticket 07')])['anomaly.ticket'], {'stringValue': '07'})
+        ticket = steps[(UNIT, 'ticket 01')]
+        self.assertEqual((ticket['startTimeUnixNano'], ticket['endTimeUnixNano']),
+                         (nanos('10:00'), nanos('11:00', 30)))
+        self.assert_totals(ticket, (10000, 1000, 0), 0.06)
+
+    def test_a_run_with_no_path_goes_to_the_shortest_stage_of_its_kind(self):
+        self.work_units(
+            stage_row('build', '10:00', '10:40', '01'), stage_row('check', '10:00', '10:10', '01'),
+            stage_row('review', '10:00', '10:30', '01'), stage_row('review', '10:00', '10:05', '02'))
+        self.session([task('09:00')])
+        self.one_run('a1', 'anomaly:code', '10:05', second=59.5)
+        self.one_run('a2', 'anomaly:code', '10:08')
+        self.one_run('a3', 'general-purpose', '10:02')
+        self.one_run('a4', 'anomaly:code', '10:03', f'Ticket: {ticket_path("01")}')
+        steps = by_path(self.written())
+        found = {attributes(span)['gen_ai.agent.id']['stringValue']: path[1:3]
+                 for path, span in steps.items() if len(path) == 4}
+        self.assertEqual(found, {'a1': ('ticket 02', 'review'), 'a2': ('ticket 01', 'review'),
+                                 'a3': ('ticket 01', 'check'), 'a4': ('ticket 01', 'review')})
+
+    def test_of_two_stages_of_equal_length_the_later_start_then_the_first_line_wins(self):
+        self.work_units(
+            stage_row('build', '10:00', '10:20', '01'), stage_row('check', '10:05', '10:25', '02'),
+            stage_row('build', '11:05', '11:25', '03'), stage_row('check', '11:00', '11:20', '04'),
+            stage_row('build', '12:00', '12:20', '05'), stage_row('check', '12:00', '12:20', '06'))
+        self.session([task('09:00')])
+        self.one_run('a1', 'first', '10:10')
+        self.one_run('a2', 'second', '11:10')
+        self.one_run('a3', 'third', '12:10')
+        found = sorted(path for path in by_path(self.written()) if len(path) == 4)
+        self.assertEqual(found, [(UNIT, 'ticket 02', 'check', 'first #1'), (UNIT, 'ticket 03', 'build', 'second #1'),
+                                 (UNIT, 'ticket 05', 'build', 'third #1')])
+
+    def test_a_run_outside_every_stage_needs_a_session_of_this_unit_only(self):
+        self.work_units(stage_row('build', '10:00', '10:30'),
+                        {**stage_row('review', '10:31', '10:40'), 'session': SID2},
+                        {**stage_row('build', '13:00', '13:10', unit=OTHER_UNIT), 'session': SID2})
+        self.session([task('09:00')])
+        self.session([task('09:00')], sid=SID2)
+        self.one_run('a1', 'own-session', '11:00')
+        self.one_run('a2', 'shared-session', '11:00', sid=SID2)
+        self.assert_printed('0 tickets, 2 stages, 1 subagent · $0.06', missing=None)
+        steps = by_path(json.loads(self.trace_file().read_bytes()))
+        self.assertEqual(sorted(steps), [(UNIT,), (UNIT, 'build'), (UNIT, 'own-session #1'), (UNIT, 'review')])
+        self.assertEqual(steps[(UNIT,)]['endTimeUnixNano'], nanos('11:00', 30))
+
+    def test_stages_tickets_and_the_unit_add_up_runs_and_main_window_calls(self):
+        self.work_units(
+            stage_row('build', '10:00', '10:30', '01'), stage_row('review', '10:31', '10:40', '01'),
+            stage_row('verify', '12:00', '12:10', '01'), stage_row('review', '10:12', '10:14', unit=OTHER_UNIT))
+        self.session([
+            task('10:05'), reply('10:05', 'in-build', 10), reply('10:05', 'in-build', 20),
+            task('10:13'), reply('10:13', 'in-the-other-unit', 10),
+            task('10:30', second=50), reply('10:31', 'started-in-build', 10),
+            task('10:35'), reply('10:36', 'in-review'),
+            task('11:00'), reply('11:00', 'outside', 10)])
+        self.agent('a1', 'general-purpose', [
+            task('10:02', f'Ticket: {ticket_path("01")}'),
+            reply('10:03', 'm1', inp=1000, out=200, cache_read=3000, cache_write=400)])
+        steps = by_path(self.written())
+        self.assert_totals(steps[(UNIT, 'ticket 01', 'build')], (24400, 2200, 3000), 0.1306)
+        self.assert_totals(steps[(UNIT, 'ticket 01', 'review')], (10000, 1000, 0), 0.06)
+        self.assert_totals(steps[(UNIT, 'ticket 01')], (34400, 3200, 3000), 0.1906)
+        self.assert_totals(steps[(UNIT,)], (34400, 3200, 3000), 0.1906)
+        self.assertEqual(attributes(steps[(UNIT, 'ticket 01', 'verify')]), {'anomaly.stage': {'stringValue': 'verify'}})
+
+    def test_a_call_counts_once_when_two_equal_rows_hold_it(self):
+        row = stage_row('build', '10:00', '10:30', '01')
+        self.work_units(row, row)
+        self.session([task('10:05'), reply('10:06', 'm1')])
+        spans = spans_of(self.written())
+        stages = [attributes(span) for span in spans if span['name'] == 'build']
+        self.assertEqual(sum('anomaly.cost_usd' in found for found in stages), 1, stages)
+        self.assert_totals(spans[0], (10000, 1000, 0), 0.06)
+
+    def test_a_missing_transcript_keeps_the_stages_and_says_at_least(self):
+        self.work_units(
+            stage_row('build', '10:00', '10:30', '01'), stage_row('review', '10:31', '10:40', '01'),
+            {**stage_row('build', '11:00', '11:15', '02'), 'session': SID2},
+            {**stage_row('build', '12:00', '12:15', unit=OTHER_UNIT), 'session': 'not-of-this-unit'})
+        self.session([task('10:05'), reply('10:06', 'm1')])
+        self.assert_printed('2 tickets, 3 stages, 0 subagents · at least $0.06',
+                            missing='missing: transcripts of 1 of 2 sessions; their stages have no subagents')
+        self.assertIn((UNIT, 'ticket 02', 'build'), by_path(json.loads(self.trace_file().read_bytes())))
+
+    def test_a_host_with_no_transcript_reader_shows_the_stages_only(self):
+        self.work_units(stage_row('build', '10:00', '10:30', '01'))
+        self.session([task('10:05'), reply('10:06', 'm1')])
+        self.one_run('a1', 'general-purpose', '10:10')
+        self.assert_printed('1 ticket, 1 stage, 0 subagents', options=('--host', 'codex'))
+        self.assertEqual(len(spans_of(json.loads(self.trace_file().read_bytes()))), 3)
+
+    def test_a_call_with_no_price_makes_the_amount_at_least(self):
+        self.work_units(stage_row('build', '10:00', '10:30', '01'))
+        self.session([task('10:05'), reply('10:06', 'm1')])
+        self.agent('a1', 'general-purpose', [task('10:10'), reply('10:11', 'm2', model='claude-unknown-1')])
+        self.assert_printed('1 ticket, 1 stage, 1 subagent · at least $0.06', missing=None)
+        steps = by_path(json.loads(self.trace_file().read_bytes()))
+        run = attributes(steps[(UNIT, 'ticket 01', 'build', 'general-purpose #1')])
+        self.assertNotIn('anomaly.cost_usd', run)
+        self.assertEqual(run['gen_ai.usage.input_tokens'], {'intValue': '10000'})
+        self.assert_totals(steps[(UNIT, 'ticket 01', 'build')], (20000, 2000, 0), 0.06)
+
+    def test_the_file_holds_no_prompt_path_description_or_title(self):
+        self.work_units(stage_row('build', '10:00', '10:30', '01'))
+        self.session([task('10:05', 'MARK-prompt'), reply('10:06', 'm1'),
+                      {'type': 'custom-title', 'customTitle': 'MARK-title'}])
+        self.agent('a1', 'general-purpose', [
+            task('10:10', f'Ticket: {ticket_path("01")}\nMARK-task'),
+            reply('10:11', 'm2', tools=[('t1', 'Bash', {'command': 'MARK-command'})], cwd='/MARK-cwd')],
+            description='MARK-description')
+        self.assertIn((UNIT, 'ticket 01', 'build', 'general-purpose #1'), by_path(self.written()))
+        text = self.trace_file().read_text(encoding='utf-8')
+        for secret in ('MARK', '.anomaly/', '-work.md'):
+            self.assertNotIn(secret, text)
+
+    def test_a_broken_transcript_line_is_skipped(self):
+        self.work_units(stage_row('build', '10:00', '10:30', '01'))
+        self.session([], raw_lines=['{"type": ', '[1]', json.dumps(task('10:05')),
+                                    json.dumps(reply('10:06', 'm1'))])
+        self.agent('a1', 'general-purpose', [])
+        write_jsonl(self.proj / SID / 'subagents' / 'agent-a1.jsonl', [],
+                    ['{"type": ', '"text"', json.dumps(task('10:10')), '{', json.dumps(reply('10:11', 'm2'))])
+        steps = by_path(self.written())
+        self.assertIn((UNIT, 'ticket 01', 'build', 'general-purpose #1'), steps)
+        self.assert_totals(steps[(UNIT,)], (20000, 2000, 0), 0.12)
+
+    def test_broken_field_types_do_not_stop_the_command(self):
+        row = stage_row('build', '10:00', '10:30', '01')
+        good = (UNIT, 'ticket 01', 'build', 'general-purpose #1')
+        entries = [task('10:10'), reply('10:11', 'm1')]
+        broken_entries = [{**task('10:12'), 'timestamp': 'later'}, {**reply('10:13', 'm2'), 'timestamp': 5}]
+        for entry in (task('10:14'), reply('10:15', 'm3')):
+            del entry['timestamp']
+            broken_entries.append(entry)
+        cases = {
+            'meta is no object': lambda: self.subagent('agent-b1', entries, ['anomaly:code']),
+            'agent type is no text': lambda: self.agent('b1', 5, entries),
+            'parent id is no text': lambda: self.agent('b1', 'other-type', entries, parentAgentId=['a1']),
+            'agent times': lambda: self.agent('b1', 'other-type', broken_entries),
+            'main times': lambda: self.session(broken_entries),
+            'session is no text': lambda: self.work_units(row, {**row, 'session': ['x']}, {**row, 'session': 5}),
+        }
+        for name, damage in cases.items():
+            with self.subTest(case=name):
+                self.work_units(row)
+                self.session([task('09:00')])
+                self.agent('b1', 'other-type', entries)
+                self.one_run('a1', 'general-purpose', '10:01')
+                damage()
+                self.assertIn(good, by_path(self.written()))
 
 
 if __name__ == '__main__':

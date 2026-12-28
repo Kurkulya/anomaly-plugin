@@ -22,7 +22,7 @@ from pathlib import Path
 from unittest import mock
 
 import anomaly_loop.bench_skill as bench_skill
-from anomaly_loop import bench, bench_run, constants, eval_spend, files, paths
+from anomaly_loop import bench, bench_run, constants, eval_spend, files, paths, programs
 from anomaly_loop.hosts.claude.replay import ClaudeReplayRunner
 from tests.fixtures import (BENCH, NOW, PLUGIN, TICKET_KEY, GitFixture, assistant, run_cli, ts, write_jsonl,
                             write_metrics_rows, write_text)
@@ -863,7 +863,7 @@ class RunTimeLimitTests(BenchSkillCase):
             return processes[-1]
 
         self.claude = claude
-        with mock.patch.object(bench, 'kill_tree', killed.append):
+        with mock.patch.object(programs, 'kill_tree', killed.append):
             code, out, err = self.skill('demo-case', '--max-total-usd', '1000')
         self.assertEqual(len(processes), 2, err)
         self.assertEqual(code, 1, err)
@@ -1168,7 +1168,7 @@ class ResultFileTests(ReportCase):
             return processes[-1]
 
         self.claude = claude
-        with mock.patch.object(bench, 'kill_tree', side_effect=bench.TreeKillError('cannot kill the tree')):
+        with mock.patch.object(programs, 'kill_tree', side_effect=programs.TreeKillError('cannot kill the tree')):
             code, out, err = self.skill('demo-case', '--runs', '2', '--max-total-usd', '1000')
         self.assertEqual((code, len(processes)), (2, 1), err)
         self.assertEqual(err.splitlines()[-1], 'anomaly: cannot kill the tree')
@@ -1180,9 +1180,9 @@ class ResultFileTests(ReportCase):
     def test_a_tree_kill_that_fails_is_its_own_record_error(self):
         failed = subprocess.CompletedProcess([], 1, '', 'access denied')
         with mock.patch.object(sys, 'platform', 'win32'), mock.patch.object(subprocess, 'run', return_value=failed):
-            with self.assertRaisesRegex(bench.TreeKillError, 'access denied'):
-                bench.kill_tree(mock.Mock(pid=1))
-        self.assertTrue(issubclass(bench.TreeKillError, files.RecordError))
+            with self.assertRaisesRegex(programs.TreeKillError, 'access denied'):
+                programs.kill_tree(mock.Mock(pid=1))
+        self.assertTrue(issubclass(programs.TreeKillError, files.RecordError))
 
     def test_a_tree_kill_that_the_system_refuses_is_a_tree_kill_error_and_the_process_is_killed(self):
         denied = PermissionError(13, 'access denied')
@@ -1195,8 +1195,8 @@ class ResultFileTests(ReportCase):
                         mock.patch.object(os, 'getpgid', create=True), mock.patch.object(os, 'killpg', create=True), \
                         mock.patch.object(module, name, side_effect=denied, create=True), \
                         mock.patch.object(subprocess, 'Popen', return_value=process):
-                    with self.assertRaisesRegex(bench.TreeKillError, 'pid 4321.*access denied'):
-                        bench.run_limited(['claude'], self.root, 1)
+                    with self.assertRaisesRegex(programs.TreeKillError, 'pid 4321.*access denied'):
+                        programs.run_limited(['claude'], self.root, 1)
                 process.kill.assert_called_once_with()
 
     def test_a_first_run_that_raises_writes_a_result_file_with_no_runs(self):

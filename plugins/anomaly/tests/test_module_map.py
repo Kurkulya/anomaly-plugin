@@ -766,7 +766,7 @@ class DirectCallTest(unittest.TestCase):
                       'open(*args)\n',
                       'open(path, *rest)\n',
                       'open(path, **options)\n']),
-            (runs,['subprocess.run(command)\n',
+            (runs, ['subprocess.run(command)\n',
                     'subprocess.Popen(command)\n',
                     'subprocess.call(command)\n',
                     'subprocess.check_call(command)\n',

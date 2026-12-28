@@ -162,7 +162,9 @@ def run_step(agent, run, number):
 
 def place_runs(unit, rows, stages, transcripts):
     """Where the agent runs of `transcripts` (session_runs data by session id) belong in `unit`: `(start, session id,
-    agent, run, stage step or None, ticket number or None)` of each, in the order of start."""
+    agent, run, stage step or None, ticket number or None, has a place)` of each run that does not name another unit,
+    in the order of start. A run has no place when it names no ticket and no stage holds it, in a session that does
+    not hold lines of `unit` only."""
     own = [pair for pair in stages if pair[0].get('feature') == unit]
     placed = []
     for session, data in sorted(transcripts.items()):
@@ -180,11 +182,10 @@ def place_runs(unit, rows, stages, transcripts):
                 found = shortest_stage(candidates, to_nanos(run['start']))
                 if found:
                     stage, ticket = found[1], found[0].get('ticket')
-                elif named or units == {unit}:
-                    stage, ticket = None, named[1] if named else None
                 else:
-                    continue
-                placed.append((run['start'], session, agent, run, stage, ticket))
+                    stage, ticket = None, named[1] if named else None
+                has_place = bool(found or named or units == {unit})
+                placed.append((run['start'], session, agent, run, stage, ticket, has_place))
     return sorted(placed, key=lambda item: (item[0], item[1], item[2]['id']))
 
 
@@ -237,14 +238,16 @@ def unit_steps(unit, rows, stages, transcripts, fix_agents):
 
     in_step, in_ticket, fixes, numbers, agents = {}, {}, {}, Counter(), set()
     round_of = {}   # (session, agent id) -> the review whose fix round holds the agent's latest run so far, or None
-    for start, session, agent, run, stage, ticket in place_runs(unit, rows, stages, transcripts):
-        numbers[ticket, agent['type']] += 1
-        node = (run_step(agent, run, numbers[ticket, agent['type']]), run['calls'])
+    for start, session, agent, run, stage, ticket, has_place in place_runs(unit, rows, stages, transcripts):
         earlier = [step for step in reviews.get(ticket, []) if step['start'] < to_nanos(start)]
         review = round_of.get((session, agent['parent']))
-        if not review and earlier and agent['type'] in fix_agents:
+        if not review and has_place and earlier and agent['type'] in fix_agents:
             review = earlier[-1]
         round_of[session, agent['id']] = review
+        if not (review or has_place):
+            continue
+        numbers[ticket, agent['type']] += 1
+        node = (run_step(agent, run, numbers[ticket, agent['type']]), run['calls'])
         if review:
             fixes.setdefault(id(review), []).append(node)
         elif stage:

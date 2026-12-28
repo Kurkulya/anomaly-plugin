@@ -613,6 +613,17 @@ class TraceTest(Base):
         self.assert_totals(steps[first], (40000, 4000, 0), 0.24)
         self.assert_totals(steps[(*below, 'build')], (30000, 3000, 0), 0.18)
 
+        # a helper outside every stage is in the round also when another unit shares the session
+        self.work_units(stage_row('review', '11:00', '11:10', '01'), stage_row('build', '10:00', '10:50', '01'),
+                        stage_row('review', '10:20', '10:30', '01'),
+                        stage_row('build', '14:00', '14:10', unit=OTHER_UNIT))
+        self.one_run('f1', 'anomaly:fix', '10:46')
+        self.one_run('h5', 'shared', '10:55', parentAgentId='f1')
+        steps = by_path(self.written())
+        self.assertIn((*first, 'shared #1'), steps)
+        self.assert_totals(steps[first], (60000, 6000, 0), 0.36)
+        self.assert_totals(steps[(UNIT,)], (100000, 10000, 0), 0.6)
+
     def test_only_a_fix_agent_or_an_implementer_makes_a_fix_run(self):
         self.work_units(stage_row('build', '10:00', '11:00', '01'), stage_row('review', '10:10', '10:15', '01'))
         files.write_lines(self.home / 'profile.md',

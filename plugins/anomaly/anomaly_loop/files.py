@@ -45,6 +45,23 @@ def write_text(path, text):
     os.replace(tmp, path)
 
 
+def write_text_own_temporary(path, text):
+    """write_text through a temporary file that only this run uses, so two runs at the same time never mix their
+    bytes. A failed write or rename removes that file, when it can, and raises."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f'{path.name}.{os.getpid()}-{os.urandom(8).hex()}.tmp')
+    try:
+        tmp.write_bytes(text.encode('utf-8'))
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
 def write_lines(path, lines):
     """Replace the file with these lines, each ending in LF, in one step."""
     write_text(path, ''.join(line + '\n' for line in lines))

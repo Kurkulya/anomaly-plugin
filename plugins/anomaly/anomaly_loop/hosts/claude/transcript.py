@@ -368,16 +368,7 @@ def read_call(entry, message, calls):
 
 
 def read_tool_uses(acc, message, is_main, tool_names):
-    for block in content_blocks(message):
-        if block.get('type') != 'tool_use':
-            continue
-        call_id = call_id_of(block)
-        if call_id is None:
-            call_id = object()   # its own call: no other block and no result can match it
-        if call_id in tool_names:
-            continue
-        name = block.get('name')
-        name = name if isinstance(name, str) and name else 'unknown'
+    for call_id, name, block in new_tool_uses(message, tool_names):
         tool_names[call_id] = name
         acc.tools[name] += 1
         tool_input = block.get('input') if isinstance(block.get('input'), dict) else {}
@@ -406,6 +397,22 @@ def call_id_of(block):
     """The `id` of a `tool_use` block, or None when it is not a string."""
     call_id = block.get('id')
     return call_id if isinstance(call_id, str) else None
+
+
+def new_tool_uses(message, seen):
+    """Yield `(call id, name, block)` for each `tool_use` block of `message` whose id is not in `seen`, which the
+    caller fills between the yields. A block with no text id gets a new object as its id, and a name that is not text
+    or is empty is `unknown`."""
+    for block in content_blocks(message):
+        if block.get('type') != 'tool_use':
+            continue
+        call_id = call_id_of(block)
+        if call_id is None:
+            call_id = object()   # its own call: no other block and no result can match it
+        if call_id in seen:
+            continue
+        name = block.get('name')
+        yield call_id, name if isinstance(name, str) and name else 'unknown', block
 
 
 def read_approvals(acc, entry, results, tool_names):
@@ -760,6 +767,90 @@ def session_stamp(main, subs):
     return stamp
 
 
+def message_text(entry):
+    """The text of a `user` entry that is a message to its agent: it has text and no tool result, and is no
+    compaction summary, no text that a tool call put into the transcript (`isMeta` with a `sourceToolUseID`, such
+    as a loaded skill) and no interrupt marker. '' for any other entry."""
+    if entry.get('type') != 'user' or entry.get('isCompactSummary'):
+        return ''
+    if entry.get('isMeta') and isinstance(entry.get('sourceToolUseID'), str):
+        return ''
+    blocks = content_blocks(entry.get('message'))
+    if any(b.get('type') == 'tool_result' for b in blocks):
+        return ''
+    text = '\n'.join(str(b.get('text', '')) for b in blocks if b.get('type') == 'text')
+    return text if text.strip() and not text.startswith(INTERRUPT_PREFIX) else ''
+
+
+def timed_calls(path, is_agent):
+    """`(first message, runs, loose)` of the transcript `path`, each model and tool call as session_runs gives it.
+    An agent's transcript has runs: one starts at a message when a model reply came since the start of the run
+    before it, ends at its last entry and holds the model and tool calls that start in it; entries before the first
+    message count for nothing. The main transcript has no runs and no first message, and all its model and tool
+    calls are in `loose` (`calls`, `tools`). An entry with no readable time is skipped. A file that cannot be read
+    raises OSError."""
+    first, runs, loose, previous, replied = '', [], {'calls': [], 'tools': []}, None, False
+    calls, spans, holders, tools = {}, {}, {}, {}
+    for entry in iter_entries(path):
+        epoch = _parse_ts(entry.get('timestamp'))
+        if epoch is None:
+            continue
+        if is_agent:
+            text = message_text(entry)
+            if text and (replied or not runs):
+                first = first if runs else text
+                runs.append({'start': epoch, 'end': epoch, 'calls': [], 'tools': []})
+                replied = False
+            if not runs:
+                continue
+            runs[-1]['end'] = max(runs[-1]['end'], epoch)
+        if entry.get('type') == 'assistant':
+            replied = True
+            message = entry.get('message') if isinstance(entry.get('message'), dict) else {}
+            found = {}   # read alone first, to learn the key of the call of this entry
+            read_call(entry, message, found)
+            for key in found:
+                read_call(entry, message, calls)
+                span = spans.setdefault(key, [epoch if previous is None else min(previous, epoch), epoch])
+                span[1] = max(span[1], epoch)
+                holders.setdefault(key, (runs[-1] if runs else loose)['calls'])
+            for call_id, name, _ in new_tool_uses(message, tools):
+                tools[call_id] = {'start': epoch, 'end': epoch, 'name': name}
+                (runs[-1] if runs else loose)['tools'].append(tools[call_id])
+        elif entry.get('type') == 'user':
+            for block in content_blocks(entry.get('message')):
+                call = tools.get(result_id(block)) if block.get('type') == 'tool_result' else None
+                if call:
+                    call['end'] = max(call['end'], epoch)
+        previous = epoch
+    for key, call in calls.items():
+        dollars = call_dollars(call['model'], call['tokens'], call['split'])
+        holders[key].append({'start': spans[key][0], 'end': spans[key][1], 'model': call['model'],
+                             'tokens': call['tokens'],
+                             'dollars': None if dollars is None else sum(dollars.values())})
+    return first, runs, loose
+
+
+def session_runs(main, subs):
+    """The model and tool calls of one session as plain data, times in UTC epoch seconds: `calls` (model) and
+    `tools`, those of the main transcript `main`, and `agents`, one for each subagent transcript of `subs` with its
+    `id`, `type` (`unknown` when its meta file gives none), `reviewer`, `parent` (the id of the agent above it, else
+    None), `message` (its first one) and `runs` (`start`, `end`, `calls`, `tools`). A model call has `start`, `end`,
+    `model`, `tokens` (the bucket) and `dollars` (list price, None for a model with no price). A tool call has
+    `start`, `end` (that of its result; its start when it has none) and `name`. A transcript that cannot be read
+    raises OSError."""
+    agents = []
+    for path in subs:
+        meta = load_json(meta_path(path), {})
+        meta = meta if isinstance(meta, dict) else {}
+        kind, parent = meta.get('agentType'), meta.get('parentAgentId')
+        kind = kind if isinstance(kind, str) and kind else 'unknown'
+        message, runs, _ = timed_calls(path, True)
+        agents.append({'id': path.stem.removeprefix('agent-'), 'type': kind, 'reviewer': kind in REVIEWER_AGENTS,
+                       'parent': parent if isinstance(parent, str) else None, 'message': message, 'runs': runs})
+    return {**timed_calls(main, False)[2], 'agents': agents}
+
+
 @dataclass(frozen=True)
 class ClaudeTranscriptImporter:
     """Plug 3: Claude Code JSONL transcript importer."""
@@ -782,3 +873,7 @@ class ClaudeTranscriptImporter:
                          stamps: dict[str, list[int]] | None = None) -> tuple[list[dict[str, Any]], int]:
         """Return `(rows, skipped)`: every report of each core reviewer transcript under `root` whose stamp is not in `stamps`."""
         return reviewer_reports(root, stamps)
+
+    def session_runs(self, main: Path, subs: Sequence[Path]) -> dict[str, Any]:
+        """Return the model and tool calls and agent runs of one Claude transcript session (see `session_runs`)."""
+        return session_runs(main, subs)

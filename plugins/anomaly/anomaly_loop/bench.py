@@ -97,9 +97,6 @@ import math
 import os
 import re
 import shutil
-import signal
-import subprocess
-import sys
 import tarfile
 import tempfile
 from dataclasses import dataclass, replace
@@ -114,6 +111,7 @@ from .constants import (BENCH_FALSE_HIGH, BENCH_FOUND_FLOOR, BENCH_MAX_RUNS, BEN
                         TICKET_STATUS_READY, USER_STOP_VALUES, USER_STOPS_KEY, WORKLOG_BUILD_STAGE,
                         BENCH_SKILL_MINUTES, BENCH_SKILL_MODEL)
 from .files import RecordError
+from .programs import run_limited
 
 RANK = {name: number for number, name in enumerate(FINDING_SEVERITIES)}
 LABEL = re.compile(   # A03 and A10 stand bare; a one-digit A3 needs the OWASP prefix or the :2021 suffix (A1 is a cell)
@@ -150,7 +148,6 @@ REPLAY_DROPPED_LINES = ('Metrics', 'Built', 'Reviewed', 'Verified', 'Green', 'Re
 REPLAY_TICKET_FILE = re.compile(rf'([0-9]{{{TICKET_NUMBER_DIGITS}}})-.*\.md')
 AUTO, _ = USER_STOP_VALUES   # unpacked, so the words keep one owner (constants.py); a changed length fails here
 BLOCKER, HIGH, *_ = FINDING_SEVERITIES
-TASKKILL_GONE = 128                  # taskkill's exit code when the process is already gone
 SCRATCH_CONFIG = ('user.name=anomaly bench', 'user.email=bench@example.invalid',
                   'commit.gpgsign=false')   # the scratch commit's config; make_scratch adds an empty hooks folder
 SCRATCH_MESSAGE = 'chore: start'     # the message of the scratch repository's one commit
@@ -781,56 +778,6 @@ def scratch_commit(repo, message):
     gitrepo.run(repo, 'add', '--all', '--force')
     with tempfile.TemporaryDirectory(prefix='anomaly-replay-hooks-') as hooks:
         gitrepo.run(repo, 'commit', '-q', '-m', message, config=(*SCRATCH_CONFIG, f'core.hooksPath={hooks}'))
-
-
-class TreeKillError(RecordError):
-    """A process tree that kill_tree could not kill: its command did start, and may still be running."""
-
-
-def kill_tree(process):
-    """Kill the process and every process it started: `taskkill /F /T` on Windows, its process group elsewhere
-    (run_limited starts it in a new session). A plain kill ends only a `claude.cmd` wrapper, and the claude
-    process under it outlives the wall-time limit. A failed `taskkill`, or one of these calls refused by the system,
-    raises TreeKillError naming the pid; a process or process group already gone (TASKKILL_GONE, ProcessLookupError)
-    is not an error."""
-    try:
-        if sys.platform == 'win32':
-            done = subprocess.run(['taskkill', '/F', '/T', '/PID', str(process.pid)], capture_output=True, text=True,
-                                  encoding='utf-8', errors='replace')
-            if done.returncode not in (0, TASKKILL_GONE):
-                raise TreeKillError(f'taskkill could not kill the process tree of pid {process.pid} (exit code '
-                                    f'{done.returncode}): {(done.stderr or done.stdout).strip()}')
-        else:
-            os.killpg(os.getpgid(process.pid), signal.SIGKILL)
-    except ProcessLookupError:
-        pass
-    except OSError as error:
-        raise TreeKillError(f'could not kill the process tree of pid {process.pid}: {error}') from None
-
-
-def run_limited(command, folder, timeout, env=None, text=None):
-    """(completed process, whether the wall-time limit `timeout` (seconds; None: no limit) ended it) of `command` in
-    `folder`, started in a new session elsewhere than Windows, with `text` on standard input (None: an empty input,
-    so it never reads the operator's terminal). At the limit its process tree is killed (kill_tree) and the output
-    it left is collected; when the tree kill fails, the process itself is killed before the error. An OSError of the
-    start is raised."""
-    process = subprocess.Popen(command, cwd=folder, env=env,
-                               stdin=subprocess.DEVNULL if text is None else subprocess.PIPE,
-                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8',
-                               errors='replace', start_new_session=sys.platform != 'win32')
-    with process:
-        try:
-            stdout, stderr = process.communicate(text, timeout=timeout)
-            timed_out = False
-        except subprocess.TimeoutExpired:
-            try:
-                kill_tree(process)
-            except RecordError:
-                process.kill()   # else Popen's exit waits for a process the tree kill left running
-                raise
-            stdout, stderr = process.communicate()
-            timed_out = True
-    return subprocess.CompletedProcess(command, process.returncode, stdout, stderr), timed_out
 
 
 def session_row(session, projects, ticket_key):

@@ -33,13 +33,14 @@ from difflib import SequenceMatcher
 from pathlib import Path, PurePosixPath
 
 from . import eval_spend, files, flags, gitrepo, paths, ports, profile, records
-from .bench import (SCRATCH_BRANCH, SCRATCH_MESSAGE, TreeKillError, known_mean, percent, run_limited, scratch_commit,
-                    session_cost, session_row, whole_run_minutes, write_record)
+from .bench import (SCRATCH_BRANCH, SCRATCH_MESSAGE, known_mean, percent, scratch_commit, session_cost, session_row,
+                    whole_run_minutes, write_record)
 from .bench_run import (BENCH_FOLDER, base_words, call_time, clean_calls, folder_sha, held_names, lost_and_gained,
                         plugin_state, remove_tree)
 from .constants import (BENCH_MAX_RUNS, BENCH_SKILL_MAX_DIFF_LINES, BENCH_SKILL_MAX_FILE_BYTES, BENCH_SKILL_MAX_FILES,
                         BENCH_SKILL_MIN_CHECKS, BENCH_SKILL_RUNS_FILE, BENCH_SKILL_WHERE, EVAL_SCRATCH_PREFIXES)
 from .files import RecordError
+from .programs import TreeKillError, run_limited
 
 CASE_FILE = 'case.json'
 CASE_REPO = 'repo'

@@ -18,7 +18,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import files, gitrepo, paths, ports, scans, scratch
+from . import files, gitrepo, paths, ports, programs, scans, scratch
 
 DASH = '—'
 VERSION_TIMEOUT = 10   # seconds a `--version` run may take before the tool is called denied
@@ -64,8 +64,7 @@ def tool_names(resolution):
 
 def tool_line(name):
     try:
-        done = subprocess.run([name, '--version'], capture_output=True, text=True, encoding='utf-8', errors='replace',
-                              stdin=subprocess.DEVNULL, timeout=VERSION_TIMEOUT)
+        done = programs.version_call(name, VERSION_TIMEOUT)
     except FileNotFoundError:
         return f'tool: {name} {DASH} not found'
     except (OSError, subprocess.TimeoutExpired):

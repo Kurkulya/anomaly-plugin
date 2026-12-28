@@ -14,7 +14,8 @@ from tests.fixtures import PLUGIN
 PACKAGE = PLUGIN / 'anomaly_loop'
 
 DOMAINS = {   # domain name -> module names, as `hosts.claude.hooks`
-    'base': ['constants', 'denied', 'files', 'frontmatter', 'paths', 'permutation', 'privacy', 'records', 'scratch'],
+    'base': ['constants', 'denied', 'files', 'frontmatter', 'paths', 'permutation', 'privacy', 'programs', 'records',
+             'scratch'],
     'tools': ['pkg_facts', 'terms_grep'],
     'hosts': ['hosts', 'hosts.antigravity', 'hosts.base', 'hosts.claude', 'hosts.claude.hooks', 'hosts.claude.replay',
               'hosts.claude.session_name', 'hosts.claude.settings_scan', 'hosts.claude.transcript', 'hosts.codex',
@@ -34,7 +35,6 @@ KNOWN = [   # the wrong imports that are left, as `importer -> imported`
     'bench_run -> upgrade',
     'conduct -> worklog',
     'hosts.claude.hooks -> shell',
-    'hosts.claude.replay -> bench',
     'hosts.claude.session_name -> hosts.claude.backfill',
     'progress -> worklog',
     'scans -> flags',
@@ -55,10 +55,10 @@ LONG_FOR_NOW = [   # the modules that are still over the length limit; the list 
     'verdict',
 ]
 CIRCLE_FOR_NOW = [   # the modules that are still in an import circle; the list only gets shorter
-    'addenda', 'bench', 'bench_run', 'bench_skill', 'check', 'conduct', 'eval_spend', 'flags', 'frontier', 'held',
-    'hosts', 'hosts.claude', 'hosts.claude.backfill', 'hosts.claude.hooks', 'hosts.claude.replay',
-    'hosts.claude.session_name', 'lens', 'log', 'metrics', 'mr', 'observe', 'ports', 'progress', 'scans', 'seams',
-    'shell', 'subagent_gate', 'ticket', 'trends', 'upgrade', 'verdict', 'worklog',
+    'addenda', 'bench', 'bench_run', 'bench_skill', 'check', 'conduct', 'flags', 'frontier', 'held', 'hosts',
+    'hosts.claude', 'hosts.claude.backfill', 'hosts.claude.hooks', 'hosts.claude.session_name', 'lens', 'log',
+    'metrics', 'mr', 'observe', 'ports', 'progress', 'seams', 'shell', 'subagent_gate', 'ticket', 'trends', 'verdict',
+    'worklog',
 ]
 DIRECT_CALLS = [   # (module, call, reason) for each direct call outside its platform module; one entry is one call
     # these stay
@@ -77,8 +77,6 @@ DIRECT_CALLS = [   # (module, call, reason) for each direct call outside its pla
     # these move to a platform module; this part only gets shorter
     ('addenda', 'read_bytes', 'moves in this unit'),
     ('addenda', 'read_bytes', 'moves in this unit'),
-    ('bench', 'run', 'moves in this unit'),
-    ('bench', 'Popen', 'moves in this unit'),
     ('bench_run', 'read_text', 'moves in this unit'),
     ('bench_run', 'read_bytes', 'moves in this unit'),
     ('bench_run', 'read_bytes', 'moves in this unit'),
@@ -91,8 +89,6 @@ DIRECT_CALLS = [   # (module, call, reason) for each direct call outside its pla
     ('hosts.claude.transcript', 'open', 'moves in this unit'),
     ('hosts.claude.transcript', 'read_text', 'moves in this unit'),
     ('nudge', 'read_text', 'moves in this unit'),
-    ('preflight', 'run', 'moves in this unit'),
-    ('upgrade', 'run', 'moves in this unit'),
     ('upgrade', 'read_text', 'moves in this unit'),
 ]
 

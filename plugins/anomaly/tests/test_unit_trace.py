@@ -190,7 +190,7 @@ class TraceTest(Base):
                             {'boolValue': True})
 
     def test_two_equal_rows_are_two_steps_with_their_own_ids(self):
-        row = stage_row('review', '10:31', '10:40', '01')
+        row = stage_row('build', '10:31', '10:40', '01')
         self.work_units(row, row)
         spans = spans_of(self.written())
         self.assertEqual(len(spans), 4)
@@ -615,13 +615,14 @@ class TraceTest(Base):
             ('fix round 1', 'anomaly:implement #1'), ('fix round 1', 'app-builder #1')])
 
     def test_reviews_with_no_ticket_make_fix_rounds_in_an_adhoc_unit_only(self):
-        self.work_units(stage_row('build', '10:00', '10:30'), stage_row('review', '10:31', '10:40'))
+        self.work_units(stage_row('build', '10:00', '10:30'), stage_row('review', '10:31', '10:40'),
+                        stage_row('review', '10:42', '10:44'))
         self.session([task('09:00')])
         self.one_run('a1', 'anomaly:implement', '10:05')
         self.one_run('a2', 'anomaly:fix', '10:45')
         self.assertEqual(sorted(by_path(self.written())), [
             (UNIT,), (UNIT, 'build'), (UNIT, 'build', 'anomaly:implement #1'), (UNIT, 'fix round 1'),
-            (UNIT, 'fix round 1', 'anomaly:fix #1'), (UNIT, 'review')])
+            (UNIT, 'fix round 2'), (UNIT, 'fix round 2', 'anomaly:fix #1'), (UNIT, 'review')])
 
         self.work_units(stage_row('review', '09:00', '09:10'), stage_row('review', '09:20', '09:30'),
                         stage_row('build', '10:00', '10:30', '01'), stage_row('review', '10:31', '10:40'),

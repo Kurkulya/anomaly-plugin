@@ -13,14 +13,13 @@ stages only, and the output says so. With `--send`, the written trace is also po
 import hashlib
 import json
 import math
-import os
 import re
 from collections import Counter
 from datetime import datetime
 
 from . import paths, ports, privacy, records, trace_send, worklog
 from .constants import TICKET_TIME_FORMAT, WORKLOG_REVIEW_STAGE
-from .files import RecordError, dump
+from .files import RecordError, dump, write_text_own_temporary
 from .flags import plural
 from .raised import NUMBER, RUNNER_TICKET, UNIT_NAME
 
@@ -350,22 +349,6 @@ def trace_document(steps):
                                'scopeSpans': [{'scope': {'name': SERVICE}, 'spans': spans}]}]}
 
 
-def write_trace(path, document):
-    """Replace the trace file in one step, through a temporary file that only this run uses, so two runs at the
-    same time never mix their bytes. A failed write or rename removes that file, when it can, and raises."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f'{path.name}.{os.getpid()}-{os.urandom(8).hex()}.tmp')
-    try:
-        tmp.write_bytes((json.dumps(document, indent=2, ensure_ascii=False) + '\n').encode('utf-8'))
-        os.replace(tmp, path)
-    except BaseException:
-        try:
-            tmp.unlink(missing_ok=True)
-        except OSError:
-            pass
-        raise
-
-
 def run_trace(args, environ):
     address = None if args.send is None else trace_send.check_address(args.send, LABEL)
     privacy.check_file_token(LABEL, 'unit', args.unit)
@@ -383,7 +366,7 @@ def run_trace(args, environ):
     steps, calls, agents = unit_steps(args.unit, rows, stages, transcripts, fix_agents, args.calls)
     path = paths.resolve_data(args.data, environ, home) / FOLDER / f'{args.unit}.json'
     document = trace_document(steps)
-    write_trace(path, document)
+    write_text_own_temporary(path, json.dumps(document, indent=2, ensure_ascii=False) + '\n')
     tickets = sum('anomaly.ticket' in step['attributes'] for step in steps)
     shown = sum('anomaly.stage' in step['attributes'] for step in steps)
     missing = len(sessions) - len(transcripts)

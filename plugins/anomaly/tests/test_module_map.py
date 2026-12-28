@@ -14,8 +14,8 @@ from tests.fixtures import PLUGIN
 PACKAGE = PLUGIN / 'anomaly_loop'
 
 DOMAINS = {   # domain name -> module names, as `hosts.claude.hooks`
-    'base': ['constants', 'denied', 'files', 'frontmatter', 'paths', 'permutation', 'privacy', 'programs', 'records',
-             'scratch'],
+    'base': ['constants', 'denied', 'files', 'frontmatter', 'graph', 'paths', 'permutation', 'privacy', 'programs',
+             'records', 'scratch'],
     'tools': ['pkg_facts', 'terms_grep'],
     'hosts': ['hosts', 'hosts.antigravity', 'hosts.base', 'hosts.claude', 'hosts.claude.hooks', 'hosts.claude.replay',
               'hosts.claude.session_name', 'hosts.claude.settings_scan', 'hosts.claude.transcript', 'hosts.codex',
@@ -23,7 +23,7 @@ DOMAINS = {   # domain name -> module names, as `hosts.claude.hooks`
     'environment': ['ci', 'gh', 'gitrepo', 'glab', 'host_cmd', 'ports', 'preflight', 'profile', 'profile_set',
                     'repolayer', 'risk', 'scans'],
     'pipeline': ['check', 'conduct', 'docscan', 'finding', 'frontier', 'held', 'log', 'mr', 'progress', 'roadmap',
-                 'seams', 'shell', 'subagent_gate', 'ticket'],
+                 'seams', 'shell', 'subagent_gate', 'ticket', 'units'],
     'loop': ['addenda', 'alarm', 'assess', 'calibrate', 'digest', 'eval_spend', 'flags',
              'hosts.claude.backfill',   # placed by its job, which is to rebuild loop records, not by its folder
              'ideas', 'index', 'lens', 'metrics', 'observe', 'raised', 'repeats', 'trace_send', 'trends', 'unit_trace',
@@ -55,9 +55,9 @@ LONG_FOR_NOW = [   # the modules that are still over the length limit; the list 
     'verdict',
 ]
 CIRCLE_FOR_NOW = [   # the modules that are still in an import circle; the list only gets shorter
-    'addenda', 'bench', 'bench_run', 'bench_skill', 'check', 'conduct', 'flags', 'frontier', 'held', 'hosts',
+    'addenda', 'bench', 'bench_run', 'bench_skill', 'check', 'flags', 'frontier', 'held', 'hosts',
     'hosts.claude', 'hosts.claude.backfill', 'hosts.claude.hooks', 'hosts.claude.session_name', 'lens', 'log',
-    'metrics', 'mr', 'observe', 'ports', 'progress', 'seams', 'shell', 'subagent_gate', 'ticket', 'trends', 'verdict',
+    'metrics', 'mr', 'observe', 'ports', 'seams', 'shell', 'subagent_gate', 'ticket', 'trends', 'verdict',
     'worklog',
 ]
 DIRECT_CALLS = [   # (module, call, reason) for each direct call outside its platform module; one entry is one call

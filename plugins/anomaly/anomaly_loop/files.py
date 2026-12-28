@@ -285,5 +285,5 @@ def writable(folder, kind='folder', strict=False):
 
 def printable(value):
     """Remote text with each control character other than tab, line feed and carriage return as `?`,
-    so a registry or a page cannot send terminal escapes (terms_grep shares it)."""
+    so a registry or a page cannot send terminal escapes."""
     return CONTROL_CHARACTER.sub('?', value)

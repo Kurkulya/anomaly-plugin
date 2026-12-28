@@ -488,7 +488,7 @@ EVAL_SCRATCH_PREFIXES = (            # (bench command, prefix of its scratch fol
 
 # ---------- web responses ----------
 
-MAX_RESPONSE_BYTES = 5 * 1024 * 1024   # a response this big or bigger is a FETCH FAILED
+MAX_RESPONSE_BYTES = 5 * 1024 * 1024   # a response this big or bigger counts as not read in full
 
 # ---------- finding lines ----------
 

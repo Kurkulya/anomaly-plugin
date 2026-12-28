@@ -47,9 +47,9 @@ from pathlib import Path
 from . import check, conduct, files, frontier, gitrepo, log, mr, paths, ports, profile, records, ticket, worklog
 from .constants import TICKET_ADHOC_DIR, WORKLOG_BUILD_STAGE
 from .files import RecordError
+from .units import TICKETS_DIR, UNITS_DIR, is_adhoc, start_folder
 
 SCHEMA = 1
-UNITS_DIR = TICKET_ADHOC_DIR.parent   # `.anomaly`: the folder that holds the work-unit folders (ADR-0011)
 PICKED_BY_OPTION, PICKED_BY_BRANCH, PICKED_BY_NEWEST_LOG = 'unit-option', 'branch', 'newest-log'
 BRANCH_PORT, SLUG = 'branch', '<slug>'
 PLACEHOLDER = re.compile(r'<[^<>]*>')
@@ -171,21 +171,12 @@ def build(folder, home, picked_by, host=None):
     }
 
 
-def start_folder(folder):
-    """The folder the repository is looked up from: the folder that holds the nearest `.anomaly/` folder above
-    `folder` (git ignores the excluded `.anomaly/`, so gitrepo.find_repo finds no repository inside it), else
-    `folder`."""
-    resolved = folder.resolve()
-    inside = next((parent for parent in (resolved, *resolved.parents) if parent.name == UNITS_DIR.name), None)
-    return folder if inside is None else inside.parent
-
-
 def unit_folders(root):
     """The work-unit folders of `root/.anomaly`, in name order; `adhoc` holds light-path tickets, not one unit."""
     units = root / UNITS_DIR
     if not units.is_dir():
         return []
-    return [path for path in sorted(units.iterdir()) if path.is_dir() and not check.is_adhoc(path)]
+    return [path for path in sorted(units.iterdir()) if path.is_dir() and not is_adhoc(path)]
 
 
 def newest_log_time(folder, warnings):
@@ -201,11 +192,11 @@ def newest_log_time(folder, warnings):
 def has_base(folder, branch, warnings):
     """True when a ticket of the unit has a `Base:` value equal to `branch`; a ticket that cannot be read gives no
     match and a text in `warnings` that names it."""
-    for path in frontier.ticket_paths(folder / check.TICKETS_DIR):
+    for path in frontier.ticket_paths(folder / TICKETS_DIR):
         try:
             text = files.read_input(path)
         except READ_ERRORS as error:
-            warnings.append(f'{folder.name}/{check.TICKETS_DIR}/{path.name} cannot be read, the unit pick left it '
+            warnings.append(f'{folder.name}/{TICKETS_DIR}/{path.name} cannot be read, the unit pick left it '
                             f'out: {error}')
             continue
         if ticket.value_of(ticket.split_lines(text), 'Base') == branch:
@@ -221,7 +212,7 @@ def slug_branch(pattern, unit):
 
 def is_unfinished(folder):
     """True when the unit has no ticket, or a ticket not done, or one that cannot be loaded or classified."""
-    if not frontier.ticket_paths(folder / check.TICKETS_DIR):
+    if not frontier.ticket_paths(folder / TICKETS_DIR):
         return True
     _, entries, warnings = frontier.read_tolerant(folder)
     return bool(entries or warnings)
@@ -288,7 +279,7 @@ def named_report(root, unit, home, host=None):
     for (no such folder, `adhoc`, `..`, an absolute path) gives `unit` null and a warning."""
     folders = check.unit_folders(root, unit)
     if not folders:
-        why = f' ({TICKET_ADHOC_DIR.name} is not a unit)' if check.is_adhoc(Path(unit)) else ''
+        why = f' ({TICKET_ADHOC_DIR.name} is not a unit)' if is_adhoc(Path(unit)) else ''
         return unit_null([f'no work unit {unit}: no work-unit folder of that name in {root / UNITS_DIR}{why}'])
     return build(folders[0], home, PICKED_BY_OPTION, host=host)
 

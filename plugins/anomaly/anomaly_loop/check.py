@@ -65,6 +65,7 @@ from .constants import (GLOSSARY_FILE_CORE, KEY_LINE_CORE, PROOF_KINDS, TICKET_A
 from .graph import blocker_cycle, chain_lengths
 from .hosts.claude.hooks import subagent_bash
 from .records import is_date
+from .units import OWNER_HOME_DIRS, TICKET_NUMBER, TICKETS_DIR, is_adhoc, read_optional
 
 
 def fix_suffix(fix):
@@ -238,9 +239,6 @@ TODO_KEY = re.compile(r'TODO\([^(),]+, revisit (\d{4}-\d{2}-\d{2})\)')   # the d
 BACKTICKED = re.compile(r'`([^`]+)`')
 TICKET_REF = re.compile(r'\bticket (\d+)\b(?: (of|in) `([^`]+)`)?')   # (number, 'of' or 'in' or '', unit named after it or '')
 ADR_REF = re.compile(r'\bADR-(\d{4})\b')
-# A unit folder is `<root>/<one of these homes>/<name>/` and holds its tickets in TICKETS_DIR.
-OWNER_HOME_DIRS = ('.anomaly',)
-TICKETS_DIR = 'tickets'
 ADR_FOLDER_CORE = ports.core_default('adr_folder')[0]   # the `adr_folder` port's core default
 ADR_GLOBS = ('.anomaly/*/adr/{}-*.md',)   # the adr/ of every unit folder
 # A file path is an owner only when it is a ticket file or an ADR file, never any file of the checkout. An ADR
@@ -271,11 +269,6 @@ def relative_parts(name):
     path = Path(name)
     anchored = PurePosixPath(name).anchor or PureWindowsPath(name).anchor
     return () if '..' in path.parts or anchored else path.parts
-
-
-def is_adhoc(folder):
-    """True for the `adhoc` folder (by its name), which holds light-path tickets, not one work unit."""
-    return folder.name == TICKET_ADHOC_DIR.name
 
 
 def unit_folders(root, name):
@@ -362,11 +355,6 @@ def owner_exists(owner, folder, adr_folder=ADR_FOLDER_CORE):
                 for name in names)
             or any(ticket_exists(root, folder, number, unit) for number, word, unit in refs if word != 'in')
             or any(adr_exists(root, number, adr_folder) for number in ADR_REF.findall(plain)))
-
-
-def read_optional(path):
-    """The text of a file, or None when it is not there."""
-    return files.read_input(path) if path.is_file() else None
 
 
 def owner_missing(shape):
@@ -568,7 +556,6 @@ SLICE_WARN_BYTES = 5 * 1024
 STATUS_WORDS = (TICKET_STATUS_READY, TICKET_STATUS_HUMAN, TICKET_STATUS_NEEDS_INFO, TICKET_STATUS_WONTFIX,
                 TICKET_STATUS_IN_PROGRESS, TICKET_STATUS_DONE)
 HUMAN_STATUS = re.compile(rf'{re.escape(TICKET_STATUS_HUMAN)} \(.+\)')
-TICKET_NUMBER = re.compile(rf'^(\d{{{TICKET_NUMBER_DIGITS}}})-')
 # A host:port right after `://` or `@` is not path:NN; a bare example.com:8080 is reported. The whole
 # match is dropped (finditer does not restart inside it), so no tail of the host is reported.
 # Known gap: `see @check.py:42` and a URL path `https://host/x/check.py:42` are skipped too.

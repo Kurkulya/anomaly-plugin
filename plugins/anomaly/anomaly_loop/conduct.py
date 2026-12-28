@@ -34,7 +34,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import check, files, frontier, gitrepo, log, mr, paths, ports, profile, records, scans, seams, ticket, worklog
+from . import files, frontier, gitrepo, log, mr, paths, ports, profile, records, scans, seams, ticket, units, worklog
 from .constants import TICKET_STATUS_DONE, USER_STOP_VALUES, USER_STOPS
 from .graph import chain_lengths
 
@@ -102,7 +102,7 @@ def counted(names):
 
 def ticket_number(name):
     """The `NN` that opens a ticket's file name or `NN-slug` stem."""
-    return check.TICKET_NUMBER.match(name).group(1)
+    return units.TICKET_NUMBER.match(name).group(1)
 
 
 def wave_counts(tickets, entries, running=(), stopped=()):
@@ -273,13 +273,13 @@ def step_object(folder, repo, home, context, running=(), host=None, environ=None
     numbers = {path: ticket_number(path.name) for path, _ in tickets}
     unknown = [number for number in running if number not in numbers.values()]
     if unknown:
-        raise files.RecordError(f'--running {", ".join(unknown)}: no ticket file in {folder / check.TICKETS_DIR}')
+        raise files.RecordError(f'--running {", ".join(unknown)}: no ticket file in {folder / units.TICKETS_DIR}')
     not_running = [number for number in stopped if number not in running]
     if not_running:
         raise files.RecordError(f'--stopped {", ".join(not_running)}: not in --running')
     if merged is not None and not any(numbers[path] == merged and parsed.status == TICKET_STATUS_DONE
                                       for path, parsed in tickets):
-        raise files.RecordError(f'--merged {merged}: not the number of a done ticket in {folder / check.TICKETS_DIR}')
+        raise files.RecordError(f'--merged {merged}: not the number of a done ticket in {folder / units.TICKETS_DIR}')
     resolution = ports.checked(ports.resolve(home, repo, host=host, environ=environ))
     stops = {name: setting.value for name, setting in resolution.user_stops.items()}
     if red:
@@ -361,14 +361,13 @@ NO_LINES_ERROR = 'no lines for work unit'   # `report_error` of `conduct next` w
 
 def next_step(folder, home, context, running=(), host=None, environ=None, stopped=(), red=False, inline=False,
               merged=None):
-    """The object `conduct next` prints for the unit folder: its step_object, read with the repo progress.start_folder
+    """The object `conduct next` prints for the unit folder: its step_object, read with the repo units.start_folder
     finds, then `report` (the wave_lines of the unit; with no worklog line for it `report` is None and `report_error`
     follows it, D-29; with a file the report cannot read as UTF-8, `report_error` holds the error text), then
     `merged_line` (see merged_line) when `merged` is a ticket number, and then clear_rule's field as the last key
     (D-13)."""
-    from . import progress   # a lazy import: progress.py imports this module at its top
     folder = Path(folder)
-    repo = progress.start_folder(folder)
+    repo = units.start_folder(folder)
     env = {} if environ is None else environ
     host_name = paths.resolve_host(host, env, profile.default_host(profile.load_profile(home)))
     step = step_object(folder, repo, home, context, running, host=host_name, environ=env, stopped=stopped, red=red,

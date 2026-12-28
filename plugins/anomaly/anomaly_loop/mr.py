@@ -103,7 +103,7 @@ from itertools import groupby
 from pathlib import Path
 from typing import NamedTuple
 
-from . import check, constants, denied, files, frontier, gitrepo, held, paths, ports, privacy, records, ticket
+from . import check, constants, denied, files, frontier, gitrepo, held, paths, ports, privacy, records, ticket, units
 from .constants import TICKET_ADHOC_DIR, TICKET_STATUS_DONE, TICKET_STATUS_HUMAN, TICKET_STATUS_WONTFIX
 from .files import RecordError
 
@@ -301,7 +301,7 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft, title_text)
                 + (f'; withdrawn with wontfix tickets: {", ".join(withdrawn)}' if withdrawn else '')
                 + (f'; by manual proof: {", ".join(manual)}' if manual else '')
                 + (f'; missing: {", ".join(missing)}' if missing else '')] if ids else []
-    decisions = check.read_optional(folder / 'decisions.md') or ''
+    decisions = units.read_optional(folder / 'decisions.md') or ''
     breaking = facts(DECISION_TAIL.sub('', found.group(1))
                      for found in map(BREAKING_LINE.match, decisions.splitlines()) if found)
     finish_path = folder / FINISH_FILE
@@ -439,13 +439,13 @@ def locate(target):
     """The Target of a work unit folder or an ad-hoc ticket file (a file outside `.anomaly/adhoc/` is refused)."""
     target = Path(target)
     if target.is_dir():
-        if frontier.unit_home(target) not in check.OWNER_HOME_DIRS or check.is_adhoc(target.resolve()):
-            raise RecordError(f'{target}: not a work-unit folder (a folder in {" or ".join(check.OWNER_HOME_DIRS)}, '
+        if units.unit_home(target) not in units.OWNER_HOME_DIRS or units.is_adhoc(target.resolve()):
+            raise RecordError(f'{target}: not a work-unit folder (a folder in {" or ".join(units.OWNER_HOME_DIRS)}, '
                               f'not {TICKET_ADHOC_DIR.name})')
         return Target(True, target / BODY_FILE, target / STATE_FILE)
     if not target.is_file():
         raise RecordError(f'{target}: not a work-unit folder or a ticket file')
-    if not check.is_adhoc(target.resolve().parent):
+    if not units.is_adhoc(target.resolve().parent):
         raise RecordError(f'{target}: a ticket file must be an ad-hoc ticket (in {TICKET_ADHOC_DIR}); '
                           'give the work-unit folder for a unit')
     return Target(False, target.with_name(target.stem + ADHOC_SUFFIX), target.with_name(target.stem + ADHOC_STATE_SUFFIX))
@@ -706,9 +706,9 @@ def ready_units(repo):
     """The work-unit folders in the unit homes of the main checkout whose MR file has a `Ready:` line, by name; a
     folder whose MR file cannot be read stays in, so `run_cleanup` prints its error as that unit's line."""
     root = gitrepo.shared_root(repo)
-    return [folder for home in check.OWNER_HOME_DIRS if (root / home).is_dir()
+    return [folder for home in units.OWNER_HOME_DIRS if (root / home).is_dir()
             for folder in sorted((root / home).iterdir())
-            if folder.is_dir() and not check.is_adhoc(folder.resolve()) and has_ready_line(folder)]
+            if folder.is_dir() and not units.is_adhoc(folder.resolve()) and has_ready_line(folder)]
 
 
 def has_ready_line(folder):
@@ -778,7 +778,7 @@ def run_cleanup(args, environ):
 def open_wave_proofs(folder):
     """The names of the unit's tickets that hold an old open `Proof: look wave <n>` line: the full value is read,
     since `Ticket.proof_kinds` keeps only the kind word and a report path reads as `look` too."""
-    return [path.stem for path in frontier.ticket_paths(folder / check.TICKETS_DIR)
+    return [path.stem for path in frontier.ticket_paths(folder / units.TICKETS_DIR)
             if any(map(ticket.is_wave_proof, ticket.values_of(ticket.split_lines(ticket.read_text(path)), 'Proof')))]
 
 

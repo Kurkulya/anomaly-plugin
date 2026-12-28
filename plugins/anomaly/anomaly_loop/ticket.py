@@ -37,7 +37,7 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import files, gitrepo, paths, ports, privacy, records
+from . import files, gitrepo, paths, ports, privacy, records, units
 from .constants import (KEY_LINE_CORE, NO_START_WARNING, PROOF_KINDS, TICKET_ADHOC_DIR, TICKET_FIELD_SEPARATOR, TICKET_SLUG_MAX_CHARS,
                         TICKET_STATUS_DONE, TICKET_STATUS_HUMAN, TICKET_STATUS_IN_PROGRESS, TICKET_STATUS_NEEDS_INFO,
                         TICKET_STATUS_READY, TICKET_STATUS_UNKNOWN, TICKET_STATUS_WONTFIX, TICKET_START_UNKNOWN,
@@ -855,14 +855,13 @@ def copy_check(path, text):
     """(lines, code) of the copy check of a startable ticket's `text`: each copied block against its source
     in the unit folder; a missing source `Amended` line and an id with no source line are `warning:` lines,
     a changed main line an `error:` line and code 2 (ADR-0051). The date of an `Amended` line is not compared."""
-    from . import check   # a lazy import: check.py imports this module at its top
     name, folder, out, code, sources = Path(path).name, Path(path).parent.parent, [], 0, {}
     ticket_lines = split_lines(text)
     for first, end in copied_blocks(ticket_lines):
         main, copy_id = ticket_lines[first][0].rstrip(), copy_id_of(ticket_lines[first][0])
         source_name = COPY_SOURCE_FILES[copy_id.split('-')[0]]
         if source_name not in sources:
-            source = check.read_optional(folder / source_name)
+            source = units.read_optional(folder / source_name)
             sources[source_name] = None if source is None else split_lines(source)
         if sources[source_name] is None:
             continue
@@ -888,8 +887,7 @@ def copy_check(path, text):
 def startable_copy_check(path, parsed, text):
     """(lines, code) of `copy_check` for a ticket that is `ready-for-agent` and not in the adhoc folder, else
     ([], 0): the one filter `ticket gate` and `frontier` share."""
-    from . import check   # a lazy import: check.py imports this module at its top
-    if parsed.status != TICKET_STATUS_READY or check.is_adhoc(Path(path).parent):
+    if parsed.status != TICKET_STATUS_READY or units.is_adhoc(Path(path).parent):
         return [], 0
     return copy_check(path, text)
 

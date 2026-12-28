@@ -11,6 +11,48 @@ A release starts with a pull request that sets the new number in both files and 
 release-only key, whose public half is in `.github/allowed_signers`, and publishes a GitHub
 Release with that section as its notes (ADR-0068).
 
+## v0.21.0 — 2026-12-28
+
+Breaking changes (action needed):
+
+- `anomaly bench run`, `anomaly bench skill` and `anomaly bench replay`
+  refuse to start when the eval spend of the month reaches 75 dollars at
+  list price, also when you never set a cap. To go on, set a higher
+  `eval_month_usd` in your profile, or add `--over-cap` to one call. See
+  [ADR-0085](docs/adr/0085-bench-run-headless-history-and-caps.md).
+
+Added:
+
+- The digest shows the eval spend of this month against the cap, split per
+  bench command, and the spend of last month.
+- `anomaly bench skill` keeps a history of its runs and prints a `vs last`
+  line per case: the checks lost and gained since the last call.
+- The reference has a Model upgrade check: what to run before you switch to
+  a new model.
+- `anomaly mr body --title '<text>'` sets the title of the pull request. A
+  note tells you when a long title was cut.
+- `anomaly worklog start`, `anomaly build start` and `anomaly review start`
+  accept `--session <id>`.
+- `anomaly review close --feature <unit> --reviewed` accepts a bare ticket
+  number, such as `02`.
+
+Changed:
+
+- `anomaly mr put` sends the title together with the body, so it replaces a
+  title that you changed on the host. On GitLab it keeps the draft state.
+- `anomaly held close --fixed` can replace an `accepted:` or `later:`
+  ending, when a finding is fixed after all.
+- The compare lines of `bench run` and `bench skill` name the exact model
+  of the older call when it differs.
+- Every ADR on `main` is `Accepted` or `Superseded`, and has a revisit date
+  only when the date itself is the reason to look again. See
+  [ADR-0118](docs/adr/0118-accepted-means-merged-and-a-date-is-a-trigger.md).
+
+Fixed:
+
+- The pull request text no longer says `no CI ran`, which could be false.
+- How to review shows equal commits in a row as one line with a count.
+
 ## v0.20.0 — 2026-12-26
 
 Added:

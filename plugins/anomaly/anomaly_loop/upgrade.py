@@ -22,7 +22,7 @@ from . import hosts, paths, profile
 from .files import RecordError, write_lines
 from .flags import plural
 
-VERSION = '0.20.0'
+VERSION = '0.21.0'
 
 VERSION_TABLE = {
     '0.2.0': 'removed `worklog report`, `conduct status`, the `upstream` command and port, and the `/anomaly:pilot` skill',
@@ -69,6 +69,9 @@ VERSION_TABLE = {
                '`bench run --holdout` judges a reviewer change on sets that are never used for tuning'),
     '0.20.0': ('`bench run` does 3 runs by default (pass `--runs 1` for one), bench reports show the spread of the runs, '
                'and a test set has the same fingerprint on every system'),
+    '0.21.0': ('the bench commands refuse to start when the eval spend of the month reaches `eval_month_usd` '
+               '(75 dollars by default, `--over-cap` runs them anyway), `mr put` also sends the title, and '
+               '`bench skill` keeps a history'),
 }
 
 DASH = '—'

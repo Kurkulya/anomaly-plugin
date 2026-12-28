@@ -1,8 +1,10 @@
-"""Each module of `anomaly_loop/` has a domain and imports only the domains that its domain allows (ADR-0125).
+"""Each module of `anomaly_loop/` has a domain and imports only the domains that its domain allows (ADR-0125), no
+modules import each other in a circle, and no module is over the length limit (ADR-0126).
 
-The check is a function over file texts, run on small made-up cases and once on the repository.
+Each check is a function over file texts, run on small made-up cases and once on the repository.
 """
 import ast
+import functools
 import unittest
 
 from tests.fixtures import PLUGIN
@@ -42,6 +44,28 @@ KNOWN = [   # the wrong imports that are left, as `importer -> imported`
     'scans -> flags',
     'trace_send -> pkg_facts',
 ]
+LONG_FOR_NOW = [   # the modules that are still over the length limit; the list only gets shorter
+    'bench',
+    'bench_run',
+    'bench_skill',
+    'calibrate',
+    'check',
+    'hosts.claude.backfill',
+    'hosts.claude.transcript',
+    'mr',
+    'ports',
+    'raised',
+    'records',
+    'ticket',
+    'verdict',
+]
+CIRCLE_FOR_NOW = [   # the modules that are still in an import circle; the list only gets shorter
+    'addenda', 'bench', 'bench_run', 'bench_skill', 'check', 'conduct', 'denied', 'eval_spend', 'flags', 'frontier',
+    'glab', 'held', 'hosts', 'hosts.claude', 'hosts.claude.backfill', 'hosts.claude.hooks', 'hosts.claude.replay',
+    'hosts.claude.session_name', 'hosts.claude.transcript', 'index', 'lens', 'log', 'metrics', 'mr', 'observe',
+    'ports', 'preflight', 'privacy', 'progress', 'records', 'scans', 'seams', 'shell', 'subagent_gate', 'ticket',
+    'trends', 'upgrade', 'verdict', 'worklog',
+]
 
 MAY_IMPORT = {   # domain -> the other domains that it may import
     'base': (),
@@ -55,6 +79,7 @@ MAY_IMPORT = {   # domain -> the other domains that it may import
 }
 LOADS_BY_NAME = ('cli.py', 'digest.py', 'mr.py', 'profile_set.py')   # the files that may load a module by name
 LOAD_CALLS = ('import_module', '__import__')
+LINE_LIMIT = 600   # the most lines that a module may have
 
 
 def package_texts():
@@ -89,6 +114,15 @@ def imported_modules(node, path, modules):
         submodule = '.'.join([*parts, alias.name])
         found.add(submodule if submodule in modules else '.'.join(parts))   # a name is held by the module before it
     return found & modules
+
+
+@functools.cache
+def parse(path, text):
+    """The syntax tree of the file `path`, or its SyntaxError; all the checks share one parse of a file."""
+    try:
+        return ast.parse(text, path)
+    except SyntaxError as error:
+        return error
 
 
 def uses_a_loader(node):
@@ -139,10 +173,9 @@ def check_imports(texts, domains, known):
     findings, unparsed, wrong_imports = [], set(), set()
     for path, text in texts.items():
         name = module_name(path)
-        try:
-            tree = ast.parse(text, path)
-        except SyntaxError as error:
-            findings.append(f'{path} does not parse: {error}')
+        tree = parse(path, text)
+        if isinstance(tree, SyntaxError):
+            findings.append(f'{path} does not parse: {tree}')
             unparsed.add(name)
             continue
         if path == '__init__.py':   # the package's own file has no domain, so it may hold nothing
@@ -168,6 +201,63 @@ def check_imports(texts, domains, known):
         if not unjudged and known_import not in wrong_imports:
             findings.append(f'{known_import} is fixed; remove it from KNOWN')
     return findings
+
+
+def import_graph(texts):
+    """Module name -> the other modules that it imports, sorted, for each file of `texts` that parses."""
+    modules = {module_name(path) for path in texts} - {''}
+    graph = {}
+    for path, text in texts.items():
+        name, tree = module_name(path), parse(path, text)
+        if name and not isinstance(tree, SyntaxError):
+            found = set().union(*(imported_modules(node, path, modules) for node in ast.walk(tree)))
+            graph[name] = sorted(found - {name})
+    return graph
+
+
+def ways_from(start, graph):
+    """Each module that `start` reaches by imports -> a shortest way there, both ends included. `start` is one of
+    them only when it is in a circle."""
+    ways, queue = {}, [[start]]
+    for way in queue:   # grows in the loop, so the shorter ways come first
+        for target in graph.get(way[-1], []):
+            if target not in ways:
+                ways[target] = [*way, target]
+                queue.append(ways[target])
+    return ways
+
+
+def import_groups(graph):
+    """One sorted list of module names for each group of two or more modules of `graph`, as `import_graph` gives
+    it, that reach each other, the groups ordered by their first name."""
+    reached = {name: ways_from(name, graph) for name in graph}
+    groups = {tuple(sorted(other for other in reached[name] if name in reached.get(other, {}))) for name in graph}
+    return [list(group) for group in sorted(groups) if group]
+
+
+def check_circles(texts):
+    """The message lines for the import circles in `texts`, one for each group."""
+    graph = import_graph(texts)
+    ways = [ways_from(group[0], graph)[group[0]] for group in import_groups(graph)]
+    return [f'import circle: {" -> ".join(way)}; move the shared code down (ADR-0126)' for way in ways]
+
+
+def long_files(texts):
+    """Path -> line count, for each file of `texts` that parses and is over the length limit."""
+    counts = {path: text.count('\n') for path, text in texts.items()
+              if not isinstance(parse(path, text), SyntaxError)}
+    return {path: lines for path, lines in counts.items() if lines > LINE_LIMIT}
+
+
+def long_modules(texts):
+    """The sorted names of the modules over the length limit."""
+    return sorted(module_name(path) for path in long_files(texts))
+
+
+def check_length(texts):
+    """The message lines for the files of `texts` over the length limit."""
+    return [f'{path} has {lines} lines, limit {LINE_LIMIT}; split it by job'
+            for path, lines in long_files(texts).items()]
 
 
 def wrong(path, line, module, source, target):
@@ -204,6 +294,14 @@ def loads_by_name(path, line):
 
 def does_not_parse(path):
     return f'{path} does not parse: '
+
+
+def circle(*names):
+    return f'import circle: {" -> ".join(names)}; move the shared code down (ADR-0126)'
+
+
+def too_long(path, lines):
+    return f'{path} has {lines} lines, limit 600; split it by job'
 
 
 class DirectionTest(unittest.TestCase):
@@ -322,6 +420,19 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(len(found), 1, found)
         self.assert_parse_message(found[0])
 
+    def test_a_file_that_does_not_parse_is_reported_once_by_all_checks_and_the_others_are_still_checked(self):
+        texts = {'ticket.py': 'def (:\n' + '\n' * 700,
+                 'check.py': 'from . import conduct\n',
+                 'conduct.py': 'from . import check\n',
+                 'log.py': '\n' * 601}
+        domains = {'pipeline': ['ticket', 'check', 'conduct', 'log']}
+        found = check_imports(texts, domains, []) + check_circles(texts) + check_length(texts)
+        others = [circle('check', 'conduct', 'check'), too_long('log.py', 601)]
+        self.assertEqual(len(found), 3, found)
+        for other in others:
+            self.assertIn(other, found)
+        self.assert_parse_message(next(message for message in found if message not in others))
+
 
 class MapTest(unittest.TestCase):
     def test_a_file_with_no_domain_is_reported_and_the_package_init_needs_none(self):
@@ -397,7 +508,69 @@ class KnownListTest(unittest.TestCase):
                                       [gone(f'{removed}.py'), fixed('privacy -> metrics')])
 
 
+class CircleTest(unittest.TestCase):
+    def test_each_group_gets_one_line_that_starts_at_its_first_module_by_name(self):
+        texts = {'ticket.py': 'from . import metrics\n',
+                 'metrics.py': 'from . import ticket\n',
+                 'log.py': 'from . import check\n',   # imports into a group and is in none
+                 'conduct.py': 'from . import check\n',
+                 'check.py': 'from . import conduct\n'}
+        self.assertEqual(import_groups(import_graph(texts)), [['check', 'conduct'], ['metrics', 'ticket']])
+        self.assertCountEqual(check_circles(texts), [circle('check', 'conduct', 'check'),
+                                                     circle('metrics', 'ticket', 'metrics')])
+
+    def test_the_line_shows_the_shortest_way_back_in_the_direction_of_the_imports(self):
+        cases = [
+            ({'check.py': 'from . import conduct, ticket\n',
+              'conduct.py': 'from . import log\n',
+              'log.py': 'from . import check\n',
+              'ticket.py': 'from . import check\n'},
+             circle('check', 'ticket', 'check')),
+            ({'check.py': 'from . import ticket\n',
+              'ticket.py': 'from . import conduct\n',
+              'conduct.py': 'from . import check\n'},
+             circle('check', 'ticket', 'conduct', 'check')),
+        ]
+        for texts, message in cases:
+            with self.subTest(message=message):
+                self.assertEqual(check_circles(texts), [message])
+
+    def test_a_circle_is_found_in_one_domain_between_domains_and_through_an_import_in_a_function(self):
+        cases = [
+            ('one domain', 'conduct', 'from . import check\n', 'from . import conduct\n'),
+            ('between domains', 'metrics', 'from . import check\n', 'from . import metrics\n'),
+            ('in a function', 'conduct', 'from . import check\n', 'def run():\n    from . import conduct\n'),
+        ]
+        for case, other, other_text, check_text in cases:
+            with self.subTest(case=case):
+                texts = {'check.py': check_text, f'{other}.py': other_text}
+                self.assertEqual(check_circles(texts), [circle('check', other, 'check')])
+
+
+class LengthTest(unittest.TestCase):
+    def test_a_module_of_601_lines_is_reported_and_one_of_600_is_not(self):
+        cases = [('601 lines', '\n' * 601, [too_long('new_thing.py', 601)]),
+                 ('600 lines', '\n' * 600, []),
+                 ('600 lines and an open one', '\n' * 600 + 'pass', [])]   # `wc -l` counts newlines
+        for case, text, expected in cases:
+            with self.subTest(case=case):
+                self.assertEqual(check_length({'new_thing.py': text}), expected)
+
+    def test_the_limit_holds_in_a_sub_folder(self):
+        texts = {'ticket.py': '\n' * 601, 'hosts/claude/new_thing.py': '\n' * 602, 'check.py': '\n' * 600}
+        self.assertEqual(long_modules(texts), ['hosts.claude.new_thing', 'ticket'])
+        self.assertCountEqual(check_length(texts),
+                              [too_long('ticket.py', 601), too_long('hosts/claude/new_thing.py', 602)])
+
+
 class RepositoryTest(unittest.TestCase):
+    def test_the_long_modules_are_the_listed_ones(self):
+        self.assertEqual(long_modules(package_texts()), LONG_FOR_NOW)
+
+    def test_the_modules_in_a_circle_are_the_listed_ones(self):
+        groups = import_groups(import_graph(package_texts()))
+        self.assertEqual(sorted(name for group in groups for name in group), CIRCLE_FOR_NOW)
+
     def test_the_package_keeps_its_import_directions(self):
         texts = package_texts()
         found = check_imports(texts, DOMAINS, KNOWN)

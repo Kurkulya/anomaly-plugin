@@ -180,7 +180,7 @@ def place_runs(unit, rows, stages, transcripts):
     """Where the agent runs of `transcripts` (session_runs data by session id) belong in `unit`: `(start, session id,
     agent, run, stage step or None, ticket number or None, has a place)` of each run that does not name another unit,
     in the order of start. A run has no place when it names no ticket and no stage holds it, in a session that does
-    not hold lines of `unit` only."""
+    not hold lines of `unit` only; a reviewer run that starts in a stage of `unit` of another kind has one."""
     own = [pair for pair in stages if pair[0].get('feature') == unit]
     placed = []
     for session, data in sorted(transcripts.items()):
@@ -200,7 +200,8 @@ def place_runs(unit, rows, stages, transcripts):
                     stage, ticket = found[1], found[0].get('ticket')
                 else:
                     stage, ticket = None, named[1] if named else None
-                has_place = bool(found or named or units == {unit})
+                has_place = bool(found or named or units == {unit}
+                                 or agent['reviewer'] and shortest_stage(own, to_nanos(run['start'])))
                 placed.append((run['start'], session, agent, run, stage, ticket, has_place))
     return sorted(placed, key=lambda item: (item[0], item[1], item[2]['id']))
 

@@ -465,6 +465,17 @@ class TraceTest(Base):
         self.assertEqual(sorted(steps), [(UNIT,), (UNIT, 'build'), (UNIT, 'own-session #1'), (UNIT, 'review')])
         self.assertEqual(steps[(UNIT,)]['endTimeUnixNano'], nanos('11:00', 30))
 
+    def test_a_reviewer_run_in_a_stage_that_is_no_review_is_below_the_unit_in_a_shared_session(self):
+        self.work_units(stage_row('build', '10:00', '10:30'), stage_row('build', '13:00', '13:10', unit=OTHER_UNIT))
+        self.session([task('09:00')])
+        self.one_run('a1', 'anomaly:code', '10:05')
+        self.one_run('a2', 'anomaly:code', '11:00')
+        self.assert_printed('0 tickets, 1 stage, 1 subagent · $0.06', missing=None)
+        steps = by_path(json.loads(self.trace_file().read_bytes()))
+        self.assertEqual(sorted(steps), [(UNIT,), (UNIT, 'anomaly:code #1'), (UNIT, 'build')])
+        self.assertEqual(attributes(steps[(UNIT, 'anomaly:code #1')])['gen_ai.agent.id'], {'stringValue': 'a1'})
+        self.assert_totals(steps[(UNIT,)], (10000, 1000, 0), 0.06)
+
     def test_stages_tickets_and_the_unit_add_up_runs_and_main_window_calls(self):
         self.work_units(
             stage_row('build', '10:00', '10:30', '01'), stage_row('review', '10:31', '10:40', '01'),

@@ -101,7 +101,7 @@ Runtime paths, host selection, and session identity are resolved in `plugins/ano
 | `user_config` (`--user-config`) | `--user-config` → `ANOMALY_USER_CONFIG` | `~/.claude` |
 | `plugin_root` | option → `CLAUDE_PLUGIN_ROOT` | package root (`plugins/anomaly`) |
 
-The `data` folder holds throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, filled only with `prompt_excerpts: on` in the profile, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the `bench stale` marker (`BENCH_STALE_MARKER_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see [The weekly nudge](#the-weekly-nudge)), the raw answer of each `bench run` run (the `bench-run/` folder, named by [`RAW_FOLDER`](../plugins/anomaly/anomaly_loop/bench_run.py#L52)), the result file of each `bench skill` call (the `bench-skill/` folder; see [Skill bench](#skill-bench); each run is also a row of `bench-skill-runs.jsonl` in home), the last seen version (`last-seen-version`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), and the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`). Per-session skill files (`observe-batch-<session>.json`, `assess-source-<session>.txt`, `assess-body-<session>.txt`) are written to `<temp>/anomaly` via `anomaly scratch <name>`.
+The `data` folder holds throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, filled only with `prompt_excerpts: on` in the profile, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the `bench stale` marker (`BENCH_STALE_MARKER_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see [The weekly nudge](#the-weekly-nudge)), the raw answer of each `bench run` run (the `bench-run/` folder, named by [`RAW_FOLDER`](../plugins/anomaly/anomaly_loop/bench_run.py#L52)), the result file of each `bench skill` call (the `bench-skill/` folder; see [Skill bench](#skill-bench); each run is also a row of `bench-skill-runs.jsonl` in home), the last seen version (`last-seen-version`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), and the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`). The `traces/` folder holds one trace file for each work unit, written by `trace` and replaced by each run (see [The trace command](#the-trace-command)). Per-session skill files (`observe-batch-<session>.json`, `assess-source-<session>.txt`, `assess-body-<session>.txt`) are written to `<temp>/anomaly` via `anomaly scratch <name>`.
 
 The data folder must not be inside `home`: throwaway state is never written into `home` (the one
 exception is `metrics.lock`, the lock of a `measure` run or an Eval cap refresh, as `home` is the one folder a hook
@@ -4453,3 +4453,194 @@ the why is [ADR-0103](adr/0103-the-roadmap-is-flat-rows-in-one-table-file.md).
 
 `anomaly:roadmap` is the skill for daily work with that file. The rules are in
 [SKILL.md](../plugins/anomaly/skills/roadmap/SKILL.md).
+
+## The trace command
+
+`anomaly trace <unit>` writes a **unit trace**: the timeline of one work unit. A **trace** is a tree of
+timed **steps** (viewers call a step a "span"). Each step has a name, a start, an end and some fields.
+Here the steps are the unit, its tickets, their stages and the agent runs. An **agent run** is one piece
+of work of a subagent, a helper that the main session starts. A new message to an agent that has already
+answered something, even while it still works, starts a new run. A run step is named by agent type and
+number, such as `anomaly:code #1`. The number counts the runs of that type below one ticket, or outside
+all tickets, in the order of their start. The command builds the trace after the work, from
+`work-units.jsonl` and the session transcripts. The code is
+[`unit_trace.py`](../plugins/anomaly/anomaly_loop/unit_trace.py); the why is
+[ADR-0123](adr/0123-a-unit-trace-is-built-after-the-work.md).
+
+### Call and options
+
+`anomaly trace <unit> [--calls] [--send [address]]`
+
+- `--calls` adds each model call and each tool call as a step, below its agent run, or below its stage
+  for a call of the main session.
+- `--send` also posts the trace to a viewer on this computer. The address is optional; the default is
+  `http://localhost:4318`.
+
+Write the unit name first: `anomaly trace <unit> --calls --send`. In `--send <unit>` the name is taken
+as the address, and the command ends with a usage error.
+
+An address is `http://` with `localhost`, `127.0.0.1` or `[::1]`, with an optional port and one optional
+final `/`. An address without a port means port 80, not 4318. All other addresses are refused. No proxy
+is used and no redirect is followed
+([ADR-0124](adr/0124-a-unit-trace-is-sent-only-to-this-computer.md)). The steps go in groups of
+`GROUP_SIZE`, one group after the other, and each group has `TIMEOUT_SECONDS`
+([`trace_send.py`](../plugins/anomaly/anomaly_loop/trace_send.py)). After a failed group, no other group
+is sent.
+
+### The file
+
+The trace is saved as `traces/<unit>.json` in the data folder, before any send. The format is OTLP JSON,
+the JSON form of the OpenTelemetry protocol. The trace id comes from everything the trace holds. The
+same data gives the same ids. Changed data, or adding `--calls`, gives another trace id.
+
+Transcripts are deleted after about 30 days. A trace of an old unit cannot be built again in full after
+that, and a new run replaces the full file with one that has less. Copy the file if you want to keep it.
+
+### Steps
+
+- The unit is the top step. Below it is a step for each ticket that has a stage or an agent run to show.
+- A stage step comes from one line of `work-units.jsonl`, below its ticket, or below the unit when the
+  line names no ticket. A line with no readable end time gives no step.
+- An agent run goes to the ticket that the first message of its agent names, else the message of the
+  agent above it. It is below the shortest stage of this unit, and of that ticket, that holds its start.
+  A reviewer run can only be in a `review` stage, and other runs only in other stages. A run that no
+  stage holds is directly below its ticket or the unit. A fix run (see below) is the exception: it is
+  below its fix round only, so the stage totals do not include it.
+- A run that names another unit is left out. So is a run with no ticket and no stage in a session that
+  also has lines of another unit. One exception: a reviewer run with no ticket path that starts inside
+  a stage of this unit, but inside no `review` stage of it, is directly under the unit.
+- A ticket also has **fix round** steps beside its stages: the fix runs after a review. So does a unit
+  whose lines name no ticket and have no review of a plan. `FIX_AGENTS` in `unit_trace.py` and the
+  `implementer` port name the fix agents. A fix round also holds the runs that a fix run started.
+- With no fix run between two reviews, the round is **estimated**: it is the gap between them. It can
+  include time when the user was away.
+
+Stage times are whole local minutes. So at the change to winter time, when one hour occurs twice, a
+stage can be shown one hour off. Agent runs and calls have the times of the transcript. `--calls` does
+not change the times of the steps above the calls, so a call can end after its stage.
+
+### Printed lines
+
+```
+trace <unit>: 3 tickets, 22 stages, 28 subagents · at least $41.20
+file: <data>/traces/<unit>.json
+sent: http://localhost:4318 · trace id <trace id>
+estimated: 1 fix round
+missing: transcripts of 1 of 2 sessions; their stages have no subagents
+```
+
+- A count of 1 uses the singular. `subagents` counts agents, not runs.
+- The dollars are list prices. They read `at least $41.20` when a transcript is missing or a model call
+  has no price, else `$41.20`. The ` · $…` part is left out when no transcript of the unit can be read.
+- A call of the main session counts only inside a stage of this unit. It counts for one stage only: the
+  shortest stage of its session that holds it, of any unit.
+- `sent:` comes only with `--send`, after a send that worked. `estimated:` and `missing:` come only when
+  there is something to say.
+- When a send fails, `estimated:` and `missing:` are printed before the error line.
+
+Each error below ends the command with exit code 2:
+
+| Error line | Meaning |
+|---|---|
+| `anomaly: trace: no recorded stages for <unit>` | the unit has no stage line; no file is written |
+| `anomaly: trace: --send takes only an address on this computer` | the address is refused before anything is read or written |
+| `anomaly: trace: <address> does not answer; the file is saved` | no full answer came |
+| `anomaly: trace: <address> refused the data: <reason>; the file is saved` | the viewer said no |
+
+`<reason>` is `status <code>` or `<n> steps rejected`. The error text of the viewer follows after `: `
+when it sends one.
+
+### Fields
+
+| Field | Step | Holds |
+|---|---|---|
+| `anomaly.unit` | unit | the unit name |
+| `anomaly.ticket` | ticket | the ticket number |
+| `anomaly.stage` | stage | the stage name |
+| `anomaly.no_start` | stage | `true` when the line has no readable start; the step then lasts its end minute |
+| `anomaly.estimated` | fix round | `true` for an estimated round |
+| `anomaly.input_tokens`, `anomaly.output_tokens`, `anomaly.cache_read_tokens` | unit, ticket, stage, fix round | token totals of the model calls below |
+| `gen_ai.operation.name` | agent run, model call, tool call | `invoke_agent`, `chat` or `execute_tool` |
+| `gen_ai.agent.name`, `gen_ai.agent.id` | agent run | the agent type; the id, the same for all runs of one agent |
+| `gen_ai.request.model` | agent run, model call | the model (of the first call of a run) |
+| `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_read.input_tokens` | agent run, model call | token counts |
+| `gen_ai.tool.name` | tool call | the tool name |
+| `anomaly.cost_usd` | all but tool calls | list-price dollars of the priced calls |
+
+Input tokens include the cached ones. A step with no model call below it has no token fields, and a step
+with no priced call has no `anomaly.cost_usd`. With `--calls`, a tool that adds `gen_ai.usage.*` over all
+steps counts the calls inside agent runs twice, because an agent run holds the sum of its calls. The
+`gen_ai.*` names are OpenTelemetry names that can still change. A trace never holds prompts, commands,
+file paths, session titles or agent descriptions.
+
+### Open a trace in Jaeger
+
+Jaeger is a free viewer for traces ([download](https://www.jaegertracing.io/download/)). Start it so
+that it listens only on this computer:
+
+```
+jaeger.exe --set=extensions.jaeger_query.http.endpoint=127.0.0.1:16686 --set=extensions.jaeger_query.grpc.endpoint=127.0.0.1:16685
+```
+
+The default start of Jaeger 2.23.0 opens the web page and the API to the network, where others could
+read unit names.
+
+1. Run `anomaly trace <unit> --calls --send`.
+2. Open `http://127.0.0.1:16686/trace/<trace id>`, with the id from the `sent:` line. In the test the
+   trace was read back through the API; the web page was not looked at.
+
+The query API is under `/api/v3`: `GET http://127.0.0.1:16686/api/v3/traces/<trace id>`. A 404 right
+after the send means "not yet". Jaeger keeps traces in memory, so send again after a restart. A second
+send of the same data uses the same ids. A viewer may then show a step twice; Jaeger 2.23.0 did not in
+a test. Jaeger can add a warning to a step with no length, and to a step that ends after the step above
+it.
+
+### Live export of Claude Code
+
+Claude Code can also send its own traces while it works. This shows one prompt in detail, as it runs.
+It cannot give one trace for each unit: it starts a new trace for each prompt and knows no unit or
+ticket ([ADR-0123](adr/0123-a-unit-trace-is-built-after-the-work.md)). Its settings are described at
+https://code.claude.com/docs/en/monitoring-usage.
+
+**Every step holds the email and account ids of the user by default, so send it only to a viewer on this
+computer.** The field names are `user.email`, `user.account_id`, `user.account_uuid`, `user.id`,
+`organization.id` and `process.owner`.
+
+Put these settings in the `env` block of the user's `settings.json`, then start a new session:
+
+```json
+"env": {
+  "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
+  "CLAUDE_CODE_ENHANCED_TELEMETRY_BETA": "1",
+  "OTEL_TRACES_EXPORTER": "otlp",
+  "OTEL_METRICS_EXPORTER": "none",
+  "OTEL_LOGS_EXPORTER": "none",
+  "OTEL_EXPORTER_OTLP_TRACES_PROTOCOL": "http/protobuf",
+  "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "http://127.0.0.1:4318/v1/traces"
+}
+```
+
+To turn the export off, remove these lines.
+
+Tried once, on 2026-12-28: Claude Code 2.1.358 in the desktop app on Windows (Code tab, local session),
+service version `20.3155.2`, with one prompt that needed one command.
+
+What worked:
+
+- Jaeger got the traces. The service name is `claude-code-desktop`; a search for `claude-code` found
+  nothing.
+- The prompt made a trace of 7 steps: `claude_code.interaction` on top, below it 3
+  `claude_code.llm_request` and 1 `claude_code.tool`, which has `claude_code.tool.blocked_on_user` and
+  `claude_code.tool.execution` below it.
+- The prompt text was `<REDACTED>`. No field held the command text or the tool output.
+- `claude_code.llm_request` has `gen_ai.usage.*` fields and `cost_usd`.
+
+What did not work:
+
+- The one prompt gave 2 traces: the second one had a single `claude_code.llm_request` and no step above
+  it. So one session is not one trace.
+- No field names a unit or a ticket.
+
+Not tested: the terminal CLI, a session that was already running before the change, subagents, more than
+one prompt, gRPC on port 4317, `http/json`, metrics and logs, and settings files of a project (the docs
+say that they ignore the exporter variables).

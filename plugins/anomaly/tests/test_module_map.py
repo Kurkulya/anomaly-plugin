@@ -304,6 +304,30 @@ def too_long(path, lines):
     return f'{path} has {lines} lines, limit 600; split it by job'
 
 
+def reads(path, line):
+    return f'{path}:{line} reads a file directly; use files.py'
+
+
+def writes(path, line):
+    return f'{path}:{line} writes a file directly; use files.py'
+
+
+def runs(path, line):
+    return f'{path}:{line} runs a program directly; use programs.py'
+
+
+def connects(path, line):
+    return f'{path}:{line} opens a connection directly; list it with its reason'
+
+
+def call_gone(module, call):
+    return f'{module}: {call} is gone; remove it from DIRECT_CALLS'
+
+
+def no_reason(module, call):
+    return f'{module}: {call} has no reason; say why it stays'
+
+
 class DirectionTest(unittest.TestCase):
     MAY_IMPORT = {
         'base': (),
@@ -424,11 +448,13 @@ class ParseTest(unittest.TestCase):
         texts = {'ticket.py': 'def (:\n' + '\n' * 700,
                  'check.py': 'from . import conduct\n',
                  'conduct.py': 'from . import check\n',
-                 'log.py': '\n' * 601}
-        domains = {'pipeline': ['ticket', 'check', 'conduct', 'log']}
-        found = check_imports(texts, domains, []) + check_circles(texts) + check_length(texts)
-        others = [circle('check', 'conduct', 'check'), too_long('log.py', 601)]
-        self.assertEqual(len(found), 3, found)
+                 'log.py': '\n' * 601,
+                 'held.py': 'open(name)\n'}
+        domains = {'pipeline': ['ticket', 'check', 'conduct', 'log', 'held']}
+        found = (check_imports(texts, domains, []) + check_circles(texts) + check_length(texts)
+                 + check_direct_calls(texts, [('ticket', 'read_text', 'why it stays')]))
+        others = [circle('check', 'conduct', 'check'), too_long('log.py', 601), reads('held.py', 1)]
+        self.assertEqual(len(found), 4, found)
         for other in others:
             self.assertIn(other, found)
         self.assert_parse_message(next(message for message in found if message not in others))
@@ -563,6 +589,154 @@ class LengthTest(unittest.TestCase):
                               [too_long('ticket.py', 601), too_long('hosts/claude/new_thing.py', 602)])
 
 
+class DirectCallTest(unittest.TestCase):
+    def test_each_kind_of_direct_call_is_reported_with_its_message_and_line(self):
+        cases = [   # the call is on the last line of each source
+            (reads, ['path.read_text()\n',
+                     'path.read_bytes()\n',
+                     'open(path)\n',
+                     "open('new.txt')\n",
+                     "open(path, encoding='utf-8')\n",
+                     "open(path, 'r')\n",
+                     "open(path, 'rb')\n",
+                     "open(path, mode='rb')\n",
+                     'os.fdopen(fd)\n',
+                     "os.fdopen(fd, 'rb')\n",
+                     "os.fdopen(fd, mode='r')\n"]),
+            (writes, ['path.write_text(text)\n',
+                      'path.write_bytes(data)\n',
+                      'os.replace(tmp, path)\n',
+                      "open(path, 'w')\n",
+                      "open(path, 'ab')\n",
+                      "open(path, 'x')\n",
+                      "open(path, 'r+b')\n",
+                      "open(path, mode='w')\n",
+                      'open(path, mode)\n',
+                      'open(path, mode=mode)\n',
+                      "os.fdopen(fd, 'wb')\n",
+                      "os.fdopen(fd, 'a')\n",
+                      "os.fdopen(fd, 'x')\n",
+                      "os.fdopen(fd, 'r+')\n",
+                      "os.fdopen(fd, mode='w')\n",
+                      'os.fdopen(fd, mode)\n',
+                      'os.open(path, os.O_RDONLY)\n',
+                      'os.open(path, flags)\n']),
+            (runs, ['subprocess.run(command)\n',
+                    'subprocess.Popen(command)\n',
+                    'subprocess.call(command)\n',
+                    'subprocess.check_call(command)\n',
+                    'subprocess.check_output(command)\n',
+                    'from subprocess import run\nrun(command)\n',
+                    'from subprocess import Popen\nPopen(command)\n']),
+            (connects, ['urllib.request.urlopen(url)\n',
+                        'from urllib.request import urlopen\nurlopen(url)\n',
+                        'urllib.request.build_opener()\n',
+                        'http.client.HTTPConnection(host)\n',
+                        'http.client.HTTPSConnection(host)\n',
+                        'socket.create_connection(address)\n',
+                        'socket.getaddrinfo(host, port)\n']),
+        ]
+        for message, sources in cases:
+            for source in sources:
+                with self.subTest(source=source):
+                    self.assertEqual(check_direct_calls({'nudge.py': source}, []),
+                                     [message('nudge.py', source.count('\n'))])
+
+    def test_a_call_in_a_function_of_a_file_in_a_sub_folder_is_reported_with_its_path(self):
+        texts = {'hosts/claude/hooks.py': '\ndef load(path):\n    return path.read_text()\n'}
+        self.assertEqual(check_direct_calls(texts, []), [reads('hosts/claude/hooks.py', 3)])
+
+    def test_other_calls_folders_deletes_and_archives_are_no_direct_calls(self):
+        sources = ['tarfile.open(archive)\n',
+                   'path.mkdir()\n',
+                   'path.unlink()\n',
+                   'tempfile.mkdtemp()\n',
+                   'shutil.rmtree(folder)\n',
+                   'text.replace(old, new)\n',
+                   'self.run()\n',
+                   'mock.call(1)\n',
+                   'def run():\n    pass\nrun()\n',
+                   'from .shell import run\nrun(command)\n',
+                   'from . import shell\nshell.run(command)\n']
+        for source in sources:
+            with self.subTest(source=source):
+                self.assertEqual(check_direct_calls({'nudge.py': source, 'shell.py': ''}, []), [])
+
+    def test_a_method_of_a_package_module_that_the_file_imports_is_no_direct_call(self):
+        cases = [('nudge.py', 'from . import files\nfiles.write_text(path, text)\n'),
+                 ('nudge.py', 'from . import files\nfiles.read_text(path)\n'),
+                 ('nudge.py', 'def save():\n    from . import files\n    files.write_bytes(path, data)\n'),
+                 ('hosts/claude/hooks.py', 'from ... import files\nfiles.read_bytes(path)\n')]
+        for path, source in cases:
+            with self.subTest(source=source):
+                self.assertEqual(check_direct_calls({path: source, 'files.py': ''}, []), [])
+
+    def test_a_method_is_reported_when_the_name_before_the_dot_is_no_imported_package_module(self):
+        cases = [('files.write_text(path, text)\n', 1),
+                 ('from . import files\npath.write_text(text)\n', 2)]
+        for source, line in cases:
+            with self.subTest(source=source):
+                self.assertEqual(check_direct_calls({'nudge.py': source, 'files.py': ''}, []),
+                                 [writes('nudge.py', line)])
+
+    def test_a_platform_module_may_make_only_the_calls_of_its_own_kind(self):
+        cases = [
+            ('files.py', 'path.read_text()\n', None),
+            ('files.py', "open(path, 'w')\n", None),
+            ('files.py', 'os.replace(tmp, path)\n', None),
+            ('programs.py', 'subprocess.run(command)\n', None),
+            ('gitrepo.py', 'subprocess.run(command)\n', None),
+            ('gh.py', 'subprocess.Popen(command)\n', None),
+            ('glab.py', 'subprocess.check_output(command)\n', None),
+            ('files.py', 'subprocess.run(command)\n', runs),
+            ('programs.py', 'path.write_text(text)\n', writes),
+            ('gitrepo.py', 'path.read_text()\n', reads),
+            ('gh.py', 'open(path)\n', reads),
+            ('glab.py', "open(path, 'w')\n", writes),
+            ('files.py', 'urllib.request.urlopen(url)\n', connects),
+            ('gitrepo.py', 'socket.create_connection(address)\n', connects),
+        ]
+        for path, source, message in cases:
+            with self.subTest(path=path, source=source):
+                self.assertEqual(check_direct_calls({path: source}, []), [message(path, 1)] if message else [])
+
+
+class DirectCallListTest(unittest.TestCase):
+    def test_a_listed_call_gives_no_message(self):
+        cases = [('nudge.py', 'nudge', 'read_text', 'path.read_text()\n'),
+                 ('nudge.py', 'nudge', 'open', 'os.open(path, flags)\n'),
+                 ('nudge.py', 'nudge', 'run', 'from subprocess import run\nrun(command)\n'),
+                 ('hosts/claude/hooks.py', 'hosts.claude.hooks', 'urlopen', 'urllib.request.urlopen(url)\n')]
+        for path, module, call, source in cases:
+            with self.subTest(module=module, call=call):
+                self.assertEqual(check_direct_calls({path: source}, [(module, call, 'why it stays')]), [])
+
+    def test_one_entry_stands_for_one_call_and_the_later_line_is_reported(self):
+        texts = {'nudge.py': 'def load(path):\n    return path.read_text()\nother.read_text()\n'}
+        entry = ('nudge', 'read_text', 'why it stays')
+        for listed, expected in (([entry], [reads('nudge.py', 3)]), ([entry, entry], [])):
+            with self.subTest(entries=len(listed)):
+                self.assertEqual(check_direct_calls(texts, listed), expected)
+
+    def test_an_entry_covers_only_its_own_module_and_call(self):
+        texts = {'log.py': 'path.read_text()\n', 'nudge.py': 'path.read_text()\npath.read_bytes()\n'}
+        self.assertCountEqual(check_direct_calls(texts, [('nudge', 'read_text', 'why it stays')]),
+                              [reads('log.py', 1), reads('nudge.py', 2)])
+
+    def test_a_listed_call_that_is_no_longer_in_the_code_is_reported_as_gone(self):
+        entry = ('nudge', 'read_text', 'why it stays')
+        cases = [('no call', {'nudge.py': ''}, [entry]),
+                 ('no module', {}, [entry]),
+                 ('one call of two', {'nudge.py': 'path.read_text()\n'}, [entry, entry])]
+        for case, texts, listed in cases:
+            with self.subTest(case=case):
+                self.assertEqual(check_direct_calls(texts, listed), [call_gone('nudge', 'read_text')])
+
+    def test_a_listed_call_with_no_reason_is_reported(self):
+        texts = {'nudge.py': 'path.read_text()\n'}
+        self.assertEqual(check_direct_calls(texts, [('nudge', 'read_text', '')]), [no_reason('nudge', 'read_text')])
+
+
 class RepositoryTest(unittest.TestCase):
     def test_the_long_modules_are_the_listed_ones(self):
         self.assertEqual(long_modules(package_texts()), LONG_FOR_NOW)
@@ -578,6 +752,10 @@ class RepositoryTest(unittest.TestCase):
         names = [path.removesuffix('.py').removesuffix('/__init__').replace('/', '.')
                  for path in texts if path != '__init__.py']
         self.assertCountEqual([name for modules in DOMAINS.values() for name in modules], names)
+
+    def test_the_package_makes_no_direct_call_that_is_not_listed(self):
+        found = check_direct_calls(package_texts(), DIRECT_CALLS)
+        self.assertEqual(found, [], '\n' + '\n'.join(found))
 
 
 if __name__ == '__main__':

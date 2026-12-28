@@ -37,7 +37,7 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import files, gitrepo, paths, ports, privacy, records
+from . import files, gitrepo, paths, ports, privacy, records, units
 from .constants import (KEY_LINE_CORE, NO_START_WARNING, PROOF_KINDS, TICKET_ADHOC_DIR, TICKET_FIELD_SEPARATOR, TICKET_SLUG_MAX_CHARS,
                         TICKET_STATUS_DONE, TICKET_STATUS_HUMAN, TICKET_STATUS_IN_PROGRESS, TICKET_STATUS_NEEDS_INFO,
                         TICKET_STATUS_READY, TICKET_STATUS_UNKNOWN, TICKET_STATUS_WONTFIX, TICKET_START_UNKNOWN,
@@ -81,6 +81,7 @@ BLOCKER_NUMBER = re.compile(rf'\b([0-9]{{{TICKET_NUMBER_DIGITS}}})\b')
 BLOCKED_UNREADABLE = 'is not only two-digit ticket numbers (NN)'   # the end of every message about an unreadable Blocked by: value
 TOUCH_NOTE = re.compile(r'\([^()]*\)')   # a bracketed note with no bracket inside it
 TOUCH_WORD = re.compile(r'(`?)([\w.\-/]+)\1')   # a word, with the backticks around it when it has them
+FILE_EXTENSION = re.compile(r'(?:[\w\-]{2}\.[a-z]|\.[a-z]{2})[a-z0-9]*$')   # `main.c`, `a.py`, `.gitignore`; not `e.g`
 
 
 # ---------- lines ----------
@@ -306,18 +307,25 @@ def proof_kind(value):
     return next(iter(value.split()), '')
 
 
+def looks_like_file(span):
+    """True when a backticked part is a file path: it holds a `/`, or ends in a lowercase file extension that
+    starts with a letter and has two letters or follows two characters (`a.py`, `notes.md`, `main.c`, `.gitignore`;
+    not `constants.LIMIT`, `e.g` or `v1.2`). `touched_paths` and `seams.owner_groups` use it. The narrowing is meant:
+    in `owner_groups` a later span such as `v1.2`, `e.g` or `a.c` is a name of the path before it, not an owner path."""
+    return '/' in span or FILE_EXTENSION.search(span) is not None
+
+
 def touched_paths(value):
     """The file paths of a `Touches:` value, each once, in order. A bracketed note (`(new)`, `(`register`, ...)`,
     nested ones too) is dropped whole, so a path or a comma inside it counts for nothing; a path is a word outside
-    the brackets that looks like a file (`seams.looks_like_file`: `a/b`, `a.py`, `main.c`, `.gitignore`; not `e.g`
+    the brackets that looks like a file (`looks_like_file`: `a/b`, `a.py`, `main.c`, `.gitignore`; not `e.g`
     or `v1.2`) or a backticked word that starts with a capital (`Makefile`), so `X and Y` needs no special case."""
-    from . import seams   # a lazy import: seams.py imports this module at its top
     value = value or ''
     while (bare := TOUCH_NOTE.sub(' ', value)) != value:
         value = bare
     words = ((tick, word.rstrip('.')) for tick, word in TOUCH_WORD.findall(value))
     return tuple(dict.fromkeys(word for tick, word in words
-                               if seams.looks_like_file(word) or (tick and word[:1].isupper())))
+                               if looks_like_file(word) or (tick and word[:1].isupper())))
 
 
 def state_lines(text, key_line=KEY_LINE_CORE):
@@ -855,14 +863,13 @@ def copy_check(path, text):
     """(lines, code) of the copy check of a startable ticket's `text`: each copied block against its source
     in the unit folder; a missing source `Amended` line and an id with no source line are `warning:` lines,
     a changed main line an `error:` line and code 2 (ADR-0051). The date of an `Amended` line is not compared."""
-    from . import check   # a lazy import: check.py imports this module at its top
     name, folder, out, code, sources = Path(path).name, Path(path).parent.parent, [], 0, {}
     ticket_lines = split_lines(text)
     for first, end in copied_blocks(ticket_lines):
         main, copy_id = ticket_lines[first][0].rstrip(), copy_id_of(ticket_lines[first][0])
         source_name = COPY_SOURCE_FILES[copy_id.split('-')[0]]
         if source_name not in sources:
-            source = check.read_optional(folder / source_name)
+            source = units.read_optional(folder / source_name)
             sources[source_name] = None if source is None else split_lines(source)
         if sources[source_name] is None:
             continue
@@ -888,8 +895,7 @@ def copy_check(path, text):
 def startable_copy_check(path, parsed, text):
     """(lines, code) of `copy_check` for a ticket that is `ready-for-agent` and not in the adhoc folder, else
     ([], 0): the one filter `ticket gate` and `frontier` share."""
-    from . import check   # a lazy import: check.py imports this module at its top
-    if parsed.status != TICKET_STATUS_READY or check.is_adhoc(Path(path).parent):
+    if parsed.status != TICKET_STATUS_READY or units.is_adhoc(Path(path).parent):
         return [], 0
     return copy_check(path, text)
 

@@ -24,7 +24,7 @@ repository-relative `path:line`:
   nor is the word followed by `(<`. A key whose date is not a real date counts as no key. `todo-overdue`: a
   key with a real date before today, wherever it stands in the line.
 - `dead-path`: in a tracked `CLAUDE.md` or `AGENTS.md` (constants.INSTRUCTION_FILES), a path claim that is not live. It is live when it is at or under a unit
-  home folder (check.OWNER_HOME_DIRS: `.anomaly`; local work units, so a clone has none), or exists
+  home folder (units.OWNER_HOME_DIRS: `.anomaly`; local work units, so a clone has none), or exists
   beside that file or at the repo root, or when git ignores it (an ignored folder, such as a local work-unit folder, exists
   in one checkout only, so it is live on or off disk), or when a tracked file or folder is the claim or ends
   with `/<claim>`. A claim is a backticked word with no
@@ -40,7 +40,7 @@ import re
 from datetime import date
 from typing import NamedTuple
 
-from . import check, constants, gitrepo, paths, ports, risk
+from . import check, constants, gitrepo, paths, ports, risk, units
 from .files import RecordError, read_input
 from .records import is_date
 
@@ -145,7 +145,7 @@ def is_ignored(repo, full, is_folder):
 
 
 def exists(repo, folder, tracked, target):
-    """True when `target` is live: it is at or under a unit home folder (check.OWNER_HOME_DIRS), or it is beside the
+    """True when `target` is live: it is at or under a unit home folder (units.OWNER_HOME_DIRS), or it is beside the
     file (in `folder`) or at the repo root, or git ignores it (a local folder is in one checkout only, so a clone
     must not report it), or a tracked path is the claim or ends with it, or a tracked path is the claim plus an
     extension or the claim plus `/index` and an extension (a module name such as `./bootstrap`). A claim with no
@@ -153,7 +153,7 @@ def exists(repo, folder, tracked, target):
     rule name such as `acme/no-raw-fetch`, not a path."""
     clean = target.removeprefix('./').rstrip('/')
     first = clean.split('/', 1)[0]
-    if first in check.OWNER_HOME_DIRS:
+    if first in units.OWNER_HOME_DIRS:
         return True   # a local work-unit folder: a clone has none of them
     try:
         if any((base / clean).exists() or is_ignored(repo, base / clean, target.endswith('/'))

@@ -58,12 +58,14 @@ import sys
 from itertools import combinations
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
-from . import files, gitrepo, log, paths, ports, profile, ticket
+from . import files, gitrepo, log, paths, ports, profile, seams, ticket
 from .constants import (GLOSSARY_FILE_CORE, KEY_LINE_CORE, PROOF_KINDS, TICKET_ADHOC_DIR, TICKET_FIELD_SEPARATOR, TICKET_NUMBER_DIGITS, TICKET_STATUS_DONE,
                         TICKET_STATUS_HUMAN, TICKET_STATUS_IN_PROGRESS, TICKET_STATUS_NEEDS_INFO,
                         TICKET_STATUS_READY, TICKET_STATUS_WONTFIX)
+from .graph import blocker_cycle, chain_lengths
 from .hosts.claude.hooks import subagent_bash
 from .records import is_date
+from .units import OWNER_HOME_DIRS, TICKET_NUMBER, TICKETS_DIR, is_adhoc, read_optional
 
 
 def fix_suffix(fix):
@@ -237,9 +239,6 @@ TODO_KEY = re.compile(r'TODO\([^(),]+, revisit (\d{4}-\d{2}-\d{2})\)')   # the d
 BACKTICKED = re.compile(r'`([^`]+)`')
 TICKET_REF = re.compile(r'\bticket (\d+)\b(?: (of|in) `([^`]+)`)?')   # (number, 'of' or 'in' or '', unit named after it or '')
 ADR_REF = re.compile(r'\bADR-(\d{4})\b')
-# A unit folder is `<root>/<one of these homes>/<name>/` and holds its tickets in TICKETS_DIR.
-OWNER_HOME_DIRS = ('.anomaly',)
-TICKETS_DIR = 'tickets'
 ADR_FOLDER_CORE = ports.core_default('adr_folder')[0]   # the `adr_folder` port's core default
 ADR_GLOBS = ('.anomaly/*/adr/{}-*.md',)   # the adr/ of every unit folder
 # A file path is an owner only when it is a ticket file or an ADR file, never any file of the checkout. An ADR
@@ -270,11 +269,6 @@ def relative_parts(name):
     path = Path(name)
     anchored = PurePosixPath(name).anchor or PureWindowsPath(name).anchor
     return () if '..' in path.parts or anchored else path.parts
-
-
-def is_adhoc(folder):
-    """True for the `adhoc` folder (by its name), which holds light-path tickets, not one work unit."""
-    return folder.name == TICKET_ADHOC_DIR.name
 
 
 def unit_folders(root, name):
@@ -361,11 +355,6 @@ def owner_exists(owner, folder, adr_folder=ADR_FOLDER_CORE):
                 for name in names)
             or any(ticket_exists(root, folder, number, unit) for number, word, unit in refs if word != 'in')
             or any(adr_exists(root, number, adr_folder) for number in ADR_REF.findall(plain)))
-
-
-def read_optional(path):
-    """The text of a file, or None when it is not there."""
-    return files.read_input(path) if path.is_file() else None
 
 
 def owner_missing(shape):
@@ -567,7 +556,6 @@ SLICE_WARN_BYTES = 5 * 1024
 STATUS_WORDS = (TICKET_STATUS_READY, TICKET_STATUS_HUMAN, TICKET_STATUS_NEEDS_INFO, TICKET_STATUS_WONTFIX,
                 TICKET_STATUS_IN_PROGRESS, TICKET_STATUS_DONE)
 HUMAN_STATUS = re.compile(rf'{re.escape(TICKET_STATUS_HUMAN)} \(.+\)')
-TICKET_NUMBER = re.compile(rf'^(\d{{{TICKET_NUMBER_DIGITS}}})-')
 # A host:port right after `://` or `@` is not path:NN; a bare example.com:8080 is reported. The whole
 # match is dropped (finditer does not restart inside it), so no tail of the host is reported.
 # Known gap: `see @check.py:42` and a URL path `https://host/x/check.py:42` are skipped too.
@@ -604,21 +592,6 @@ RESULT_WORD = re.compile(r':\s*(?:confirmed|refuted)\b', re.IGNORECASE)
 PROBE_WORD = re.compile(r'\bprobe\b', re.IGNORECASE)
 HYPOTHESES_MIN, HYPOTHESES_MAX = 3, 5
 CLI_LINES = ('Result', 'Metrics', 'Built', 'Reviewed', 'Verified', 'Green', 'Red', 'Red-changed', 'Proof')   # written later by the CLI
-
-
-def blocker_cycle(graph, start):
-    """The path [start, ..., start] of a blocker cycle through `start`, or None. `graph` maps a ticket
-    number to the numbers that block it."""
-    stack, seen = [(start, [start])], set()
-    while stack:
-        node, path = stack.pop()
-        for blocker in graph.get(node, ()):
-            if blocker == start:
-                return path + [start]
-            if blocker not in seen:
-                seen.add(blocker)
-                stack.append((blocker, path + [blocker]))
-    return None
 
 
 def where(lines, key):
@@ -881,10 +854,10 @@ def slice(folder, key_line=KEY_LINE_CORE, glossary_file=GLOSSARY_FILE_CORE):
 def plan_view(folder):
     """The lines of the build plan for a unit with no slice error, tickets of any status: `at the start:` (no
     blocker); one `after <blockers>:` line per set of blockers, fewer blockers first, then the lower numbers; one
-    `waits for` line per pair that shares a seam helper (conduct.shared_helpers) with no direct or indirect blocker
+    `waits for` line per pair that shares a seam helper (seams.shared_helpers) with no direct or indirect blocker
     between the two, the one with the longer blocker chain waiting, on a tie the one with the shorter chain behind
-    it (conduct.chain_lengths), then the higher number; then a `critical path:` line (the longest `Blocked by:` chain, a tie going to the lower numbers)."""
-    from . import conduct   # inside the function: conduct imports frontier, which imports this module
+    it (graph.chain_lengths), then the higher number; then a `critical path:` line (the longest `Blocked by:` chain,
+    a tie going to the lower numbers)."""
     folder = unit_folder(folder)
     tickets = {}
     for path in sorted((folder / 'tickets').glob('*.md')):
@@ -893,7 +866,7 @@ def plan_view(folder):
             tickets[found.group(1)] = ticket.load(path)[1]
     if not tickets:
         return []
-    ledger = conduct.ledger_owners(folder)
+    ledger = seams.ledger_owners(folder)
     pending, chains, before, groups = sorted(tickets), {}, {}, {}
     while pending:
         ready = [number for number in pending if all(blocker in chains for blocker in tickets[number].blockers)]
@@ -909,11 +882,11 @@ def plan_view(folder):
         names = f'{", ".join(blockers[:-1])} and {blockers[-1]}' if len(blockers) > 1 else ''.join(blockers)
         head = f'after {names}' if blockers else 'at the start'
         lines.append(f'{head}: {", ".join(sorted(groups[blockers]))}')
-    behind = conduct.chain_lengths({number: found.blockers for number, found in tickets.items()})
+    behind = chain_lengths({number: found.blockers for number, found in tickets.items()})
     for one, two in combinations(sorted(tickets), 2):
         if one in before[two] or two in before[one]:
             continue
-        shared = conduct.shared_helpers(tickets[one].touches, tickets[two].touches, ledger)
+        shared = seams.shared_helpers(tickets[one].touches, tickets[two].touches, ledger)
         if shared:
             first, waiter = sorted((one, two), key=lambda number: (len(chains[number]), -behind[number], number))
             lines.append(f'{waiter} waits for {first} (same helper: {", ".join(shared)})')

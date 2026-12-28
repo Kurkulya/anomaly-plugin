@@ -15,7 +15,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import cli, constants, gitrepo, lens, paths, ports, privacy, progress, raised, records, worklog
+from . import cli, constants, gitrepo, lens, paths, ports, privacy, raised, records, units, worklog
 from .ticket import load as load_ticket, metric_counts, resolve_reference
 
 RESULT_OPTIONS = (('--branch', 'branch'), ('--merge', 'merge'), ('--open', 'open'), ('--suites', 'suites'),
@@ -248,13 +248,13 @@ def swapped_lenses(resolution):
 def reviewed_ticket(args, ticket):
     """(ticket argument, `--repo` value) of `ticket reviewed` for the TICKET of `--reviewed`. A bare NN is the one
     ticket file `NN-*.md` of the unit --feature names, in the main checkout; the repository is the one of --repo,
-    else of the working folder, looked up from `progress.start_folder`, and is the value returned. Any other TICKET
+    else of the working folder, looked up from `units.start_folder`, and is the value returned. Any other TICKET
     is returned with --repo, both as given."""
     if not records.is_ticket_number(ticket):
         return ticket, args.repo
     privacy.check_file_token('review close', 'feature', args.feature)
     folder = Path(args.repo) if args.repo else Path.cwd()
-    repo = gitrepo.repo_for(str(progress.start_folder(folder)))
+    repo = gitrepo.repo_for(str(units.start_folder(folder)))
     unit = raised.unit_folder(gitrepo.shared_root(repo, repo), args.feature)
     return str(resolve_reference(unit / ticket)), str(repo)
 

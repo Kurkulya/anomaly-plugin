@@ -4459,11 +4459,12 @@ the why is [ADR-0103](adr/0103-the-roadmap-is-flat-rows-in-one-table-file.md).
 `anomaly trace <unit>` writes a **unit trace**: the timeline of one work unit. A **trace** is a tree of
 timed **steps** (viewers call a step a "span"). Each step has a name, a start, an end and some fields.
 Here the steps are the unit, its tickets, their stages and the agent runs. An **agent run** is one piece
-of work of a subagent, a helper that the main session starts. A new message to an agent after its reply
-starts a new run. A run step is named by agent type and number, such as `anomaly:code #1`. The number
-counts the runs of that type below one ticket, or outside all tickets, in the order of their start.
-The command builds the trace after the work, from `work-units.jsonl` and the session transcripts. The
-code is [`unit_trace.py`](../plugins/anomaly/anomaly_loop/unit_trace.py); the why is
+of work of a subagent, a helper that the main session starts. A new message to an agent that has already
+answered something, even while it still works, starts a new run. A run step is named by agent type and
+number, such as `anomaly:code #1`. The number counts the runs of that type below one ticket, or outside
+all tickets, in the order of their start. The command builds the trace after the work, from
+`work-units.jsonl` and the session transcripts. The code is
+[`unit_trace.py`](../plugins/anomaly/anomaly_loop/unit_trace.py); the why is
 [ADR-0123](adr/0123-a-unit-trace-is-built-after-the-work.md).
 
 ### Call and options

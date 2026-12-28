@@ -4542,7 +4542,8 @@ Each error below ends the command with exit code 2:
 
 | Error line | Meaning |
 |---|---|
-| `anomaly: trace: no recorded stages for <unit>` | the unit has no stage line; no file is written |
+| `anomaly: trace: no recorded stages for <unit>` | the unit has no stage line that can be shown; no file is written |
+| `anomaly: trace: unit must be one word of letters, digits and . _ : - (at most <n> characters), with no spaces or line breaks`, or `anomaly: trace: unit must not hold ":" because it is part of a file name` | the unit name is not one plain word, or it holds a `:`; no file is written |
 | `anomaly: trace: --send takes only an address on this computer` | the address is refused before anything is read or written |
 | `anomaly: trace: <address> does not answer; the file is saved` | no full answer came |
 | `anomaly: trace: <address> refused the data: <reason>; the file is saved` | the viewer said no |

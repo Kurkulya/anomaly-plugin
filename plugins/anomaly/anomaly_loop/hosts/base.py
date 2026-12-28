@@ -89,10 +89,10 @@ class TranscriptImporter(Protocol):
         ...
 
     def session_runs(self, main: Path, subs: Sequence[Path]) -> dict[str, Any]:
-        """Return the calls of one session as plain data, times in UTC epoch seconds: `calls` of the main window
-        (`start`, `end`, `model`, `tokens`, list-price `dollars` or None) and `agents`, each with its `id`, `type`,
-        `reviewer`, `parent` id or None, first `message` and `runs` (`start`, `end`, `calls`). A transcript that
-        cannot be read raises OSError."""
+        """Return the model and tool calls of one session as plain data, times in UTC epoch seconds: `calls` (model:
+        `start`, `end`, `model`, `tokens`, list-price `dollars` or None) and `tools` (`start`, `end`, `name`) of the
+        main window, and `agents`, each with its `id`, `type`, `reviewer`, `parent` id or None, first `message` and
+        `runs` (`start`, `end`, `calls`, `tools`). A transcript that cannot be read raises OSError."""
         ...
 
 

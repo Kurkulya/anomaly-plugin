@@ -8,7 +8,7 @@ A target is flagged when it has CHURN_MIN_COMMITS or more commits in the last CH
 days in its git repository, or REWORK_MIN_OPEN_PROBLEMS or more open or reopened problems. A target
 without a repository counts only the problems. Where the repository is:
   - a target whose qualifier (up to the first `:`, split_target) is this plugin's name, matched in
-    any case (names_this_plugin), is read first, before the path test: it is the skill of this
+    any case (scans.names_this_plugin), is read first, before the path test: it is the skill of this
     plugin that the first word after the `:` names, so `plugin:skill <prose>` holds any prose;
   - a path (it has a separator, starts with `~`, or is absolute) is the repository that holds it;
     a relative path is looked up under the user config folder, then the plugin folder, then the
@@ -57,13 +57,12 @@ skill of that name, which the bare name could then mean. Nothing is judged unles
 with a win of two or more sightings is shown as protected, not proposed. Hooks are not
 counted: transcripts do not record them.
 """
-import json
 import re
 from collections import Counter
 from datetime import date
 from pathlib import Path
 
-from . import gitrepo, hosts, metrics, paths, privacy, records, trends
+from . import gitrepo, hosts, metrics, paths, privacy, records, scans, trends
 from . import lens as lens_module
 from .constants import (BACKLOG_LIMIT, CHURN_GRACE_DAYS, CHURN_MIN_COMMITS, CHURN_RUN_GAP_DAYS, CHURN_WINDOW_DAYS,
                         FINDING_SEVERITIES, FLAGS_SHOW, NEAR_DUPLICATE_MIN_OVERLAP, NEAR_DUPLICATE_MIN_TEXT_OVERLAP,
@@ -73,7 +72,6 @@ TEXT_WORD = re.compile(r'[a-z][a-z0-9_]{3,}')
 SKILL_FILE = 'SKILL.md'
 SAME_TARGET = 'same target and category'
 SIMILAR_SIGNATURES = 'similar signatures'
-MANIFEST = Path('.claude-plugin') / 'plugin.json'
 
 
 def plural(number, word):
@@ -109,15 +107,6 @@ def plugin_skills(plugin_root):
     return sorted(names)
 
 
-def plugin_name(plugin_root, plugin_folder):
-    """The plugin's name from its manifest, else the name of its folder."""
-    try:
-        name = json.loads((Path(plugin_root) / MANIFEST).read_text(encoding='utf-8')).get('name')
-    except (OSError, ValueError, AttributeError):
-        name = None
-    return name if isinstance(name, str) and name else Path(plugin_folder).name
-
-
 def is_user_skill(context, name):
     """True when the user config folder has a skill folder of this name."""
     return (Path(context.user_config) / 'skills' / name / SKILL_FILE).is_file()
@@ -148,13 +137,6 @@ def target_path(context, target, plugin):
     return next((base / found for base in bases if (base / found).exists()), None)
 
 
-def names_this_plugin(context, qualifier, plugin):
-    """True when `qualifier` (the part before `:` of a target) is this plugin's name, in any case.
-    The name is the manifest's, else the plugin folder's (that of the checkout when there is one)."""
-    folder = plugin[1] if plugin else context.plugin_root
-    return qualifier.strip().lower() == plugin_name(context.plugin_root, folder).lower()
-
-
 def split_target(target):
     """(qualifier, name) of a target that holds a `:`, else None. The qualifier ends at the first `:`,
     and after it only the first word counts, so `anomaly:review step 10: delta` is ('anomaly', 'review');
@@ -171,7 +153,7 @@ def resolve_target(context, target, plugin):
     """(repository, path to count) for a target, or None. `plugin` is gitrepo.plugin_repo's answer."""
     user_skill = Path(context.user_config) / 'skills'
     split = split_target(target)
-    if split and names_this_plugin(context, split[0], plugin):
+    if split and scans.names_this_plugin(context, split[0], plugin):
         name = split[1]
         if plugin is None or name is None:
             return None
@@ -393,7 +375,7 @@ def unused_skills(context):
     for day, row in sessions:
         if day >= since:
             used |= metrics.skills_used(row)
-    prefix = plugin_name(context.plugin_root, folder)
+    prefix = scans.plugin_name(context.plugin_root, folder)
     lines = []
     for name in names:
         qualified = f'{prefix}:{name}'

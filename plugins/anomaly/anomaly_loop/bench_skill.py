@@ -32,7 +32,7 @@ from dataclasses import dataclass
 from difflib import SequenceMatcher
 from pathlib import Path, PurePosixPath
 
-from . import eval_spend, files, flags, gitrepo, paths, ports, profile, records
+from . import eval_spend, files, flags, gitrepo, paths, ports, profile, records, scans
 from .bench import (SCRATCH_BRANCH, SCRATCH_MESSAGE, known_mean, percent, scratch_commit, session_cost, session_row,
                     whole_run_minutes, write_record)
 from .bench_run import (BENCH_FOLDER, base_words, call_time, clean_calls, folder_sha, held_names, lost_and_gained,
@@ -539,7 +539,7 @@ def report_lines(cases, results, compare):
 def plugin_version(plugin):
     """The `version` text of the manifest of the plugin folder `plugin`, or None when there is none to read."""
     try:
-        version = json.loads((plugin / flags.MANIFEST).read_text(encoding='utf-8')).get('version')
+        version = json.loads((plugin / scans.MANIFEST).read_text(encoding='utf-8')).get('version')
     except (OSError, ValueError, AttributeError, RecursionError):
         return None
     return version if isinstance(version, str) and version.strip() else None
@@ -593,8 +593,8 @@ def run_command(args, environ):
     plugin = Path(args.plugin).resolve() if args.plugin else paths.DEFAULT_PLUGIN_ROOT
     if not plugin.is_dir():
         raise RecordError(f'bench skill: no plugin folder {plugin}')
-    if not (plugin / flags.MANIFEST).is_file():   # else both arms may run without the plugin
-        raise RecordError(f'bench skill: no {flags.MANIFEST.as_posix()} in the plugin folder {plugin}')
+    if not (plugin / scans.MANIFEST).is_file():   # else both arms may run without the plugin
+        raise RecordError(f'bench skill: no {scans.MANIFEST.as_posix()} in the plugin folder {plugin}')
     if args.max_total_usd is None:
         raise RecordError('bench skill: a run needs --max-total-usd')
     for flag, value in (('--max-total-usd', args.max_total_usd), ('--max-minutes', args.max_minutes)):

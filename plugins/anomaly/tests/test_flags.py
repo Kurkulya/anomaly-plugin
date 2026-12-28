@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import calibrate, constants, digest, flags, gitrepo, hosts, metrics, records, repeats
+from anomaly_loop import calibrate, constants, digest, flags, gitrepo, hosts, metrics, records, repeats, scans
 from anomaly_loop.hosts.base import PackagingSpec
 from tests import test_metrics
 from tests.fixtures import (GitFixture, SharedRepoMixin, anomaly_text, assistant, context, metrics_row, run_cli, ts,
@@ -247,8 +247,8 @@ class TargetOwnersTest(FlagsCase):
         ctx = self.make(plugin_root=plugin)
         repo = (self.checkout.root, plugin)
         for qualifier in ('demo', 'Demo', 'DEMO'):
-            self.assertTrue(flags.names_this_plugin(ctx, qualifier, repo), qualifier)
-        self.assertFalse(flags.names_this_plugin(ctx, 'other', repo))
+            self.assertTrue(scans.names_this_plugin(ctx, qualifier, repo), qualifier)
+        self.assertFalse(scans.names_this_plugin(ctx, 'other', repo))
 
     def test_needs_rework_uses_both_rules(self):
         plugin = self.plugin_checkout()

@@ -4542,7 +4542,8 @@ Each error below ends the command with exit code 2:
 
 | Error line | Meaning |
 |---|---|
-| `anomaly: trace: no recorded stages for <unit>` | the unit has no stage line; no file is written |
+| `anomaly: trace: no recorded stages for <unit>` | the unit has no stage line that can be shown; no file is written |
+| `anomaly: trace: unit must be one word of letters, digits and . _ : - (at most <n> characters), with no spaces or line breaks`, or `anomaly: trace: unit must not hold ":" because it is part of a file name` | the unit name is not one plain word, or it holds a `:`; no file is written |
 | `anomaly: trace: --send takes only an address on this computer` | the address is refused before anything is read or written |
 | `anomaly: trace: <address> does not answer; the file is saved` | no full answer came |
 | `anomaly: trace: <address> refused the data: <reason>; the file is saved` | the viewer said no |
@@ -4586,8 +4587,7 @@ The default start of Jaeger 2.23.0 opens the web page and the API to the network
 read unit names.
 
 1. Run `anomaly trace <unit> --calls --send`.
-2. Open `http://127.0.0.1:16686/trace/<trace id>`, with the id from the `sent:` line. In the test the
-   trace was read back through the API; the web page was not looked at.
+2. Open `http://127.0.0.1:16686/trace/<trace id>`, with the id from the `sent:` line.
 
 The query API is under `/api/v3`: `GET http://127.0.0.1:16686/api/v3/traces/<trace id>`. A 404 right
 after the send means "not yet". Jaeger keeps traces in memory, so send again after a restart. A second

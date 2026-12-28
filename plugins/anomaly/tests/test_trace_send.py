@@ -304,6 +304,20 @@ class SendTest(Base):
                 self.viewer.answers.append((200, answer, {}))
                 self.assert_sent(self.send(self.viewer.url), self.viewer.url)
 
+    def test_a_failed_send_still_says_what_is_estimated_and_missing(self):
+        self.work_units(trace_tests.stage_row('review', '10:00', '10:10', '01'),
+                        trace_tests.stage_row('review', '11:00', '11:05', '01'))
+        notes = ['estimated: 1 fix round', trace_tests.MISSING_ONE]
+        self.viewer.answers.append((500, '', {}))
+        result = self.send(self.viewer.url)
+        self.assert_failed(result, f'{self.viewer.url} refused the data: status 500')
+        self.assertEqual(result[1].splitlines()[2:], notes)
+
+        result = self.send(self.viewer.url)
+        self.assert_sent(result, self.viewer.url)
+        self.assertEqual(result[1].splitlines()[2:],
+                         [f'sent: {self.viewer.url} · trace id {self.trace_id()}', *notes])
+
     def test_no_group_follows_a_failed_one_and_the_next_run_sends_the_same_ids(self):
         self.work_units(*[trace_tests.stage_row('build', '10:00', '10:30')] * 1000)
         self.viewer.answers += [(200, '{}', {}), (500, '', {})]

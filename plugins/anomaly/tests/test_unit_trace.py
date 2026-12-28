@@ -285,6 +285,21 @@ class TraceTest(Base):
             self.assertEqual(source.parent.resolve(), target.parent.resolve())
         self.assertEqual(os.listdir(self.data / 'traces'), [f'{UNIT}.json'])
 
+    def test_a_failed_replace_keeps_the_old_file_and_leaves_no_temporary_file(self):
+        self.work_units(*self.two_tickets())
+        self.written()
+        first = self.trace_file().read_bytes()
+        self.work_units(*self.two_tickets(), stage_row('review', '11:16', '11:20', '02'))
+        held = mock.patch('os.replace', side_effect=PermissionError('the file is held'))
+        with held:
+            assert_cli_error(self, self.trace(), 'the file is held')
+        self.assertEqual(self.trace_file().read_bytes(), first)
+        self.assertEqual(os.listdir(self.data / 'traces'), [f'{UNIT}.json'])
+
+        with self.subTest(case='the temporary file cannot be removed either'):
+            with held, mock.patch.object(Path, 'unlink', side_effect=OSError('cannot remove')):
+                assert_cli_error(self, self.trace(), 'the file is held')
+
     def test_the_command_prints_the_agents_and_the_dollars(self):
         self.work_units(stage_row('build', '10:00', '10:30', '01'), stage_row('verify', '10:40', None, '01'))
         self.session([task('09:00')])
@@ -449,6 +464,17 @@ class TraceTest(Base):
         steps = by_path(json.loads(self.trace_file().read_bytes()))
         self.assertEqual(sorted(steps), [(UNIT,), (UNIT, 'build'), (UNIT, 'own-session #1'), (UNIT, 'review')])
         self.assertEqual(steps[(UNIT,)]['endTimeUnixNano'], nanos('11:00', 30))
+
+    def test_a_reviewer_run_in_a_stage_that_is_no_review_is_below_the_unit_in_a_shared_session(self):
+        self.work_units(stage_row('build', '10:00', '10:30'), stage_row('build', '13:00', '13:10', unit=OTHER_UNIT))
+        self.session([task('09:00')])
+        self.one_run('a1', 'anomaly:code', '10:05')
+        self.one_run('a2', 'anomaly:code', '11:00')
+        self.assert_printed('0 tickets, 1 stage, 1 subagent · $0.06', missing=None)
+        steps = by_path(json.loads(self.trace_file().read_bytes()))
+        self.assertEqual(sorted(steps), [(UNIT,), (UNIT, 'anomaly:code #1'), (UNIT, 'build')])
+        self.assertEqual(attributes(steps[(UNIT, 'anomaly:code #1')])['gen_ai.agent.id'], {'stringValue': 'a1'})
+        self.assert_totals(steps[(UNIT,)], (10000, 1000, 0), 0.06)
 
     def test_stages_tickets_and_the_unit_add_up_runs_and_main_window_calls(self):
         self.work_units(

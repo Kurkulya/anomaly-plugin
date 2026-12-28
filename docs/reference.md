@@ -4459,9 +4459,11 @@ the why is [ADR-0103](adr/0103-the-roadmap-is-flat-rows-in-one-table-file.md).
 `anomaly trace <unit>` writes a **unit trace**: the timeline of one work unit. A **trace** is a tree of
 timed **steps** (viewers call a step a "span"). Each step has a name, a start, an end and some fields.
 Here the steps are the unit, its tickets, their stages and the agent runs. An **agent run** is one piece
-of work of a subagent, a helper that the main session starts. The command builds the trace after the
-work, from `work-units.jsonl` and the session transcripts. The code is
-[`unit_trace.py`](../plugins/anomaly/anomaly_loop/unit_trace.py); the why is
+of work of a subagent, a helper that the main session starts. A new message to an agent after its reply
+starts a new run. A run step is named by agent type and number, such as `anomaly:code #1`. The number
+counts the runs of that type below one ticket, or outside all tickets, in the order of their start.
+The command builds the trace after the work, from `work-units.jsonl` and the session transcripts. The
+code is [`unit_trace.py`](../plugins/anomaly/anomaly_loop/unit_trace.py); the why is
 [ADR-0123](adr/0123-a-unit-trace-is-built-after-the-work.md).
 
 ### Call and options
@@ -4477,9 +4479,10 @@ Write the unit name first: `anomaly trace <unit> --calls --send`. In `--send <un
 as the address, and the command ends with a usage error.
 
 An address is `http://` with `localhost`, `127.0.0.1` or `[::1]`, with an optional port and one optional
-final `/`. All other addresses are refused. No proxy is used and no redirect is followed
-([ADR-0124](adr/0124-a-unit-trace-is-sent-only-to-this-computer.md)). The steps go in groups of 500, one
-group after the other, and each group has 10 seconds
+final `/`. An address without a port means port 80, not 4318. All other addresses are refused. No proxy
+is used and no redirect is followed
+([ADR-0124](adr/0124-a-unit-trace-is-sent-only-to-this-computer.md)). The steps go in groups of
+`GROUP_SIZE`, one group after the other, and each group has `TIMEOUT_SECONDS`
 ([`trace_send.py`](../plugins/anomaly/anomaly_loop/trace_send.py)). After a failed group, no other group
 is sent.
 
@@ -4500,7 +4503,8 @@ that, and a new run replaces the full file with one that has less. Copy the file
 - An agent run goes to the ticket that the first message of its agent names, else the message of the
   agent above it. It is below the shortest stage of this unit, and of that ticket, that holds its start.
   A reviewer run can only be in a `review` stage, and other runs only in other stages. A run that no
-  stage holds is directly below its ticket or the unit.
+  stage holds is directly below its ticket or the unit. A fix run (see below) is the exception: it is
+  below its fix round only, so the stage totals do not include it.
 - A run that names another unit is left out. So is a run with no ticket and no stage in a session that
   also has lines of another unit. One exception: a reviewer run with no ticket path that starts inside
   a stage of this unit, but inside no `review` stage of it, is directly under the unit.
@@ -4517,7 +4521,7 @@ not change the times of the steps above the calls, so a call can end after its s
 ### Printed lines
 
 ```
-trace <unit>: 3 tickets, 22 stages, 28 subagents · $41.20
+trace <unit>: 3 tickets, 22 stages, 28 subagents · at least $41.20
 file: <data>/traces/<unit>.json
 sent: http://localhost:4318 · trace id <trace id>
 estimated: 1 fix round
@@ -4526,7 +4530,9 @@ missing: transcripts of 1 of 2 sessions; their stages have no subagents
 
 - A count of 1 uses the singular. `subagents` counts agents, not runs.
 - The dollars are list prices. They read `at least $41.20` when a transcript is missing or a model call
-  has no price. The ` · $…` part is left out when no transcript of the unit can be read.
+  has no price, else `$41.20`. The ` · $…` part is left out when no transcript of the unit can be read.
+- A call of the main session counts only inside a stage of this unit. It counts for one stage only: the
+  shortest stage of its session that holds it, of any unit.
 - `sent:` comes only with `--send`, after a send that worked. `estimated:` and `missing:` come only when
   there is something to say.
 - When a send fails, `estimated:` and `missing:` are printed before the error line.
@@ -4568,7 +4574,8 @@ file paths, session titles or agent descriptions.
 
 ### Open a trace in Jaeger
 
-Jaeger is a free viewer for traces. Start it so that it listens only on this computer:
+Jaeger is a free viewer for traces ([download](https://www.jaegertracing.io/download/)). Start it so
+that it listens only on this computer:
 
 ```
 jaeger.exe --set=extensions.jaeger_query.http.endpoint=127.0.0.1:16686 --set=extensions.jaeger_query.grpc.endpoint=127.0.0.1:16685
@@ -4578,7 +4585,8 @@ The default start of Jaeger 2.23.0 opens the web page and the API to the network
 read unit names.
 
 1. Run `anomaly trace <unit> --calls --send`.
-2. Open `http://127.0.0.1:16686/trace/<trace id>`, with the id from the `sent:` line.
+2. Open `http://127.0.0.1:16686/trace/<trace id>`, with the id from the `sent:` line. In the test the
+   trace was read back through the API; the web page was not looked at.
 
 The query API is under `/api/v3`: `GET http://127.0.0.1:16686/api/v3/traces/<trace id>`. A 404 right
 after the send means "not yet". Jaeger keeps traces in memory, so send again after a restart. A second

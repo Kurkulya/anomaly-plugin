@@ -27,6 +27,8 @@ SPAN_KIND_INTERNAL = 1
 SECOND = 10**9   # in nanoseconds
 TICKET_FILE_PATH = re.compile(rf'(?<![\w-])\.anomaly[\\/](?P<unit>{UNIT_NAME.pattern})[\\/]tickets[\\/]'
                               rf'(?P<ticket>{NUMBER})-')
+# a `Ticket:` line whose path RUNNER_TICKET does not take: a relative one, or one with a space
+TICKET_LINE_PATH = re.compile(rf'Ticket:[^\n]*?{TICKET_FILE_PATH.pattern}')
 # the field names of the input tokens (the cached ones included), output tokens and cache read tokens
 RUN_TOKENS = ('gen_ai.usage.input_tokens', 'gen_ai.usage.output_tokens', 'gen_ai.usage.cache_read.input_tokens')
 TOTAL_TOKENS = ('anomaly.input_tokens', 'anomaly.output_tokens', 'anomaly.cache_read_tokens')
@@ -86,15 +88,17 @@ def read_sessions(transcript, root, sessions):
                     found[main.stem] = transcript.session_runs(main, subs)
                 except OSError:
                     pass   # no data for the session: the output counts it as missing
+            if not wanted:
+                break
     except OSError:
         pass   # no readable transcript folder: the sessions not read yet are missing
     return found
 
 
 def named_ticket(message):
-    """`(unit, ticket number)` of the `Ticket:` line of `message` (RUNNER_TICKET), else of the one ticket whose file
-    path it names; None when it names none or several."""
-    line = RUNNER_TICKET.search(message)
+    """`(unit, ticket number)` of the `Ticket:` line of `message` (RUNNER_TICKET, else TICKET_LINE_PATH), else of the
+    one ticket whose file path it names; None when it names none or several."""
+    line = RUNNER_TICKET.search(message) or TICKET_LINE_PATH.search(message)
     if line:
         return line['unit'], line['ticket']
     named = set(TICKET_FILE_PATH.findall(message))

@@ -762,14 +762,17 @@ def session_stamp(main, subs):
 
 def message_text(entry):
     """The text of a `user` entry that is a message to its agent: it has text and no tool result, and is no
-    compaction summary. '' for any other entry."""
+    compaction summary, no text that a tool call put into the transcript (`isMeta` with a `sourceToolUseID`, such
+    as a loaded skill) and no interrupt marker. '' for any other entry."""
     if entry.get('type') != 'user' or entry.get('isCompactSummary'):
+        return ''
+    if entry.get('isMeta') and isinstance(entry.get('sourceToolUseID'), str):
         return ''
     blocks = content_blocks(entry.get('message'))
     if any(b.get('type') == 'tool_result' for b in blocks):
         return ''
     text = '\n'.join(str(b.get('text', '')) for b in blocks if b.get('type') == 'text')
-    return text if text.strip() else ''
+    return text if text.strip() and not text.startswith(INTERRUPT_PREFIX) else ''
 
 
 def timed_calls(path, is_agent):

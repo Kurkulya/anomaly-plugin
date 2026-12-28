@@ -10,6 +10,7 @@ from unittest import mock
 
 from anomaly_loop import files
 from anomaly_loop.constants import TICKET_TIME_FORMAT
+from anomaly_loop.hosts.claude import transcript
 from tests.fixtures import SID, assert_cli_error, assistant, result, run_cli, user, write_jsonl
 from tests.test_metrics import Base
 
@@ -341,12 +342,23 @@ class TraceTest(Base):
             {'type': 'attachment', 'timestamp': utc('10:00')}, reply('10:01', 'm0'),
             task('10:05'), task('10:05', 'reminder', 1), task('10:05', 'reminder', 2, isMeta=True),
             reply('10:06', 'm1', tools=[('t1', 'Read', {})]), result(utc('10:07'), 't1', 'text'),
+            task('10:07', 'skill text', 30, isMeta=True, sourceToolUseID='t1'),
             task('10:08', 'summary', isCompactSummary=True), reply('10:09', 'm2')])
         steps = by_path(self.written())
         runs = [span for path, span in steps.items() if len(path) == 4]
         self.assertEqual([(span['name'], span['startTimeUnixNano'], span['endTimeUnixNano']) for span in runs],
                          [('general-purpose #1', nanos('10:05'), nanos('10:09'))])
         self.assert_totals(steps[(UNIT,)], (20000, 2000, 0), 0.12)
+
+    def test_an_interrupt_marker_starts_no_run(self):
+        self.work_units(stage_row('build', '10:00', '10:30', '01'))
+        self.session([task('09:00')])
+        self.agent('a1', 'general-purpose', [
+            task('10:05'), reply('10:06', 'm1'), task('10:08', '[Request interrupted by user]'),
+            task('10:10', 'go on'), reply('10:11', 'm2')])
+        steps = by_path(self.written())
+        runs = [span for path, span in steps.items() if len(path) == 4]
+        self.assertEqual([span['startTimeUnixNano'] for span in runs], [nanos('10:05'), nanos('10:10')])
 
     def test_the_ticket_of_a_run_comes_from_the_first_messages(self):
         self.work_units(stage_row('build', '10:00', '10:30', '01'), stage_row('build', '10:00', '10:40', '02'))
@@ -359,10 +371,15 @@ class TraceTest(Base):
         self.one_run('a5', 'grandchild', '10:05', parentAgentId='a4')
         self.one_run('a6', 'own-path', '10:06', f'Read {ticket_path("01")}', parentAgentId='a3')
         self.one_run('a7', 'several-paths', '10:07', several)
+        self.one_run('a8', 'relative-line', '10:08',
+                     f'Ticket: .anomaly/{UNIT}/tickets/02-work.md\nAlso read {ticket_path("01")}')
+        self.one_run('a9', 'spaced-line', '10:09',
+                     f'Ticket: /w/my work/.anomaly/{UNIT}/tickets/02-work.md\nAlso read {ticket_path("01")}')
         found = sorted(path for path in by_path(self.written()) if len(path) == 4)
         self.assertEqual(found, sorted([
             *((UNIT, 'ticket 02', 'build', f'{name} #1')
-              for name in ('ticket-line', 'one-path', 'parent', 'child', 'grandchild')),
+              for name in ('ticket-line', 'one-path', 'parent', 'child', 'grandchild', 'relative-line',
+                           'spaced-line')),
             (UNIT, 'ticket 01', 'build', 'own-path #1'),
             (UNIT, 'ticket 01', 'build', 'several-paths #1')]))
 
@@ -470,6 +487,22 @@ class TraceTest(Base):
                             missing='missing: transcripts of 1 of 2 sessions; their stages have no subagents')
         self.assertIn((UNIT, 'ticket 02', 'build'), by_path(json.loads(self.trace_file().read_bytes())))
 
+    def test_a_transcript_that_cannot_be_read_leaves_the_other_sessions(self):
+        self.work_units(stage_row('build', '10:00', '10:30', '01'),
+                        {**stage_row('build', '11:00', '11:15', '02'), 'session': SID2})
+        self.session([task('10:05'), reply('10:06', 'm1')])
+        self.session([task('11:05'), reply('11:06', 'm2')], sid=SID2)
+        real = transcript.session_runs
+
+        def fail_for_the_first(main, subs):
+            if main.stem == SID:
+                raise OSError('unreadable')
+            return real(main, subs)
+
+        with mock.patch.object(transcript, 'session_runs', fail_for_the_first):
+            self.assert_printed('2 tickets, 2 stages, 0 subagents · at least $0.06',
+                                missing='missing: transcripts of 1 of 2 sessions; their stages have no subagents')
+
     def test_a_host_with_no_transcript_reader_shows_the_stages_only(self):
         self.work_units(stage_row('build', '10:00', '10:30', '01'))
         self.session([task('10:05'), reply('10:06', 'm1')])
@@ -524,6 +557,7 @@ class TraceTest(Base):
             'meta is no object': lambda: self.subagent('agent-b1', entries, ['anomaly:code']),
             'agent type is no text': lambda: self.agent('b1', 5, entries),
             'parent id is no text': lambda: self.agent('b1', 'other-type', entries, parentAgentId=['a1']),
+            'parent is the agent itself': lambda: self.agent('b1', 'other-type', entries, parentAgentId='b1'),
             'agent times': lambda: self.agent('b1', 'other-type', broken_entries),
             'main times': lambda: self.session(broken_entries),
             'session is no text': lambda: self.work_units(row, {**row, 'session': ['x']}, {**row, 'session': 5}),

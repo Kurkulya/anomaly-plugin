@@ -11,7 +11,8 @@ entry with no non-empty string message.id is de-duplicated by its uuid instead,
 and with neither it is its own call.
 A tool call with no string id is its own call.
 Tools, skills, friction and time cover the main file and its subagents; prompts,
-slash commands, titles, branches and cwd come from the main file only.
+slash commands, question dialogs, titles, agent names, branches and cwd come
+from the main file only.
 
 Tool trigrams (`tool_trigrams`: the top MAX_TRIGRAMS runs of three consecutive
 tool uses, written `A>B>C`) are counted per transcript, in the order the tools

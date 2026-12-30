@@ -23,7 +23,7 @@ DOMAINS = {   # domain name -> module names, as `hosts.claude.hooks`
     'environment': ['ci', 'gh', 'gitrepo', 'glab', 'host_cmd', 'ports', 'preflight', 'profile', 'profile_set',
                     'repolayer', 'risk', 'scans'],
     'pipeline': ['check', 'conduct', 'docscan', 'finding', 'frontier', 'held', 'log', 'mr', 'progress', 'roadmap',
-                 'seams', 'ticket', 'ticket_lines', 'units'],
+                 'seams', 'ticket', 'ticket_lines', 'unit_report', 'units'],
     'loop': ['addenda', 'alarm', 'assess', 'calibrate', 'digest', 'eval_spend', 'flags',
              'hosts.claude.backfill',   # placed by its job, which is to rebuild loop records, not by its folder
              'ideas', 'index', 'lens', 'metrics', 'observe', 'raised', 'repeats', 'trace_send', 'trends', 'unit_trace',
@@ -31,10 +31,7 @@ DOMAINS = {   # domain name -> module names, as `hosts.claude.hooks`
     'bench': ['bench', 'bench_run', 'bench_skill'],
     'entry': ['backfill', 'bundle', 'cli', 'nudge', 'upgrade'],
 }
-KNOWN = [   # the wrong imports that are left, as `importer -> imported`
-    'conduct -> worklog',
-    'progress -> worklog',
-]
+KNOWN = []   # the wrong imports that are left, as `importer -> imported`
 LONG_FOR_NOW = [   # the modules that are still over the length limit; the list only gets shorter
     'bench',
     'bench_run',

@@ -1,24 +1,22 @@
 """`bench replay`: run one frozen ticket set headless in a scratch repository and record the run.
 
-Its config is a JSON object with every key of
-REPLAY_FIELDS and exactly one of `tickets` and `stories`; a missing or invalid key, or a home whose
-resolved user stops are not all `auto` (or whose `user_stops` key has a problem), is refused before any
-repository is made. It makes a scratch repository
-on branch `main` whose one commit is a `git archive` of `start`, writes an empty `.anomaly/<unit>/seams.md`
-(a frozen unit's ledger names helpers of later tickets), copies the `tickets` into `.anomaly/<unit>/tickets/` as
-`ready-for-agent` (uncommitted) without the REPLAY_DROPPED_LINES, with every AC box unticked and with only
-the `Blocked by:` entries among the copied tickets (by the `NN-` number of a copied file name; a value that
-is rewritten keeps only the numbers, `none` when no entry is left; an unreadable value is kept as it is), or
-the `stories` files into `.anomaly/<unit>/` under their own names, with no ticket, runs
-`claude -p` once (the prompt on standard input) with the `snapshot` plugin, `--permission-mode auto`,
-`--max-budget-usd` and the config's `home` in paths.HOME_ENV, and writes the run record
-(REPLAY_RECORD_FILE in `home`): the snapshot commit, the run's start and end, claude's exit code, the
-list-price `cost_usd` total measure computes for the run's session (the `session_id` of claude's JSON
-output, found under the transcript root) and whether the budget cap ended the run. Then it finds the run's
-result (result_tree, below; `result_ref` and `result_fallback` in the record), writes the `hidden_tests` as
-`test_commit` holds them into the folder of that result, runs `test_command` there under a wall-time limit of
-REPLAY_TEST_MINUTES, and adds the passed and failed counts to the record from the first runner summary it reads
-(unittest, failed being failures and errors; vitest); null when none or when the limit ends the command.
+Its config is a JSON object with every key of REPLAY_FIELDS and exactly one of `tickets` and `stories`; a missing or
+invalid key, or a home whose resolved user stops are not all `auto` (or whose `user_stops` key has a problem), is
+refused before any repository is made. It makes a scratch repository on branch `main` whose one commit is a `git
+archive` of `start`, writes an empty `.anomaly/<unit>/seams.md` (a frozen unit's ledger names helpers of later
+tickets), copies the `tickets` into `.anomaly/<unit>/tickets/` as `ready-for-agent` (uncommitted) without the
+REPLAY_DROPPED_LINES, with every AC box unticked and with only the `Blocked by:` entries among the copied tickets (by
+the `NN-` number of a copied file name; a value that is rewritten keeps only the numbers, `none` when no entry is left;
+an unreadable value is kept as it is), or the `stories` files into `.anomaly/<unit>/` under their own names, with no
+ticket, runs `claude -p` once (the prompt on standard input) with the `snapshot` plugin, `--permission-mode auto`,
+`--max-budget-usd` and the config's `home` in paths.HOME_ENV, and writes the run record (REPLAY_RECORD_FILE in `home`):
+the snapshot commit, the run's start and end, claude's exit code, the list-price `cost_usd` total measure computes for
+the run's session (the `session_id` of claude's JSON output, found under the transcript root) and whether the budget
+cap ended the run. Then it finds the run's result (result_tree, below; `result_ref` and `result_fallback` in the
+record), writes the `hidden_tests` as `test_commit` holds them into the folder of that result, runs `test_command`
+there under a wall-time limit of REPLAY_TEST_MINUTES, and adds the passed and failed counts to the record from the
+first runner summary it reads (unittest, failed being failures and errors; vitest); null when none or when the limit
+ends the command.
 
 A config with any key of REPLAY_AB_FIELDS is an A/B config (snapshot B and the spike's dollars, minutes and
 whether `--max-budget-usd` limits the login) and needs all of them. It runs those one-run steps
@@ -27,12 +25,11 @@ REPLAY_RUNS_PER_ARM times per arm (`snapshot` A, then `snapshot_b`), each in a f
 the login, a wall-time limit of bench_exec.REPLAY_CAP_FACTOR times its minutes (a run it ends has its process
 tree killed and is capped). Its hidden tests run under that minutes limit too, or under REPLAY_TEST_MINUTES when
 the flag limits the login. The optional key `judge` (REPLAY_JUDGES; `ticket_minutes` by default) names the
-minutes the result judges: with `run_minutes`, the whole-run minutes. Each run's record is
-REPLAY_ARM_RECORD_FILE and adds
-`run_minutes` (the minutes from its `start` to its `end`, null when either is missing) and the elapsed minutes per merged ticket of
-the run session's `build` lines in the home, the run's result (result_tree: the branch ahead of the start whose tip
-contains every other ahead tip, else HEAD), and the Blocker and High counts of one cumulative review of that
-result by snapshot A (REVIEW_PROMPT, under the run's budget cap and wall-time limit, `review_capped` when one
+minutes the result judges: with `run_minutes`, the whole-run minutes. Each run's record is REPLAY_ARM_RECORD_FILE and
+adds `run_minutes` (the minutes from its `start` to its `end`, null when either is missing) and the elapsed minutes per
+merged ticket of the run session's `build` lines in the home, the run's result (result_tree: the branch ahead of the
+start whose tip contains every other ahead tip, else HEAD), and the Blocker and High counts of one cumulative review of
+that result by snapshot A (REVIEW_PROMPT, under the run's budget cap and wall-time limit, `review_capped` when one
 ended it, null counts when it left no answer; its cost is not in the run's dollars; an answer
 bench_score.parse_findings refuses is kept as REPLAY_REVIEW_FILE and stops the command). The hidden tests run
 before the review, where the result is checked out (only the scratch folder or its REPLAY_RESULT_SUFFIX folder;

@@ -14,7 +14,9 @@ from pathlib import Path
 from . import files, gitrepo, metrics
 from .constants import EVAL_SCRATCH_PREFIXES
 
-REPLAY_CAP_FACTOR = 2               # an A/B run's cap: this times the spike's dollars, or its minutes of wall time
+# An A/B run's cap: this times the spike's dollars, or its minutes of wall time. A `bench run`'s default cap: this
+# times the dollars, or the minutes, of the first uncapped priced run of its set, agent and model in the history.
+REPLAY_CAP_FACTOR = 2
 SCRATCH_CONFIG = ('user.name=anomaly bench', 'user.email=bench@example.invalid',
                   'commit.gpgsign=false')   # the scratch commit's config; make_scratch adds an empty hooks folder
 SCRATCH_MESSAGE = 'chore: start'     # the message of the scratch repository's one commit

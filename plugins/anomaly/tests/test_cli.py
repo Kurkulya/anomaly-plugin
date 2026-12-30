@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, cli, conduct, constants, frontmatter, gitrepo, lens, mr_body, paths, raised, records, repolayer, upgrade, worklog
+from anomaly_loop import addenda, cli, conduct, constants, frontmatter, gitrepo, lens, mr_body, paths, raised_report, records, repolayer, upgrade, worklog
 from tests.fixtures import NOW, PLUGIN, SID, assert_cli_error, assistant, run_cli, ts, user, write_jsonl
 from tests.test_pipeline_files import ALLOWED_TOOLS_SKILLS, refused
 
@@ -4927,7 +4927,7 @@ class FindingsSkillTest(unittest.TestCase):
                       'tickets <cause|origin> <value>', 'subagent seconds <type>'):
             with self.subTest(shape=shape):
                 self.assertIn(shape, text)
-        self.assertIn(raised.LINK_LINE, text)
+        self.assertIn(raised_report.LINK_LINE, text)
 
     def test_the_skill_says_what_is_saved_and_names_the_text_stored_line_with_its_remove_command_as_no_weak_point(self):
         self.one_sentence([r'^text stored: N findings', r'raised forget-text --write', r'\bnot a weak point\b'],

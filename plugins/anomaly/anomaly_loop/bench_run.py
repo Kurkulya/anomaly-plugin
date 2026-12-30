@@ -11,14 +11,13 @@ import json
 import os
 import re
 import shutil
-import stat
 import sys
 import tempfile
 from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
-from . import bench, bench_score, eval_spend, files, gitrepo, paths, profile, scans
+from . import bench_exec, bench_score, eval_spend, files, gitrepo, paths, profile, scans
 from .constants import BENCH_MAX_RUNS, BENCH_RUNS_FILE, EVAL_SCRATCH_PREFIXES, RAISED_CAUSES
 from .files import RecordError
 
@@ -132,14 +131,6 @@ def commit_messages(folder):
     return blocks[0].strip(), blocks[1].strip()
 
 
-def remove_tree(folder):
-    """Delete `folder`; a read-only file (git's object files on Windows) is made writable and removed again."""
-    def writable(function, path, error):
-        os.chmod(path, stat.S_IWRITE)
-        function(path)
-    shutil.rmtree(folder, onexc=writable)
-
-
 def build_scratch(folder, holder):
     """The scratch copy of the set `folder` in the new folder `holder`, and the files the prompt names beside it
     (the unit, or `brief.md` and `SKILL.md`) in `holder`'s input folder; returns the prompt fields (paths)."""
@@ -148,15 +139,15 @@ def build_scratch(folder, holder):
     fields = {'scratch': repo}
     if (folder / 'base').is_dir() and (folder / 'change').is_dir():
         shutil.copytree(folder / 'base', repo)
-        gitrepo.run(repo, 'init', '-q', '-b', bench.SCRATCH_BRANCH)
+        gitrepo.run(repo, 'init', '-q', '-b', bench_exec.SCRATCH_BRANCH)
         first, second = commit_messages(folder)
-        bench.scratch_commit(repo, first)
+        bench_exec.scratch_commit(repo, first)
         shutil.copytree(folder / 'change', repo, dirs_exist_ok=True)
-        bench.scratch_commit(repo, second)
+        bench_exec.scratch_commit(repo, second)
     elif (folder / 'checkout').is_dir() and (folder / 'unit').is_dir():
         shutil.copytree(folder / 'checkout', repo)
-        gitrepo.run(repo, 'init', '-q', '-b', bench.SCRATCH_BRANCH)
-        bench.scratch_commit(repo, bench.SCRATCH_MESSAGE)
+        gitrepo.run(repo, 'init', '-q', '-b', bench_exec.SCRATCH_BRANCH)
+        bench_exec.scratch_commit(repo, bench_exec.SCRATCH_MESSAGE)
         shutil.copytree(folder / 'unit', inputs / UNIT_FOLDER)
         fields['unit'] = inputs / UNIT_FOLDER
     elif (folder / 'brief.md').is_file() and (folder / 'SKILL.md').is_file():
@@ -359,9 +350,9 @@ def job_plan(name, *, host, runner, plugin=None, home, models, mode=None, model=
                      and row.get('capped') is False and row.get('usd') is not None
                      and row.get('minutes') is not None), None)
         if past is not None:
-            max_usd = bench.REPLAY_CAP_FACTOR * past['usd'] if max_usd is None else max_usd
+            max_usd = bench_exec.REPLAY_CAP_FACTOR * past['usd'] if max_usd is None else max_usd
             if max_minutes is None:
-                max_minutes = bench.REPLAY_CAP_FACTOR * past['minutes']
+                max_minutes = bench_exec.REPLAY_CAP_FACTOR * past['minutes']
     if max_usd is None or max_minutes is None:
         raise RecordError(f'bench run: a run of {label} needs --max-usd and --max-minutes')
     return JobPlan(plugin, agent, agent_file, folder, fixture, label, mode, model, effort, max_usd, max_minutes,
@@ -520,15 +511,15 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
                                  max_budget_usd=str(max_usd), timeout=max_minutes * 60, run_limited=run_limited,
                                  agent=agent, plugin_off=True, model=model, effort=effort)
             finally:
-                remove_tree(holder)
+                bench_exec.remove_tree(holder)
             raw = Path(data) / RAW_FOLDER / f'{re.sub(r"[^\w .-]", "-", label)}-{holder.name}.txt'
             files.write_text(raw, run['result_text'])
-            cost = bench.session_cost(run['session_id'], projects, ticket_key)
+            cost = bench_exec.session_cost(run['session_id'], projects, ticket_key)
             row = {**stamp, 'date': run['start'], 'run': number, 'capped': run['capped'], 'found': None,
                    'missed': None, 'false_high': None, 'found_ids': None, 'recall': None, 'precision': None,
                    'lost': None, 'usd': cost['total'] if cost else None,
                    'model_ids': sorted({*cost['by_model'], *cost['unpriced_calls_by_model']}) if cost else None,
-                   'minutes': bench.whole_run_minutes(run)}
+                   'minutes': bench_exec.whole_run_minutes(run)}
             if not run['capped']:
                 try:
                     check_run(run)

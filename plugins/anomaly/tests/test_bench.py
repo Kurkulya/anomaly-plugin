@@ -18,8 +18,8 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import (bench, bench_facts, bench_run, bench_score, cli, constants, eval_spend, flags, metrics, paths,
-                          ticket)
+from anomaly_loop import (bench, bench_facts, bench_replay, bench_run, bench_score, cli, constants, eval_spend, flags,
+                          metrics, paths, ticket)
 from anomaly_loop.seams import SEAMS_FILE
 from tests.fixtures import (BENCH, NOW, PLUGIN, TICKET_KEY, GitFixture, SharedRepoMixin, assert_cli_error, assistant, run_cli, ts, write_jsonl,
                             write_metrics_rows, write_text)
@@ -2679,7 +2679,7 @@ class SliceSampleTest(unittest.TestCase):
         self.assertEqual(re.findall(r'<[A-Z_]+>', template), [], 'a placeholder this test does not fill')
         config = self.root / 'replay.json'
         write_text(config, template)
-        return bench.load_replay(config)
+        return bench_replay.load_replay(config)
 
     def test_the_config_template_filled_with_temporary_folders_and_a_fresh_repo_loads_in_the_stories_form(self):
         replay = self.filled_replay()
@@ -2696,7 +2696,7 @@ class SliceSampleTest(unittest.TestCase):
         scratch = self.root / name
         write_text(scratch / '.anomaly' / replay.unit / 'tickets' / '01-change-the-rate.md',
                    f'# 01: change the rate\nStatus: ready-for-agent\nBlocked by: none\nTouches: {touches}\nKey: no-ticket\n')
-        return bench.run_hidden_tests(replay, scratch)
+        return bench_replay.run_hidden_tests(replay, scratch)
 
     def test_the_hidden_check_passes_when_touches_names_the_dependent_test_file_and_fails_when_it_does_not(self):
         replay = self.filled_replay()
@@ -2717,7 +2717,7 @@ class HiddenTestCountsTest(unittest.TestCase):
                  ('no summary', 'Traceback (most recent call last):\nImportError: no module\n', (None, None)))
         for name, output, counts in cases:
             with self.subTest(name):
-                self.assertEqual(bench.hidden_test_counts(output), counts)
+                self.assertEqual(bench_replay.hidden_test_counts(output), counts)
 
 
 def make_link(target, link):
@@ -3047,7 +3047,7 @@ class AbRunsTest(AbReplayCase):
             raise subprocess.TimeoutExpired(command, options['timeout'])
 
         self.faked_runs['slow-tests'] = slow_tests
-        limits = ((False, 2 * SPIKE_MINUTES * 60), (True, bench.REPLAY_TEST_MINUTES * 60))
+        limits = ((False, 2 * SPIKE_MINUTES * 60), (True, bench_replay.REPLAY_TEST_MINUTES * 60))
         for flag_limits, limit in limits:
             with self.subTest(flag_limits=flag_limits):
                 self.home, self.calls, self.built = self.root / f'home-{flag_limits}', [], {'A': 0, 'B': 0}
@@ -3334,16 +3334,17 @@ class AbReviewTest(AbReplayCase):
 
 def replay_run(minutes=20.0, dollars=10.0, capped=False, passed=2, blocker=0, high=0, review_capped=False,
                whole=20.0):
-    """The values of one run that bench.replay_result reads: the keys of a run record (`whole` is run_minutes)."""
+    """The values of one run that bench_replay.replay_result reads: the keys of a run record (`whole` is
+    run_minutes)."""
     return {'minutes_per_ticket': minutes, 'run_minutes': whole, 'list_price_usd': dollars, 'capped': capped,
             'passed': passed, 'failed': 1, 'blocker': blocker, 'high': high, 'review_capped': review_capped}
 
 
 class ReplayResultTest(unittest.TestCase):
-    """bench.replay_result(a_runs, b_runs): the result line over the per-run values of the A runs and B runs."""
+    """bench_replay.replay_result(a_runs, b_runs): the result line over the per-run values of the A runs and B runs."""
 
     def assert_result(self, a_runs, b_runs, line):
-        self.assertEqual(bench.replay_result(a_runs, b_runs), line)
+        self.assertEqual(bench_replay.replay_result(a_runs, b_runs), line)
 
     def test_pass_when_every_condition_holds_with_the_boundaries_and_the_sums_and_means(self):
         a = [replay_run(20.0, 10.0, passed=3, high=2), replay_run(20.0, 10.0, passed=1, high=0)]
@@ -3423,21 +3424,22 @@ class ReplayResultTest(unittest.TestCase):
                   'result: fail: B run 1 hit its cap; B run 2 hit its cap'))
         for name, b, line in cases:
             with self.subTest(name):
-                self.assertEqual(bench.replay_result(a, b, judge='run_minutes'), line)
+                self.assertEqual(bench_replay.replay_result(a, b, judge='run_minutes'), line)
 
     def test_with_judge_run_minutes_the_a_mean_leaves_out_a_run_with_no_value_and_no_a_value_is_void(self):
         fast_b = [replay_run(whole=10.0), replay_run(whole=10.0)]
         a = [replay_run(whole=20.0), replay_run(whole=None)]
-        self.assertEqual(bench.replay_result(a, [replay_run(whole=16.9), replay_run(whole=17.5)], judge='run_minutes'),
+        b = [replay_run(whole=16.9), replay_run(whole=17.5)]
+        self.assertEqual(bench_replay.replay_result(a, b, judge='run_minutes'),
                          'result: fail: B run 2 whole-run minutes 17.5 not 15% below A mean 20.0')
         a = [replay_run(whole=None), replay_run(whole=None)]
-        self.assertEqual(bench.replay_result(a, fast_b, judge='run_minutes'),
+        self.assertEqual(bench_replay.replay_result(a, fast_b, judge='run_minutes'),
                          'result: void: no A run has whole-run minutes')
 
     def test_judge_ticket_minutes_is_the_rule_without_the_key(self):
         a, b = [replay_run(20.0, whole=20.0)] * 2, [replay_run(10.0, whole=30.0)] * 2
-        self.assertEqual(bench.replay_result(a, b, judge='ticket_minutes'), 'result: pass')
-        self.assertEqual(bench.replay_result(a, b), 'result: pass')
+        self.assertEqual(bench_replay.replay_result(a, b, judge='ticket_minutes'), 'result: pass')
+        self.assertEqual(bench_replay.replay_result(a, b), 'result: pass')
 
     def test_void_when_an_arm_has_no_dollars_value_or_an_a_run_has_no_passed_count(self):
         fast_b = [replay_run(10.0), replay_run(10.0)]

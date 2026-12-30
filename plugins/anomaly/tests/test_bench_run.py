@@ -17,7 +17,7 @@ import unittest
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from unittest import mock
 
-from anomaly_loop import bench, bench_score, cli, eval_spend, paths
+from anomaly_loop import bench_exec, bench_score, cli, eval_spend, paths
 from anomaly_loop.files import RecordError
 from tests.fixtures import (BENCH, NOW, PLUGIN, TICKET_KEY, assistant, run_cli, ts, user, write_jsonl,
                             write_metrics_rows, write_text)
@@ -741,7 +741,7 @@ class HistoryRowTest(RunCase):
         write_jsonl(projects / 'project' / 's.jsonl',
                     [assistant(ts(1), 's-1', model='claude-opus-5-5', inp=1000, out=1000)])
         self.run_set('code', FakeRunner(), environ={paths.PROJECTS_ENV: str(projects)})
-        expected = bench.session_dollars('s', projects, TICKET_KEY)
+        expected = bench_exec.session_dollars('s', projects, TICKET_KEY)
         self.assertIsNotNone(expected)
         self.assertEqual(self.rows()[0]['usd'], expected)
 
@@ -765,7 +765,7 @@ class HistoryRowTest(RunCase):
         self.run_set('code', FakeRunner())
         self.assertIsNone(self.rows()[0]['sha'])
         git(self.plugin, 'init', '-q')
-        bench.scratch_commit(self.plugin, 'chore: plugin')
+        bench_exec.scratch_commit(self.plugin, 'chore: plugin')
         head = git(self.plugin, 'rev-parse', 'HEAD').strip()
         self.run_set('code', FakeRunner())
         self.assertEqual((self.rows()[1]['sha'], self.rows()[1]['dirty']), (head, False))
@@ -1010,22 +1010,24 @@ class CapTest(RunCase):
                            self.seed(usd=None, minutes=90.0), self.seed(), self.seed(usd=0.1, minutes=1.0))
         runner = FakeRunner()
         self.run_set('code', runner, max_usd=None, max_minutes=None)
-        self.assertEqual(self.caps_of(runner), (str(bench.REPLAY_CAP_FACTOR * 0.75), bench.REPLAY_CAP_FACTOR * 5.0 * 60))
+        self.assertEqual(self.caps_of(runner),
+                         (str(bench_exec.REPLAY_CAP_FACTOR * 0.75), bench_exec.REPLAY_CAP_FACTOR * 5.0 * 60))
 
     def test_a_row_with_null_minutes_is_skipped_for_the_default_caps(self):
         self.write_history(self.seed(usd=9.0, minutes=None), self.seed())
         runner = FakeRunner()
         self.run_set('code', runner, max_usd=None, max_minutes=None)
-        self.assertEqual(self.caps_of(runner), (str(bench.REPLAY_CAP_FACTOR * 0.75), bench.REPLAY_CAP_FACTOR * 5.0 * 60))
+        self.assertEqual(self.caps_of(runner),
+                         (str(bench_exec.REPLAY_CAP_FACTOR * 0.75), bench_exec.REPLAY_CAP_FACTOR * 5.0 * 60))
 
     def test_max_usd_overrides_only_the_dollar_cap_and_max_minutes_only_the_minutes(self):
         self.write_history(self.seed())
         runner = FakeRunner()
         self.run_set('code', runner, max_usd=3, max_minutes=None)
-        self.assertEqual(self.caps_of(runner), ('3', bench.REPLAY_CAP_FACTOR * 5.0 * 60))
+        self.assertEqual(self.caps_of(runner), ('3', bench_exec.REPLAY_CAP_FACTOR * 5.0 * 60))
         runner = FakeRunner()
         self.run_set('code', runner, max_usd=None, max_minutes=20)
-        self.assertEqual(self.caps_of(runner), (str(bench.REPLAY_CAP_FACTOR * 0.75), 20 * 60))
+        self.assertEqual(self.caps_of(runner), (str(bench_exec.REPLAY_CAP_FACTOR * 0.75), 20 * 60))
 
     def test_a_missing_flag_with_no_matching_uncapped_priced_row_is_still_refused(self):
         self.write_history(self.seed(model='other'), self.seed(capped=True), self.seed(usd=None))
@@ -1044,7 +1046,7 @@ class CapTest(RunCase):
         from anomaly_loop.hosts.claude.replay import ClaudeReplayRunner
         lines = self.run_set('code', ClaudeReplayRunner(), run_limited=fake_limited, max_usd=None, max_minutes=None)
         self.assertEqual(list(lines), ['code: capped at $1.6624 / 12.68 min — no score, no compare'])
-        self.assertAlmostEqual(timeouts[0], bench.REPLAY_CAP_FACTOR * 6.34 * 60)
+        self.assertAlmostEqual(timeouts[0], bench_exec.REPLAY_CAP_FACTOR * 6.34 * 60)
         row = json.loads((self.home / 'bench-runs.jsonl').read_text(encoding='utf-8').splitlines()[-1])
         self.assertTrue(row['capped'])
         for key in ('found', 'missed', 'false_high', 'found_ids', 'recall', 'precision'):
@@ -1278,7 +1280,7 @@ class RunFolderTest(RunCase):
             real_unlink(path, dir_fd=dir_fd)
 
         with mock.patch('os.unlink', unlink):
-            bench_run().remove_tree(folder)
+            bench_exec.remove_tree(folder)
         self.assertFalse(folder.exists())
 
 

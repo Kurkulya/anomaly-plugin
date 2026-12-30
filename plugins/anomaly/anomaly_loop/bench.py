@@ -1,6 +1,6 @@
-"""The `bench` commands: `register` adds score, facts, replay, run and skill; score, facts and replay are run here,
-run in bench_run and skill in bench_skill. The scoring of findings is in bench_score, the facts scoring in
-bench_facts.
+"""The `bench` commands. `register` adds `score`, `facts`, `replay`, `run` and `skill`. The handlers of `score`,
+`facts` and `replay` are here, that of `run` is in bench_run and that of `skill` in bench_skill. The scoring of
+findings is in bench_score, that of facts in bench_facts.
 
 `bench replay` runs one frozen ticket set headless. Its config is a JSON object with every key of
 REPLAY_FIELDS and exactly one of `tickets` and `stories`; a missing or invalid key, or a home whose

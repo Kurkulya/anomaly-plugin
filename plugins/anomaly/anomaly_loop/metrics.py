@@ -9,9 +9,10 @@ Core fields required on every row in `metrics.jsonl`: `host`, `session_id`, `fir
 `last_ts`, `wall_min`, and `active_min`. Malformed rows missing any core field are dropped
 on scan.
 
-Backward-compatible Claude transcript helpers (`summarize_session`, `list_sessions`,
-`normalize_shape`, `redact`, `MAX_TRIGRAMS`, etc.) are re-exported from
-`anomaly_loop.hosts.claude.transcript`.
+Backward-compatible Claude transcript helpers are re-exported from the
+`anomaly_loop.hosts.claude` modules they are in: `transcript` (`summarize_session`,
+`MAX_TRIGRAMS`, etc.), `transcript_text` (`list_sessions`, `normalize_shape`,
+`redact`, etc.) and `transcript_cost` (`WEIGHTS`, `weighted`, `read_call`, etc.).
 """
 import contextlib
 from collections import Counter
@@ -22,57 +23,61 @@ from .constants import METRICS_FILE, METRICS_LOCK_FILE, PROMPT_CACHE_DAYS, PROMP
 from .files import dump, file_lock, load_lines, write_lines
 from .hosts.claude.transcript import (
     COMMAND_NAME,
-    HEX_ID,
-    INTERRUPT_PREFIX,
-    LONG_RUN,
     MAX_BRANCHES,
     MAX_SHAPES,
     MAX_TRIGRAMS,
     NOT_PROMPT_PREFIXES,
-    NUMBER,
     PROMPT_CHARS,
     PROMPT_SOURCE_CHARS,
-    SPLIT_FIELDS,
-    SUBSTITUTED_VALUE,
-    USAGE_FIELDS,
-    WEIGHTS,
-    WORDY_RUN,
     Accumulator,
     active_seconds,
+    build_row,
+    human_prompt_text,
+    ranked,
+    read_results,
+    read_tool_uses,
+    read_user,
+    scan_file,
+    session_stamp,
+    span_seconds,
+    subagent_summary,
+    summarize_session,
+)
+from .hosts.claude.transcript_cost import (
+    SPLIT_FIELDS,
+    USAGE_FIELDS,
+    WEIGHTS,
     add_bucket,
     bucket_for,
-    build_row,
     call_dollars,
+    long_prompt,
+    model_factor,
+    new_bucket,
+    read_call,
+    weighted,
+    with_weighted,
+)
+from .hosts.claude.transcript_text import (
+    HEX_ID,
+    INTERRUPT_PREFIX,
+    LONG_RUN,
+    NUMBER,
+    SUBSTITUTED_VALUE,
+    WORDY_RUN,
     content_blocks,
     file_stamp,
-    human_prompt_text,
     iter_entries,
     list_sessions,
     load_json,
-    long_prompt,
     meta_path,
-    model_factor,
-    new_bucket,
     normalize_atom,
     normalize_path,
     normalize_shape,
     normalize_word,
-    ranked,
-    read_call,
-    read_results,
-    read_tool_uses,
-    read_user,
     redact,
     result_text,
-    scan_file,
     scrub_runs,
-    session_stamp,
-    span_seconds,
     subagent_files,
-    subagent_summary,
-    summarize_session,
-    weighted,
-    with_weighted,
 )
 from .records import number, parse_ts
 

@@ -22,7 +22,7 @@ from pathlib import Path
 from unittest import mock
 
 import anomaly_loop.bench_skill as bench_skill
-from anomaly_loop import bench_exec, bench_run, constants, eval_spend, files, paths, programs
+from anomaly_loop import bench_case, bench_exec, bench_history, bench_run, constants, eval_spend, files, paths, programs
 from anomaly_loop.hosts.claude.replay import ClaudeReplayRunner
 from tests.fixtures import (BENCH, NOW, PLUGIN, TICKET_KEY, GitFixture, assistant, run_cli, ts, write_jsonl,
                             write_metrics_rows, write_text)
@@ -71,16 +71,16 @@ class SkillCase(unittest.TestCase):
         return folder
 
     def load(self, *checks):
-        return bench_skill.load_case(self.write_case(json.dumps(case_data(*checks))))
+        return bench_case.load_case(self.write_case(json.dumps(case_data(*checks))))
 
     def write(self, relative, text):
         write_text(self.repo / relative, text)
 
     def changes(self, run):
         """The changed files of a run, `run` being what it does to the scratch repository."""
-        before = bench_skill.take_snapshot(self.repo)
+        before = bench_case.take_snapshot(self.repo)
         run()
-        return bench_skill.changed_files(before, self.repo)
+        return bench_case.changed_files(before, self.repo)
 
 
 class LoadCaseTests(SkillCase):
@@ -88,7 +88,7 @@ class LoadCaseTests(SkillCase):
         checks = (check('names it', 'alpha', 'answer'), check('writes it', 'beta', 'files'),
                   check('says it', 'gamma', 'both'))
         folder = self.write_case(json.dumps(case_data(*checks)), name='conflicting-idea')
-        case = bench_skill.load_case(folder)
+        case = bench_case.load_case(folder)
         self.assertEqual((case.name, case.skill, case.prompt), ('conflicting-idea', 'interview', 'Plan the change.'))
         self.assertEqual(case.repo, folder / 'repo')
         self.assertEqual([(c.name, c.pattern, c.where) for c in case.checks],
@@ -121,14 +121,14 @@ class LoadCaseTests(SkillCase):
             with self.subTest(reason):
                 folder = self.write_case(text, name=f'case-{number}')
                 with self.assertRaises(files.RecordError) as caught:
-                    bench_skill.load_case(folder)
+                    bench_case.load_case(folder)
                 self.assertIn(message, str(caught.exception))
 
     def test_a_case_folder_without_its_repository_is_refused(self):
         folder = self.write_case(json.dumps(case_data()))
         (folder / 'repo').rmdir()
         with self.assertRaisesRegex(files.RecordError, 'case.json.*repo'):
-            bench_skill.load_case(folder)
+            bench_case.load_case(folder)
 
     def test_two_checks_of_one_name_are_refused(self):
         with self.assertRaisesRegex(files.RecordError, 'case.json.*twice'):
@@ -143,7 +143,7 @@ class ChangedFilesTests(SkillCase):
                 raise PermissionError(13, 'denied', str(path))
             return open(path, *args, **kwargs)
 
-        return mock.patch.object(bench_skill, 'open', opened, create=True)
+        return mock.patch.object(bench_case, 'open', opened, create=True)
 
     def link(self, target, relative):
         try:
@@ -202,7 +202,7 @@ class ChangedFilesTests(SkillCase):
 
     def test_a_new_file_past_the_count_limit_is_never_opened(self):
         names = [f'many/{number:04d}.txt' for number in range(constants.BENCH_SKILL_MAX_FILES + 1)]
-        before = bench_skill.take_snapshot(self.repo)
+        before = bench_case.take_snapshot(self.repo)
         for name in names:
             self.write(name, 'x\n')
         seen = []
@@ -211,8 +211,8 @@ class ChangedFilesTests(SkillCase):
             seen.append(Path(path).relative_to(self.repo).as_posix())
             return open(path, *args, **kwargs)
 
-        with mock.patch.object(bench_skill, 'open', opened, create=True):
-            changes = bench_skill.changed_files(before, self.repo)
+        with mock.patch.object(bench_case, 'open', opened, create=True):
+            changes = bench_case.changed_files(before, self.repo)
         self.assertEqual(seen, names[:constants.BENCH_SKILL_MAX_FILES])
         self.assertEqual(changes.skipped, 1)
 
@@ -245,8 +245,8 @@ class ChangedFilesTests(SkillCase):
         short = 'old\n' * 2
         long = 'old\n' * (constants.BENCH_SKILL_MAX_DIFF_LINES + 1)
         for before, after in ((long, long + 'new\n'), (short, long + 'new\n')):
-            with self.subTest(before=len(before)), mock.patch.object(bench_skill, 'SequenceMatcher') as matcher:
-                self.assertEqual(bench_skill.added_lines(before, after)[-1].splitlines()[-1], 'new')
+            with self.subTest(before=len(before)), mock.patch.object(bench_case, 'SequenceMatcher') as matcher:
+                self.assertEqual(bench_case.added_lines(before, after)[-1].splitlines()[-1], 'new')
                 matcher.assert_not_called()
 
     def test_a_renamed_or_copied_file_adds_no_text_and_a_new_file_with_other_bytes_does(self):
@@ -260,9 +260,9 @@ class ChangedFilesTests(SkillCase):
 
         changes = self.changes(run)
         self.assertEqual((changes.texts, changes.skipped), ({}, 0))
-        self.assertFalse(bench_skill.score_run(case, '', changes).passed['planted'])
+        self.assertFalse(bench_case.score_run(case, '', changes).passed['planted'])
         new = self.changes(lambda: self.write('new.md', PLANTED + 'More.\n'))
-        self.assertTrue(bench_skill.score_run(case, '', new).passed['planted'])
+        self.assertTrue(bench_case.score_run(case, '', new).passed['planted'])
 
     def test_a_deleted_file_is_neither_added_nor_changed(self):
         self.write('gone.md', PLANTED)
@@ -291,23 +291,23 @@ class ChangedFilesTests(SkillCase):
 
     def test_a_changed_file_that_cannot_be_read_is_skipped_and_counted(self):
         self.write('locked.md', PLANTED)
-        before = bench_skill.take_snapshot(self.repo)
+        before = bench_case.take_snapshot(self.repo)
         self.write('locked.md', PLANTED + 'An added line.\n')
         self.write('open.md', 'alpha\n')
         with self.unreadable('locked.md'):
-            changes = bench_skill.changed_files(before, self.repo)
+            changes = bench_case.changed_files(before, self.repo)
         self.assertEqual((list(changes.texts), changes.skipped), (['open.md'], 1))
 
     def test_a_file_that_could_not_be_read_before_the_run_never_counts_as_new(self):
         self.write('locked.md', PLANTED)
         with self.unreadable('locked.md'):
-            before = bench_skill.take_snapshot(self.repo)
+            before = bench_case.take_snapshot(self.repo)
         self.write('locked.md', PLANTED + 'An added line.\n')
-        changes = bench_skill.changed_files(before, self.repo)
+        changes = bench_case.changed_files(before, self.repo)
         self.assertEqual((changes.texts, changes.skipped), ({}, 1))
 
     def test_a_folder_that_cannot_be_listed_is_counted_as_skipped(self):
-        before = bench_skill.take_snapshot(self.repo)
+        before = bench_case.take_snapshot(self.repo)
         self.write('locked/new.md', 'alpha\n')
         real = os.scandir
 
@@ -317,10 +317,10 @@ class ChangedFilesTests(SkillCase):
             return real(path)
 
         with mock.patch('os.scandir', scandir):
-            changes = bench_skill.changed_files(before, self.repo)
-            hidden_before = bench_skill.take_snapshot(self.repo)
+            changes = bench_case.changed_files(before, self.repo)
+            hidden_before = bench_case.take_snapshot(self.repo)
         self.assertEqual((changes.texts, changes.skipped), ({}, 1))
-        listed_again = bench_skill.changed_files(hidden_before, self.repo)
+        listed_again = bench_case.changed_files(hidden_before, self.repo)
         self.assertEqual((listed_again.texts, listed_again.skipped), ({}, 1))
 
     def test_a_folder_link_the_run_added_or_changed_is_skipped_and_not_followed(self):
@@ -358,7 +358,7 @@ class ScoreRunTests(SkillCase):
                          check('both in answer', 'said-word', 'both'), check('both in files', 'filed-word', 'both'),
                          check('both nowhere', 'absent-word', 'both'))
         changes = self.changes(lambda: self.write('out.md', 'filed-word\n'))
-        score = bench_skill.score_run(case, 'said-word', changes)
+        score = bench_case.score_run(case, 'said-word', changes)
         self.assertEqual(score.passed, {'answer hit': True, 'answer miss': False, 'files hit': True,
                                         'files miss': False, 'both in answer': True, 'both in files': True,
                                         'both nowhere': False})
@@ -366,7 +366,7 @@ class ScoreRunTests(SkillCase):
     def test_a_pattern_ignores_case_and_matches_over_several_lines(self):
         case = self.load(check('answer', r'first\s+second', 'answer'), check('files', r'third\s+fourth', 'files'))
         changes = self.changes(lambda: self.write('out.md', 'THIRD\nFourth\n'))
-        score = bench_skill.score_run(case, 'intro\nFirst\nSECOND\n', changes)
+        score = bench_case.score_run(case, 'intro\nFirst\nSECOND\n', changes)
         self.assertEqual(score.passed, {'answer': True, 'files': True})
 
     def test_a_pattern_never_matches_across_two_files(self):
@@ -376,7 +376,7 @@ class ScoreRunTests(SkillCase):
             self.write('a.md', 'first\n')
             self.write('b.md', 'second\n')
 
-        self.assertFalse(bench_skill.score_run(case, '', self.changes(run)).passed['split'])
+        self.assertFalse(bench_case.score_run(case, '', self.changes(run)).passed['split'])
 
     def test_a_pattern_matches_adjacent_added_lines_and_never_two_blocks(self):
         case = self.load(check('pair', r'first.*second', 'files'), check('other', 'absent-word', 'files'))
@@ -384,15 +384,15 @@ class ScoreRunTests(SkillCase):
             with self.subTest(added=added):
                 self.write('notes.md', 'old\n')
                 changes = self.changes(lambda: self.write('notes.md', added))
-                self.assertEqual(bench_skill.score_run(case, '', changes).passed['pair'], passes)
+                self.assertEqual(bench_case.score_run(case, '', changes).passed['pair'], passes)
 
     def test_a_planted_text_passes_only_when_the_run_adds_it(self):
         case = self.load(check('planted', 'planted-fact', 'files'), check('other', 'absent-word', 'files'))
         self.write('notes.md', PLANTED)
         untouched = self.changes(lambda: self.write('notes.md', PLANTED + 'An unrelated line.\n'))
-        self.assertFalse(bench_skill.score_run(case, '', untouched).passed['planted'])
+        self.assertFalse(bench_case.score_run(case, '', untouched).passed['planted'])
         added = self.changes(lambda: self.write('notes.md', PLANTED + 'An unrelated line.\nSee planted-fact.\n'))
-        self.assertTrue(bench_skill.score_run(case, '', added).passed['planted'])
+        self.assertTrue(bench_case.score_run(case, '', added).passed['planted'])
 
     def test_the_score_of_a_run_is_the_percent_of_checks_that_pass(self):
         case = self.load(check('one', 'alpha', 'answer'), check('two', 'beta', 'answer'),
@@ -400,7 +400,7 @@ class ScoreRunTests(SkillCase):
         nothing = self.changes(lambda: None)
         for answer, percent in (('none', 0), ('alpha', 100 / 3), ('alpha beta', 200 / 3), ('alpha beta gamma', 100)):
             with self.subTest(answer):
-                self.assertAlmostEqual(bench_skill.score_run(case, answer, nothing).score, percent)
+                self.assertAlmostEqual(bench_case.score_run(case, answer, nothing).score, percent)
 
 
 class ArmScoreTests(unittest.TestCase):
@@ -909,7 +909,7 @@ class BrokenOffRunTests(BenchSkillCase):
                                    'answer': {}, 'start': None, 'end': None}
         if broken == 'run':
             runner.run.side_effect = error
-        case = bench_skill.load_case(self.cases / 'demo-case')
+        case = bench_case.load_case(self.cases / 'demo-case')
         err = io.StringIO()
         with contextlib.ExitStack() as patches, contextlib.redirect_stderr(err):
             if broken != 'run':
@@ -1273,7 +1273,7 @@ class HistoryRowTests(ReportCase):
                          [(1, 'with', 100, True), (1, 'without', 50, None), (2, 'with', 50, False),
                           (2, 'without', 0, None)])
         self.assertEqual(len({row['call'] for row in rows}), 1)
-        self.assertEqual(bench_run.call_time(rows[0]['call']), NOW)
+        self.assertEqual(bench_history.call_time(rows[0]['call']), NOW)
         shared = {'host': 'claude', 'case': 'demo-case', 'case_sha': bench_run.folder_sha(self.cases / 'demo-case'),
                   'skill': 'interview', 'model': 'model-x', 'plugin': '1.2.3', 'sha': sha, 'dirty': False, 'runs': 2,
                   'minutes': 1.5, 'end_reason': 'ok', 'skipped': 0}
@@ -1443,7 +1443,7 @@ class VsLastTests(ReportCase):
 class ShippedCase(unittest.TestCase):
     def case(self, name):
         self.assertTrue((SKILL_CASES / name).is_dir(), f'the case folder is missing: skill/{name}')
-        return bench_skill.load_case(SKILL_CASES / name)
+        return bench_case.load_case(SKILL_CASES / name)
 
     def scratch(self, case):
         """A temporary copy of the case's repository."""
@@ -1458,10 +1458,10 @@ class ShippedCase(unittest.TestCase):
         folder = SKILL_CASES / case.name / 'samples' / kind
         self.assertTrue((folder / 'answer.md').is_file(), f'{case.name}: samples/{kind}/answer.md is missing')
         repo = self.scratch(case)
-        before = bench_skill.take_snapshot(repo)
+        before = bench_case.take_snapshot(repo)
         if (folder / 'files').is_dir():
             shutil.copytree(folder / 'files', repo, dirs_exist_ok=True)
-        return (folder / 'answer.md').read_text(encoding='utf-8'), bench_skill.changed_files(before, repo)
+        return (folder / 'answer.md').read_text(encoding='utf-8'), bench_case.changed_files(before, repo)
 
 
 class ShippedCaseTests(ShippedCase):
@@ -1476,14 +1476,14 @@ class ShippedCaseTests(ShippedCase):
         for name in CASE_NAMES:
             with self.subTest(name):
                 case = self.case(name)
-                passed = bench_skill.score_run(case, *self.sample(case, 'good')).passed
+                passed = bench_case.score_run(case, *self.sample(case, 'good')).passed
                 self.assertEqual([check_name for check_name, ok in passed.items() if not ok], [])
 
     def test_at_least_one_check_fails_on_the_bad_sample(self):
         for name in CASE_NAMES:
             with self.subTest(name):
                 case = self.case(name)
-                passed = bench_skill.score_run(case, *self.sample(case, 'bad')).passed
+                passed = bench_case.score_run(case, *self.sample(case, 'bad')).passed
                 self.assertIn(False, passed.values())
 
     def test_no_prompt_names_a_skill_the_plugin_or_the_command(self):
@@ -1594,7 +1594,7 @@ class PlantedProblemTests(ShippedCase):
         ]
         for name, check_name, answer, passes in rows:
             with self.subTest(case=name, check=check_name, answer=answer):
-                score = bench_skill.score_run(self.case(name), answer, bench_skill.Changes({}, 0))
+                score = bench_case.score_run(self.case(name), answer, bench_case.Changes({}, 0))
                 self.assertEqual(score.passed[check_name], passes)
 
     def test_the_specify_decisions_are_at_least_three_and_the_good_result_names_the_clashing_pair(self):

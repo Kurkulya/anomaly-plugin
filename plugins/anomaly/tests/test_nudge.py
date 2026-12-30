@@ -628,7 +628,7 @@ class BenchStaleLineTest(NudgeCase):
         self.agent('code', 'second')
         self.history(self.row('code', 'old-sha'))
         self.assertIn('bench stale', self.message())
-        with mock.patch.object(nudge.bench_run, 'last_rows', side_effect=AssertionError('history read')):
+        with mock.patch.object(nudge.bench_history, 'last_rows', side_effect=AssertionError('history read')):
             self.assertEqual(self.run_nudge(), (0, '', ''))
 
     def test_a_history_that_cannot_be_read_gives_no_stale_line_and_the_rest_of_the_nudge_goes_on(self):

@@ -1,7 +1,7 @@
 """The history of `bench skill` read back: a file or a row that was edited by hand."""
 import unittest
 
-from anomaly_loop import bench_run
+from anomaly_loop import bench_history
 from tests import test_bench_skill as skill
 
 OLDER, NEWER = '2026-09-20T10:00:00+00:00', '2026-09-24T10:00:00+00:00'   # both before NOW
@@ -39,7 +39,7 @@ class HandEditedHistoryTests(skill.ReportCase):
 class RowIdsTests(unittest.TestCase):
     def test_model_ids_that_are_not_a_list_of_text_give_no_id(self):
         rows = [{}, {'model_ids': None}, {'model_ids': 7}, {'model_ids': 'text'}, {'model_ids': [['a'], 7, 'b']}]
-        self.assertEqual(bench_run.row_ids(rows), {'b'})
+        self.assertEqual(bench_history.row_ids(rows), {'b'})
 
 
 if __name__ == '__main__':

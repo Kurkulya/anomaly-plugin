@@ -27,7 +27,7 @@ from hook stdin JSON and the plugin read rule via `additionalContext` without ad
 import json
 import sys
 
-from . import bench_run, digest, due, files, hosts, paths, ports, profile, records, upgrade
+from . import bench_history, bench_run, digest, due, files, hosts, paths, ports, profile, records, upgrade
 from .hosts.claude import backfill, session_name
 from .constants import (BACKLOG_LIMIT, BENCH_RUNS_FILE, BENCH_STALE_MARKER_FILE, LAST_SEEN_VERSION_FILE,
                         NUDGE_MARKER_FILE, NUDGE_MIN_SCORE)
@@ -79,12 +79,12 @@ def nudge_line(context, marker):
 
 def stale_lines(home, plugin_root, host):
     """One `bench stale` line per agent of the plugin folder, sorted by agent name, whose file hash or models role
-    value differs from its last row of `host` in home's bench history (bench_run.last_rows; a holdout row or one of
-    another host does not count); an agent with no counted row or no file in the plugin folder has none. The models
+    value differs from its last row of `host` in home's bench history (bench_history.last_rows; a holdout row or one
+    of another host does not count); an agent with no counted row or no file in the plugin folder has none. The models
     value is the home profile's alone, with no repo override layer. A history that cannot be read gives no line; a bad
     models value compares as its host default."""
     try:
-        last = bench_run.last_rows([row for row in files.load_lines(home / BENCH_RUNS_FILE) if row.get('host') == host])
+        last = bench_history.last_rows([row for row in files.load_lines(home / BENCH_RUNS_FILE) if row.get('host') == host])
         models = {}
         lines = []
         for agent, row in sorted(last.items()):

@@ -30,13 +30,12 @@ DOMAINS = {   # domain name -> module names, as `hosts.claude.hooks`
              'hosts.claude.backfill',   # placed by its job, which is to rebuild loop records, not by its folder
              'ideas', 'index', 'lens', 'metrics', 'observe', 'raised', 'raised_cli', 'raised_report', 'repeats',
              'trace_send', 'trends', 'unit_trace', 'verdict', 'verdict_metrics', 'worklog'],
-    'bench': ['bench', 'bench_exec', 'bench_facts', 'bench_replay', 'bench_run', 'bench_score', 'bench_skill'],
+    'bench': ['bench', 'bench_case', 'bench_exec', 'bench_facts', 'bench_history', 'bench_replay', 'bench_run',
+              'bench_score', 'bench_skill'],
     'entry': ['backfill', 'bundle', 'cli', 'nudge', 'upgrade'],
 }
 KNOWN = []   # the wrong imports that are left, as `importer -> imported`
 LONG_FOR_NOW = [   # the modules that are still over the length limit; the list only gets shorter
-    'bench_run',
-    'bench_skill',
     'calibrate',
     'hosts.claude.backfill',
     'hosts.claude.transcript',
@@ -45,7 +44,7 @@ LONG_FOR_NOW = [   # the modules that are still over the length limit; the list 
 ]
 CIRCLE_FOR_NOW = []   # the modules that are still in an import circle, now none; the list never gets longer
 DIRECT_CALLS = [   # (module, call, reason) for each direct call outside its platform module; one entry is one call
-    ('bench_skill', 'open', 'reads at most a set size'),
+    ('bench_case', 'open', 'reads at most a set size'),
     ('constants', 'read_text', 'package data, not a path of the user'),
     ('host_cmd', 'replace', 'a checked write inside one folder'),
     ('hosts.claude.hooks', 'open', 'reads and appends through one handle'),

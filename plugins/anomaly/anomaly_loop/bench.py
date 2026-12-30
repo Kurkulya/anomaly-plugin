@@ -1,6 +1,7 @@
 """The `bench` commands. `register` adds `score`, `facts`, `replay`, `run` and `skill`. The handlers of `score`
 and `facts` are here, that of `replay` is in bench_replay, that of `run` in bench_run and that of `skill` in
-bench_skill. The scoring of findings is in bench_score, that of facts in bench_facts.
+bench_skill. The scoring of findings is in bench_score, that of facts in bench_facts, the reading and scoring of a
+skill case in bench_case, and the compare of a run with an earlier one in bench_history.
 """
 from . import bench_exec, bench_facts, bench_replay, bench_run, bench_score, bench_skill, files
 from .constants import BENCH_MAX_RUNS, BENCH_SKILL_MINUTES, BENCH_SKILL_MODEL

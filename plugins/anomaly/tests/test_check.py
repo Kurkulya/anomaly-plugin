@@ -2051,7 +2051,7 @@ class ScriptImportsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as home:
             code, out, err, imported = self.run_script('ports', '--home', home)
         self.assertIsNotNone(imported, err)
-        self.assertEqual(self.command_modules_imported(imported), {'anomaly_loop.ports'})
+        self.assertEqual(self.command_modules_imported(imported), {'anomaly_loop.ports_cli'})
 
     def test_the_hook_without_agent_id_or_with_non_json_exits_0_importing_no_command_module(self):
         """AC-18 & Fix 15."""

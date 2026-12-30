@@ -20,7 +20,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import (constants, denied, files, finding, held, hosts, metrics, paths, privacy, profile, records, records_lines,
-               ticket, unit_report)
+               ticket, ticket_write, unit_report)
 from .constants import (FINDING, LOOKS_LIKE_FINDING, METRICS_FILE, RAISED_CAUSES, RAISED_FINDINGS_FILE,
                         RAISED_LABELS_FILE, RAISED_LOCK_FILE, RAISED_ORIGINS, RAISED_PENDING_LABELS_FILE,
                         RAISED_PENDING_LOCK_FILE, RAISED_PROJECT_DIR, RAISED_SCAN_FILE, RAISED_TEXT_FILE,
@@ -1048,7 +1048,7 @@ def ticket_facts(key, builds, found):
     counts = {}
     if found is not None:
         try:
-            counts = ticket.metric_counts(ticket.parse(ticket.read_text(found)))
+            counts = ticket_write.metric_counts(ticket.parse(ticket.read_text(found)))
         except (OSError, files.RecordError):
             pass
     mine = [row for row in builds.get(key[1], ())

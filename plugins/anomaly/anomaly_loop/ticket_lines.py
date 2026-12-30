@@ -100,8 +100,8 @@ COPIED_HEAD = re.compile(r'- [DT]-\d+:')   # the first line of a copied decision
 def copied_blocks(lines):
     """The blocks a ticket copies, in file order, as (first, end) line indexes, `end` one past the last
     line: a `- D-n:` or `- T-n:` line with the indented `Amended` lines right under it, or an AC checkbox
-    line with the `Amended` lines right under it, indented or not (as `amend` writes them). Lines inside
-    fenced code blocks are not copies."""
+    line with the `Amended` lines right under it, indented or not (as `ticket_write.amend` writes them). Lines
+    inside fenced code blocks are not copies."""
     skip, blocks, under_ac = fenced(lines), [], False
     for index, (body, _) in enumerate(lines):
         if index in skip:

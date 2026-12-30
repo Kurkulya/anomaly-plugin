@@ -27,11 +27,12 @@ from pathlib import Path
 from . import check, files, gitrepo, paths, ports, records
 from .constants import NO_START_WARNING, TICKET_ADHOC_DIR
 from .files import RecordError
-from .ticket import (adhoc_ticket, amend, blocker_lines, check_sha, check_slug, checked_note, close, draft_title,
-                     is_blocked, load, named_commit, not_a_commit, parse, read_text, record_built, record_proof,
-                     record_red, record_red_changed, record_sha, resolve_reference, set_open, set_status, slugify,
+from .ticket import (blocker_lines, draft_title, is_blocked, load, parse, read_text, resolve_reference,
                      startable_copy_check, state_lines, unfinished_blockers, wait_text, waits)
 from .ticket_lines import BLOCKED_UNREADABLE, LOOK, MEASURE, PROOF_LINE_KINDS, split_lines, value_of
+from .ticket_write import (adhoc_ticket, amend, check_sha, check_slug, checked_note, close, named_commit, not_a_commit,
+                           record_built, record_proof, record_red, record_red_changed, record_sha, set_open,
+                           set_status, slugify)
 
 
 # ---------- the command line ----------

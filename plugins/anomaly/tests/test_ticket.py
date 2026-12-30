@@ -11,7 +11,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import check, cli, privacy, ticket
+from anomaly_loop import check, cli, privacy, ticket, ticket_write
 from anomaly_loop.constants import MODEL_ROLES, PROOF_KINDS, TICKET_TITLE_MAX_CHARS
 from tests.fixtures import NOW, GitFixture, assert_cli_error, run_cli, write_text
 
@@ -767,7 +767,7 @@ class ReviewedVerifiedTest(TicketTestCase):
         for argv in (('reviewed', str(path), typo), ('verified', str(path), typo),
                      ('green', str(path), typo), ('red', str(path), typo, 'tests/test_ticket.py')):
             with self.subTest(argv=argv[0]):
-                self.assert_error(self.run_ticket(*argv, '--repo', folder), str(path), ticket.not_a_commit(typo))
+                self.assert_error(self.run_ticket(*argv, '--repo', folder), str(path), ticket_write.not_a_commit(typo))
                 self.assertEqual(self.read(path), TICKET_TEXT)
         self.run_ticket('reviewed', str(path), full[:8], '--repo', folder)
         self.run_ticket('verified', str(path), full[:8], '--repo', folder)

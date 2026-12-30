@@ -104,7 +104,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from . import (check, constants, denied, files, frontier, gitrepo, held, paths, ports, privacy, records, ticket,
-               ticket_lines, units)
+               ticket_lines, ticket_write, units)
 from .constants import TICKET_ADHOC_DIR, TICKET_STATUS_DONE, TICKET_STATUS_HUMAN, TICKET_STATUS_WONTFIX
 from .files import RecordError
 
@@ -241,7 +241,7 @@ def tested_lines(merged, docs_gate, verified=None):
     """The facts of the Tested section: the counts summed over the merged tickets, the full-verify line when
     `verified` (the sha of the `Verified:` line of the MR file) is set, and the docs-gate result."""
     lines = []
-    each = [ticket.metric_counts(parsed) for _, parsed in merged]
+    each = [ticket_write.metric_counts(parsed) for _, parsed in merged]
     counts = []
     for label, key in ticket_lines.METRIC_COUNTS:
         found = [count[key] for count in each if key in count]
@@ -780,7 +780,7 @@ def open_wave_proofs(folder):
     """The names of the unit's tickets that hold an old open `Proof: look wave <n>` line: the full value is read,
     since `Ticket.proof_kinds` keeps only the kind word and a report path reads as `look` too."""
     return [path.stem for path in frontier.ticket_paths(folder / units.TICKETS_DIR)
-            if any(map(ticket.is_wave_proof,
+            if any(map(ticket_write.is_wave_proof,
                        ticket_lines.values_of(ticket_lines.split_lines(ticket.read_text(path)), 'Proof')))]
 
 

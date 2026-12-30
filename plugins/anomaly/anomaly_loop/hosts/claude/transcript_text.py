@@ -1,5 +1,5 @@
-"""Reading and cleaning helpers for Claude Code transcripts: the transcript files of a session and their entries,
-the `.meta.json` files and file stamps, the blocks of a message, the ids of tool calls and results, the redaction
+"""Reading and cleaning helpers for Claude Code transcripts: the sessions under a transcript root, their files
+and entries, JSON files and file stamps, the blocks of a message, the ids of tool calls and results, the redaction
 of prompt text and the shape of a shell command."""
 import json
 import re

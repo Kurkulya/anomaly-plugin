@@ -15,7 +15,7 @@ id) are identifiers that are allowed; any other long hex string is opaque. A lon
 letters, or only digits, passes.
 That such a run passes is an accepted risk; see ADR-0003.
 The URL, email and credential patterns are defined here and the prompt redaction
-(hosts/claude/transcript.py) uses them as they are; this module adds the rules a refusal needs.
+(hosts/claude/transcript_text.py) uses them as they are; this module adds the rules a refusal needs.
 
 `is_identifier` is the shape of a value that goes into a line of its own, such as a repository
 name, a session id or a lens name: one token, no spaces or line breaks, no sighting separator.

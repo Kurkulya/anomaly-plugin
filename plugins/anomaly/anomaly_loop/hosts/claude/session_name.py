@@ -9,8 +9,8 @@ from typing import Any
 
 from ... import constants
 from ..base import USER_PROMPT_SUBMIT_EVENT
-from . import transcript
 from .backfill_calls import cli_calls
+from .transcript_text import content_blocks, iter_entries, result_text
 
 NAMING_CALLS = {('worklog', 'start'), ('worklog', 'name'), ('build', 'start'), ('review', 'start')}   # AC-17
 
@@ -27,13 +27,13 @@ def read_transcript(path: str) -> tuple[list[str], set[str]]:
     pending: set[str] = set()
     names: list[str] = []
     titles: set[str] = set()
-    for entry in transcript.iter_entries(path):
+    for entry in iter_entries(path):
         kind = entry.get('type')
         if kind == 'custom-title':
             if isinstance(entry.get('customTitle'), str):
                 titles.add(entry['customTitle'])
             continue
-        for block in transcript.content_blocks(entry.get('message')):
+        for block in content_blocks(entry.get('message')):
             if kind == 'assistant' and block.get('type') == 'tool_use' and block.get('name') == 'Bash':
                 tool_input = block.get('input')
                 command = tool_input.get('command') if isinstance(tool_input, dict) else None
@@ -41,7 +41,7 @@ def read_transcript(path: str) -> tuple[list[str], set[str]]:
                     pending.add(block['id'])
             elif kind == 'user' and block.get('type') == 'tool_result' \
                     and isinstance(block.get('tool_use_id'), str) and block.get('tool_use_id') in pending:
-                names += names_in(transcript.result_text(block))
+                names += names_in(result_text(block))
     return names, titles
 
 

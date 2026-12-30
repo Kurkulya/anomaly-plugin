@@ -872,9 +872,9 @@ last `anomaly:` line of a failed result is `anomaly: [Errno N]` (it stays for ol
 `observe apply` batch whose write was denied after the probe); the new one, a `saved later:` line, which counts only when the
 same Bash command holds the matching call (`worklog add`, `build close` or `review close` for `work unit`; `lens tally add` or a close bundle for
 `lens tally`; `lens tally sum` for `lens sum`; `observe apply` for `observe batch`). A call both rules match is rebuilt once. A saved line is checked against its call: a `work unit` row must have the feature, stage, ticket and session of the call, an `observe batch` path must be the call's own `--file` (a bare file name also takes its path in the data folder), and a `lens sum` session must pass the name check and have tally runs; a line that fails is a failed record, and a result that shows the written row (`work unit:`) is not read for `work unit` lines. A batch with no earlier Write is rebuilt from the session's tally lines when its path is the lens batch file of the data folder (the one `lens tally sum` wrote); any other path with no Write is a failed record. Two known limits of the new rule: the saved `work unit` lines are numbered in line order, not matched to their calls, and all the `lens tally` lines of one Bash command go to its first tally call. The plugin runs it with `measure` at session start and
-resume, neither waiting for the other (see The weekly nudge for the hook groups). What counts as a denied call, which fields a
-row gets, the dedupe, the lock, the commit and the skip of transcripts unchanged since the last good run (their sizes and mtimes are kept in the data folder, never committed) are in the docstring of
-[`backfill.py`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py). That module holds the Claude logic (the run; transcript reading and row rebuild are in `backfill_rows.py` beside it) and returns its lines as data; the command module `plugins/anomaly/anomaly_loop/backfill.py` keeps the arguments and all the printing. The reasons are in
+resume, neither waiting for the other (see The weekly nudge for the hook groups). What counts as a denied call, which fields a row gets and the dedupe of the rows are in the docstring of
+[`backfill_rows.py`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill_rows.py); the lock, the commit and the skip of transcripts unchanged since the last good run (their sizes and mtimes are kept in the data folder, never committed) are in the docstring of
+[`backfill.py`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py). `backfill.py` holds the Claude logic (the run; transcript reading and row rebuild are in `backfill_rows.py` beside it) and returns its lines as data; the command module `plugins/anomaly/anomaly_loop/backfill.py` keeps the arguments and all the printing. The reasons are in
 [ADR-0061](adr/0061-sandboxed-records-backfill-from-transcripts.md). `--projects` sets the
 transcript root, as for `measure`. `--quiet` prints nothing on success. `--status` prints the
 last runs' counts and marks the failed records as seen (it prints the lines before it takes the lock; while a run holds the lock it adds `backfill: a backfill is running` and marks nothing); its output and the nudge line that reads
@@ -989,7 +989,7 @@ anomaly observe apply [--home <dir>] --file <batch.json | -> [--lower]
 ### The digest: trends
 
 `digest` opens with direction, filtered to the active `context.host` so sessions from different AI
-runtimes are never pooled together (`trends.py`, `alarm.py` (through `trends.py`), and `verdict_metrics.py` read `context.metrics_rows`,
+runtimes are never pooled together (`trends.py` and `verdict_metrics.py`, and `alarm.py` through both, read `context.metrics_rows`,
 which filters by `context.host`; `records_lines.row_host` normalizes legacy rows without `host` as `claude`,
 and unobserved `None` capability fields are skipped). The ticket sides of `fix rounds per ticket`
 and the digest's `- fix rounds` line read `work-units.jsonl` with no host filter; Eval spend reads

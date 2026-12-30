@@ -60,7 +60,7 @@ from datetime import date, timedelta
 from pathlib import Path, PurePosixPath
 from statistics import median
 
-from . import (addenda, alarm, denied, digest, files, flags, gitrepo, hosts, observe, privacy, profile, records,
+from . import (addenda, alarm, denied, digest, due, files, flags, gitrepo, hosts, observe, privacy, profile, records,
                records_lines, scans, trends, unit_report, verdict, verdict_metrics)
 from .constants import (ADDENDA_DIR, ALARM_GUARDS, BACKLOG_LIMIT, BACKLOG_QUIET_DAYS, BASELINE_DAYS, COMMIT_SCOPE,
                         EFFORT_WINDOW_DAYS, EFFORTS, EXPERIMENT_CHECK_DAYS,
@@ -164,7 +164,7 @@ def problem_line(context, anomaly, plugin):
     return ' · '.join([head] + marks)
 
 
-HOUSEKEEPING = (flags.near_duplicates, flags.stale, trends.experiments_due_section, flags.unused_skills)
+HOUSEKEEPING = (flags.near_duplicates, flags.stale, due.experiments_due_section, flags.unused_skills)
 
 
 def recent_sessions_by_kind(context):
@@ -430,13 +430,13 @@ def new_batch_id(anomalies):
 def check_overdue(anomalies, today, label):
     """Refuse a new experiment while more than OVERDUE_LIMIT experiments are past their check date with no verdict:
     no result and a check date on or before `today` (records.is_due; not the session trigger of
-    trends.experiment_due), or `inconclusive` and a moved check date on or before `today` (trends.moved_date_come,
+    due.experiment_due), or `inconclusive` and a moved check date on or before `today` (due.moved_date_come,
     waiting on `decide`); each with a fix recorded. A switch-over (an experiment with a `skill`, ADR-0013) is left
     out: its check date alone never makes it due, so `verify` and `decide` refuse it and it must not block a
     declare. A batch counts once (records.one_per_batch)."""
     overdue = len(records.one_per_batch(
         anomaly for anomaly in anomalies if anomaly.experiment is not None and not anomaly.experiment.skill
-        and (records.is_due(anomaly, today) or trends.moved_date_come(anomaly, today))))
+        and (records.is_due(anomaly, today) or due.moved_date_come(anomaly, today))))
     if overdue > OVERDUE_LIMIT:
         raise RecordError(f'{label}: {overdue} experiments are past their check date with no verdict, more than '
                           f'{OVERDUE_LIMIT}; verify or decide them first (`calibrate verify`, `calibrate decide`)')
@@ -701,7 +701,7 @@ def run_verify(args, environ):
         check_again(seen)
         for experiment in [seen.experiment] + [member.experiment for member in members]:
             experiment.result = experiment.reason = ''
-    reason = trends.experiment_due(context, seen)
+    reason = due.experiment_due(context, seen)
     if reason is None:
         raise RecordError(f'the experiment of {seen.signature} is not due')
     found = verdict.verdict(context, seen)
@@ -725,7 +725,7 @@ def run_verify(args, environ):
     if changes:
         lines.append(changes)
     lines.append(f'result: {found.result} ({found.reason})')
-    if found.result != 'inconclusive' or reason != trends.DUE_FOR_DECISION:
+    if found.result != 'inconclusive' or reason != due.DUE_FOR_DECISION:
         require_writable(context.home, signatures, *addendum_files(context.home, members, found.result))
     if found.result != 'inconclusive':
         removed = [line for member in members for line in write_result(context.home, member, found.result,
@@ -733,7 +733,7 @@ def run_verify(args, environ):
         reopened = ('' if found.result != 'revert' else
                     '; the anomaly is reopened' if len(members) == 1 else '; the anomalies are reopened')
         lines += [f'written: result {found.result}{reopened}'] + removed
-    elif reason == trends.DUE_FOR_DECISION:
+    elif reason == due.DUE_FOR_DECISION:
         still = ('still inconclusive: the guard rise is still shared;' if found.reason.endswith(SHARED_GUARD_RULE)
                  else 'still inconclusive after the moved check date:')
         lines.append(f'{still} the user decides (`calibrate decide --signature {seen.signature} --result keep|revert`)')
@@ -805,10 +805,10 @@ def run_decide(args, environ):
         reason = f'reverted by the user {where}; it was {anomaly.experiment.result or "pending"}; ADR-0054'
     else:
         for member in members:
-            due = trends.experiment_due(context, member)
-            if due is None:
+            why = due.experiment_due(context, member)
+            if why is None:
                 raise RecordError(f'the experiment of {member.signature} is not due')
-            if due != trends.DUE_FOR_DECISION and measurable(member):
+            if why != due.DUE_FOR_DECISION and measurable(member):
                 raise RecordError(f'the numbers can still judge {member.signature}: run `calibrate verify` first')
     signatures = [member.signature for member in members]
     require_writable(context.home, signatures, *addendum_files(context.home, members, args.result))

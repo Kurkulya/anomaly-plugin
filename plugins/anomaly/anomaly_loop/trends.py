@@ -1,4 +1,4 @@
-"""Digest sections for direction: trends per session kind, top skills, experiments due, their results, reverts.
+"""Digest sections for direction: trends per session kind, top skills, experiment results, reverts.
 
 `session_kind(row, overrides, build_skills, user_config)` is the one place a session's kind is
 decided; `context_session_kind(context, row)` is the same call fed from a digest Context, for
@@ -6,29 +6,25 @@ code that has a context and needs one row. The kind is computed on read and neve
 `session-kinds.jsonl` override wins, then `build`, `plan`, `loop` by the skills used, then a
 working folder under the user config folder (`config`), else `unknown` (ADR-0033).
 `fix_windows(context, fix_day, kind, skill)` is the one split of sessions around a fix (baseline
-before, sessions after; for a switch-over, old-skill sessions against new-skill ones, `skill_side`),
-and `experiment_due(context, anomaly)` the one rule for "an experiment is due"; the digest, the
-nudge and calibrate all call them.
+before, sessions after; for a switch-over, old-skill sessions against new-skill ones, `skill_side`);
+when an experiment is due, and its digest section, are in due.
 `real_change(before, after, statistic, direction)` is the one owner of "is this a real change"
 (ADR-0009): the digest trend lines and the verdict of an experiment both call it.
 All sections cost no model tokens and only read the context. Dates are in the clock of
 `context.now`, the same clock as `context.today`.
 """
 from collections import Counter, namedtuple
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from functools import partial
 from statistics import fmean, median
 
 from . import metrics, permutation, profile
-from .constants import (BASELINE_DAYS, DIGEST_TOP_SKILLS, EXPERIMENT_CHECK_SESSIONS, EXPERIMENT_CHECK_TICKETS,
-                        EXPERIMENT_RESULTS, GUARD_LEVEL, LOOP_SKILLS, PLAN_SKILLS, RESEARCH_SKILLS,
-                        REVERTED_FIX_CHARS, SESSION_KINDS, TREND_WINDOW_DAYS, VERDICT_LEVEL, VERDICT_MIN_CHANGE,
-                        VERDICT_MIN_SAMPLES, VERDICT_MIN_UNITS)
-from .records import archived_reverts, fix_date, is_date, is_due, number, one_per_batch, parse_ts
+from .constants import (BASELINE_DAYS, DIGEST_TOP_SKILLS, EXPERIMENT_CHECK_SESSIONS, EXPERIMENT_RESULTS, GUARD_LEVEL,
+                        LOOP_SKILLS, PLAN_SKILLS, RESEARCH_SKILLS, REVERTED_FIX_CHARS, SESSION_KINDS,
+                        TREND_WINDOW_DAYS, VERDICT_LEVEL, VERDICT_MIN_CHANGE, VERDICT_MIN_SAMPLES)
+from .records import archived_reverts, fix_date, number, one_per_batch, parse_ts
 
 SIZE_UNITS = ((1_000_000, 'M', 1), (1_000, 'k', 0))   # (from, suffix, decimals)
-DUE_BY_DATE = 'check date reached'                     # experiment_due reasons
-DUE_FOR_DECISION = 'still inconclusive: the user decides'
 
 
 def weighted_tokens(row):
@@ -327,7 +323,7 @@ def switch_over_progress(context, fix_day, experiment):
             f'{skipped} fall-back{"" if skipped == 1 else "s"}')
 
 
-# ---------- experiments: the fix windows and "due" ----------
+# ---------- experiments: the fix windows ----------
 
 def fix_window_days(fix_day, today, skill=''):
     """((first, last) baseline days, (first, last) days since the fix) for fix_windows. With a
@@ -380,80 +376,6 @@ def fix_windows(context, fix_day, kind='', skill=''):
 def fall_backs(context, fix_day, kind, skill):
     """The sessions since the fix that ran `skill` beside another build skill (skill_side)."""
     return [row for row in fix_windows(context, fix_day, kind)[1] if skill_side(context, row, skill) == FALL_BACK]
-
-
-def moved_date_come(anomaly, today):
-    """True when the anomaly's experiment is `inconclusive`, its fix recorded, and its moved check date is `today`
-    or earlier: due for the user's decision (DUE_FOR_DECISION in experiment_due)."""
-    experiment = anomaly.experiment
-    return (experiment is not None and experiment.result == 'inconclusive' and bool(anomaly.fixed_by.strip())
-            and is_date(experiment.check_by) and date.fromisoformat(experiment.check_by) <= today)
-
-
-def experiment_due(context, anomaly):
-    """Why the anomaly's experiment is due, or None. The one owner of "due" for the digest, the
-    nudge and calibrate. Due means the fix has landed (`fixed_by` is set), and then either
-      - no result yet, and the check date has come (records.is_due: DUE_BY_DATE), or
-        EXPERIMENT_CHECK_SESSIONS sessions of the experiment's kind came after the fix day (this
-        needs a kind and a date-first `fixed_by`, records.fix_date); for the metric
-        verdict_metrics.FIX_ROUNDS_PER_TICKET, in place of sessions, EXPERIMENT_CHECK_TICKETS counted tickets
-        of VERDICT_MIN_UNITS work units or more that began after the fix day (verdict_metrics.ticket_sides),
-        whatever the kind; or
-      - the result is `inconclusive` and its moved check date has come (DUE_FOR_DECISION).
-    A switch-over (an experiment with a `skill`, ADR-0013) is due by sessions only: the check date
-    alone never makes it due, and only the after side of fix_windows, the sessions that ran the
-    new skill, counts. An adopt draft (no `fixed_by`) is never due."""
-    experiment = anomaly.experiment
-    if experiment is None or not anomaly.fixed_by.strip():
-        return None
-    if experiment.result == 'inconclusive':
-        return DUE_FOR_DECISION if moved_date_come(anomaly, context.today) else None
-    if is_due(anomaly, context.today) and not experiment.skill:
-        return DUE_BY_DATE
-    fix_day = fix_date(anomaly)
-    if experiment.result or fix_day is None:
-        return None
-    from . import verdict_metrics   # here: verdict_metrics imports this module at its top
-    if verdict_metrics.is_fix_rounds_metric(experiment.metric):
-        tickets, units = verdict_metrics.ticket_samples(
-            verdict_metrics.ticket_sides(context.home, fix_day, context.today)[1])
-        due = tickets.n >= EXPERIMENT_CHECK_TICKETS and units.n >= VERDICT_MIN_UNITS
-        return f'{tickets.n} counted tickets since the fix' if due else None
-    if not experiment.kind:
-        return None
-    sessions = len(fix_windows(context, fix_day, experiment.kind, experiment.skill)[1])
-    if sessions >= EXPERIMENT_CHECK_SESSIONS:
-        return f'{sessions} {experiment.skill or experiment.kind} sessions since the fix'
-    return None
-
-
-def due_experiments(context):
-    """(anomaly, reason) for every due experiment, the earliest check date first."""
-    due = ((a, experiment_due(context, a)) for a in context.anomalies)
-    return sorted(((a, reason) for a, reason in due if reason),
-                  key=lambda item: (item[0].experiment.check_by, item[0].signature))
-
-
-STALLED = f'stalled: due only after {EXPERIMENT_CHECK_SESSIONS} new-skill sessions'
-
-
-def stalled_switch_overs(context):
-    """Switch-overs whose check date has come but that are not due (fewer than
-    EXPERIMENT_CHECK_SESSIONS new-skill sessions, ADR-0013), the earliest check date first, the
-    same order as due_experiments: the check date only orders them, it never makes them due."""
-    stalled = (a for a in context.anomalies
-               if a.experiment is not None and a.experiment.skill and is_due(a, context.today)
-               and experiment_due(context, a) is None)
-    return sorted(stalled, key=lambda a: (a.experiment.check_by, a.signature))
-
-
-def experiments_due_section(context):
-    """The due experiments, then the stalled switch-overs, so a switch-over that never reaches its
-    sessions still shows (with its progress, experiment_line)."""
-    lines = [experiment_line(context, a) + ('' if reason == DUE_BY_DATE else f' · {reason}')
-             for a, reason in due_experiments(context)]
-    lines += [f'{experiment_line(context, a)} · {STALLED}' for a in stalled_switch_overs(context)]
-    return ['## Experiments due'] + lines if lines else []
 
 
 def experiment_results_section(context):

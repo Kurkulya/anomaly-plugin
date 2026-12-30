@@ -5,7 +5,7 @@ import unittest
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from anomaly_loop import digest, trends, verdict_metrics
+from anomaly_loop import digest, due, trends, verdict_metrics
 from tests.fixtures import (anomaly_text, context, metrics_row, run_cli, write_build_skills_profile,
                             write_experiment_anomaly, write_metrics_rows, write_text)
 from tests.test_calibrate import units
@@ -303,7 +303,7 @@ class TopSkillsTest(TrendsCase):
 
 class ExperimentsDueTest(TrendsCase):
     def section(self):
-        return trends.experiments_due_section(self.ctx(today=TODAY))
+        return due.experiments_due_section(self.ctx(today=TODAY))
 
     def test_nothing_due_means_no_section(self):
         write_experiment_anomaly(self.home, 'later', check_by='2026-10-05')
@@ -335,7 +335,7 @@ class ExperimentResultsTest(TrendsCase):
 
     def test_it_shows_when_nothing_is_due(self):
         write_experiment_anomaly(self.home, 'later', check_by='2026-10-05')
-        self.assertEqual(trends.experiments_due_section(self.ctx(today=TODAY)), [])
+        self.assertEqual(due.experiments_due_section(self.ctx(today=TODAY)), [])
         self.assertEqual(self.section(), [
             '## Experiment results', '- keep 0 · unproven 0 · revert 0 · inconclusive 0 · pending 1'])
 
@@ -387,7 +387,7 @@ class ExperimentDueBySessionsTest(TrendsCase):
 
     def due(self, signature='slow'):
         [anomaly] = [a for a in self.ctx(today=TODAY).anomalies if a.signature == signature]
-        return trends.experiment_due(self.ctx(today=TODAY), anomaly)
+        return due.experiment_due(self.ctx(today=TODAY), anomaly)
 
     def test_twenty_sessions_of_the_kind_after_the_fix_day_make_it_due(self):
         write_metrics_rows(self.home, self.build_rows(self.days_after_fix(20)))
@@ -398,7 +398,7 @@ class ExperimentDueBySessionsTest(TrendsCase):
             '- slow · demo-skill · active minutes · check by 2026-10-20 · 20 build sessions since the fix'])
 
     def section(self):
-        return trends.experiments_due_section(self.ctx(today=TODAY))
+        return due.experiments_due_section(self.ctx(today=TODAY))
 
     def test_nineteen_sessions_are_not_enough(self):
         write_metrics_rows(self.home, self.build_rows(self.days_after_fix(19)))

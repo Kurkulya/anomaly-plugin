@@ -2,8 +2,8 @@
 reviewer transcripts hold, and, only with the profile key `finding_text: on`, its text in `raised-text.jsonl` unless the
 privacy check refuses the line. A stored row that holds its text is split over the two files first, with the key off too.
 The host's transcript importer reads the reports and the collector never guesses the fields of a line that breaks the
-shape. A finding that repeats the path, line and problem of one of the same unit and lens gets no row.
-`raised collect` also moves the pending label rows home."""
+shape. A finding that repeats the path, line and problem of one of the same unit and lens gets no row; a finding with
+no unit is never such a repeat. `raised collect` also moves the pending label rows home."""
 import contextlib
 import hashlib
 import os

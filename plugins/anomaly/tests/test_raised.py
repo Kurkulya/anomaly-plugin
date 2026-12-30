@@ -9,7 +9,7 @@ import unittest
 from datetime import datetime
 from unittest import mock
 
-from anomaly_loop import constants, files, raised
+from anomaly_loop import constants, files, raised_label
 from anomaly_loop.constants import TICKET_TIME_FORMAT
 from anomaly_loop.records import parse_ts
 from tests.fixtures import SID, assert_cli_error, metrics_row, run_cli, ts, user, write_metrics_rows, write_text
@@ -822,7 +822,7 @@ class RaisedCollectTest(Base):
                     self.write_profile(line)
                     os.chmod(self.home, 0o555)
                     code, out, err = run_cli('raised', *argv, '--home', str(self.home))
-                    self.assertEqual((code, out.strip(), err), (0, raised.OFF_LINE, ''))
+                    self.assertEqual((code, out.strip(), err), (0, raised_label.OFF_LINE, ''))
         os.chmod(self.home, 0o755)
         self.assertFalse(self.pending().exists())
         self.assertEqual(self.hand_file().read_text(encoding='utf-8'), 'kept\n')
@@ -1039,7 +1039,7 @@ class RaisedCollectTest(Base):
         folder = self.root / 'packets'
         rules = (folder / 'rules.md').read_text(encoding='utf-8')
         self.assertEqual(re.findall(r'^\d\. `(\w+)`', rules, re.M), list(constants.RAISED_ORIGINS))
-        self.assertIsNotNone(raised.parse_label('f1 · origin: spec · sure · AC-1 · alt: none'))
+        self.assertIsNotNone(raised_label.parse_label('f1 · origin: spec · sure · AC-1 · alt: none'))
         self.assertIn('<finding id> · origin: <value> · <sure|unsure> · <evidence> · alt: <value|none>', rules)
         packets = self.packets(folder)
         self.assertEqual(len(packets), 2)

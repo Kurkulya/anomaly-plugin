@@ -154,4 +154,4 @@
 | **known list** | The imports that broke a **domain** rule when the rule was made; it only gets shorter (`KNOWN` in `plugins/anomaly/tests/test_module_map.py`; ADR-0125). | allow list, exceptions |
 | **platform API** | A program, the network or the file system, as the code of the CLI calls it (ADR-0126). | external service, side effect |
 | **direct call** | A call to a **platform API** from a module that is not its **platform module** (the ones that may stay: `DIRECT_CALLS` in `plugins/anomaly/tests/test_module_map.py`; ADR-0126). | bypass, raw call |
-| **platform module** | The one module that makes the calls to a **platform API**, such as `files.py` or `gitrepo.py` (`PLATFORM_CALLS` in `plugins/anomaly/tests/test_module_map.py`; ADR-0126). | **adapter** (that is a port value), wrapper |
+| **platform module** | A module that may make the calls to a **platform API**, such as `files.py` or `gitrepo.py`; the network has none (`PLATFORM_CALLS` in `plugins/anomaly/tests/test_module_map.py`; ADR-0126). | **adapter** (that is a port value), wrapper |

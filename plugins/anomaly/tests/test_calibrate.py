@@ -10,7 +10,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, calibrate, cli, constants, due, files, gitrepo, hosts, index, records
+from anomaly_loop import addenda, calibrate, calibrate_common, cli, constants, due, files, gitrepo, hosts, index, records
 from anomaly_loop.hosts.base import PackagingSpec
 from tests.fixtures import (NOW, PLUGIN, GitFixture, assert_cli_error, context, metrics_row, run_cli, write_anomaly_with,
                             posix_terminal, write_build_skills_profile, write_experiment_anomaly, write_metrics_rows, write_text,
@@ -1406,7 +1406,7 @@ class BatchTest(CalibrateCase):
         write_anomaly_with(self.home, 'slow-check', target='scripts/check.sh')
         ctx = self.ctx()
         [problem] = [a for a in ctx.anomalies if a.signature == 'slow-check']
-        self.assertEqual(calibrate.tried_before(ctx.anomalies, problem),
+        self.assertEqual(calibrate_common.tried_before(ctx.anomalies, problem),
                          ['tried reverted (weighted tokens, fixed 2026-09-20; weighted tokens got worse)'])
 
     def test_inside_a_batch_the_order_is_score_then_lower_effort(self):
@@ -1422,8 +1422,8 @@ class BatchTest(CalibrateCase):
         write_anomaly_with(self.home, 'tool', scope='s', category='tool-economy', impact=1, occurrences=1)
         [batch] = calibrate.batches(self.ctx())
         self.assertEqual(batch.total, 1)
-        self.assertIsNotNone(calibrate.workflow_gate(batch.problems[0]))
-        self.assertIsNone(calibrate.workflow_gate(batch.problems[1]))
+        self.assertIsNotNone(calibrate_common.workflow_gate(batch.problems[0]))
+        self.assertIsNone(calibrate_common.workflow_gate(batch.problems[1]))
 
     def test_the_plan_marks_waits_drafts_earlier_reverts_and_protected_targets(self):
         write_anomaly_with(self.home, 'redo', scope='s', category='rework', impact=1, occurrences=2)
@@ -1505,7 +1505,7 @@ class BatchTest(CalibrateCase):
                                   ('no-such-skill', 'anomaly:nosuchskill frontier'), ('escape', 'anomaly:../../x escape')):
             write_anomaly_with(self.home, signature, target=target, scope='repo:demo')
             line = self.plan_line(signature)
-            self.assertIn(calibrate.NO_PART, line, target)
+            self.assertIn(calibrate_common.NO_PART, line, target)
             self.assertNotRegex(line, r'addenda[/\\]', target)
 
     def kept_addendum(self, signature, name='observe', result='keep', line=True, **fields):

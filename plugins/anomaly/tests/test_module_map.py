@@ -37,8 +37,6 @@ DOMAINS = {   # domain name -> module names, as `hosts.claude.hooks`
     'entry': ['backfill', 'bundle', 'cli', 'nudge', 'upgrade'],
 }
 KNOWN = []   # the wrong imports that are left, as `importer -> imported`
-LONG_FOR_NOW = []   # the modules that are still over the length limit, now none; the list never gets longer
-CIRCLE_FOR_NOW = []   # the modules that are still in an import circle, now none; the list never gets longer
 DIRECT_CALLS = [   # (module, call, reason) for each direct call outside its platform module; one entry is one call
     ('bench_case', 'open', 'reads at most a set size'),
     ('constants', 'read_text', 'package data, not a path of the user'),
@@ -258,11 +256,6 @@ def long_files(texts):
     counts = {path: text.count('\n') for path, text in texts.items()
               if not isinstance(parse(path, text), SyntaxError)}
     return {path: lines for path, lines in counts.items() if lines > LINE_LIMIT}
-
-
-def long_modules(texts):
-    """The sorted names of the modules over the length limit."""
-    return sorted(module_name(path) for path in long_files(texts))
 
 
 def check_length(texts):
@@ -676,7 +669,6 @@ class LengthTest(unittest.TestCase):
 
     def test_the_limit_holds_in_a_sub_folder(self):
         texts = {'ticket.py': '\n' * 601, 'hosts/claude/new_thing.py': '\n' * 602, 'check.py': '\n' * 600}
-        self.assertEqual(long_modules(texts), ['hosts.claude.new_thing', 'ticket'])
         self.assertCountEqual(check_length(texts),
                               [too_long('ticket.py', 601), too_long('hosts/claude/new_thing.py', 602)])
 
@@ -837,12 +829,13 @@ class DirectCallListTest(unittest.TestCase):
 
 
 class RepositoryTest(unittest.TestCase):
-    def test_the_long_modules_are_the_listed_ones(self):
-        self.assertEqual(long_modules(package_texts()), LONG_FOR_NOW)
+    def test_no_module_of_the_package_is_over_the_length_limit(self):
+        found = check_length(package_texts())
+        self.assertEqual(found, [], '\n' + '\n'.join(found))
 
-    def test_the_modules_in_a_circle_are_the_listed_ones(self):
-        groups = import_groups(import_graph(package_texts()))
-        self.assertEqual(sorted(name for group in groups for name in group), CIRCLE_FOR_NOW)
+    def test_no_modules_of_the_package_import_each_other_in_a_circle(self):
+        found = check_circles(package_texts())
+        self.assertEqual(found, [], '\n' + '\n'.join(found))
 
     def test_the_package_keeps_its_import_directions(self):
         texts = package_texts()

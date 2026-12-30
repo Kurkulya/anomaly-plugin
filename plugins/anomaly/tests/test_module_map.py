@@ -28,8 +28,8 @@ DOMAINS = {   # domain name -> module names, as `hosts.claude.hooks`
     'loop': ['addenda', 'alarm', 'assess', 'calibrate', 'calibrate_common', 'calibrate_plan', 'digest', 'due',
              'eval_spend', 'flags',
              'hosts.claude.backfill',   # placed by its job, which is to rebuild loop records, not by its folder
-             'ideas', 'index', 'lens', 'metrics', 'observe', 'raised', 'raised_cli', 'raised_report', 'repeats',
-             'trace_send', 'trends', 'unit_trace', 'verdict', 'verdict_metrics', 'worklog'],
+             'ideas', 'index', 'lens', 'metrics', 'observe', 'raised', 'raised_cli', 'raised_label', 'raised_report',
+             'raised_rows', 'repeats', 'trace_send', 'trends', 'unit_trace', 'verdict', 'verdict_metrics', 'worklog'],
     'bench': ['bench', 'bench_case', 'bench_exec', 'bench_facts', 'bench_history', 'bench_replay', 'bench_run',
               'bench_score', 'bench_skill'],
     'entry': ['backfill', 'bundle', 'cli', 'nudge', 'upgrade'],
@@ -40,7 +40,6 @@ LONG_FOR_NOW = [   # the modules that are still over the length limit; the list 
     'hosts.claude.backfill',
     'hosts.claude.transcript',
     'ports',
-    'raised',
 ]
 CIRCLE_FOR_NOW = []   # the modules that are still in an import circle, now none; the list never gets longer
 DIRECT_CALLS = [   # (module, call, reason) for each direct call outside its platform module; one entry is one call

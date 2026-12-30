@@ -1,8 +1,18 @@
-"""`bench run <set>`: builds the scratch copy of a bench set the way a hand run does, starts the set's agent once
-through the host's headless runner (ADR-0055: only a host with a `replay` plug has one), keeps the raw answer in
-the data folder and prints the `bench score` lines for it. The set folders are the ones under `tests/bench/`; a
-set's name is its folder with `/` written as `-`. The sets of HOLDOUT_SETS run by name only with `--holdout`.
-The compare of a call with an earlier one is in bench_history.
+"""`bench run <set>`: builds the scratch copy of a bench set the way a hand run does and starts the set's agent
+`--runs` times, each time in a new copy, through the host's headless runner (ADR-0055: only a host with a `replay`
+plug has one). `--all` runs every set of SETS, and `--fixture` runs a user's own folder, with the agent of `--agent`.
+The set folders are the ones under `tests/bench/`; a set's name is its folder with `/` written as `-`. The sets of
+HOLDOUT_SETS run by name only with `--holdout`, which with no name runs all of them. With no set, `--all`,
+`--fixture` or `--holdout`, the sets are only listed.
+
+Each raw answer is kept in the data folder, and each run adds a row to the history, BENCH_RUNS_FILE in the anomaly
+home. An uncapped run that ended with an error, or whose answer the scorer refuses, is refused: it adds no row, and
+the reason goes to standard error. After the runs of a set come the `bench score` lines for the median of its scored
+runs. For a dev set the `vs last` line follows, a compare with an earlier call. For a holdout set the score lines are
+totals only, then come the `vs before` line (against the call of the `--before` plugin folder, or `none` without it)
+and the `holdout looks` line. A set with a capped run prints only its capped line in place of all these lines, and a
+set where every run was refused prints none of them. The call exits 1 when a run was refused or capped. The compare
+of a call with an earlier one is in bench_history.
 
 Three layouts, found from the folder: `base/` and `change/` (two commits; the messages of `commits.md` when the
 set has one), `checkout/` and `unit/` (the checkout committed, the unit copied to a folder outside it), and

@@ -2,15 +2,20 @@
 folder, finding the files a run added or changed and scoring the final answer and those files against the case's
 checks are in bench_case; the parts that the `vs last` line shares with `bench run` are in bench_history.
 
-`bench skill` runs a case through the host's headless runner once with the plugin and once without it, in that
-order, each run in its own scratch repository with its own empty anomaly home and data folder, all deleted after
-it (one that cannot be deleted is only named). It keeps the whole call under `--max-total-usd`, prints the dollars
-of each run and scores each run that ended well; a failed run has no score. After the last run it prints both arm
-scores and the plugin delta of each case, with in how many with-arm runs the skill started, and for each case that
-started a `vs last` line: which checks were lost and gained against the latest earlier complete call of the same
-case files. Then come the mean delta, the cost and the models. Each call writes one JSON result file into the data
-folder, again after each finished run, and prints its path once, also when a run raises. It also appends one row
-for each recorded run to BENCH_SKILL_RUNS_FILE in the anomaly home, the history the `vs last` lines read."""
+`bench skill` runs a case, or with `--all` every case, through the host's headless runner `--runs` times, each time
+once with the plugin and once without it, in that order. With no case and no `--all` it only prints the case names.
+Each run has its own scratch repository with its own empty anomaly home and data folder, all deleted after it (one
+that cannot be deleted is only named). It keeps the whole call under `--max-total-usd`, prints the dollars of each
+run and scores each run that ended well; a failed run has no score. The call stops, says why on standard error and
+exits 1 when the money limit is used up before a run, or when the cost of a run is unknown.
+
+After the runs it prints both arm scores and the plugin delta of each case, with in how many with-arm runs the skill
+started, and a `no score` line with the reason for each run with no score. A case with no run gets `not started`.
+Each case with a run also gets a `vs last` line: which checks were lost and gained against the latest earlier
+complete call of the same case files, or `none` with the reason. Then come the mean delta, the cost and the models.
+Each call writes one JSON result file into the data folder, again after each finished run, and prints its path once,
+also when a run raises. It also appends one row for each recorded run to BENCH_SKILL_RUNS_FILE in the anomaly home,
+the history the `vs last` lines read."""
 import math
 import shutil
 import sys

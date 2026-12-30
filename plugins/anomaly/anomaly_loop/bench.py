@@ -40,21 +40,17 @@ before the review, where the result is checked out (only the scratch folder or i
 else a new worktree in the latter), under the same wall-time limit (null counts when it ends them). Then it prints
 replay_result's line.
 """
-import glob
 import json
 import math
 import os
 import re
 import shutil
-import tarfile
-import tempfile
 from dataclasses import dataclass, replace
-from datetime import datetime
 from pathlib import Path
 
-from . import (bench_facts, bench_score, eval_spend, files, gitrepo, hosts, metrics, paths, ports, privacy, profile,
+from . import (bench_exec, bench_facts, bench_score, eval_spend, files, gitrepo, hosts, paths, ports, privacy, profile,
                records, records_lines, seams, ticket, ticket_lines, ticket_write, unit_report)
-from .constants import (BENCH_MAX_RUNS, EVAL_SCRATCH_PREFIXES, FINDING_SEVERITIES, TICKET_NUMBER_DIGITS,
+from .constants import (BENCH_MAX_RUNS, FINDING_SEVERITIES, TICKET_NUMBER_DIGITS,
                         TICKET_STATUS_READY, USER_STOP_VALUES, USER_STOPS_KEY, WORKLOG_BUILD_STAGE,
                         BENCH_SKILL_MINUTES, BENCH_SKILL_MODEL)
 from .files import RecordError
@@ -70,7 +66,6 @@ REPLAY_ARM_RECORD_FILE = 'replay-run-{arm}-{run}.json'   # the run record of one
 REPLAY_RUNS_PER_ARM = 2
 # the hidden tests' limit when a run has no spike-minutes limit (a one-run config; an A/B one with flag limits login)
 REPLAY_TEST_MINUTES = 60
-REPLAY_CAP_FACTOR = 2               # an A/B run's cap: this times the spike's dollars, or its minutes of wall time
 # a review answer bench_score.parse_findings refused, beside the run record
 REPLAY_REVIEW_FILE = 'replay-review-{arm}-{run}.txt'
 REPLAY_RESULT_SUFFIX = '-result'     # the folder beside the scratch folder (its name plus this) for the result worktree
@@ -82,10 +77,6 @@ REPLAY_DROPPED_LINES = ('Metrics', 'Built', 'Reviewed', 'Verified', 'Green', 'Re
 REPLAY_TICKET_FILE = re.compile(rf'([0-9]{{{TICKET_NUMBER_DIGITS}}})-.*\.md')
 AUTO, _ = USER_STOP_VALUES   # unpacked, so the words keep one owner (constants.py); a changed length fails here
 BLOCKER, HIGH, *_ = FINDING_SEVERITIES
-SCRATCH_CONFIG = ('user.name=anomaly bench', 'user.email=bench@example.invalid',
-                  'commit.gpgsign=false')   # the scratch commit's config; make_scratch adds an empty hooks folder
-SCRATCH_MESSAGE = 'chore: start'     # the message of the scratch repository's one commit
-SCRATCH_BRANCH = 'main'              # the scratch repository's branch, whatever git's default branch is
 # A/B result: each B run's minutes (per the judge) this far below the A mean
 REPLAY_MINUTES_CUT_PCT = 15
 # the optional A/B config key `judge`: its value -> (the run record field the minutes condition reads, its wording)
@@ -277,52 +268,6 @@ def require_auto_stops(home):
                               f'{AUTO} (profile key {USER_STOPS_KEY})')
 
 
-def make_scratch(replay):
-    """A new repository on SCRATCH_BRANCH in a new temporary folder whose one commit is a `git archive` of the
-    start commit, made with SCRATCH_CONFIG and `core.hooksPath` at a new empty temporary folder, so neither a hook
-    of the user's git configuration nor one in the new repository's own hooks folder runs on it."""
-    scratch = Path(tempfile.mkdtemp(prefix=dict(EVAL_SCRATCH_PREFIXES)['bench replay']))
-    with tempfile.TemporaryDirectory() as folder:
-        archive = Path(folder) / 'start.tar'
-        gitrepo.run(replay.source, 'archive', '--format=tar', f'--output={archive}', replay.start)
-        with tarfile.open(archive) as tar:
-            tar.extractall(scratch, filter='data')
-    gitrepo.run(scratch, 'init', '-q', '-b', SCRATCH_BRANCH)
-    scratch_commit(scratch, SCRATCH_MESSAGE)
-    return scratch
-
-
-def scratch_commit(repo, message):
-    """Commit everything in the scratch repository `repo` with SCRATCH_CONFIG and `core.hooksPath` at a new empty
-    temporary folder, so no hook runs."""
-    gitrepo.run(repo, 'add', '--all', '--force')
-    with tempfile.TemporaryDirectory(prefix='anomaly-replay-hooks-') as hooks:
-        gitrepo.run(repo, 'commit', '-q', '-m', message, config=(*SCRATCH_CONFIG, f'core.hooksPath={hooks}'))
-
-
-def session_row(session, projects, ticket_key):
-    """The row measure computes for this session's transcripts (`<projects>/<project>/<session>.jsonl`
-    and its subagent files), or None when no transcript of it is there or measure gives no row for it."""
-    if not isinstance(session, str) or not session or Path(session).name != session:
-        return None
-    for main in sorted(projects.glob(f'*/{glob.escape(session)}.jsonl')):
-        row, _ = metrics.summarize_session(session, main.parent.name, main, metrics.subagent_files(main), ticket_key)
-        return row
-    return None
-
-
-def session_cost(session, projects, ticket_key):
-    """The `cost_usd` of the session_row of this session, or None when there is none."""
-    row = session_row(session, projects, ticket_key)
-    return row['cost_usd'] if row else None
-
-
-def session_dollars(session, projects, ticket_key):
-    """The `total` of `session_cost`, or None when that is None."""
-    cost = session_cost(session, projects, ticket_key)
-    return cost['total'] if cost else None
-
-
 def unittest_counts(output):
     """(passed, failed) from the last unittest summary in `output` (failed: failures and errors; a skipped test
     is neither), or None when it holds none."""
@@ -375,10 +320,6 @@ def run_hidden_tests(replay, scratch, timeout=None):
     return (None, None) if timed_out else hidden_test_counts(f'{done.stdout}\n{done.stderr}')
 
 
-def write_record(path, record):
-    files.write_text(path, json.dumps(record, indent=2) + '\n')
-
-
 def build_run(replay, path, environ, timeout=None, runner=None):
     """The one-run steps up to the run record: a scratch repository with the ready tickets (or the `stories`
     files in `.anomaly/<unit>/` under their own names, with no ticket) and an empty seam
@@ -386,7 +327,7 @@ def build_run(replay, path, environ, timeout=None, runner=None):
     data survives a test command that cannot start. Returns (scratch, its start commit, the run's session id, record)."""
     if runner is None:
         runner = hosts.get_host(paths.DEFAULT_HOST).replay
-    scratch = make_scratch(replay)
+    scratch = bench_exec.make_scratch(replay)
     first = gitrepo.resolve_commit(scratch, 'HEAD')
     for name, text in replay.tickets:
         files.write_text(scratch / '.anomaly' / replay.unit / 'tickets' / name, text)
@@ -399,9 +340,9 @@ def build_run(replay, path, environ, timeout=None, runner=None):
     ticket_key = profile.ticket_key_pattern(profile.load_profile(replay.home))
     record = {'snapshot_commit': replay.snapshot_commit, 'start': run['start'], 'end': run['end'],
               'exit_code': run['exit_code'],
-              'list_price_usd': session_dollars(session, paths.resolve_projects(None, environ), ticket_key),
+              'list_price_usd': bench_exec.session_dollars(session, paths.resolve_projects(None, environ), ticket_key),
               'capped': run['capped'], 'passed': None, 'failed': None}
-    write_record(path, record)
+    bench_exec.write_record(path, record)
     return scratch, first, session, record
 
 
@@ -409,7 +350,7 @@ def add_test_counts(replay, scratch, path, record, folder=None, timeout=None):
     """Run the hidden tests in `folder` (default: the scratch repository) under the wall-time limit `timeout` and
     add their counts to the record."""
     record['passed'], record['failed'] = run_hidden_tests(replay, folder or scratch, timeout)
-    write_record(path, record)
+    bench_exec.write_record(path, record)
     print(f'scratch repository: {scratch}')
     print(f'run record: {path}')
 
@@ -425,14 +366,6 @@ def minutes_per_ticket(replay, session):
     return unit_report.elapsed_per_merged(unit_report.unit_report(replay.unit, builds, {}))
 
 
-def whole_run_minutes(record):
-    """The minutes from the run record's `start` to its `end`, or None when either is missing."""
-    if record['start'] is None or record['end'] is None:
-        return None
-    span = datetime.fromisoformat(record['end']) - datetime.fromisoformat(record['start'])
-    return span.total_seconds() / 60
-
-
 def result_tree(scratch, first):
     """(ref, folder, fallback) of a run's result: of the local branches other than SCRATCH_BRANCH whose tip is ahead
     of the start commit `first`, the one whose tip contains every other ahead tip (`git merge-base --is-ancestor`),
@@ -443,7 +376,7 @@ def result_tree(scratch, first):
     Such branches that all stand at one tip count as one, the first by name. With no such branch, or more than one
     tip, HEAD and the scratch folder, and fallback True."""
     names = gitrepo.run(scratch, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/').stdout.splitlines()
-    ahead = [name for name in names if name != SCRATCH_BRANCH
+    ahead = [name for name in names if name != bench_exec.SCRATCH_BRANCH
              and int(gitrepo.run(scratch, 'rev-list', '--count', f'{first}..refs/heads/{name}').stdout.strip())]
 
     def contains(outer, inner):
@@ -493,12 +426,6 @@ def review_counts(text, kept, run_name):
             sum(finding.severity == HIGH for finding in findings))
 
 
-def known_mean(values):
-    """The mean of the values that are not None, or None when every one is."""
-    known = [value for value in values if value is not None]
-    return sum(known) / len(known) if known else None
-
-
 def replay_result(a_runs, b_runs, judge=REPLAY_JUDGE_DEFAULT):
     """The result line of an A/B replay over the run records of the A runs and the B runs: `result: void: <reason>`
     when an A run or its review hit its cap (the first one named), no A run has elapsed minutes per merged ticket
@@ -516,11 +443,11 @@ def replay_result(a_runs, b_runs, judge=REPLAY_JUDGE_DEFAULT):
         if run['review_capped']:
             return f'result: void: A run {number} review hit its cap'
     key, label = REPLAY_JUDGES[judge]
-    a_minutes = known_mean(run[key] for run in a_runs)
+    a_minutes = bench_exec.known_mean(run[key] for run in a_runs)
     if a_minutes is None:
         return f'result: void: no A run has {label}'
-    a_dollars = known_mean(run['list_price_usd'] for run in a_runs)
-    b_dollars = known_mean(run['list_price_usd'] for run in b_runs)
+    a_dollars = bench_exec.known_mean(run['list_price_usd'] for run in a_runs)
+    b_dollars = bench_exec.known_mean(run['list_price_usd'] for run in b_runs)
     for arm, dollars in (('A', a_dollars), ('B', b_dollars)):
         if dollars is None:
             return f'result: void: no {arm} run has list-price dollars'
@@ -596,11 +523,11 @@ def register(commands, common):
                                        "of its defects.json; a fixture with a layout other than base/ and change/ "
                                        "needs --mode")
     run.add_argument('--max-usd', type=float,
-                     help=f'the dollar cap of the run (default: {REPLAY_CAP_FACTOR:g} times the dollars of the first '
-                          'uncapped priced run of the set, agent and model in bench-runs.jsonl)')
+                     help=f'the dollar cap of the run (default: {bench_exec.REPLAY_CAP_FACTOR:g} times the dollars of '
+                          'the first uncapped priced run of the set, agent and model in bench-runs.jsonl)')
     run.add_argument('--max-minutes', type=float,
-                     help=f'the wall-time cap of the run, in minutes (default: {REPLAY_CAP_FACTOR:g} times the '
-                          'minutes of that run)')
+                     help=f'the wall-time cap of the run, in minutes (default: {bench_exec.REPLAY_CAP_FACTOR:g} '
+                          'times the minutes of that run)')
     run.add_argument('--model', help="the run's model (default: the model role of the agent)")
     run.add_argument('--plugin', help='the plugin folder to run (default: the one the CLI runs from)')
     run.add_argument('--mode', choices=bench_run.MODES, help="the prompt mode (default: the set's folder gives it)")
@@ -666,12 +593,12 @@ def run_replay(args, environ):
         path = replay.home / REPLAY_RECORD_FILE
         scratch, first, _, record = build_run(replay, path, environ, runner=host.replay)
         record['result_ref'], folder, record['result_fallback'] = result_tree(scratch, first)
-        write_record(path, record)
+        bench_exec.write_record(path, record)
         add_test_counts(replay, scratch, path, record, folder, REPLAY_TEST_MINUTES * 60)
         return 0
     ab = replay.ab
-    budget = str(REPLAY_CAP_FACTOR * ab.spike_usd)
-    timeout = None if ab.spike_flag_limits_login else REPLAY_CAP_FACTOR * ab.spike_minutes * 60
+    budget = str(bench_exec.REPLAY_CAP_FACTOR * ab.spike_usd)
+    timeout = None if ab.spike_flag_limits_login else bench_exec.REPLAY_CAP_FACTOR * ab.spike_minutes * 60
     test_timeout = REPLAY_TEST_MINUTES * 60 if ab.spike_flag_limits_login else timeout
     arms = {'A': replace(replay, max_budget_usd=budget),
             'B': replace(replay, snapshot=ab.snapshot_b, snapshot_commit=ab.snapshot_commit_b, max_budget_usd=budget)}
@@ -681,19 +608,19 @@ def run_replay(args, environ):
             path = replay.home / REPLAY_ARM_RECORD_FILE.format(arm=arm, run=run)
             scratch, first, session, record = build_run(armed, path, environ, timeout, runner=host.replay)
             record['minutes_per_ticket'] = minutes_per_ticket(replay, session)
-            record['run_minutes'] = whole_run_minutes(record)
+            record['run_minutes'] = bench_exec.whole_run_minutes(record)
             ref, folder, record['result_fallback'] = result_tree(scratch, first)
             record['result_ref'] = ref
-            write_record(path, record)
+            bench_exec.write_record(path, record)
             add_test_counts(replay, scratch, path, record, folder, test_timeout)   # before the review: it cannot edit them
             text, record['review_capped'] = run_review(arms['A'], scratch, first, ref, timeout, runner=host.replay)
-            write_record(path, record)
+            bench_exec.write_record(path, record)
             if record['review_capped'] and not text.strip():   # a capped review that left no answer: counts unknown
                 record['blocker'] = record['high'] = None
             else:
                 record['blocker'], record['high'] = review_counts(
                     text, replay.home / REPLAY_REVIEW_FILE.format(arm=arm, run=run), f'{arm} run {run}')
-            write_record(path, record)
+            bench_exec.write_record(path, record)
             runs.setdefault(arm, []).append(record)
     print(replay_result(runs['A'], runs['B'], ab.judge))
     return 0

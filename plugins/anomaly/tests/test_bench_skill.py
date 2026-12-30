@@ -22,7 +22,7 @@ from pathlib import Path
 from unittest import mock
 
 import anomaly_loop.bench_skill as bench_skill
-from anomaly_loop import bench, bench_run, constants, eval_spend, files, paths, programs
+from anomaly_loop import bench_exec, bench_run, constants, eval_spend, files, paths, programs
 from anomaly_loop.hosts.claude.replay import ClaudeReplayRunner
 from tests.fixtures import (BENCH, NOW, PLUGIN, TICKET_KEY, GitFixture, assistant, run_cli, ts, write_jsonl,
                             write_metrics_rows, write_text)
@@ -533,7 +533,7 @@ class BenchSkillCase(unittest.TestCase):
         """The dollars of one run whose transcript holds one priced call."""
         session = 'cost-probe'
         write_transcript(self.root / 'probe', session, PRICED)
-        cost = bench.session_dollars(session, self.root / 'probe', TICKET_KEY)
+        cost = bench_exec.session_dollars(session, self.root / 'probe', TICKET_KEY)
         self.assertGreater(cost, 0)
         return cost
 

@@ -635,7 +635,7 @@ class RegistrationTest(TrendsCase):
     def test_the_sections_open_the_digest_in_this_order(self):
         self.assertEqual(digest.SECTIONS[:5], (('trends', 'trends_section'), ('alarm', 'quality_alarm_section'),
                                                ('trends', 'top_skills_section'),
-                                               ('trends', 'experiments_due_section'),
+                                               ('due', 'experiments_due_section'),
                                                ('trends', 'experiment_results_section')))
         self.assertIn(('trends', 'reverted_section'), digest.SECTIONS)
         self.assertLess(digest.SECTIONS.index(('trends', 'reverted_section')),

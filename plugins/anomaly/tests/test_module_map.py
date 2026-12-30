@@ -25,10 +25,10 @@ DOMAINS = {   # domain name -> module names, as `hosts.claude.hooks`
     'pipeline': ['check', 'conduct', 'docscan', 'finding', 'frontier', 'held', 'log', 'mr', 'mr_body', 'mr_state',
                  'progress', 'roadmap', 'seams', 'ticket', 'ticket_cli', 'ticket_lines', 'ticket_write', 'unit_report',
                  'units'],
-    'loop': ['addenda', 'alarm', 'assess', 'calibrate', 'digest', 'eval_spend', 'flags',
+    'loop': ['addenda', 'alarm', 'assess', 'calibrate', 'digest', 'due', 'eval_spend', 'flags',
              'hosts.claude.backfill',   # placed by its job, which is to rebuild loop records, not by its folder
              'ideas', 'index', 'lens', 'metrics', 'observe', 'raised', 'repeats', 'trace_send', 'trends', 'unit_trace',
-             'verdict', 'worklog'],
+             'verdict', 'verdict_metrics', 'worklog'],
     'bench': ['bench', 'bench_run', 'bench_skill'],
     'entry': ['backfill', 'bundle', 'cli', 'nudge', 'upgrade'],
 }
@@ -43,11 +43,9 @@ LONG_FOR_NOW = [   # the modules that are still over the length limit; the list 
     'hosts.claude.transcript',
     'ports',
     'raised',
-    'verdict',
 ]
 CIRCLE_FOR_NOW = [   # the modules that are still in an import circle; the list only gets shorter
-    'addenda', 'bench', 'bench_run', 'bench_skill', 'flags',
-    'observe', 'trends', 'verdict', 'worklog',
+    'bench', 'bench_run', 'bench_skill',
 ]
 DIRECT_CALLS = [   # (module, call, reason) for each direct call outside its platform module; one entry is one call
     ('bench_skill', 'open', 'reads at most a set size'),

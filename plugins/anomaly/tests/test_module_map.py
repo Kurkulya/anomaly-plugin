@@ -22,8 +22,9 @@ DOMAINS = {   # domain name -> module names, as `hosts.claude.hooks`
               'hosts.claude.transcript', 'hosts.codex', 'hosts.generic'],
     'environment': ['ci', 'gh', 'gitrepo', 'glab', 'host_cmd', 'ports', 'preflight', 'profile', 'profile_set',
                     'repolayer', 'risk', 'scans'],
-    'pipeline': ['check', 'conduct', 'docscan', 'finding', 'frontier', 'held', 'log', 'mr', 'progress', 'roadmap',
-                 'seams', 'ticket', 'ticket_cli', 'ticket_lines', 'ticket_write', 'unit_report', 'units'],
+    'pipeline': ['check', 'conduct', 'docscan', 'finding', 'frontier', 'held', 'log', 'mr', 'mr_body', 'mr_state',
+                 'progress', 'roadmap', 'seams', 'ticket', 'ticket_cli', 'ticket_lines', 'ticket_write', 'unit_report',
+                 'units'],
     'loop': ['addenda', 'alarm', 'assess', 'calibrate', 'digest', 'eval_spend', 'flags',
              'hosts.claude.backfill',   # placed by its job, which is to rebuild loop records, not by its folder
              'ideas', 'index', 'lens', 'metrics', 'observe', 'raised', 'repeats', 'trace_send', 'trends', 'unit_trace',
@@ -40,13 +41,12 @@ LONG_FOR_NOW = [   # the modules that are still over the length limit; the list 
     'check',
     'hosts.claude.backfill',
     'hosts.claude.transcript',
-    'mr',
     'ports',
     'raised',
     'verdict',
 ]
 CIRCLE_FOR_NOW = [   # the modules that are still in an import circle; the list only gets shorter
-    'addenda', 'bench', 'bench_run', 'bench_skill', 'check', 'flags', 'frontier', 'held', 'mr',
+    'addenda', 'bench', 'bench_run', 'bench_skill', 'flags',
     'observe', 'trends', 'verdict', 'worklog',
 ]
 DIRECT_CALLS = [   # (module, call, reason) for each direct call outside its platform module; one entry is one call

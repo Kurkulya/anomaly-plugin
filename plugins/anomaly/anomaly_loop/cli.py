@@ -63,7 +63,7 @@ COMMAND_MODULES = {
     'scratch': 'scratch',
     'preflight': 'preflight',
     'doctor': 'upgrade',
-    'raised': 'raised',
+    'raised': 'raised_cli',
     'roadmap': 'roadmap',
     'trace': 'unit_trace',
 }

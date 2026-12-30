@@ -8,7 +8,7 @@ read-only, and `raised collect` moves the pending rows home.
 batch leaves out a row whose reviewer gave a cause unless it has a hand label of the cause. It and `raised hand-sample`,
 which takes the rows with a reviewer cause first, need the text, so they run only with the key on.
 `raised report` prints counts only. `raised forget-text` counts the stored text and with `--write` removes it from home,
-only with the key not on."""
+only with the key not on. The parser is in `raised_cli`."""
 import contextlib
 import hashlib
 import json
@@ -59,57 +59,6 @@ CHECKED_PERCENT = 80   # share of those rows on which the two labels agree
 LINK_LINE = 'a link, not a proof: tokens and dollars are unit averages'
 HAND_HEADING = re.compile(r'## (\S.*?)[ \t]*')
 HAND_FIELD = re.compile(r'(cause|origin):[ \t]*(.*?)[ \t]*')
-
-
-def register(commands, common):
-    raised = commands.add_parser('raised', help='collect raised findings, store their labels in home and batch them for a labeller and sample and apply hand labels and print counts of the rows, labels and tickets and remove the stored finding text')
-    actions = raised.add_subparsers(dest='action', required=True, metavar='action')
-    collect = actions.add_parser('collect', parents=[common],
-                                 help='add one row per finding line of the reviewer reports to raised-findings.jsonl '
-                                      'and, with finding_text: on, its text to raised-text.jsonl; prints counts only')
-    collect.add_argument('--projects', help='transcript root (default: env ANOMALY_PROJECTS, '
-                                            f'then $CLAUDE_CONFIG_DIR/projects, then {paths.DEFAULT_PROJECTS})')
-    collect.add_argument('--quiet', action='store_true', help='print nothing')
-    collect.set_defaults(handler=run_collect)
-    label = actions.add_parser('label', parents=[common],
-                               help='store the label lines of a file as model rows in finding-labels.jsonl (the '
-                                    'pending file of the project when home is read-only); prints counts only')
-    label.add_argument('--file', required=True, help='the label lines, one per finding (`-` for standard input)')
-    label.add_argument('--model', required=True, help='the name of the model that gave the labels')
-    label.add_argument('--relabel-other', action='store_true',
-                       help='let a cause label replace a stored model cause of `other`')
-    label.set_defaults(handler=run_label)
-    batch = actions.add_parser('batch', parents=[common],
-                               help='write the stored findings that have no model label of a kind as a file of rows '
-                                    '(cause) or a folder of ticket packets (origin) for a labeller; cause leaves out a '
-                                    'finding with a reviewer cause and no hand label of it; prints the count')
-    batch.add_argument('kind', choices=sorted(LABEL_VALUES), help='the kind of label the batch is for')
-    batch.add_argument('--out', required=True, help='the file (cause) or the new or empty folder (origin) to write')
-    batch.add_argument('--limit', help='rows or packets at most (a whole number of 1 or more; default: '
-                                       f'{constants.RAISED_CAUSE_BATCH_LIMIT} for cause, '
-                                       f'{constants.RAISED_ORIGIN_BATCH_LIMIT} for origin)')
-    batch.set_defaults(handler=run_batch)
-    sample = actions.add_parser('hand-sample', parents=[common],
-                                help=f'write {HAND_FILE} with at most {HAND_SAMPLE_LIMIT} stored findings that have a ticket '
-                                     'file and no hand label, those with a reviewer cause first, for the owner to fill in; '
-                                     'prints the count')
-    sample.set_defaults(handler=run_hand_sample)
-    apply = actions.add_parser('hand-apply', parents=[common],
-                               help=f'store the filled {HAND_FILE} as hand rows in finding-labels.jsonl (the pending '
-                                    'file of the project when home is read-only); prints counts only')
-    apply.set_defaults(handler=run_hand_apply)
-    report = actions.add_parser('report', parents=[common],
-                                help='print counts of the stored findings, their labels, their tickets and the '
-                                     'subagent seconds; a hand label beats the reviewer\'s cause, which beats a label '
-                                     'agent label; while finding_text is not on, also how many findings still have '
-                                     'stored text')
-    report.set_defaults(handler=run_report)
-    forget = actions.add_parser('forget-text', parents=[common],
-                                help='count the stored finding texts (path, line, problem and fix), and with --write '
-                                     'remove them; refused while finding_text is on')
-    forget.add_argument('--write', action='store_true',
-                        help='remove the texts; the rows without text and the labels stay')
-    forget.set_defaults(handler=run_forget_text)
 
 
 def row_id(session_id, agent_id, round_number, place):

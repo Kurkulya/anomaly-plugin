@@ -690,7 +690,7 @@ def load_status(home):
     status = {'rebuilt': 0, 'failed': [], 'seen': [], 'failure': '', 'uncommitted': [], 'applied': [],
               'since': '', 'unshown': 0}
     try:
-        stored = json.loads((Path(home) / BACKFILL_STATUS_FILE).read_text(encoding='utf-8'))
+        stored = json.loads(files.read_text(Path(home) / BACKFILL_STATUS_FILE))
     except (FileNotFoundError, ValueError):
         return status
     if isinstance(stored, dict):
@@ -832,7 +832,7 @@ def load_stamps(data, home):
     BACKFILL_STAMPS_FILE in the data folder; {} with a missing or damaged file, or when the
     file was written for another home (the data folder is resolved apart from home, so two homes can share it)."""
     try:
-        stored = json.loads((Path(data) / BACKFILL_STAMPS_FILE).read_text(encoding='utf-8'))
+        stored = json.loads(files.read_text(Path(data) / BACKFILL_STAMPS_FILE))
     except (OSError, ValueError):
         return {}
     if not isinstance(stored, dict) or stored.get('home') != str(Path(home).resolve()):

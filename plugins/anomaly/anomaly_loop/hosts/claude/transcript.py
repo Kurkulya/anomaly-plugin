@@ -33,6 +33,7 @@ from pathlib import Path
 import re
 from typing import Any
 
+from ... import files
 from ...constants import (ACTIVE_GAP_SECONDS, LATE_RESUME_SECONDS, LONG_PROMPT_FACTORS,
                           LONG_PROMPT_PRICES, LONG_PROMPT_TOKENS, MODEL_FACTORS, PRICE_PARTS, PRICES,
                           REPLY_WAIT_SECONDS, SKILL_AGENTS)
@@ -65,7 +66,7 @@ NOT_PROMPT_PREFIXES = ('<local-command-', '<bash-', '<system-reminder>')
 # ---------- reading ----------
 
 def iter_entries(path):
-    with open(path, encoding='utf-8', errors='replace') as f:
+    with files.open_text(path) as f:
         for line in f:
             if not line.strip() or line.startswith('{"type":"file-history-'):
                 continue
@@ -97,7 +98,7 @@ def meta_path(spawn):
 
 def load_json(path, default):
     try:
-        return json.loads(path.read_text(encoding='utf-8'))
+        return json.loads(files.read_text(path))
     except (OSError, ValueError):
         return default
 

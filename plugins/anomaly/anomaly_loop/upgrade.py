@@ -18,7 +18,7 @@ import shutil
 import subprocess
 import sys
 
-from . import hosts, paths, profile, programs
+from . import files, hosts, paths, profile, programs
 from .files import RecordError, write_lines
 from .flags import plural
 
@@ -173,7 +173,7 @@ def claim_version(marker, has_profile):
     a profile that is an upgrade from 0.1.0, without one a fresh install. VERSION is saved in the marker; a write
     that fails changes nothing about the result (AC-23)."""
     try:
-        seen = text = marker.read_text(encoding='utf-8').strip()
+        seen = text = files.read_text(marker).strip()
     except (OSError, ValueError):
         seen = text = ''
     if _version_key(seen) is None:

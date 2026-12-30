@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import frontmatter, hosts, paths, repolayer
+from . import files, frontmatter, hosts, paths, repolayer
 from .constants import OVERRIDE_KEYS, REPOS_DIR
 
 IDENTIFIER = re.compile(r'[A-Za-z][A-Za-z0-9]*(?:[-:][A-Za-z0-9]+)+')
@@ -95,7 +95,7 @@ def stack_values(value):
 def plugin_name(plugin_root, plugin_folder):
     """The plugin's name from its manifest, else the name of its folder."""
     try:
-        name = json.loads((Path(plugin_root) / MANIFEST).read_text(encoding='utf-8')).get('name')
+        name = json.loads(files.read_text(Path(plugin_root) / MANIFEST)).get('name')
     except (OSError, ValueError, AttributeError):
         name = None
     return name if isinstance(name, str) and name else Path(plugin_folder).name
@@ -104,7 +104,7 @@ def plugin_name(plugin_root, plugin_folder):
 def plugin_version(plugin):
     """The `version` text of the manifest of the plugin folder `plugin`, or None when there is none to read."""
     try:
-        version = json.loads((plugin / MANIFEST).read_text(encoding='utf-8')).get('version')
+        version = json.loads(files.read_text(plugin / MANIFEST)).get('version')
     except (OSError, ValueError, AttributeError, RecursionError):
         return None
     return version if isinstance(version, str) and version.strip() else None

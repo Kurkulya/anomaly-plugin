@@ -43,7 +43,7 @@ def iso_week(day):
 def week_marked(today, marker):
     """True when `marker` already holds the ISO week of `today`."""
     try:
-        return marker.read_text(encoding='utf-8').strip() == iso_week(today)
+        return files.read_text(marker).strip() == iso_week(today)
     except (OSError, ValueError):
         return False
 

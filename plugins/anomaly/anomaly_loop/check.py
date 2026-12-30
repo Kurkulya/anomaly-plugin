@@ -465,7 +465,7 @@ def decisions_cite_warnings(text, root):
                 missing.add(path)
                 continue
             if path not in split_files:
-                split_files[path] = target.read_text(encoding='utf-8', errors='replace').splitlines()
+                split_files[path] = files.read_text(target, errors='replace').splitlines()
             file_lines = split_files[path]
             if not 1 <= cited <= len(file_lines):
                 warnings.append(f'{where}, but {path} has {len(file_lines)} lines')

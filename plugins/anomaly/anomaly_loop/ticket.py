@@ -24,7 +24,7 @@ A ticket is a markdown file `.anomaly/<work-unit>/tickets/NN-<slug>.md` (or one 
               line of a ticket / stories.md / decisions.md; one refused note writes none
 
 Writing is a text edit: only the named lines change, every other byte (line endings, a missing
-final newline) stays. A new line goes after the nearest line that comes before it in LINE_ORDER
+final newline) stays. A new line goes after the nearest line that comes before it in ticket_lines.LINE_ORDER
 and takes the line ending of that neighbour. Handlers never read the clock: `args.now` and
 `args.today` come from the CLI; the git calls go through gitrepo. Lines inside a fenced code
 block are examples: they are never read as state lines or checkboxes. A leading byte order mark

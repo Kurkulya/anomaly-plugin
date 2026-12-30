@@ -6,6 +6,8 @@ import re
 from types import MappingProxyType
 from typing import Any, Protocol, runtime_checkable
 
+USER_PROMPT_SUBMIT_EVENT = 'UserPromptSubmit'
+
 
 @dataclass(frozen=True)
 class HostCapabilities:

@@ -18,7 +18,7 @@ import shutil
 import subprocess
 import sys
 
-from . import hosts, paths, profile
+from . import files, hosts, paths, profile, programs
 from .files import RecordError, write_lines
 from .flags import plural
 
@@ -110,8 +110,7 @@ def check_python():
         return [f'fix: python not found on PATH {DASH} {INSTALL_PYTHON}']
     unanswered = f'fix: python at {found} did not answer --version {DASH} {INSTALL_PYTHON}'
     try:
-        done = subprocess.run([found, '--version'], capture_output=True, text=True, encoding='utf-8',
-                              errors='replace', stdin=subprocess.DEVNULL, timeout=PYTHON_TIMEOUT)
+        done = programs.version_call(found, PYTHON_TIMEOUT)
     except (OSError, subprocess.TimeoutExpired):
         return [unanswered]
     seen = PYTHON_VERSION.search(done.stdout + done.stderr)
@@ -174,7 +173,7 @@ def claim_version(marker, has_profile):
     a profile that is an upgrade from 0.1.0, without one a fresh install. VERSION is saved in the marker; a write
     that fails changes nothing about the result (AC-23)."""
     try:
-        seen = text = marker.read_text(encoding='utf-8').strip()
+        seen = text = files.read_text(marker).strip()
     except (OSError, ValueError):
         seen = text = ''
     if _version_key(seen) is None:

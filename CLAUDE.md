@@ -58,3 +58,6 @@ Standard library only (Python 3.13+). Runtime paths and host/session discovery u
   itself is the trigger; otherwise it names the event that reopens it (ADR-0118).
 - **A new module needs a domain.** Give each new module of `anomaly_loop/` a domain in
   `plugins/anomaly/tests/test_module_map.py` (ADR-0125).
+- **A module keeps three more rules.** No import circle, 600 lines at most, no new direct call to
+  a program, the network or a file. See `plugins/anomaly/tests/test_module_map.py` and
+  ADR-0126.

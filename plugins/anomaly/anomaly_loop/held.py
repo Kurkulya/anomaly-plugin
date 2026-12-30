@@ -7,7 +7,7 @@ nothing when a check fails."""
 import re
 from pathlib import Path
 
-from . import files, privacy, records, ticket
+from . import files, mr_state, privacy, records, ticket_lines
 from .files import RecordError
 
 HELD_FILE = 'held.md'
@@ -48,11 +48,10 @@ def register(commands, common):
 
 
 def require_folder(target, command):
-    from . import mr   # mr imports held at module level, so held imports it here
     if not Path(target).is_dir():
         raise RecordError(f'{command}: {target} is not a work-unit folder that exists')
     try:
-        mr.locate(target)
+        mr_state.locate(target)
     except RecordError as error:
         raise RecordError(f'{command}: {error}') from None
     return Path(target) / HELD_FILE
@@ -85,10 +84,10 @@ def run_add(args, environ):
         raise RecordError(f'held add: the line ends in an ending ({found.group().strip()}), which only '
                           'held close writes')
     files.check_single_link(path, 'held add')
-    present = ticket.split_lines(files.read_input(path, keep_bom=True)) if path.is_file() else []
+    present = ticket_lines.split_lines(files.read_input(path, keep_bom=True)) if path.is_file() else []
     if any(ENDING.sub('', body) == line for body, _ in present):
         raise RecordError(f'held add: {HELD_FILE} already holds the line for: {fields["problem"]}')
-    ending = ticket.line_ending(present)
+    ending = ticket_lines.line_ending(present)
     separator = ending if present and not present[-1][1] else ''
     files.append_single_link(path, separator + line + ending, 'held add')
     print(path)
@@ -107,7 +106,7 @@ def run_close(args, environ):
     if text is None:
         raise RecordError('held close: one of --fixed, --dropped, --accepted or --later is required')
     files.check_single_link(path, 'held close')
-    present = ticket.split_lines(files.read_input(path, keep_bom=True)) if path.is_file() else []
+    present = ticket_lines.split_lines(files.read_input(path, keep_bom=True)) if path.is_file() else []
     if not 1 <= args.number <= len(present):
         raise RecordError(f'held close: {HELD_FILE} has no line {args.number} ({len(present)} lines)')
     if not present[args.number - 1][0].strip():
@@ -119,7 +118,7 @@ def run_close(args, environ):
     if found:
         present[args.number - 1][0] = present[args.number - 1][0][:found.start()]
     present[args.number - 1][0] += text
-    files.write_text_single_link(path, ticket.join_lines(present), 'held close')
+    files.write_text_single_link(path, ticket_lines.join_lines(present), 'held close')
     print(path)
     return 0
 

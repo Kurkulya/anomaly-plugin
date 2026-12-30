@@ -6,7 +6,7 @@ from pathlib import Path
 import shutil
 from typing import Any
 
-from ... import paths
+from ... import paths, programs
 from ...files import RecordError
 
 PERMISSION_MODE = 'auto'             # claude's --permission-mode for a replay run
@@ -81,8 +81,7 @@ class ClaudeReplayRunner:
         of the other options that add to the command, it is the one `bench replay` has always built. `data` is the
         run's `ANOMALY_DATA`. The returned session id is `session_id` when the answer has none."""
         if run_limited is None:
-            from ...bench import run_limited as default_run_limited
-            run_limited = default_run_limited
+            run_limited = programs.run_limited
         command = [
             shutil.which('claude') or 'claude',
             '-p',

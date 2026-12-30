@@ -10,8 +10,8 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from unittest import mock
 
-from anomaly_loop import constants, denied as denied_route, files, lens, metrics, records
-from anomaly_loop.hosts.claude import backfill
+from anomaly_loop import constants, denied as denied_route, files, lens, metrics, records, records_lines
+from anomaly_loop.hosts.claude import backfill, backfill_repair, backfill_rows
 from tests.fixtures import (NOW, SID, GitFixture, assistant, observed, posix_terminal, result, run_cli, ts,
                             write_jsonl)
 
@@ -169,7 +169,7 @@ class RebuildTest(BackfillCase):
         the bundle printed before it stopped), so the lines after the stop line do not hide the denial."""
         text = ('Exit code 2\n' + stopped('build close', 'worklog add', "anomaly: [Errno 30] Read-only file system: '/h/work-units.jsonl'")
                 + '\nticket result: merged 05\ntally: model_pick accepted 1, rejected 0\n')
-        self.assertTrue(backfill.is_denied_result(text))
+        self.assertTrue(backfill_rows.is_denied_result(text))
         self.session([call(ts(1), 'c-b', 'anomaly build close tickets/05-x.md --feature demo --session '
                            f'{OTHER_SID} --branch feat/x --ticket 05'), denied(ts(2), 'c-b', text)])
         self.run_ok()
@@ -182,7 +182,7 @@ class RebuildTest(BackfillCase):
                                (f'{DENIED}\n{usage}', False), (f'{DENIED}\n{usage}\n', False),
                                (f'{DENIED}\n{stopped("build close", "worklog add")}\n', True)):
             with self.subTest(text=text):
-                self.assertEqual(backfill.is_denied_result(text), expected)
+                self.assertEqual(backfill_rows.is_denied_result(text), expected)
         self.session([call(ts(1), 'c-1', worklog_add()), denied(ts(2), 'c-1', f'{DENIED}\n{usage}')])
         self.run_ok()
         self.assertEqual(self.rows(), [])
@@ -498,8 +498,8 @@ class ObserveBatchTest(BackfillCase):
         self.run_ok()
         self.assertEqual(self.anomaly().effort, '')
         self.assertEqual([(line['session_id'], line['lens'], line['accepted'])
-                          for line in records.load_lenses(self.home)], [(SID, 'plan', 1)])
-        self.assertEqual(records.load_session_kinds(self.home)[SID]['kind'], 'build')
+                          for line in records_lines.load_lenses(self.home)], [(SID, 'plan', 1)])
+        self.assertEqual(records_lines.load_session_kinds(self.home)[SID]['kind'], 'build')
 
     def test_a_write_after_the_denied_call_is_not_the_batch(self):
         """AC-6: only a Write before the call counts."""
@@ -512,7 +512,7 @@ class ObserveBatchTest(BackfillCase):
     def test_a_batch_the_checks_refuse_writes_nothing(self):
         """AC-7: an unknown key (parse_batch), a new problem without a fix, and a lens line with a smaller
         count than the stored one next to a valid sighting."""
-        stored = records.lens_record(SID, '2026-10-01', 'security', 3, 1)
+        stored = records_lines.lens_record(SID, '2026-10-01', 'security', 3, 1)
         cases = {
             'unknown key': (batch_text(observed('slow-check', bogus=1)), None),
             'no fix': (batch_text(observed('slow-check', fix='')), None),
@@ -524,7 +524,7 @@ class ObserveBatchTest(BackfillCase):
                 self.tmp.cleanup()
                 self.setUp()
                 if seeded:
-                    records.append_lens(self.home, seeded)
+                    records_lines.append_lens(self.home, seeded)
                 before = self.home_files()
                 lens_before = (self.home / constants.LENSES_FILE).read_bytes() if seeded else None
                 self.session(self.denied_apply(content))
@@ -818,7 +818,7 @@ class RepairEdgesTest(BackfillCase):
         self.session([call(ts(1), 'c-1', worklog_add(session='rand-a')),
                       call(ts(2), 'c-2', worklog_add(session='rand-late'))])
         self.rows_file(self.ROW % 'rand-a')
-        real, appended = backfill.repair_plan, []
+        real, appended = backfill_repair.repair_plan, []
 
         def plan_then_append(sessions, home):
             plan = real(sessions, home)
@@ -828,7 +828,7 @@ class RepairEdgesTest(BackfillCase):
                     handle.write(self.ROW % 'rand-late')
             return plan
 
-        with mock.patch.object(backfill, 'repair_plan', plan_then_append):
+        with mock.patch.object(backfill_repair, 'repair_plan', plan_then_append):
             code, out, err = self.repair('--write')
         self.assertEqual((code, err), (0, ''))
         self.assertTrue(out.startswith('repair: 2 work-unit rows moved to their session (delete the backup once the repair looks right); backup: '), out)
@@ -839,7 +839,7 @@ class RepairEdgesTest(BackfillCase):
     def test_a_row_appended_after_the_plan_is_made_again_stops_the_write_with_exit_2_and_changes_nothing_else(self):
         self.session([call(ts(1), 'c-1', worklog_add(session='rand-a'))])
         self.rows_file(self.ROW % 'rand-a')
-        real, appended = backfill.repair_plan, []
+        real, appended = backfill_repair.repair_plan, []
 
         def plan_then_append(sessions, home):
             plan = real(sessions, home)
@@ -849,7 +849,7 @@ class RepairEdgesTest(BackfillCase):
                     handle.write(self.ROW % f'rand-late-{len(appended)}')
             return plan
 
-        with mock.patch.object(backfill, 'repair_plan', plan_then_append):
+        with mock.patch.object(backfill_repair, 'repair_plan', plan_then_append):
             code, out, err = self.repair('--write')
         self.assertEqual((code, out), (2, ''))
         self.assertIn('changed while the repair ran', err)
@@ -863,7 +863,7 @@ class RepairEdgesTest(BackfillCase):
         repo.write('anomaly-home/' + constants.WORK_UNITS_FILE, self.ROW % 'rand-a')
         repo.commit(['anomaly-home/' + constants.WORK_UNITS_FILE], 'chore: start', datetime(2026, 10, 1).date())
         head = repo.git('rev-parse', 'HEAD')
-        real, rewritten = backfill.repair_plan, []
+        real, rewritten = backfill_repair.repair_plan, []
 
         def plan_then_rewrite(sessions, home):
             plan = real(sessions, home)
@@ -872,7 +872,7 @@ class RepairEdgesTest(BackfillCase):
                 (self.home / constants.WORK_UNITS_FILE).write_text(self.ROW % 'rand-none', encoding='utf-8', newline='')
             return plan
 
-        with mock.patch.object(backfill, 'repair_plan', plan_then_rewrite):
+        with mock.patch.object(backfill_repair, 'repair_plan', plan_then_rewrite):
             code, out, err = self.repair('--write')
         self.assertEqual((code, out, err), (0, 'repair: nothing to repair\n', ''))
         self.assertEqual([p.name for p in self.home.iterdir() if p.name.endswith('.bak')], [])
@@ -997,7 +997,7 @@ class StatusTest(BackfillCase):
         self.assertEqual([row['call'] for row in self.rows()], ['c-new'])
 
     def test_a_denied_call_at_exactly_the_since_time_is_rebuilt_and_one_a_second_earlier_is_not(self):
-        """The since rule is `called < since_epoch` in `anomaly_loop/hosts/claude/backfill.py`: the first run
+        """The since rule is `called < since_epoch` in `anomaly_loop/hosts/claude/backfill_rows.py`: the first run
         sets `since` to the clock, here NOW; the edge call is kept, the earlier one skipped."""
         self.now = NOW
         at_since = ts(0, hour=12, day=4)
@@ -1040,7 +1040,7 @@ class StatusTest(BackfillCase):
         """The stamps come from the first listing; the readers list again, so a transcript deleted in between has no entry."""
         self.session(self.rebuilt_call())
         self.session(self.rebuilt_call('c-two', minute=5, ticket='02'), sid=OTHER_SID)
-        listing = backfill.transcript_paths
+        listing = backfill_rows.transcript_paths
         listings = []
 
         def vanishing(projects):
@@ -1048,7 +1048,7 @@ class StatusTest(BackfillCase):
             listings.append(paths)
             return paths if len(listings) == 1 else [path for path in paths if OTHER_SID not in path.name]
 
-        with mock.patch.object(backfill, 'transcript_paths', vanishing):
+        with mock.patch.object(backfill_rows, 'transcript_paths', vanishing):
             self.run_ok()
         self.assertGreater(len(listings), 1)
         self.assertEqual([row['call'] for row in self.rows()], ['c-ok'])
@@ -1191,7 +1191,7 @@ class StatusTest(BackfillCase):
         """The failure is stored inside the lock; the reason of an OSError holds no path."""
         self.session(self.rebuilt_call())
         secret = str(self.root / 'secret-file')
-        with mock.patch('anomaly_loop.hosts.claude.backfill.rebuilt_rows', side_effect=OSError(5, 'Input/output error', secret)):
+        with mock.patch('anomaly_loop.hosts.claude.backfill_rows.rebuilt_rows', side_effect=OSError(5, 'Input/output error', secret)):
             code, _, err = self.backfill()
         self.assertEqual(code, 2)
         lines = self.status_lines()
@@ -1289,7 +1289,7 @@ class StatusTest(BackfillCase):
         repo = self.use_repo_home()
         (repo.root / '.git' / 'index.lock').write_text('', encoding='utf-8')
         self.session(self.rebuilt_call())
-        with mock.patch('anomaly_loop.hosts.claude.backfill.rebuilt_rows', side_effect=OSError(5, 'Input/output error')):
+        with mock.patch('anomaly_loop.hosts.claude.backfill_rows.rebuilt_rows', side_effect=OSError(5, 'Input/output error')):
             code, _, err = self.backfill()
         self.assertEqual(code, 2)
         self.assertIn('commit: failed', err)
@@ -1317,8 +1317,8 @@ def unit_record(ticket='05', **changes):
     values = dict(feature='demo', stage='build', session=OTHER_SID, day='2026-10-01', started='2026-10-01 09:00',
                   ended='2026-10-01 09:30', doc_bytes=1234, ticket=ticket)
     values.update(changes)
-    return records.work_unit_record(values.pop('feature'), values.pop('stage'), values.pop('session'),
-                                    values.pop('day'), **values)
+    return records_lines.work_unit_record(values.pop('feature'), values.pop('stage'), values.pop('session'),
+                                          values.pop('day'), **values)
 
 
 def unit_add(ticket='05'):

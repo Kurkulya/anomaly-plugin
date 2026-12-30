@@ -17,7 +17,7 @@ import unittest
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from unittest import mock
 
-from anomaly_loop import bench, cli, eval_spend, paths
+from anomaly_loop import bench_exec, bench_score, cli, eval_spend, paths
 from anomaly_loop.files import RecordError
 from tests.fixtures import (BENCH, NOW, PLUGIN, TICKET_KEY, assistant, run_cli, ts, user, write_jsonl,
                             write_metrics_rows, write_text)
@@ -34,6 +34,10 @@ MODELS = {'review': 'm-review', 'review_code': 'm-code', 'review_feature': 'm-fe
 
 def bench_run():
     return importlib.import_module('anomaly_loop.bench_run')
+
+
+def bench_history():
+    return importlib.import_module('anomaly_loop.bench_history')
 
 
 def git(folder, *args):
@@ -450,7 +454,7 @@ class ScoreTest(RunCase):
         (sets / 'causes.json').write_text(json.dumps({'holdout-code': answers}), encoding='utf-8')
         source = sets / 'holdout' / 'code' / 'defects.json'
         with mock.patch.object(paths, 'DEFAULT_PLUGIN_ROOT', self.plugin):
-            self.assertEqual(bench_run().load_answers(source, bench.load_fixture(source)), answers)
+            self.assertEqual(bench_run().load_answers(source, bench_score.load_fixture(source)), answers)
         self.assertEqual(bench_run().HOLDOUT_SETS.get('holdout-code'), ('holdout/code', 'code'))
         self.assertEqual(bench_run().HOLDOUT_SETS.get('holdout-security'), ('holdout/security', 'security'))
 
@@ -634,8 +638,8 @@ class HistoryRowTest(RunCase):
         self.assertEqual(len(rows), 1)
         row = rows[0]
         self.assertEqual(set(row), self.KEYS)
-        fixture = bench.load_fixture(str(BENCH / 'code' / 'defects.json'))
-        scored = bench.score_run(fixture, bench.parse_findings(FINDING, 'run'))
+        fixture = bench_score.load_fixture(str(BENCH / 'code' / 'defects.json'))
+        scored = bench_score.score_run(fixture, bench_score.parse_findings(FINDING, 'run'))
         self.assertEqual((row['set'], row['host'], row['agent'], row['model'], row['mode']),
                          ('code', 'claude', 'code', 'm-code', 'ticket'))
         self.assertEqual((row['run'], row['runs'], row['capped']), (1, 1, False))
@@ -658,6 +662,14 @@ class HistoryRowTest(RunCase):
                          hashlib.sha256((self.plugin / 'agents' / 'code.md').read_bytes()).hexdigest())
         self.run_set('code', FakeRunner(), models={**MODELS, 'review_code': 'm-code high'})
         self.assertEqual(self.rows()[1]['effort'], 'high')
+
+    def test_the_row_plugin_is_null_when_the_folder_of_the_running_plugin_has_no_manifest(self):
+        # the manifest of the --plugin folder is there, and its version must not reach the row
+        (self.plugin / '.claude-plugin').mkdir()
+        (self.plugin / '.claude-plugin' / 'plugin.json').write_text('{"version": "9.9.9"}', encoding='utf-8')
+        with mock.patch.object(paths, 'DEFAULT_PLUGIN_ROOT', self.root / 'no-manifest'):
+            self.run_set('code', FakeRunner(), bench_dir=BENCH)
+        self.assertIsNone(self.rows()[0]['plugin'])
 
     def test_the_row_set_key_is_the_label_of_a_users_fixture(self):
         fixture_dir = self.root / 'mine-fixture'
@@ -733,7 +745,7 @@ class HistoryRowTest(RunCase):
         write_jsonl(projects / 'project' / 's.jsonl',
                     [assistant(ts(1), 's-1', model='claude-opus-5-5', inp=1000, out=1000)])
         self.run_set('code', FakeRunner(), environ={paths.PROJECTS_ENV: str(projects)})
-        expected = bench.session_dollars('s', projects, TICKET_KEY)
+        expected = bench_exec.session_dollars('s', projects, TICKET_KEY)
         self.assertIsNotNone(expected)
         self.assertEqual(self.rows()[0]['usd'], expected)
 
@@ -757,7 +769,7 @@ class HistoryRowTest(RunCase):
         self.run_set('code', FakeRunner())
         self.assertIsNone(self.rows()[0]['sha'])
         git(self.plugin, 'init', '-q')
-        bench.scratch_commit(self.plugin, 'chore: plugin')
+        bench_exec.scratch_commit(self.plugin, 'chore: plugin')
         head = git(self.plugin, 'rev-parse', 'HEAD').strip()
         self.run_set('code', FakeRunner())
         self.assertEqual((self.rows()[1]['sha'], self.rows()[1]['dirty']), (head, False))
@@ -863,7 +875,7 @@ class HoldoutOutputTest(RunCase):
         row = {'holdout': True, 'set': 'own set', 'fixture_sha': 'sha', 'found_ids': []}
         no_call, naive = dict(row), {**row, 'call': '2026-10-01T10:00:00'}
         history = [no_call, naive, {**row, 'call': later}, {**row, 'call': earlier}]
-        line = bench_run().looks_line(history, {'set': 'own set', 'fixture_sha': 'sha'})
+        line = bench_history().looks_line(history, {'set': 'own set', 'fixture_sha': 'sha'})
         self.assertEqual(line, 'holdout looks: 2 since 2026-10-25')
 
     def test_before_compares_with_the_latest_clean_call_of_the_old_agent_file(self):
@@ -971,10 +983,10 @@ class HoldoutOutputTest(RunCase):
             (self.home / 'bench-runs.jsonl').unlink()
             self.holdout_call(fixture_dir, '2026-12-01T10:00:00+00:00', self.ONE, plugin=old)
             code, lines, refused = call(failed, self.ONE)
-            fixture = bench.load_fixture(str(Path(fixture_dir) / 'defects.json'))
-            scored = bench.score_run(fixture, bench.parse_findings(self.ONE['result_text'], 'run'))
+            fixture = bench_score.load_fixture(str(Path(fixture_dir) / 'defects.json'))
+            scored = bench_score.score_run(fixture, bench_score.parse_findings(self.ONE['result_text'], 'run'))
             self.assertEqual(len(refused), 1)
-            self.assertEqual((code, lines), (1, [*refused, *bench.render(fixture, [scored], None),
+            self.assertEqual((code, lines), (1, [*refused, *bench_score.render(fixture, [scored], None),
                                                  'vs before 2026-12-01 no-git: lost 0, gained 0',
                                                  'holdout looks: 2 since 2026-12-01']))
 
@@ -1002,22 +1014,24 @@ class CapTest(RunCase):
                            self.seed(usd=None, minutes=90.0), self.seed(), self.seed(usd=0.1, minutes=1.0))
         runner = FakeRunner()
         self.run_set('code', runner, max_usd=None, max_minutes=None)
-        self.assertEqual(self.caps_of(runner), (str(bench.REPLAY_CAP_FACTOR * 0.75), bench.REPLAY_CAP_FACTOR * 5.0 * 60))
+        self.assertEqual(self.caps_of(runner),
+                         (str(bench_exec.REPLAY_CAP_FACTOR * 0.75), bench_exec.REPLAY_CAP_FACTOR * 5.0 * 60))
 
     def test_a_row_with_null_minutes_is_skipped_for_the_default_caps(self):
         self.write_history(self.seed(usd=9.0, minutes=None), self.seed())
         runner = FakeRunner()
         self.run_set('code', runner, max_usd=None, max_minutes=None)
-        self.assertEqual(self.caps_of(runner), (str(bench.REPLAY_CAP_FACTOR * 0.75), bench.REPLAY_CAP_FACTOR * 5.0 * 60))
+        self.assertEqual(self.caps_of(runner),
+                         (str(bench_exec.REPLAY_CAP_FACTOR * 0.75), bench_exec.REPLAY_CAP_FACTOR * 5.0 * 60))
 
     def test_max_usd_overrides_only_the_dollar_cap_and_max_minutes_only_the_minutes(self):
         self.write_history(self.seed())
         runner = FakeRunner()
         self.run_set('code', runner, max_usd=3, max_minutes=None)
-        self.assertEqual(self.caps_of(runner), ('3', bench.REPLAY_CAP_FACTOR * 5.0 * 60))
+        self.assertEqual(self.caps_of(runner), ('3', bench_exec.REPLAY_CAP_FACTOR * 5.0 * 60))
         runner = FakeRunner()
         self.run_set('code', runner, max_usd=None, max_minutes=20)
-        self.assertEqual(self.caps_of(runner), (str(bench.REPLAY_CAP_FACTOR * 0.75), 20 * 60))
+        self.assertEqual(self.caps_of(runner), (str(bench_exec.REPLAY_CAP_FACTOR * 0.75), 20 * 60))
 
     def test_a_missing_flag_with_no_matching_uncapped_priced_row_is_still_refused(self):
         self.write_history(self.seed(model='other'), self.seed(capped=True), self.seed(usd=None))
@@ -1036,7 +1050,7 @@ class CapTest(RunCase):
         from anomaly_loop.hosts.claude.replay import ClaudeReplayRunner
         lines = self.run_set('code', ClaudeReplayRunner(), run_limited=fake_limited, max_usd=None, max_minutes=None)
         self.assertEqual(list(lines), ['code: capped at $1.6624 / 12.68 min — no score, no compare'])
-        self.assertAlmostEqual(timeouts[0], bench.REPLAY_CAP_FACTOR * 6.34 * 60)
+        self.assertAlmostEqual(timeouts[0], bench_exec.REPLAY_CAP_FACTOR * 6.34 * 60)
         row = json.loads((self.home / 'bench-runs.jsonl').read_text(encoding='utf-8').splitlines()[-1])
         self.assertTrue(row['capped'])
         for key in ('found', 'missed', 'false_high', 'found_ids', 'recall', 'precision'):
@@ -1203,22 +1217,22 @@ class CompareTest(RunCase):
 
     def test_the_base_is_the_later_call_in_time_even_when_its_key_sorts_smaller_across_a_clock_change(self):
         earlier, later = '2026-10-25T02:30:00+02:00', '2026-10-25T02:10:00+01:00'
-        fixture = bench.load_fixture(str(BENCH / 'code' / 'defects.json'))
+        fixture = bench_score.load_fixture(str(BENCH / 'code' / 'defects.json'))
         stamp = {key: self.row[key] for key in ('set', 'agent', 'mode', 'fixture_sha', 'prompt_sha', 'model')}
         history = [*self.call_rows(earlier, ['D1', 'D3']), *self.call_rows(later, ['D1'])]
-        line, lost = bench_run().compare_with_last(fixture, history, stamp, [{'found_ids': ['D1', 'D3']}])
+        line, lost = bench_history().compare_with_last(fixture, history, stamp, [{'found_ids': ['D1', 'D3']}])
         self.assertEqual((line, lost), ('vs last 2026-10-25 1a2b3c4d: lost none, gained D3', []))
 
     def test_a_row_with_no_call_or_a_call_time_with_no_timezone_is_skipped_and_never_raises(self):
-        fixture = bench.load_fixture(str(BENCH / 'code' / 'defects.json'))
+        fixture = bench_score.load_fixture(str(BENCH / 'code' / 'defects.json'))
         stamp = {key: self.row[key] for key in ('set', 'agent', 'mode', 'fixture_sha', 'prompt_sha', 'model')}
         no_call = {key: value for key, value in self.call_rows(self.NEWER, ['D1'])[0].items() if key != 'call'}
         naive = self.call_rows('2026-12-06T10:00:00', ['D1'])
         history = [*self.call_rows(self.OLD, ['D1', 'D3']), no_call, *naive]
-        line, lost = bench_run().compare_with_last(fixture, history, stamp, [{'found_ids': ['D1', 'D3']}])
+        line, lost = bench_history().compare_with_last(fixture, history, stamp, [{'found_ids': ['D1', 'D3']}])
         self.assertEqual((line, lost), ('vs last 2026-12-01 1a2b3c4d: lost none, gained none', []))
         changed = {**stamp, 'prompt_sha': 'other'}
-        line, lost = bench_run().compare_with_last(fixture, history, changed, [{'found_ids': ['D1']}])
+        line, lost = bench_history().compare_with_last(fixture, history, changed, [{'found_ids': ['D1']}])
         self.assertEqual((line, lost), ('vs last: none (prompt changed since 2026-12-01; no compare)', None))
 
     def test_a_set_whose_runs_were_all_refused_prints_no_lines_at_all(self):
@@ -1238,7 +1252,7 @@ class LastRowsTest(unittest.TestCase):
                    {**row, 'call': '2026-11-05T09:00:00+00:00', 'crashed': True},
                    {**row, 'call': '2026-11-06T09:00:00+00:00', 'agent_sha': None},
                    {**row, 'call': '2026-11-07T09:00:00'}]
-        self.assertEqual(bench_run().last_rows(history), {'code': good})
+        self.assertEqual(bench_history().last_rows(history), {'code': good})
 
     def test_a_capped_set_of_a_call_drops_only_its_own_agent_and_not_the_clean_rows_of_another_agent_of_that_call(self):
         call = '2026-11-05T09:00:00+00:00'
@@ -1246,7 +1260,7 @@ class LastRowsTest(unittest.TestCase):
         code = {**row, 'set': 'code', 'agent': 'code'}
         capped = {**row, 'set': 'feature', 'agent': 'feature', 'capped': True}
         earlier = {**row, 'set': 'feature', 'agent': 'feature', 'call': '2026-11-01T09:00:00+00:00'}
-        self.assertEqual(bench_run().last_rows([code, capped, earlier]), {'code': code, 'feature': earlier})
+        self.assertEqual(bench_history().last_rows([code, capped, earlier]), {'code': code, 'feature': earlier})
 
 
 class RunFolderTest(RunCase):
@@ -1270,7 +1284,7 @@ class RunFolderTest(RunCase):
             real_unlink(path, dir_fd=dir_fd)
 
         with mock.patch('os.unlink', unlink):
-            bench_run().remove_tree(folder)
+            bench_exec.remove_tree(folder)
         self.assertFalse(folder.exists())
 
 

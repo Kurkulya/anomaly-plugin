@@ -14,9 +14,9 @@ handling)."""
 import re
 from typing import NamedTuple
 
-from . import files, gitrepo, mr, progress
-from .check import blocker_cycle
-from .pkg_facts import printable
+from . import files, gitrepo, mr_state, progress
+from .files import printable
+from .graph import blocker_cycle
 
 ROADMAP_FILE = '.anomaly/roadmap.md'
 STATUSES = ('idea', 'planned', 'in-unit', 'done', 'dropped')
@@ -97,7 +97,7 @@ def is_alignment_row(cells):
 def skipped_lines(lines):
     """The indexes of the lines of the fenced code blocks and of the HTML comment blocks, their first and last
     lines included; whichever opens first holds the other. A fence or comment that is never closed is none, so no
-    table after it is lost; `ticket.fenced`, the other fence scanner, hides the rest of the file there."""
+    table after it is lost; `ticket_lines.fenced`, the other fence scanner, hides the rest of the file there."""
     skipped = set()
     unclosed = {}   # fence mark: the shortest opener that found no close; a later one as long finds none either
     comments_close = True   # False once a comment found no close: no later one finds one
@@ -297,11 +297,11 @@ def finished_units(root):
     units = {}
     for folder in progress.unit_folders(root):
         try:
-            state = mr.read_state(folder / mr.STATE_FILE)
+            state = mr_state.read_state(folder / mr_state.STATE_FILE)
         except progress.READ_ERRORS:
             units[folder.name] = None
             continue
-        units[folder.name] = mr.READY_LABEL in state or mr.MERGED_LABEL in state
+        units[folder.name] = mr_state.READY_LABEL in state or mr_state.MERGED_LABEL in state
     return units
 
 
@@ -315,7 +315,7 @@ def unit_warnings(rows, named, units):
             warnings.append(f'{row.id} is in-unit, but {subject} finished')
     for name, finished in units.items():
         if finished is None:
-            warnings.append(f'unit {name}: {mr.STATE_FILE} cannot be read')
+            warnings.append(f'unit {name}: {mr_state.STATE_FILE} cannot be read')
         elif finished and name not in named:
             warnings.append(f'unit {name} is finished, but no roadmap row names it')
     return warnings

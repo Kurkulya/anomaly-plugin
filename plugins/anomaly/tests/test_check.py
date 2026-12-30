@@ -17,7 +17,8 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import check, cli, subagent_gate
+from anomaly_loop import check, cli
+from anomaly_loop.hosts.claude import hooks
 from tests.fixtures import PLUGIN, GitFixture, assert_cli_error, run_cli, write_text
 
 TEST_PATH = 'tests/test_a.py'
@@ -769,7 +770,7 @@ GOOD_LOG = '2026-10-01 10:00 specify: ACs: AC-1, AC-2, AC-3; claim check passed\
 
 
 class CheckStoriesTest(unittest.TestCase):
-    """AC-8, AC-9: `check stories <folder>`. Unit API assumed: `check.stories(folder)` takes a Path and
+    """AC-8, AC-9: `check stories <folder>`. Unit API assumed: `check_stories.stories(folder)` takes a Path and
     returns `(errors, warnings)`, two lists of one-line strings. Each error names the file and the line
     (`stories.md:7: ...`) and the allowed shape."""
 
@@ -789,9 +790,10 @@ class CheckStoriesTest(unittest.TestCase):
                 write_text(self.folder / name, texts[key])
 
     def stories(self):
-        from anomaly_loop import check
-        self.assertTrue(hasattr(check, 'stories'), 'check.stories(folder) -> (errors, warnings) is missing')
-        return check.stories(self.folder)
+        from anomaly_loop import check_stories
+        self.assertTrue(hasattr(check_stories, 'stories'),
+                        'check_stories.stories(folder) -> (errors, warnings) is missing')
+        return check_stories.stories(self.folder)
 
     def assert_error(self, line_number, *fragments, file_name=None):
         errors, _ = self.stories()
@@ -1002,12 +1004,12 @@ class CheckStoriesTest(unittest.TestCase):
         gets one error that names that home and not the dropped `.scratch`, not an error per owner. The copy
         names a missing unit as owner in both files, so a per-owner error would show."""
         import shutil
-        from anomaly_loop import check
+        from anomaly_loop import check_stories
         stray = self.root / 'unit'
         shutil.copytree(self.folder, stray)
         write_text(stray / 'stories.md', GOOD_STORIES.replace('ticket 05', '`missing-unit`'))
         write_text(stray / 'decisions.md', GOOD_DECISIONS + self.DECISION_WITH_OWNER.format('`missing-unit`'))
-        errors, _ = check.stories(stray)
+        errors, _ = check_stories.stories(stray)
         self.assertEqual(len(errors), 1, errors)
         self.assertIn('.anomaly', errors[0])
         self.assertNotIn('.scratch', errors[0])
@@ -1086,12 +1088,12 @@ class CheckStoriesTest(unittest.TestCase):
     def test_an_adr_folder_outside_the_repo_falls_back_to_the_core_folder(self):
         """ADR-0017's accepted risk: an absolute, `..`, `.` or URL value names no folder of the repo, so the
         lookup uses the core folder `docs/adr`; a relative value is normalized (no slash, no `./`)."""
-        from anomaly_loop import check
+        from anomaly_loop import check_stories
         for value, folder in (('/abs/adr', 'docs/adr'), ('../adr', 'docs/adr'), ('.', 'docs/adr'),
                               ('https://wiki.example/adr', 'docs/adr'), ('docs/adr/', 'docs/adr'),
                               ('./docs/adr', 'docs/adr'), ('decisions/', 'decisions')):
             with self.subTest(value=value):
-                self.assertEqual(check.adr_folder_path(value), folder)
+                self.assertEqual(check_stories.adr_folder_path(value), folder)
 
     def test_a_specify_line_without_the_ids_shape_is_an_error_naming_the_shape(self):
         self.put(log=GOOD_LOG + '2026-10-02 10:00 specify: ACs: AC-1, AC-2 claim check passed\n')
@@ -1115,10 +1117,11 @@ class CheckStoriesTest(unittest.TestCase):
         self.assertEqual(self.stories(), ([], []))
 
     def test_the_shapes_in_the_errors_are_the_text_of_formats_md(self):
-        from anomaly_loop import check
+        from anomaly_loop import check_slice, check_stories
         from tests.fixtures import PLUGIN
         formats = (PLUGIN / 'docs' / 'formats.md').read_text(encoding='utf-8')
-        shapes = {name: value for name, value in vars(check).items() if name.endswith('_SHAPE')}
+        shapes = {name: value for module in (check_slice, check_stories)
+                  for name, value in vars(module).items() if name.endswith('_SHAPE')}
         self.assertGreaterEqual(len(shapes), 10)
         for name, shape in shapes.items():
             with self.subTest(name=name):
@@ -1366,8 +1369,8 @@ def slice_ticket(number, covers='AC-1', blocked='none', status='ready-for-agent'
 
 
 class CheckSliceTest(unittest.TestCase):
-    """AC-10, AC-11: `check slice <work-unit folder>`. Unit API assumed: `check.slice(folder)` takes a Path
-    and returns `(errors, warnings)` as `check.stories` does. Each error starts `<file>:<line>:` and names
+    """AC-10, AC-11: `check slice <work-unit folder>`. Unit API assumed: `check_slice.slice(folder)` takes a Path
+    and returns `(errors, warnings)` as `check_stories.stories` does. Each error starts `<file>:<line>:` and names
     the allowed shape or values in brackets. Story ACs are the `- AC-<n>:` lines of stories.md."""
 
     def setUp(self):
@@ -1383,9 +1386,9 @@ class CheckSliceTest(unittest.TestCase):
         write_text(self.folder / 'tickets' / f'{slug}.md', text)
 
     def slice(self):
-        from anomaly_loop import check
-        self.assertTrue(hasattr(check, 'slice'), 'check.slice(folder) -> (errors, warnings) is missing')
-        return check.slice(self.folder)
+        from anomaly_loop import check_slice
+        self.assertTrue(hasattr(check_slice, 'slice'), 'check_slice.slice(folder) -> (errors, warnings) is missing')
+        return check_slice.slice(self.folder)
 
     def assert_error(self, prefix, *fragments):
         errors, _ = self.slice()
@@ -1454,13 +1457,13 @@ class CheckSliceTest(unittest.TestCase):
     def test_line_anchor_is_linear_on_a_very_long_line_and_keeps_its_anchors(self):
         """Adhoc 2026-10-08-fix-the-10-findings-of-the-eval-fixes-cu, AC-1: the time grows about 8x for 8x the
         input (16000 vs 128000 repeats of the unit, ratio under 24), on a run of `a.a/` and on a run of `-`."""
-        from anomaly_loop import check
+        from anomaly_loop import check_slice
 
         def best(text):
             times = []
             for _ in range(3):
                 started = time.perf_counter()
-                check.line_anchor(text)
+                check_slice.line_anchor(text)
                 times.append(time.perf_counter() - started)
             return min(times)
 
@@ -1468,10 +1471,10 @@ class CheckSliceTest(unittest.TestCase):
             with self.subTest(unit=repr(unit)):
                 small, large = best(unit * 16000), best(unit * 128000)
                 self.assertLess(large / small, 24, (small, large))
-        self.assertIsNone(check.line_anchor('-' * 16000))
-        self.assertTrue(check.line_anchor('see .eslintrc.js:4').group(0).endswith('eslintrc.js:4'))
-        self.assertTrue(check.line_anchor('/abs/p.py:9').group(0).endswith('p.py:9'))
-        self.assertIsNone(check.line_anchor('https://example.com/x/check.py:42'))
+        self.assertIsNone(check_slice.line_anchor('-' * 16000))
+        self.assertTrue(check_slice.line_anchor('see .eslintrc.js:4').group(0).endswith('eslintrc.js:4'))
+        self.assertTrue(check_slice.line_anchor('/abs/p.py:9').group(0).endswith('p.py:9'))
+        self.assertIsNone(check_slice.line_anchor('https://example.com/x/check.py:42'))
 
     def test_an_oversize_ticket_only_warns(self):
         self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', body='x' * (5 * 1024)))
@@ -1888,7 +1891,7 @@ class SubagentBashVerdictTest(unittest.TestCase):
 
     def test_the_survey_agent_is_denied_like_all_other_subagents(self):
         """Fix 15: `anomaly:survey` exemption is removed; it is denied like any other subagent."""
-        self.assertFalse(hasattr(subagent_gate, 'SUBAGENT_BASH_EXEMPT'))
+        self.assertFalse(hasattr(hooks, 'SUBAGENT_BASH_EXEMPT'))
         self.assert_denied('echo x > f', agent_type='anomaly:survey')
 
     def test_a_command_it_cannot_parse_or_a_missing_command_is_allowed(self):
@@ -2048,7 +2051,7 @@ class ScriptImportsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as home:
             code, out, err, imported = self.run_script('ports', '--home', home)
         self.assertIsNotNone(imported, err)
-        self.assertEqual(self.command_modules_imported(imported), {'anomaly_loop.ports'})
+        self.assertEqual(self.command_modules_imported(imported), {'anomaly_loop.ports_cli'})
 
     def test_the_hook_without_agent_id_or_with_non_json_exits_0_importing_no_command_module(self):
         """AC-18 & Fix 15."""

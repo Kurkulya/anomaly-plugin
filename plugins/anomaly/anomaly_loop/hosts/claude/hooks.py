@@ -5,12 +5,11 @@ from pathlib import Path
 import shlex
 from typing import Any
 
-from ..base import HooksSpec
+from ..base import USER_PROMPT_SUBMIT_EVENT, HooksSpec
 
 ENV_FILE_ENV = 'CLAUDE_ENV_FILE'
 SESSION_START_EVENT = 'SessionStart'
 PRE_TOOL_USE_EVENT = 'PreToolUse'
-USER_PROMPT_SUBMIT_EVENT = 'UserPromptSubmit'
 SUBAGENT_START_EVENT = 'SubagentStart'
 READ_RULE = ('Open files in the plugin folder with Read, cat or head, never sed: '
              'some policy hooks block other commands there.')
@@ -46,7 +45,10 @@ def hook_text(stream: Any) -> str | None:
 
 
 def subagent_bash(data: Any) -> dict[str, Any] | None:
-    """Return Claude PreToolUse deny JSON when a subagent Bash call writes a file through the shell, else None."""
+    """Return Claude PreToolUse deny JSON when a subagent Bash call writes a file through the shell, else None.
+    Input that reads_subagent_bash refuses gives None before the command is read."""
+    if not reads_subagent_bash(data):
+        return None
     from ... import shell
     reason = shell.subagent_bash_reason(data)
     if not reason:

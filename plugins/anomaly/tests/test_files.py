@@ -1,5 +1,6 @@
 """The exact-text reader and writer of files.py: no byte order mark removal on request, no line
-ending translation, whole-file replacement."""
+ending translation, whole-file replacement. Also its lock, and its plain readers, which read as the
+direct call does."""
 import errno
 import os
 import tempfile
@@ -79,6 +80,54 @@ class ExactTextTest(unittest.TestCase):
         with self.assertRaises(OSError):
             files.append_text(link, 'new\n', single_link=True)
         self.assertFalse(target.exists())
+
+
+class PlainReaderTest(unittest.TestCase):
+    """files.read_bytes, files.read_text and files.open_text: what the direct call gives, errors included."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / 'in.txt'
+
+    def opened_lines(self):
+        with files.open_text(self.path) as handle:
+            lines = list(handle)
+        self.assertTrue(handle.closed)
+        return lines
+
+    def test_each_reader_gives_the_content_with_a_byte_order_mark_kept(self):
+        self.path.write_bytes(b'\xef\xbb\xbfone \xc3\xa9\n')
+        self.assertEqual(files.read_bytes(self.path), b'\xef\xbb\xbfone \xc3\xa9\n')
+        self.assertEqual(files.read_text(self.path), BOM + 'one \u00e9\n')
+        self.assertEqual(files.read_text(self.path, errors='replace'), BOM + 'one \u00e9\n')
+        self.assertEqual(self.opened_lines(), [BOM + 'one \u00e9\n'])
+
+    def test_crlf_and_cr_become_lf_in_text_and_stay_in_bytes(self):
+        self.path.write_bytes(b'one\r\ntwo\rthree\n')
+        self.assertEqual(files.read_bytes(self.path), b'one\r\ntwo\rthree\n')
+        self.assertEqual(files.read_text(self.path), 'one\ntwo\nthree\n')
+        self.assertEqual(files.read_text(self.path, errors='replace'), 'one\ntwo\nthree\n')
+        self.assertEqual(self.opened_lines(), ['one\n', 'two\n', 'three\n'])
+
+    def test_a_missing_file_raises_file_not_found(self):
+        for name in ('read_bytes', 'read_text', 'open_text'):
+            with self.subTest(reader=name):
+                reader = getattr(files, name)
+                with self.assertRaises(FileNotFoundError):
+                    reader(self.path)
+
+    def test_strict_text_that_is_not_utf8_raises_the_decode_error_and_no_record_error(self):
+        self.path.write_bytes(b'one\xfftwo')
+        with self.assertRaises(UnicodeDecodeError) as raised:
+            files.read_text(self.path)
+        self.assertNotIsInstance(raised.exception, files.RecordError)
+
+    def test_a_bad_byte_is_replaced_on_request_and_by_open_text_and_stays_in_bytes(self):
+        self.path.write_bytes(b'one\xfftwo')
+        self.assertEqual(files.read_text(self.path, errors='replace'), 'one\ufffdtwo')
+        self.assertEqual(self.opened_lines(), ['one\ufffdtwo'])
+        self.assertEqual(files.read_bytes(self.path), b'one\xfftwo')
 
 
 class LockTest(unittest.TestCase):

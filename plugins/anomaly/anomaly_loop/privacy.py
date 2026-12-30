@@ -14,8 +14,8 @@ Session ids (UUIDs) and git commit ids (40 or 64 hex characters, or a 7 to 12 ch
 id) are identifiers that are allowed; any other long hex string is opaque. A long run of only
 letters, or only digits, passes.
 That such a run passes is an accepted risk; see ADR-0003.
-The URL, email and credential patterns of the prompt redaction (metrics.py) are reused as they
-are; this module adds the rules a refusal needs.
+The URL, email and credential patterns are defined here and the prompt redaction
+(hosts/claude/transcript_text.py) uses them as they are; this module adds the rules a refusal needs.
 
 `is_identifier` is the shape of a value that goes into a line of its own, such as a repository
 name, a session id or a lens name: one token, no spaces or line breaks, no sighting separator.
@@ -25,7 +25,6 @@ raise a RecordError that names the field, so the writer can reword and try again
 """
 import re
 
-from . import metrics
 from .constants import IDENTIFIER_MAX_CHARS, SIGHTING_SEPARATOR
 from .files import RecordError
 
@@ -46,6 +45,11 @@ OUTPUT_SHAPES = (
     re.compile(r'\x1b\['),
 )
 IDENTIFIER = re.compile(r'[A-Za-z0-9][A-Za-z0-9._:-]*')
+SECRET_KEYWORD = re.compile(r'(?<![A-Za-z])(password|token|secret|bearer)(?![A-Za-z])[^\n]*', re.I)
+URL_QUERY = re.compile(r'(https?://[^\s?#]*)\?\S*')
+EMAIL = re.compile(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+')
+CREDENTIAL = re.compile(r'(?<![A-Za-z])(?:password|passwd|pw|token|secret|api[_-]?key)\s*[:=]\s*\S+', re.I)
+BEARER = re.compile(r'(?<![A-Za-z])bearer\s+(?=\S*[\d._~+/=-])\S{8,}', re.I)
 
 
 def mixes_letters_and_digits(text):
@@ -72,9 +76,9 @@ def is_opaque(run):
 def privacy_problems(text):
     """Each reason this text must not be stored, in words and without repeats; empty when it is fine."""
     checks = (
-        ('a URL with a query string', metrics.URL_QUERY.search(text)),
-        ('an email address', metrics.EMAIL.search(text)),
-        ('a credential', metrics.CREDENTIAL.search(text) or metrics.BEARER.search(text)),
+        ('a URL with a query string', URL_QUERY.search(text)),
+        ('an email address', EMAIL.search(text)),
+        ('a credential', CREDENTIAL.search(text) or BEARER.search(text)),
         ('pasted program output', any(shape.search(text) for shape in OUTPUT_SHAPES)),
         ('a long opaque identifier', any(is_opaque(run) for run in RUN.findall(text))),
     )

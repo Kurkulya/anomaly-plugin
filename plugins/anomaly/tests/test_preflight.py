@@ -98,7 +98,7 @@ class PreflightTest(unittest.TestCase):
     def test_a_probe_file_that_cannot_be_removed_is_named_by_folder_kind_and_file_name(self):
         if sys.platform == 'win32':
             self.skipTest('run_preflight prints the full card only off Windows')
-        with mock.patch('anomaly_loop.preflight.os.unlink', side_effect=OSError('no')):
+        with mock.patch('anomaly_loop.files.os.unlink', side_effect=OSError('no')):
             _, lines, _ = self.preflight()
         left = [l for l in lines if l.startswith('probe left behind:')]
         self.assertEqual(len(left), 5, lines)   # the fourth probe file leaves the `.git/worktrees` folder it made non-empty

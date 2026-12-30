@@ -11,7 +11,7 @@ from unittest import mock
 
 from anomaly_loop import files
 from anomaly_loop.constants import TICKET_TIME_FORMAT
-from anomaly_loop.hosts.claude import transcript
+from anomaly_loop.hosts.claude import transcript_runs
 from tests.fixtures import SID, assert_cli_error, assistant, result, run_cli, user, write_jsonl
 from tests.test_metrics import Base
 
@@ -520,14 +520,14 @@ class TraceTest(Base):
                         {**stage_row('build', '11:00', '11:15', '02'), 'session': SID2})
         self.session([task('10:05'), reply('10:06', 'm1')])
         self.session([task('11:05'), reply('11:06', 'm2')], sid=SID2)
-        real = transcript.session_runs
+        real = transcript_runs.session_runs
 
         def fail_for_the_first(main, subs):
             if main.stem == SID:
                 raise OSError('unreadable')
             return real(main, subs)
 
-        with mock.patch.object(transcript, 'session_runs', fail_for_the_first):
+        with mock.patch.object(transcript_runs, 'session_runs', fail_for_the_first):
             self.assert_printed('2 tickets, 2 stages, 0 subagents · at least $0.06',
                                 missing='missing: transcripts of 1 of 2 sessions; their stages have no subagents')
 

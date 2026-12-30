@@ -6,7 +6,7 @@ its marker LAST_SEEN_VERSION_FILE sits in the data folder beside the week marker
 
 The plugin's SessionStart hook (hooks/hooks.json, startup|resume|clear|compact) runs `anomaly nudge`. It says
 something when an open or reopened problem has a score of NUDGE_MIN_SCORE or more, an
-experiment is due (trends.experiment_due, the same rule as the digest), or the open and reopened
+experiment is due (due.experiment_due, the same rule as the digest), or the open and reopened
 problems are over BACKLOG_LIMIT (the line then starts with the excess), and otherwise prints
 nothing. No model is involved. The question is asked of a digest Context, so the anomalies, the
 metrics rows and the session kinds are read only when the week is new.
@@ -27,7 +27,7 @@ from hook stdin JSON and the plugin read rule via `additionalContext` without ad
 import json
 import sys
 
-from . import bench_run, digest, files, hosts, paths, ports, profile, records, trends, upgrade
+from . import bench_history, bench_run, digest, due, files, hosts, paths, ports, profile, records, upgrade
 from .hosts.claude import backfill, session_name
 from .constants import (BACKLOG_LIMIT, BENCH_RUNS_FILE, BENCH_STALE_MARKER_FILE, LAST_SEEN_VERSION_FILE,
                         NUDGE_MARKER_FILE, NUDGE_MIN_SCORE)
@@ -43,7 +43,7 @@ def iso_week(day):
 def week_marked(today, marker):
     """True when `marker` already holds the ISO week of `today`."""
     try:
-        return marker.read_text(encoding='utf-8').strip() == iso_week(today)
+        return files.read_text(marker).strip() == iso_week(today)
     except (OSError, ValueError):
         return False
 
@@ -61,14 +61,14 @@ def summary_line(context):
     """The line for the context's anomalies, or None when nothing needs the user. A due batch experiment counts
     once (records.one_per_batch)."""
     hot = [a for a in records.ranked(context.anomalies) if a.kind == 'problem' and a.score >= NUDGE_MIN_SCORE]
-    due = records.one_per_batch(a for a, _ in trends.due_experiments(context))
+    waiting = records.one_per_batch(a for a, _ in due.due_experiments(context))
     problems, over = backlog_size(context.anomalies)
     parts = [f'{problems} open problems, {over} over the limit of {BACKLOG_LIMIT}'] if over else []
     if hot:
         parts.append(f'{plural(len(hot), "open problem")} with score >= {NUDGE_MIN_SCORE} '
                      f'(top: {hot[0].signature} ({hot[0].score}))')
-    if due:
-        parts.append(f'{plural(len(due), "experiment")} due')
+    if waiting:
+        parts.append(f'{plural(len(waiting), "experiment")} due')
     return f'anomaly: {"; ".join(parts)}. Say "calibrate" to review.' if parts else None
 
 
@@ -79,12 +79,12 @@ def nudge_line(context, marker):
 
 def stale_lines(home, plugin_root, host):
     """One `bench stale` line per agent of the plugin folder, sorted by agent name, whose file hash or models role
-    value differs from its last row of `host` in home's bench history (bench_run.last_rows; a holdout row or one of
-    another host does not count); an agent with no counted row or no file in the plugin folder has none. The models
+    value differs from its last row of `host` in home's bench history (bench_history.last_rows; a holdout row or one
+    of another host does not count); an agent with no counted row or no file in the plugin folder has none. The models
     value is the home profile's alone, with no repo override layer. A history that cannot be read gives no line; a bad
     models value compares as its host default."""
     try:
-        last = bench_run.last_rows([row for row in files.load_lines(home / BENCH_RUNS_FILE) if row.get('host') == host])
+        last = bench_history.last_rows([row for row in files.load_lines(home / BENCH_RUNS_FILE) if row.get('host') == host])
         models = {}
         lines = []
         for agent, row in sorted(last.items()):

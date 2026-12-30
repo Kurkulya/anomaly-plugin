@@ -1,14 +1,19 @@
 """Reading and writing loop files: JSON lines, atomic whole-file writes and a raw `append_text` (UTF-8, no line
-ending translation); and the one reader of a UTF-8 text input (a record file, a batch, an option's file or stdin)."""
+ending translation); the one reader of a UTF-8 text input (a record file, a batch, an option's file or stdin); and
+plain readers of a file that raise what the direct call raises, never RecordError."""
 import errno
 import json
 import os
+import re
 import sys
+import tempfile
 import time
 from contextlib import contextmanager
 from pathlib import Path
 
 LOCK_POLL_SECONDS = 0.05
+DASH = '—'
+CONTROL_CHARACTER = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]')   # C0, DEL and C1, but not tab, line feed or carriage return
 
 
 class RecordError(ValueError):
@@ -33,6 +38,26 @@ def read_input(source, keep_bom=False):
     except UnicodeDecodeError as error:
         name = 'standard input' if stdin else str(source)
         raise RecordError(f'{name}: not UTF-8 text (byte {error.start})') from None
+
+
+def read_bytes(path):
+    """The bytes of the file as they are, a byte order mark and line ends included. It raises the error of
+    Path.read_bytes, never RecordError."""
+    return Path(path).read_bytes()
+
+
+def read_text(path, errors='strict'):
+    """The text of the file, read as UTF-8: a byte order mark is kept as the first character and CRLF and CR
+    become LF. `errors` is that of Path.read_text. It raises the error of Path.read_text (with 'strict',
+    UnicodeDecodeError for bytes that are not UTF-8), never RecordError."""
+    return Path(path).read_text(encoding='utf-8', errors=errors)
+
+
+def open_text(path):
+    """An open UTF-8 text handle for a caller that reads line by line and closes it with `with`: a byte order
+    mark is kept, CRLF and CR become LF and a byte that is not UTF-8 is replaced. It raises the error of
+    open, never RecordError."""
+    return open(path, encoding='utf-8', errors='replace')
 
 
 def write_text(path, text):
@@ -254,3 +279,32 @@ def write_text_single_link(path, text, command):
 def is_link(path):
     """True for a symlink or a Windows junction, which os.path.islink alone does not report."""
     return os.path.islink(path) or os.path.isjunction(path)
+
+
+def writable(folder, kind='folder', strict=False):
+    """True when a file can be made in `folder` and removed again; a folder that does not exist is probed as its
+    nearest existing parent. A probe file that cannot be removed is named in one line (its `kind` of folder and file
+    name) so the person can delete it; the result stays False. An OSError of making the probe file is the answer
+    False, or with `strict` it is raised again, so the caller sees its errno."""
+    folder = Path(folder)
+    while not folder.exists() and folder != folder.parent:
+        folder = folder.parent
+    try:
+        handle, name = tempfile.mkstemp(prefix='anomaly-probe-', dir=folder)
+    except OSError:
+        if strict:
+            raise
+        return False
+    os.close(handle)
+    try:
+        os.unlink(name)
+    except OSError:
+        print(f'probe left behind: {kind} {Path(name).name} {DASH} delete it')
+        return False
+    return True
+
+
+def printable(value):
+    """Remote text with each control character other than tab, line feed and carriage return as `?`,
+    so a registry or a page cannot send terminal escapes."""
+    return CONTROL_CHARACTER.sub('?', value)

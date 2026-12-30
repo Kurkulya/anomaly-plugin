@@ -22,13 +22,13 @@ lines of each startable ticket (`ticket.startable_copy_check`) follow; they neve
 line follows for each AC of the unit's `stories.md` that no ticket's `Covers:` names.
 
 The rule "every blocker is done" is `ticket.unfinished_blockers` and `ticket.is_blocked`, and the rule "waits" is
-`ticket.waits`, the ones `ticket gate` uses; the uncovered ACs are `check.uncovered_acs`, the one `check slice` uses; the ticket folder is
-`check.TICKETS_DIR`.
+`ticket.waits`, the ones `ticket gate` uses; the uncovered ACs are `check_stories.uncovered_acs`, the one
+`check slice` uses; the ticket folder is `units.TICKETS_DIR`.
 """
 from pathlib import Path
 from typing import NamedTuple
 
-from . import check, files, ticket
+from . import check_stories, files, ticket, ticket_lines, units
 from .constants import KEY_LINE_CORE, TICKET_STATUS_DONE, TICKET_STATUS_IN_PROGRESS
 from .files import RecordError
 
@@ -36,22 +36,17 @@ AC_FILE = 'stories.md'   # the file that holds the ACs of a unit (ADR-0011)
 START, RUNNING, BLOCKED, WAITING = 'start', 'running', 'blocked', 'waiting'
 
 
-def unit_home(folder):
-    """The name of the folder that holds the unit folder: `.anomaly` for a unit in the layout."""
-    return folder.resolve().parent.name
-
-
 def tickets_folder(folder):
-    """The folder of the unit that holds its tickets: `check.TICKETS_DIR`."""
-    found = folder / check.TICKETS_DIR
+    """The folder of the unit that holds its tickets: `units.TICKETS_DIR`."""
+    found = folder / units.TICKETS_DIR
     if not found.is_dir():
-        raise RecordError(f'{folder}: no {check.TICKETS_DIR} folder')
+        raise RecordError(f'{folder}: no {units.TICKETS_DIR} folder')
     return found
 
 
 def ticket_paths(folder):
     """The numbered ticket files (`NN-*.md`) in the folder, in ticket order."""
-    return [path for path in sorted(folder.glob('*.md')) if check.TICKET_NUMBER.match(path.name)]
+    return [path for path in sorted(folder.glob('*.md')) if units.TICKET_NUMBER.match(path.name)]
 
 
 def load_tickets(folder, key_line=KEY_LINE_CORE):
@@ -66,7 +61,7 @@ def blocked_text(parsed, unfinished):
     if unfinished:
         reasons.append('blocked by ' + ', '.join(f'{number} ({status})' for number, status, _ in unfinished))
     if parsed.blockers_unreadable:
-        reasons.append(f'Blocked by: "{parsed.blocked_by}" {ticket.BLOCKED_UNREADABLE}')
+        reasons.append(f'Blocked by: "{parsed.blocked_by}" {ticket_lines.BLOCKED_UNREADABLE}')
     return '; '.join(reasons)
 
 
@@ -115,7 +110,7 @@ def ac_warnings(folder, tickets):
         return [f'warning: the unit has no {AC_FILE}; the ACs are not checked']
     text = files.read_input(path)
     return [f'warning: {path.name}:{number}: {ac} is in no ticket\'s Covers: line'
-            for ac, number in check.uncovered_acs(text, (parsed for _, parsed in tickets))]
+            for ac, number in check_stories.uncovered_acs(text, (parsed for _, parsed in tickets))]
 
 
 def copy_check_lines(entries):
@@ -149,7 +144,7 @@ def read_tolerant(folder):
     """(tickets, entries, warnings): each numbered ticket file loaded with ticket.load and classified alone with
     classify; a ticket that fails either is left out and named in a warning. A unit with no tickets folder (before
     slice) has none. The error-tolerant counterpart of `read`."""
-    tickets_dir = folder / check.TICKETS_DIR
+    tickets_dir = folder / units.TICKETS_DIR
     tickets, entries, warnings = [], [], []
     for path in ticket_paths(tickets_dir):
         try:

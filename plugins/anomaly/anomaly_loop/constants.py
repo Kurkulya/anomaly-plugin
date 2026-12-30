@@ -3,6 +3,7 @@
 Change a value here, never at the place that uses it.
 """
 import json
+import re
 from importlib.resources import files as resource_files
 from pathlib import Path
 
@@ -67,7 +68,7 @@ EXPERIMENT_RESULTS = ('keep', 'revert', 'inconclusive', 'unproven')
 VERDICTS = ('adopt', 'trial', 'park', 'reject')
 SESSION_KINDS = ('build', 'plan', 'loop', 'research', 'config', 'debug', 'unknown')
 BUILD_SKILLS = ()   # no default: the profile key build_skills names the skills that make a session 'build'
-PROOF_KINDS = ('behaviour', 'look', 'measure', 'docs')   # the tag an AC line may carry (ADR-0029); untagged is behaviour; ticket.py unpacks this order
+PROOF_KINDS = ('behaviour', 'look', 'measure', 'docs')   # the tag an AC line may carry (ADR-0029); untagged is behaviour; ticket_lines.py unpacks this order
 
 # ---------- file names: home (durable) ----------
 
@@ -387,6 +388,7 @@ BUNDLE_STOP = 'anomaly: {bundle} stopped at {step} (exit {code})'   # the stderr
 SESSION_NAME_PREFIX = 'session name: '   # the printed line that names a session; `worklog start` prints it, the title hook reads it
 SESSION_NAME_SEPARATOR = ' · '       # between the parts of a session name: `<unit> · <stage>` and ` · <NN>`
 SESSION_NAME_FROM = 'from '          # before the ticket number in a conduct session name: `<unit> · conduct · from <NN>`
+WORKLOG_LABEL = 'worklog'            # starts the error texts of the `worklog` command and of unit_report.NoUnitLines
 BACKFILL_STAMPS_FILE = 'backfill-transcripts.json'   # in the data folder, never committed: {home, transcripts: {transcript: {size, mtime, rebuilt, failed}}} of the last good run
 RAISED_FINDINGS_FILE = 'raised-findings.jsonl'   # in home: one row without text per finding line a reviewer raised, written by `raised collect`
 RAISED_TEXT_FILE = 'raised-text.jsonl'   # in home: the path, line, problem and fix of a stored finding, by its id
@@ -484,3 +486,16 @@ EVAL_SCRATCH_PREFIXES = (            # (bench command, prefix of its scratch fol
     ('bench skill', 'anomaly-bench-skill-'),
     ('bench replay', 'anomaly-replay-'),
 )
+
+# ---------- web responses ----------
+
+MAX_RESPONSE_BYTES = 5 * 1024 * 1024   # a response this big or bigger counts as not read in full
+
+# ---------- finding lines ----------
+
+SEVERITY_WORDS = '|'.join(FINDING_SEVERITIES)
+FINDING = re.compile(
+    rf'^\s*-\s+\[(?P<severity>{SEVERITY_WORDS})\]\s+(?P<path>\S.*?):(?P<line>\d+)\s+—\s+'
+    r'(?P<problem>.*)\s+—\s+fix:\s*(?P<fix>.*?)\s+—\s+(?P<state>' + '|'.join(FINDING_STATES) + r')(?:[\s(.,;:][^—]*?)??'
+    r'(?:\s+·\s+cause:\s*(?P<cause>[\w-]+)\s*)?$')
+LOOKS_LIKE_FINDING = re.compile(rf'^\s*(?:[-*+]|\d+[.)])\s+(?:\*\*)?\[(?:{SEVERITY_WORDS})\]', re.IGNORECASE)

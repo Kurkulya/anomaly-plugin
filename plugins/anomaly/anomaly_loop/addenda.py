@@ -14,7 +14,7 @@ import re
 from collections import namedtuple
 from pathlib import Path
 
-from . import files, flags, gitrepo, hosts, paths, ports, records
+from . import files, flags, gitrepo, hosts, paths, ports, records, scans
 from .constants import (ADDENDA_DIR, ADDENDA_MAX_LINES, FIXED_BY_SEPARATOR, PLUGIN_AGENTS_DIR,
                         REVIEWERS_KEY, SECURITY_LENS, SKILL_AGENTS, SKILL_PORT_AGENTS)
 from .files import RecordError
@@ -61,11 +61,11 @@ def stamp(target):
     target = Path(target)
     digest = hashlib.sha256()
     if target.is_file():
-        digest.update(target.read_bytes())
+        digest.update(files.read_bytes(target))
     else:
         found = sorted((item.relative_to(target).as_posix(), item) for item in target.rglob('*') if item.is_file())
         for relative, item in found:
-            data = item.read_bytes()
+            data = files.read_bytes(item)
             digest.update(f'{relative}\0{len(data)}\0'.encode('utf-8'))
             digest.update(data)
     return digest.hexdigest()[:STAMP_CHARS]
@@ -323,7 +323,7 @@ PluginPart = namedtuple('PluginPart', 'name agent unit')   # unit: the skill fol
 def plugin_part(context, target, plugin):
     """The part of this plugin a target is, or None when it is not this plugin. A target is this plugin
     when it is a path inside the plugin folder or its checkout's plugin folder (flags.target_path), or
-    `<plugin name>:...` (flags.names_this_plugin). The part is a skill (`<plugin>:<skill>` or a path inside
+    `<plugin name>:...` (scans.names_this_plugin). The part is a skill (`<plugin>:<skill>` or a path inside
     `skills/<skill>/`), an agent (`<plugin>:<agent>` or `agents/<agent>.md`), or else (name and unit None)
     plugin code or docs, or a `<plugin>:...` that names no skill or agent. The qualifier ends at the first
     `:` and is read before any path, and after it only the first word counts, so `anomaly:review step 10:
@@ -333,7 +333,7 @@ def plugin_part(context, target, plugin):
         return None
     root = Path(context.plugin_root)
     split = flags.split_target(target)   # flags.resolve_target reads a `<plugin>:` target the same way
-    if split and flags.names_this_plugin(context, split[0], plugin):
+    if split and scans.names_this_plugin(context, split[0], plugin):
         name = split[1]
         if name is None:
             return PluginPart(None, False, None)

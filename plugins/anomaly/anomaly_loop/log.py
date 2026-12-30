@@ -2,9 +2,9 @@
 
   log add FOLDER --stage S [--] TEXT...    append `<YYYY-MM-DD HH:MM> <stage>: <text>` to FOLDER/log.md, one per TEXT
 
-The time is the CLI clock in constants.TICKET_TIME_FORMAT (worklog.now_text); the model passes none. The
+The time is the CLI clock in constants.TICKET_TIME_FORMAT (records.now_text); the model passes none. The
 file is made when it is missing and is only appended to, so earlier bytes (a byte order mark included) are
-never rewritten. The new line takes the line ending the file already uses (ticket.line_ending: the first
+never rewritten. The new line takes the line ending the file already uses (ticket_lines.line_ending: the first
 one found, else LF); a last line without an ending gets one first. A folder that does not exist, a stage
 that is not one word, text that is empty or breaks the line, and a log.md that is a symlink are refused
 with no write; the folder is never created. Any existing folder is allowed, inside `.anomaly/` or not.
@@ -12,7 +12,7 @@ with no write; the folder is never created. Any existing folder is allowed, insi
 import errno
 import re
 
-from . import files, paths, privacy, records, ticket, worklog
+from . import files, paths, privacy, records, ticket_lines
 from .files import RecordError
 
 LABEL = 'log'
@@ -46,10 +46,10 @@ def run_add(args, environ):
     path = folder / FILE_NAME
     if path.is_symlink():
         raise RecordError(f'{LABEL}: {FILE_NAME} is a symlink, refused: {path}')
-    lines = ticket.split_lines(files.read_input(path, keep_bom=True)) if path.is_file() else []
-    ending = ticket.line_ending(lines)
+    lines = ticket_lines.split_lines(files.read_input(path, keep_bom=True)) if path.is_file() else []
+    ending = ticket_lines.line_ending(lines)
     separator = ending if lines and not lines[-1][1] else ''
-    stamp = worklog.now_text(args)
+    stamp = records.now_text(args)
     line = separator + ''.join(f'{stamp} {args.stage}: {text}{ending}' for text in texts)
     try:
         files.append_text(path, line, no_follow=True)   # the file may have become a symlink since the check

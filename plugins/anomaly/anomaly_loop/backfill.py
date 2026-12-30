@@ -1,10 +1,12 @@
-"""backfill: the command. It keeps the arguments and all the printing; the work (reading the Claude session
-transcripts, rebuilding the rows) is in hosts/claude/backfill.py, which returns its output as (stream, line)
-pairs and prints nothing (ADR-0061, ADR-0055)."""
+"""backfill: the command. It keeps the arguments and all the printing; the work is in hosts/claude/: backfill_rows.py
+reads the Claude session transcripts and builds the rows, backfill.py rebuilds the records and keeps the status, and
+backfill_repair.py repairs the rows stored under a random session id. The last two add their output to the list
+`lines` as (stream, line) pairs, and none of the three prints (ADR-0061, ADR-0055)."""
 import sys
 
 from . import cli, denied, paths
 from .hosts.claude import backfill as claude_backfill
+from .hosts.claude import backfill_repair as claude_repair
 
 
 def register(commands, common):
@@ -47,7 +49,7 @@ def run_backfill(args, environ):
     lines = []
     try:
         if args.repair_sessions:
-            return claude_backfill.run_repair(args, environ, lines)
+            return claude_repair.run_repair(args, environ, lines)
         return claude_backfill.run_backfill(args, environ, lines)
     finally:
         flush(lines)

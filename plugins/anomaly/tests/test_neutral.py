@@ -12,8 +12,8 @@ import unittest
 from datetime import date
 from pathlib import Path
 
-from anomaly_loop import files, flags, paths, profile
-from anomaly_loop.scans import marker_hits, override_markers, profile_markers
+from anomaly_loop import files, paths, profile
+from anomaly_loop.scans import marker_hits, override_markers, plugin_name, profile_markers
 from tests.fixtures import BENCH, PLUGIN, GitFixture, plugin_files, run_cli, write_text
 
 HOST = re.compile(r'https?://([A-Za-z0-9.-]+)')
@@ -54,7 +54,7 @@ class ProfileMarkersTest(unittest.TestCase):
             'acme-kit:web-builder', 'acme-kit', 'web-builder', 'acme-kit:app-builder', 'app-builder', 'acme-docs'})
 
     def test_a_name_qualified_by_this_plugin_is_not_a_marker(self):
-        own = flags.plugin_name(PLUGIN, PLUGIN)
+        own = plugin_name(PLUGIN, PLUGIN)
         values = {'build_skills': f'implement, {own}:build-step, acme-kit:run-tickets'}
         self.assertEqual(profile_markers(values, PLUGIN), {'acme-kit:run-tickets', 'acme-kit', 'run-tickets'})
 

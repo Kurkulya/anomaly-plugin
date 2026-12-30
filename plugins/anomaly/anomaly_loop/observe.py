@@ -42,7 +42,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import addenda, denied, gitrepo, index, lens, paths, privacy, profile, records
+from . import addenda, denied, gitrepo, index, lens, paths, privacy, profile, records, records_lines
 from .constants import (COMMIT_SCOPE, DIGEST_TOP, EFFORTS, FINDING_SEVERITIES, IMPACT_RANGE, INDEX_FILE,
                         LENSES_FILE, PARAGRAPH_MAX_CHARS, SESSION_KINDS_FILE, SIGHTING_MAX_CHARS, SUMMARY_CHARS,
                         UNKNOWN_REPO)
@@ -135,15 +135,15 @@ def parse_lens(item, number, today):
     for key in ('session', 'lens'):
         privacy.check_identifier(label, key, item.get(key))
     severity = item['severity'] if lens.severity_well_formed(item) else None   # a malformed key is dropped (D-19, D-22)
-    return records.lens_record(item.get('session'), today, item.get('lens'), item.get('accepted'),
-                               item.get('rejected'), label=label, severity=severity,
-                               **{key: item.get(key) for key in records.PART_OF_ACCEPTED})
+    return records_lines.lens_record(item.get('session'), today, item.get('lens'), item.get('accepted'),
+                                     item.get('rejected'), label=label, severity=severity,
+                                     **{key: item.get(key) for key in records_lines.PART_OF_ACCEPTED})
 
 
 def parse_kind(item, today):
     item = expect_object(item, 'kind', KIND_KEYS)
     privacy.check_identifier('kind', 'session', item.get('session'))
-    return records.session_kind_record(item.get('session'), item.get('kind'), today)
+    return records_lines.session_kind_record(item.get('session'), item.get('kind'), today)
 
 
 def parse_batch(data, today):
@@ -241,7 +241,7 @@ def lens_change(stored, record):
     count, counts as 0; one smaller value makes it 'smaller'. The severity counts are compared only when the record has
     a well-formed key."""
     pairs = [(record.get(key, 0), stored.get(key) if records.is_count(stored.get(key)) else 0)
-             for key in ('accepted', 'rejected', *records.PART_OF_ACCEPTED)]
+             for key in ('accepted', 'rejected', *records_lines.PART_OF_ACCEPTED)]
     if lens.severity_well_formed(record):   # a record without a key compares on its flat counts only (D-16, Amended)
         pairs += zip(severity_counts(record), severity_counts(stored))
     if any(new < old for new, old in pairs):
@@ -255,12 +255,12 @@ def record_lenses(home, lens_records, lower=False):
     in place, the same totals write nothing, and a smaller value refuses the whole batch, unless `lower`
     (observe apply --lower) lets it replace the stored line in place."""
     stored = {}
-    for row in records.load_lenses(home):
+    for row in records_lines.load_lenses(home):
         stored.setdefault((row.get('session_id'), row.get('lens')), row)
     appended, replaced, lines = {}, {}, []
     for record in lens_records:
         name, key = record['lens'], (record['session_id'], record['lens'])
-        optional = ''.join(f', {part} {record[part]}' for part in records.PART_OF_ACCEPTED if part in record)
+        optional = ''.join(f', {part} {record[part]}' for part in records_lines.PART_OF_ACCEPTED if part in record)
         if 'severity' in record:
             first, fix = (record['severity'][round_name] for round_name in lens.SEVERITY_ROUNDS)
             optional += f', severity first {first} fix {fix}'
@@ -313,7 +313,7 @@ def rewrite_lenses(home, replaced, appended):
 def record_kind(home, kind_record):
     """(record to append or None, line to print) for a session-kind override."""
     session, kind = kind_record['session_id'], kind_record['kind']
-    current = records.load_session_kinds(home).get(session)
+    current = records_lines.load_session_kinds(home).get(session)
     if current and current['kind'] == kind:
         return None, f'kind: {session} is already {kind}'
     return kind_record, f'kind: {session} is now {kind}'
@@ -405,10 +405,10 @@ def apply_batch(home, batch, today, checked=None, require_effort=True):
         rewrite_lenses(home, lens_replaced, lens_records)
     else:
         for record in lens_records:
-            records.append_lens(home, record)
+            records_lines.append_lens(home, record)
     lens_written = bool(lens_records or lens_replaced)
     if kind_record:
-        records.append_session_kind(home, kind_record)
+        records_lines.append_session_kind(home, kind_record)
     written += lens_kind_paths(home, lens_written, kind_record)
 
     ranked = records.ranked(anomalies.values())

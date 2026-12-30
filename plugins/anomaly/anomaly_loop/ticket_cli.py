@@ -24,7 +24,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import check, files, gitrepo, paths, ports, records
+from . import check_slice, files, gitrepo, paths, ports, records
 from .constants import NO_START_WARNING, TICKET_ADHOC_DIR
 from .files import RecordError
 from .ticket import (blocker_lines, draft_title, is_blocked, load, parse, read_text, resolve_reference,
@@ -229,12 +229,12 @@ def run_open(args, environ):
 def draft_ticket(path, slug, today):
     """(file name, text, warnings) of an adhoc ticket from a draft file; a refusal names every problem."""
     text = read_text(path, 'draft')
-    problems = check.draft_errors(text)
+    problems = check_slice.draft_errors(text)
     if problems:
         raise RecordError(f'{path}: the draft is refused: ' + '; '.join(problems))
     check_slug(slug)
     name = f'{today.isoformat()}-{slug or slugify(draft_title(split_lines(text)))}.md'
-    return name, text, check.draft_warnings(text)
+    return name, text, check_slice.draft_warnings(text)
 
 
 def run_amend(args, environ):

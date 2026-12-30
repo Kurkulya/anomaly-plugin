@@ -16,7 +16,8 @@ import sys
 from pathlib import Path
 
 from . import cli, constants, gitrepo, lens, paths, ports, privacy, raised, records, records_lines, units, worklog
-from .ticket import load as load_ticket, metric_counts, resolve_reference
+from .ticket import load as load_ticket, resolve_reference
+from .ticket_write import metric_counts
 
 RESULT_OPTIONS = (('--branch', 'branch'), ('--merge', 'merge'), ('--open', 'open'), ('--suites', 'suites'),
                   ('--type-checks', 'type_checks'), ('--reviewer-passes', 'reviewer_passes'), ('--high', 'high'),

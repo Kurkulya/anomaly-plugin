@@ -21,7 +21,7 @@ object is schema 1; its keys, in this order:
               the frontier kind), reason (the frontier line without its `<NN-slug>: ` prefix; null for done), red,
               reviewed, verified and green (the line is there with a value), build_minutes (the minutes of the ticket's
               timed `build` lines, unit_report.minutes_of; null when none is timed), high and fix_rounds (the
-              `Metrics:` counts, ticket.metric_counts; null when absent)
+              `Metrics:` counts, ticket_write.metric_counts; null when absent)
   mr          {link, reviewed, verified}: the `MR:`, `Reviewed:` and `Verified:` values of `mr.md`
               (mr.read_state), each null when absent; null when `mr.md` cannot be read
   cost        {weighted_tokens, merged, build_minutes} of unit_report.read_report; null when the unit has no
@@ -44,8 +44,8 @@ import json
 import re
 from pathlib import Path
 
-from . import (check, conduct, files, frontier, gitrepo, log, mr, paths, ports, profile, records_lines, ticket,
-               ticket_lines)
+from . import (check, conduct, files, frontier, gitrepo, log, mr, paths, ports, profile, records_lines,
+               ticket_lines, ticket_write)
 from .constants import TICKET_ADHOC_DIR, WORKLOG_BUILD_STAGE
 from .files import RecordError
 from .unit_report import NoUnitLines, minutes_of, read_report
@@ -82,7 +82,7 @@ def ticket_minutes(report, number):
 
 def ticket_entry(path, parsed, entry, report):
     """The JSON object of one ticket; `entry` is its frontier Entry, None for a done ticket."""
-    counts = ticket.metric_counts(parsed)
+    counts = ticket_write.metric_counts(parsed)
     return {
         'slug': path.stem,
         'title': parsed.title,

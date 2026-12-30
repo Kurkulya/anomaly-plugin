@@ -58,7 +58,7 @@ import sys
 from itertools import combinations
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
-from . import files, gitrepo, log, paths, ports, profile, seams, ticket, ticket_lines
+from . import files, gitrepo, log, paths, ports, profile, seams, ticket, ticket_lines, ticket_write
 from .constants import (GLOSSARY_FILE_CORE, KEY_LINE_CORE, PROOF_KINDS, TICKET_ADHOC_DIR, TICKET_FIELD_SEPARATOR, TICKET_NUMBER_DIGITS, TICKET_STATUS_DONE,
                         TICKET_STATUS_HUMAN, TICKET_STATUS_IN_PROGRESS, TICKET_STATUS_NEEDS_INFO,
                         TICKET_STATUS_READY, TICKET_STATUS_WONTFIX)
@@ -84,9 +84,9 @@ def head_problem(repo, key, value, head, what='merged', fix=None, why=''):
     command when one is given."""
     if not value:
         return f'{key}: no {key}: line; the head being {what} ({gitrepo.short(head)}) has no record{fix_suffix(fix)}'
-    found = ticket.named_commit(repo, value)
+    found = ticket_write.named_commit(repo, value)
     if found is None:
-        return f'{key}: {ticket.not_a_commit(value)}{fix_suffix(fix)}'
+        return f'{key}: {ticket_write.not_a_commit(value)}{fix_suffix(fix)}'
     if found != head:
         return f'{key}: {value} is not the head being {what} ({gitrepo.short(head)}){why}{fix_suffix(fix)}'
     return None
@@ -137,9 +137,9 @@ def acceptance_test_result(repo, parsed, commit, target, repo_arg=None, where='t
     sha, paths = parsed.red
     if not paths:
         return f'Red: the line is not "<sha>{TICKET_FIELD_SEPARATOR}<test path>"', None
-    red = ticket.named_commit(repo, sha)
+    red = ticket_write.named_commit(repo, sha)
     if red is None:
-        return f'Red: {ticket.not_a_commit(sha)}', None
+        return f'Red: {ticket_write.not_a_commit(sha)}', None
     results = [test_file_result(repo, red, path.strip().replace('\\', '/'), commit, parsed.red_changed, reasons, target,
                                 repo_arg, where)
                for path in paths.split(TICKET_FIELD_SEPARATOR)]
@@ -187,7 +187,7 @@ def pre_merge(repo, parsed, head, target, onto, onto_name, repo_arg=None):
                             fix=f'ticket {key.lower()} {shlex.quote(target)} <sha>{repo_option(repo_arg)}', why=why)
     green, verified = checked('Green', parsed.green), checked('Verified', parsed.verified)
     tested, where = head, 'the head'   # the commit whose test file is compared
-    reviewed = parsed.reviewed and ticket.named_commit(repo, parsed.reviewed)
+    reviewed = parsed.reviewed and ticket_write.named_commit(repo, parsed.reviewed)
     kept, why = False, ''
     if reviewed and reviewed != head:
         kept, why = review_kept(repo, reviewed, head, onto, onto_name)

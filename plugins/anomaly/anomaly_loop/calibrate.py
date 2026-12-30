@@ -1,8 +1,10 @@
-"""calibrate: the deterministic half of the weekly review. The skill talks with the user; this
-module ranks, records and judges, so the numbers never depend on the conversation.
+"""calibrate: the deterministic half of the weekly review. The skill talks with the user; the CLI
+ranks, records and judges, so the numbers never depend on the conversation.
 
   plan     housekeeping (near-duplicates, stale anomalies, due experiments, unused plugin skills,
-           each from its owner's digest section), the backlog limit (backlog_lines) and the open problems by scope
+           each from its owner's digest section), the backlog limit (calibrate_plan.backlog_lines)
+           and the open problems by scope, then the metric names, the allowed guards and the sessions
+           per kind
   effort   set the effort of one or more anomalies (`--set signature=S`)
   declare  write the experiment BEFORE the change: expect, one metric, one guard, check_by, kind,
            and for a switch-over the new skill (ADR-0013); several `--signature` values make one batch
@@ -32,26 +34,13 @@ module ranks, records and judges, so the numbers never depend on the conversatio
            percentage in USAGE_FILE in home, and from USAGE_MEDIAN_MIN_LINES lines on the median dollars per
            plan percent is printed
 
-Batches. Open and reopened problems are grouped: a `repo:` or `plugin:` scope is one batch;
-any other scope (`global` and the like) is split by target, and problems without a target share one
-`untargeted` batch. The groups are ranked by the summed score of the problems that can be fixed
-now; inside a group the order is score, then the lower effort (S, M, L, then not set). A
-workflow-category problem can be fixed only with score WORKFLOW_MIN_SCORE or more, or the
-highest impact (calibrate_common.workflow_gate):
-below that it is shown as waiting and adds nothing to the sum. A problem whose target already had a
-reverted experiment says so, and a target that a win with 2 or more sightings is about is marked as
-protected from removal (flags.protected_by_win). With no plugin checkout (gitrepo.plugin_repo is None), a
-problem whose target is a skill or agent of this plugin names its addenda file as the fix home
-(calibrate_common.fix_home); a skill in addenda.NO_ADDENDA has none, and any other plugin target (code,
-docs, or a `<plugin>:...` that names no skill or agent) has none (calibrate_common.NO_PART).
-
 Declaring (ADR-0002). An experiment is declared before the change: one metric, one guard from
 QUALITY_GUARDS, and `declared_on` = today; `fix` refuses a fix dated before it, and sets a blank
 check_by to the fix day + EXPERIMENT_CHECK_DAYS. A target that is this plugin (`<plugin>:<skill>` in
 any case, or a path inside the plugin folder or its checkout) needs --approved.
 
-The metric registry lives in verdict_metrics.py, the verdict in verdict.py and the helpers that the commands
-share in calibrate_common.py.
+The code of `plan` lives in calibrate_plan.py, the helpers that the commands share in calibrate_common.py,
+the metric registry in verdict_metrics.py and the verdict in verdict.py.
 """
 import json
 import secrets
@@ -61,102 +50,20 @@ from datetime import date, timedelta
 from pathlib import Path, PurePosixPath
 from statistics import median
 
-from . import (addenda, alarm, calibrate_common, denied, digest, due, files, flags, gitrepo, hosts, observe, privacy,
-               profile, records, records_lines, scans, trends, unit_report, verdict, verdict_metrics)
-from .constants import (ADDENDA_DIR, ALARM_GUARDS, BACKLOG_LIMIT, BACKLOG_QUIET_DAYS, BASELINE_DAYS,
-                        EFFORT_WINDOW_DAYS, EFFORTS, EXPERIMENT_CHECK_DAYS,
+from . import (addenda, alarm, calibrate_common, calibrate_plan, denied, digest, due, files, flags, gitrepo, hosts,
+               observe, privacy, profile, records, records_lines, scans, trends, unit_report, verdict, verdict_metrics)
+from .constants import (ADDENDA_DIR, ALARM_GUARDS, BASELINE_DAYS, EFFORTS, EXPERIMENT_CHECK_DAYS,
                         EXPERIMENT_CHECK_SESSIONS, EXPERIMENT_CHECK_TICKETS, FIXED_BY_SEPARATOR, GUARD_HELP,
-                        PLUGIN_CODE, QUALITY_GUARDS, RARE_EVENT_RULE, SESSION_KINDS, SHARED_GUARD_RULE,
-                        SIGHTING_MAX_CHARS, USAGE_DAYS, USAGE_FILE, USAGE_MEDIAN_MIN_LINES, USAGE_PCT_RANGE,
-                        VERDICT_MIN_UNITS, VERDICT_RULE)
+                        PLUGIN_CODE, RARE_EVENT_RULE, SESSION_KINDS, SHARED_GUARD_RULE, SIGHTING_MAX_CHARS,
+                        USAGE_DAYS, USAGE_FILE, USAGE_MEDIAN_MIN_LINES, USAGE_PCT_RANGE, VERDICT_MIN_UNITS,
+                        VERDICT_RULE)
 from .files import RecordError
 
 MERGED_HEADING = 'Merged'
-WHOLE_SCOPES = ('repo:', 'plugin:')   # scopes that are one batch each; any other scope is split by target
-UNTARGETED = 'untargeted'
 BATCH_ID_BYTES = 4   # a batch id is this many random bytes in hex, drawn again while an anomaly holds it (new_batch_id)
 BUDGET_SKIPPED = ('budget: skipped, no commit of the plugin checkout to count: the ref names none, or no plugin checkout is '
                   'set')
 OVERDUE_LIMIT = 10   # `declare` is refused while more experiments than this are past their check date with no verdict
-
-
-# ---------- batches ----------
-
-ScopeBatch = namedtuple('ScopeBatch', 'scope total problems')
-
-
-def effort_rank(anomaly):
-    return EFFORTS.index(anomaly.effort) if anomaly.effort in EFFORTS else len(EFFORTS)
-
-
-def batch_key(anomaly):
-    """The batch a problem belongs to (see the module doc)."""
-    scope, target = anomaly.scope.strip(), anomaly.target.strip()
-    if scope.startswith(WHOLE_SCOPES):
-        return scope
-    return f'target: {target}' if target else UNTARGETED
-
-
-def batches(context):
-    """Open and reopened problems in batches, best batch first."""
-    groups = {}
-    for anomaly in records.ranked(context.anomalies):
-        if anomaly.kind == 'problem':
-            groups.setdefault(batch_key(anomaly), []).append(anomaly)
-    found = []
-    for scope, problems in groups.items():
-        problems.sort(key=lambda a: (-a.score, effort_rank(a), a.signature))
-        total = sum(a.score for a in problems if calibrate_common.workflow_gate(a) is None)
-        found.append(ScopeBatch(scope, total, problems))
-    return sorted(found, key=lambda batch: (-batch.total, batch.scope))
-
-
-def problem_line(context, anomaly, plugin):
-    """The plan's line of one problem; `plugin` is gitrepo.plugin_repo's answer."""
-    marks = []
-    gate = calibrate_common.workflow_gate(anomaly)
-    if gate:
-        marks.append(f'waits: {gate}')
-    experiment = anomaly.experiment
-    if experiment is not None and not experiment.result and not anomaly.fixed_by.strip():
-        marks.append(f'experiment drafted (metric {experiment.metric or "?"})')
-    marks += [f'tried before: {text}' for text in calibrate_common.tried_before(context.anomalies, anomaly)]
-    target = anomaly.target.strip()
-    wins = flags.protected_by_win(context, target, target) if target else 0
-    if wins:
-        marks.append(f'protected: a win with {wins} sightings is about this target; never remove it '
-                     'without an explicit override')
-    home = calibrate_common.fix_home(context, target, plugin)
-    if home:
-        marks.append(home)
-    head = (f'  - {anomaly.score} {anomaly.signature} · {anomaly.category} · effort {anomaly.effort or "?"}'
-            f' · {anomaly.target or "no target"}')
-    return ' · '.join([head] + marks)
-
-
-HOUSEKEEPING = (flags.near_duplicates, flags.stale, due.experiments_due_section, flags.unused_skills)
-
-
-def plan_lines(context):
-    """The plan's lines."""
-    lines = ['## Housekeeping']
-    tidy = digest.render(context, HOUSEKEEPING)
-    lines += [f'#{line}' if line.startswith('## ') else line for line in tidy] or ['- nothing to tidy']
-    lines += ['', '## Backlog', *backlog_lines(context),
-              '', '## Batches (summed score of the problems that can be fixed now)']
-    found = batches(context)
-    plugin = gitrepo.plugin_repo(context.plugin_root, context.profile)
-    for number, batch in enumerate(found, start=1):
-        count = flags.plural(len(batch.problems), 'problem')
-        lines.append(f'{number}. {batch.scope} · score {batch.total} · {count}')
-        lines += [problem_line(context, a, plugin) for a in batch.problems]
-    if not found:
-        lines.append('- no open problems')
-    counts = calibrate_common.recent_sessions_by_kind(context)
-    lines += ['', 'metrics: ' + ', '.join(verdict_metrics.METRIC_NAMES), 'guards: ' + ', '.join(QUALITY_GUARDS),
-              f'sessions in the last {BASELINE_DAYS} days: '
-              + (', '.join(f'{kind} {counts[kind]}' for kind in SESSION_KINDS if counts[kind]) or 'none')]
-    return lines
 
 
 # ---------- writing ----------
@@ -211,15 +118,6 @@ def checked_addendum(context, anomaly, label, line, environ):
 
 
 # ---------- the subcommands ----------
-
-def run_plan(args, environ):
-    context = digest.context_from_args(args, environ)
-    message = profile.missing_message(context.profile)
-    lines = (([message] if message else []) + [f'profile file: {context.profile.path}', '']
-             + plan_lines(context))
-    print('\n'.join(lines))
-    return 0
-
 
 def run_effort(args, environ):
     context = digest.context_from_args(args, environ, strict=True)
@@ -854,7 +752,8 @@ def register(commands, common):
         parser.set_defaults(handler=denied.routed(handler) if routed else handler)
         return parser
 
-    action('plan', run_plan, 'housekeeping and the open problems grouped by scope', routed=False)   # plan only reads
+    action('plan', calibrate_plan.run_plan, 'housekeeping and the open problems grouped by scope',
+           routed=False)   # plan only reads
     effort = action('effort', run_effort, 'set the effort of anomalies')
     effort.add_argument('--set', action='append', required=True, help='signature=S|M|L (repeatable)')
     declare = action('declare', run_declare, 'record an experiment before the change')
@@ -906,47 +805,3 @@ def register(commands, common):
                                        "the week's /usage plan percentage")
     usage.add_argument('--pct', type=int, help=f'the /usage plan percentage of the week, {USAGE_PCT_RANGE[0]} to '
                                                f'{USAGE_PCT_RANGE[1]}; one line in {USAGE_FILE} in home')
-
-
-# ---------- the backlog section of the plan ----------
-
-def effort_line(context):
-    """How many of the problems first seen in the last EFFORT_WINDOW_DAYS days, of any status, have an effort."""
-    since = trends.window_start(context.today, EFFORT_WINDOW_DAYS)
-    new = [a for a in context.anomalies if a.kind == 'problem' and records.is_date(a.first_seen)
-           and since <= date.fromisoformat(a.first_seen) <= context.today]
-    count = (f'{sum(a.effort in EFFORTS for a in new)} of {flags.plural(len(new), "problem")}' if new
-             else 'no problems')
-    return f'effort: {count} first seen in the last {EFFORT_WINDOW_DAYS} days'
-
-
-def backlog_lines(context):
-    """The effort line, the backlog line and, over BACKLOG_LIMIT, one line per problem to offer as `stale` besides
-    those of the stale section: quiet for more than BACKLOG_QUIET_DAYS days, lowest score then longest quiet first,
-    and no more than the excess less the stale section's."""
-    problems, over = flags.backlog_size(context.anomalies)
-    line = f'backlog: {flags.plural(problems, "open problem")}, limit {BACKLOG_LIMIT}'
-    if not over:
-        return [effort_line(context), line]
-    stale = {a.signature for a in flags.stale_problems(context)}
-    wanted = max(0, over - len(stale))
-    quiet = sorted((a for a in context.anomalies if flags.may_be_offered(a) and a.signature not in stale
-                    and flags.quiet_days(context, a) > BACKLOG_QUIET_DAYS),
-                   key=lambda a: (a.score, -flags.quiet_days(context, a), a.signature))
-    offered = quiet[:wanted]
-    line += f': {over} over; '
-    if not wanted:
-        line += f'the {len(stale)} offered as stale above {"is" if len(stale) == 1 else "are"} enough'
-    else:
-        if stale:
-            line += f'{len(stale)} {"is" if len(stale) == 1 else "are"} offered as stale above; '
-        if not offered:
-            line += 'no other can be offered yet' if stale else 'none can be offered yet'
-        else:
-            if len(offered) < wanted:
-                line += f'only {len(offered)}{" more" if stale else ""} can be offered; '
-            line += f'offer to close the {len(offered)} below as stale'
-    return [effort_line(context), line] + [
-        f'- {a.signature}: score {a.score}, last on {a.last_seen} ({flags.quiet_days(context, a)} days ago); '
-        'offer stale' for a in offered]
-

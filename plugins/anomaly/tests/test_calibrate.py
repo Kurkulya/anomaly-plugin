@@ -10,7 +10,8 @@ from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, calibrate, calibrate_common, cli, constants, due, files, gitrepo, hosts, index, records
+from anomaly_loop import (addenda, calibrate, calibrate_common, calibrate_plan, cli, constants, due, files, gitrepo,
+                          hosts, index, records)
 from anomaly_loop.hosts.base import PackagingSpec
 from tests.fixtures import (NOW, PLUGIN, GitFixture, assert_cli_error, context, metrics_row, run_cli, write_anomaly_with,
                             posix_terminal, write_build_skills_profile, write_experiment_anomaly, write_metrics_rows, write_text,
@@ -1382,7 +1383,7 @@ class BatchTest(CalibrateCase):
         write_anomaly_with(self.home, 'b-one', scope='repo:b', impact=3, occurrences=2)
         write_anomaly_with(self.home, 'b-win', scope='repo:b', kind='win', impact=3, occurrences=5, proposed_fix='')
         write_anomaly_with(self.home, 'b-done', scope='repo:b', impact=3, occurrences=5, status='fixed')
-        batches = calibrate.batches(self.ctx())
+        batches = calibrate_plan.batches(self.ctx())
         self.assertEqual([(b.scope, b.total) for b in batches], [('repo:b', 6), ('repo:a', 5)])
         self.assertEqual([a.signature for a in batches[1].problems], ['a-one', 'a-two'])
 
@@ -1392,7 +1393,7 @@ class BatchTest(CalibrateCase):
         write_anomaly_with(self.home, 'g-three', scope='global', target='scripts/b.sh', impact=2, occurrences=1)
         write_anomaly_with(self.home, 'g-loose', scope='global', impact=1, occurrences=1)
         write_anomaly_with(self.home, 'p-one', scope='plugin:demo', target='scripts/a.sh', impact=1, occurrences=1)
-        batches = calibrate.batches(self.ctx())
+        batches = calibrate_plan.batches(self.ctx())
         self.assertEqual([(b.scope, b.total, [a.signature for a in b.problems]) for b in batches], [
             ('target: scripts/a.sh', 4, ['g-one', 'g-two']), ('target: scripts/b.sh', 2, ['g-three']),
             ('plugin:demo', 1, ['p-one']), ('untargeted', 1, ['g-loose'])])
@@ -1414,13 +1415,13 @@ class BatchTest(CalibrateCase):
         write_anomaly_with(self.home, 'big-small', scope='s', impact=2, occurrences=2, effort='S')
         write_anomaly_with(self.home, 'big-unset', scope='s', impact=2, occurrences=2)
         write_anomaly_with(self.home, 'top', scope='s', impact=3, occurrences=2, effort='L')
-        [batch] = calibrate.batches(self.ctx())
+        [batch] = calibrate_plan.batches(self.ctx())
         self.assertEqual([a.signature for a in batch.problems], ['top', 'big-small', 'big-large', 'big-unset'])
 
     def test_a_workflow_problem_below_the_gate_waits_and_does_not_add_to_the_sum(self):
         write_anomaly_with(self.home, 'redo', scope='s', category='rework', impact=1, occurrences=3)
         write_anomaly_with(self.home, 'tool', scope='s', category='tool-economy', impact=1, occurrences=1)
-        [batch] = calibrate.batches(self.ctx())
+        [batch] = calibrate_plan.batches(self.ctx())
         self.assertEqual(batch.total, 1)
         self.assertIsNotNone(calibrate_common.workflow_gate(batch.problems[0]))
         self.assertIsNone(calibrate_common.workflow_gate(batch.problems[1]))
@@ -1433,7 +1434,7 @@ class BatchTest(CalibrateCase):
         write_anomaly_with(self.home, 'saved-me', kind='win', target='scripts/check.sh', occurrences=2,
                            proposed_fix='')
         write_experiment_anomaly(self.home, 'adopted', scope='t', fixed_by='', metric='interrupts')
-        lines = calibrate.plan_lines(self.ctx())
+        lines = calibrate_plan.plan_lines(self.ctx())
         text = '\n'.join(lines)
         self.assertIn('## Batches (summed score', text)
         line = next(l for l in lines if 'slow-check' in l and l.lstrip().startswith('- '))
@@ -1448,7 +1449,7 @@ class BatchTest(CalibrateCase):
         write_anomaly_with(self.home, 'slow-check-twice', scope='s', target='scripts/x.sh')
         write_anomaly_with(self.home, 'slow-check-again', scope='s', target='scripts/x.sh')
         write_experiment_anomaly(self.home, 'due-one', status='fixed', fixed_by=FIX, check_by='2026-10-01')
-        text = '\n'.join(calibrate.plan_lines(self.ctx()))
+        text = '\n'.join(calibrate_plan.plan_lines(self.ctx()))
         self.assertIn('## Housekeeping', text)
         self.assertIn('### Stale anomalies\n'
                       '- lonely: seen once, last on 2026-07-01 (95 days ago); offer stale\n'
@@ -1462,7 +1463,7 @@ class BatchTest(CalibrateCase):
     def test_the_plan_counts_sessions_per_kind_over_the_last_28_days(self):
         write_metrics_rows(self.home, self.rows(['2026-09-01', '2026-09-20', '2026-09-25'])
                            + self.rows(['2026-09-26'], skills=(), prefix='u'))
-        text = '\n'.join(calibrate.plan_lines(self.ctx()))
+        text = '\n'.join(calibrate_plan.plan_lines(self.ctx()))
         self.assertIn('sessions in the last 28 days: build 2, unknown 1', text)
 
     def test_the_plan_command_says_once_which_profile_keys_are_missing(self):
@@ -1577,7 +1578,7 @@ class BatchTest(CalibrateCase):
                     old[0] = problem_record('old-0', occurrences=2, last_seen='2026-07-01')
                 waiting = [problem_record(f'quiet-{n:02d}', last_seen='2026-09-19') for n in range(quiet)]
                 found = old + waiting + bulk_problems(total - stale - quiet)
-                section = self.backlog_section(calibrate.plan_lines(context_of(self.home, found)))
+                section = self.backlog_section(calibrate_plan.plan_lines(context_of(self.home, found)))
                 self.assertEqual(section[1], f'backlog: {total} open problems, limit 150: {tail}')
                 self.assertEqual(len(section[2:]), listed, section)
                 for line in section[2:]:
@@ -1594,7 +1595,7 @@ class BatchTest(CalibrateCase):
                  ('150 open problems', bulk_problems(149) + [problem_record('quiet', **quiet)]))
         for count, found in cases:
             with self.subTest(count):
-                section = self.backlog_section(calibrate.plan_lines(context_of(self.home, found)))
+                section = self.backlog_section(calibrate_plan.plan_lines(context_of(self.home, found)))
                 self.assertEqual(section[1:], [f'backlog: {count}, limit 150'])
 
     def test_above_the_limit_the_line_says_how_many_can_be_offered(self):
@@ -1631,7 +1632,7 @@ class BatchTest(CalibrateCase):
                  problem_record('b-low', last_seen='2026-09-18'), problem_record('a-low', last_seen='2026-09-18'),
                  problem_record('z-oldest', last_seen='2026-09-14'),
                  problem_record('y-compact', last_seen='20260915')] + bulk_problems(149)
-        lines = calibrate.plan_lines(context_of(self.home, found))
+        lines = calibrate_plan.plan_lines(context_of(self.home, found))
         self.assertEqual(self.backlog_section(lines)[2:],
                          ['- z-oldest: score 1, last on 2026-09-14 (20 days ago); offer stale',
                           '- y-compact: score 1, last on 20260915 (19 days ago); offer stale',
@@ -1653,7 +1654,7 @@ class BatchTest(CalibrateCase):
         not_counted = [quiet('a-win', kind='win', proposed_fix='')]
         not_counted += [quiet(f'closed-{status}', status=status) for status in ('fixed', 'wontfix', 'stale')]
         ctx = context_of(self.home, counted + not_counted + bulk_problems(155))
-        section = self.backlog_section(calibrate.plan_lines(ctx))
+        section = self.backlog_section(calibrate_plan.plan_lines(ctx))
         self.assertEqual(section[1], 'backlog: 163 open problems, limit 150: 13 over; only 2 can be offered; '
                                      'offer to close the 2 below as stale')
         self.assertEqual([line.split(':')[0] for line in section[2:]], ['- judged', '- just-15'])
@@ -1675,7 +1676,7 @@ class BatchTest(CalibrateCase):
         for name, found, count in cases:
             with self.subTest(name):
                 ctx = context_of(self.home, found + bulk_problems(3))
-                section = self.backlog_section(calibrate.plan_lines(ctx))
+                section = self.backlog_section(calibrate_plan.plan_lines(ctx))
                 self.assertEqual(section[0], f'effort: {count} first seen in the last 30 days')
 
     def test_the_effort_line_takes_no_unreadable_old_or_future_date_and_no_unknown_effort(self):
@@ -1683,7 +1684,7 @@ class BatchTest(CalibrateCase):
                  problem_record('old-compact', first_seen='20260101', effort='S'),
                  problem_record('tomorrow', first_seen=(TODAY + timedelta(days=1)).isoformat(), effort='S'),
                  problem_record('odd-effort', first_seen=TODAY.isoformat(), effort='XL')]
-        section = self.backlog_section(calibrate.plan_lines(context_of(self.home, found)))
+        section = self.backlog_section(calibrate_plan.plan_lines(context_of(self.home, found)))
         self.assertEqual(section[0], 'effort: 0 of 1 problem first seen in the last 30 days')
 
     def test_the_plan_command_prints_the_backlog_between_housekeeping_and_batches(self):

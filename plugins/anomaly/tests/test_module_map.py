@@ -25,8 +25,8 @@ DOMAINS = {   # domain name -> module names, as `hosts.claude.hooks`
     'pipeline': ['check', 'check_merge', 'check_slice', 'check_stories', 'conduct', 'docscan', 'finding', 'frontier',
                  'held', 'log', 'mr', 'mr_body', 'mr_state', 'progress', 'roadmap', 'seams', 'ticket', 'ticket_cli',
                  'ticket_lines', 'ticket_write', 'unit_report', 'units'],
-    'loop': ['addenda', 'alarm', 'assess', 'calibrate', 'calibrate_common', 'calibrate_plan', 'digest', 'due',
-             'eval_spend', 'flags',
+    'loop': ['addenda', 'alarm', 'assess', 'calibrate', 'calibrate_common', 'calibrate_declare', 'calibrate_plan',
+             'calibrate_verdict', 'digest', 'due', 'eval_spend', 'flags',
              'hosts.claude.backfill',   # placed by its job, which is to rebuild loop records, not by its folder
              'ideas', 'index', 'lens', 'metrics', 'observe', 'raised', 'raised_cli', 'raised_label', 'raised_report',
              'raised_rows', 'repeats', 'trace_send', 'trends', 'unit_trace', 'verdict', 'verdict_metrics', 'worklog'],
@@ -36,7 +36,6 @@ DOMAINS = {   # domain name -> module names, as `hosts.claude.hooks`
 }
 KNOWN = []   # the wrong imports that are left, as `importer -> imported`
 LONG_FOR_NOW = [   # the modules that are still over the length limit; the list only gets shorter
-    'calibrate',
     'hosts.claude.backfill',
     'hosts.claude.transcript',
     'ports',

@@ -30,7 +30,9 @@ It is None when there are tool results and none records a decision.
 
 The reading helpers, the redaction (this module still cuts the prompt and calls
 `redact`) and the command shapes are in `transcript_text`, whose `new_tool_uses`
-makes a tool call with no string id its own call.
+makes a tool call with no string id its own call. The token and price code is in
+`transcript_cost`, whose `read_call` does the de-duplication of usage (this module
+keeps the calls apart per file).
 """
 from collections import Counter
 from collections.abc import Iterable, Sequence
@@ -39,21 +41,13 @@ from pathlib import Path
 import re
 from typing import Any
 
-from ...constants import (ACTIVE_GAP_SECONDS, LATE_RESUME_SECONDS, LONG_PROMPT_FACTORS,
-                          LONG_PROMPT_PRICES, LONG_PROMPT_TOKENS, MODEL_FACTORS, PRICE_PARTS, PRICES,
-                          REPLY_WAIT_SECONDS, SKILL_AGENTS)
+from ...constants import ACTIVE_GAP_SECONDS, LATE_RESUME_SECONDS, PRICE_PARTS, REPLY_WAIT_SECONDS, SKILL_AGENTS
 from ...records import parse_ts
+from .transcript_cost import (add_bucket, bucket_for, call_dollars, model_factor, new_bucket, read_call, weighted,
+                              with_weighted)
 from .transcript_text import (INTERRUPT_PREFIX, call_id_of, content_blocks, file_stamp, iter_entries, list_sessions,
                               load_json, meta_path, new_tool_uses, normalize_shape, redact, result_id, result_text,
                               subagent_files)
-
-# Relative price ratios per token kind (input = 1); only the ratios matter here.
-# TODO(VK, revisit 2027-02-28): re-check the weights against current list prices — see ADR-0002
-WEIGHTS = {'input': 1, 'cache_write': 1.25, 'cache_read': 0.1, 'output': 5}
-USAGE_FIELDS = {'input': 'input_tokens', 'cache_write': 'cache_creation_input_tokens',
-                'cache_read': 'cache_read_input_tokens', 'output': 'output_tokens'}
-# The two cache write kinds inside `usage.cache_creation`, keyed by their PRICE_PARTS name.
-SPLIT_FIELDS = {'cache_write_5m': 'ephemeral_5m_input_tokens', 'cache_write_1h': 'ephemeral_1h_input_tokens'}
 
 MAX_BRANCHES = 20
 MAX_SHAPES = 15
@@ -70,57 +64,6 @@ NOT_PROMPT_PREFIXES = ('<local-command-', '<bash-', '<system-reminder>')
 
 
 # ---------- per-session accumulation ----------
-
-def new_bucket():
-    return dict.fromkeys(USAGE_FIELDS, 0)
-
-
-def add_bucket(target, source):
-    for key in USAGE_FIELDS:
-        target[key] += source[key]
-
-
-def weighted(bucket):
-    return round(sum(WEIGHTS[k] * bucket[k] for k in WEIGHTS), 2)
-
-
-def with_weighted(bucket):
-    return {**bucket, 'weighted': weighted(bucket)}
-
-
-def bucket_for(table, key):
-    return table.setdefault(key, new_bucket())
-
-
-def model_factor(model, tokens):
-    """The price factor of one API call (MODEL_FACTORS, with the long-prompt tier of LONG_PROMPT_FACTORS),
-    from the family word in `model` and the call's `tokens` bucket; None for a model with no factor."""
-    family = next((name for name in MODEL_FACTORS if name in model.lower()), None)
-    if family is None:
-        return None
-    if long_prompt(tokens):
-        return LONG_PROMPT_FACTORS.get(family, MODEL_FACTORS[family])
-    return MODEL_FACTORS[family]
-
-
-def long_prompt(tokens):
-    """True when the prompt of a call's `tokens` bucket (input + cache writes + cache reads) is over
-    LONG_PROMPT_TOKENS."""
-    return tokens['input'] + tokens['cache_write'] + tokens['cache_read'] > LONG_PROMPT_TOKENS
-
-
-def call_dollars(model, tokens, split):
-    """The list-price dollars of one API call per PRICE_PARTS name, from the PRICES row whose key is in
-    `model` (LONG_PROMPT_PRICES over LONG_PROMPT_TOKENS of prompt); None for a model with no row. With no
-    `split` of the cache writes, all of them are priced at the 5-minute rate."""
-    row = next((key for key in PRICES if re.search(rf'(?<![a-z]){key}(?!\d)', model.lower())), None)
-    if row is None:
-        return None
-    rates = LONG_PROMPT_PRICES.get(row, PRICES[row]) if long_prompt(tokens) else PRICES[row]
-    split = split or {'cache_write_5m': tokens['cache_write'], 'cache_write_1h': 0}
-    counts = {'input': tokens['input'], **split, 'cache_read': tokens['cache_read'], 'output': tokens['output']}
-    return {part: counts[part] * rate / 1_000_000 for part, rate in zip(PRICE_PARTS, rates, strict=True)}
-
 
 class Accumulator:
     def __init__(self):
@@ -212,37 +155,6 @@ class Accumulator:
         self.denial_kinds[kind] += 1
         self.denial_tools[tool] += 1
         self.denial_pairs[f'{kind}:{tool}'] += 1
-
-
-def read_call(entry, message, calls):
-    """Add the usage of an assistant entry to `calls`, keyed by the message id, else the entry uuid (each
-    only as a non-empty string), else the identity of the entry object. Returns True when the entry is
-    skipped for a missing `model` (or one that is not a string) or `usage`; a `<synthetic>` entry is
-    skipped without being counted."""
-    usage = message.get('usage')
-    model = message.get('model')
-    if model == '<synthetic>':
-        return False
-    if not isinstance(usage, dict) or not model or not isinstance(model, str):
-        return True
-    key = next((v for v in (message.get('id'), entry.get('uuid')) if isinstance(v, str) and v), id(entry))
-    call = calls.setdefault(key, {'model': model, 'tokens': new_bucket(), 'skill': None, 'agent': None,
-                                  'split': None})
-    for field, source in USAGE_FIELDS.items():
-        value = usage.get(source)
-        if isinstance(value, int):
-            call['tokens'][field] = max(call['tokens'][field], value)
-    creation = usage.get('cache_creation')
-    creation = creation if isinstance(creation, dict) else {}
-    found = {field: creation[source] for field, source in SPLIT_FIELDS.items()
-             if isinstance(creation.get(source), int)}
-    if found:
-        split = call['split'] = call['split'] or dict.fromkeys(SPLIT_FIELDS, 0)
-        for field, value in found.items():
-            split[field] = max(split[field], value)
-    call['skill'] = call['skill'] or entry.get('attributionSkill')
-    call['agent'] = call['agent'] or entry.get('attributionAgent')
-    return False
 
 
 def read_tool_uses(acc, message, is_main, tool_names):

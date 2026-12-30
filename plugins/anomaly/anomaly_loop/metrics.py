@@ -11,8 +11,8 @@ on scan.
 
 Backward-compatible Claude transcript helpers are re-exported from the
 `anomaly_loop.hosts.claude` modules they are in: `transcript` (`summarize_session`,
-`MAX_TRIGRAMS`, etc.) and `transcript_text` (`list_sessions`, `normalize_shape`,
-`redact`, etc.).
+`MAX_TRIGRAMS`, etc.), `transcript_text` (`list_sessions`, `normalize_shape`,
+`redact`, etc.) and `transcript_cost` (`WEIGHTS`, `weighted`, `read_call`, etc.).
 """
 import contextlib
 from collections import Counter
@@ -29,21 +29,11 @@ from .hosts.claude.transcript import (
     NOT_PROMPT_PREFIXES,
     PROMPT_CHARS,
     PROMPT_SOURCE_CHARS,
-    SPLIT_FIELDS,
-    USAGE_FIELDS,
-    WEIGHTS,
     Accumulator,
     active_seconds,
-    add_bucket,
-    bucket_for,
     build_row,
-    call_dollars,
     human_prompt_text,
-    long_prompt,
-    model_factor,
-    new_bucket,
     ranked,
-    read_call,
     read_results,
     read_tool_uses,
     read_user,
@@ -52,6 +42,18 @@ from .hosts.claude.transcript import (
     span_seconds,
     subagent_summary,
     summarize_session,
+)
+from .hosts.claude.transcript_cost import (
+    SPLIT_FIELDS,
+    USAGE_FIELDS,
+    WEIGHTS,
+    add_bucket,
+    bucket_for,
+    call_dollars,
+    long_prompt,
+    model_factor,
+    new_bucket,
+    read_call,
     weighted,
     with_weighted,
 )

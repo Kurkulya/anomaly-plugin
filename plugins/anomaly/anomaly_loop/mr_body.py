@@ -40,8 +40,8 @@ import sys
 from itertools import groupby
 from pathlib import Path
 
-from . import (check, files, frontier, gitrepo, held, mr_state, paths, ports, privacy, records, ticket, ticket_lines,
-               ticket_write, units)
+from . import (check_stories, files, frontier, gitrepo, held, mr_state, paths, ports, privacy, records, ticket,
+               ticket_lines, ticket_write, units)
 from .constants import TICKET_STATUS_DONE, TICKET_STATUS_HUMAN, TICKET_STATUS_WONTFIX
 from .files import RecordError
 
@@ -149,8 +149,8 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft, title_text)
         raise RecordError(f'{folder}: no {frontier.AC_FILE}')
     text = files.read_input(ac_path)
     merged = [(path, parsed) for path, parsed in tickets if parsed.status == TICKET_STATUS_DONE]
-    ids, _ = check.ac_ids(text)
-    missing = [ac for ac, _ in check.uncovered_acs(text, (parsed for _, parsed in merged))]
+    ids, _ = check_stories.ac_ids(text)
+    missing = [ac for ac, _ in check_stories.uncovered_acs(text, (parsed for _, parsed in merged))]
     live = {ac for _, parsed in tickets if parsed.status != TICKET_STATUS_WONTFIX for ac in parsed.covers}
     dropped = {ac for _, parsed in tickets if parsed.status == TICKET_STATUS_WONTFIX for ac in parsed.covers}
     withdrawn = [ac for ac in missing if ac in dropped and ac not in live]   # only wontfix tickets: not missing

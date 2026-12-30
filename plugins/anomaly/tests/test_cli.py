@@ -1482,7 +1482,7 @@ class InterviewSkillTest(unittest.TestCase):
                            r'\bpage[- ]type\b', r'\bheight\b[^.]*\bfrom the page\b|\bread\w*\b[^.]*\bheight\b[^.]*\bpage\b')
 
     def test_claude_design_gives_each_png_reference_line_the_exact_values_text_into_the_canvas_folder(self):
-        """check stories finds a values file only through the exact `; values: <path>` text (check.REFERENCE_VALUES)."""
+        """check stories finds a values file only through the exact `; values: <path>` text (check_stories.REFERENCE_VALUES)."""
         self.claude_design('no block of the claude-design source profile gives a PNG Reference: line with the exact "; values: reference/canvas/..." text',
                            r'Reference:[^;\n]*\.png\b[^;\n]*; values: reference/canvas/\S+')
 

@@ -22,13 +22,13 @@ lines of each startable ticket (`ticket.startable_copy_check`) follow; they neve
 line follows for each AC of the unit's `stories.md` that no ticket's `Covers:` names.
 
 The rule "every blocker is done" is `ticket.unfinished_blockers` and `ticket.is_blocked`, and the rule "waits" is
-`ticket.waits`, the ones `ticket gate` uses; the uncovered ACs are `check.uncovered_acs`, the one `check slice` uses; the ticket folder is
-`units.TICKETS_DIR`.
+`ticket.waits`, the ones `ticket gate` uses; the uncovered ACs are `check_stories.uncovered_acs`, the one
+`check slice` uses; the ticket folder is `units.TICKETS_DIR`.
 """
 from pathlib import Path
 from typing import NamedTuple
 
-from . import check, files, ticket, ticket_lines, units
+from . import check_stories, files, ticket, ticket_lines, units
 from .constants import KEY_LINE_CORE, TICKET_STATUS_DONE, TICKET_STATUS_IN_PROGRESS
 from .files import RecordError
 
@@ -110,7 +110,7 @@ def ac_warnings(folder, tickets):
         return [f'warning: the unit has no {AC_FILE}; the ACs are not checked']
     text = files.read_input(path)
     return [f'warning: {path.name}:{number}: {ac} is in no ticket\'s Covers: line'
-            for ac, number in check.uncovered_acs(text, (parsed for _, parsed in tickets))]
+            for ac, number in check_stories.uncovered_acs(text, (parsed for _, parsed in tickets))]
 
 
 def copy_check_lines(entries):

@@ -33,7 +33,7 @@ object is schema 1; its keys, in this order:
               when several units match the branch, one text that names the units not picked; an unfilled `--home`
               placeholder notice comes first (stdout holds only the JSON)
 
-A `--unit` value that check.unit_folders gives no folder for (a name with no unit folder, `adhoc`, `.`, `..`, a
+A `--unit` value that check_stories.unit_folders gives no folder for (a name with no unit folder, `adhoc`, `.`, `..`, a
 path other than `.anomaly/<name>`) prints only `schema`, `unit` (null) and `warnings`; so do no `.anomaly/`
 folder or one that cannot be listed, no unit picked, a `--repo` that is not a folder, a working folder that is
 gone and a git call that fails, each with a warning. Every case exits 0; only bad arguments exit 2. The work-unit
@@ -44,7 +44,7 @@ import json
 import re
 from pathlib import Path
 
-from . import (check, conduct, files, frontier, gitrepo, log, mr_state, paths, ports, profile, records_lines,
+from . import (check_stories, conduct, files, frontier, gitrepo, log, mr_state, paths, ports, profile, records_lines,
                ticket_lines, ticket_write)
 from .constants import TICKET_ADHOC_DIR, WORKLOG_BUILD_STAGE
 from .files import RecordError
@@ -278,9 +278,9 @@ def picked_report(root, branch, home, host=None):
 
 
 def named_report(root, unit, home, host=None):
-    """The report of the unit that `--unit` names, the folder check.unit_folders gives for it; a name it gives none
-    for (no such folder, `adhoc`, `..`, an absolute path) gives `unit` null and a warning."""
-    folders = check.unit_folders(root, unit)
+    """The report of the unit that `--unit` names, the folder check_stories.unit_folders gives for it; a name it gives
+    none for (no such folder, `adhoc`, `..`, an absolute path) gives `unit` null and a warning."""
+    folders = check_stories.unit_folders(root, unit)
     if not folders:
         why = f' ({TICKET_ADHOC_DIR.name} is not a unit)' if is_adhoc(Path(unit)) else ''
         return unit_null([f'no work unit {unit}: no work-unit folder of that name in {root / UNITS_DIR}{why}'])

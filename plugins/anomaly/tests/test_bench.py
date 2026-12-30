@@ -18,7 +18,8 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import bench, bench_run, bench_score, cli, constants, eval_spend, flags, metrics, paths, ticket
+from anomaly_loop import (bench, bench_facts, bench_run, bench_score, cli, constants, eval_spend, flags, metrics, paths,
+                          ticket)
 from anomaly_loop.seams import SEAMS_FILE
 from tests.fixtures import (BENCH, NOW, PLUGIN, TICKET_KEY, GitFixture, SharedRepoMixin, assert_cli_error, assistant, run_cli, ts, write_jsonl,
                             write_metrics_rows, write_text)
@@ -1877,8 +1878,8 @@ class FactsCase(ScoreCase):
 
     def score_text(self, *lines):
         """The scored result of one answer text against the small facts list."""
-        facts = bench.load_facts(self.write_facts())
-        return bench.score_facts(facts, bench.parse_answers('\n'.join(lines) + '\n', 'answers.txt'))
+        facts = bench_facts.load_facts(self.write_facts())
+        return bench_facts.score_facts(facts, bench_facts.parse_answers('\n'.join(lines) + '\n', 'answers.txt'))
 
 
 class FactsFixtureTest(FactsCase):
@@ -1891,7 +1892,7 @@ class FactsFixtureTest(FactsCase):
 
     def test_the_real_fixture_loads_with_its_questions_expected_facts_and_decoys(self):
         self.spec()
-        loaded = bench.load_facts(self.PATH)
+        loaded = bench_facts.load_facts(self.PATH)
         self.assertEqual((len(loaded.questions), len(loaded.facts), len(loaded.decoys)), (3, 6, 5))
 
     def test_the_questions_cover_a_3_file_call_chain_a_moved_claim_and_callers_that_can_pass_none(self):
@@ -1940,7 +1941,7 @@ class FactsFixtureTest(FactsCase):
             path = self.root / 'bad.json'
             write_text(path, json.dumps(change(data)))
             with self.subTest(case=name), self.assertRaises(bench.RecordError) as raised:
-                bench.load_facts(path)
+                bench_facts.load_facts(path)
             self.assertIn('bad.json', str(raised.exception))
 
 
@@ -1966,7 +1967,8 @@ class FactsScoreTest(FactsCase):
         prose = ['The answer is in a.py:11 — see below.', 'a.py:11 — no bullet', '- see a.py:11 for details',
                  '- a note with no place', '', 'old.py:30 — also prose',
                  '- Rejected: a.py:11 — stale', '- at 10:30 — the job ran']
-        answers = bench.parse_answers('\n'.join(prose + [self.answer('b.py', 20, 'real claim')]) + '\n', 'answers.txt')
+        answers = bench_facts.parse_answers('\n'.join(prose + [self.answer('b.py', 20, 'real claim')]) + '\n',
+                                            'answers.txt')
         self.assertEqual([(a.path, a.line, a.fact) for a in answers], [('b.py', 20, 'real claim')])
         result = self.score_text(*prose)
         self.assertEqual((list(result.found), list(result.decoy_hits)), ([], []))
@@ -1974,13 +1976,13 @@ class FactsScoreTest(FactsCase):
     def test_a_near_miss_answer_line_is_refused_with_its_file_and_line_number(self):
         for line in ('- `a.py`:7 — x', '- a.py:7-10 — x', '- **a.py:7** — x'):
             with self.subTest(line=line), self.assertRaises(bench.RecordError) as raised:
-                bench.parse_answers(f'prose first\n{line}\n', 'answers.txt')
+                bench_facts.parse_answers(f'prose first\n{line}\n', 'answers.txt')
             self.assertIn('answers.txt:2', str(raised.exception))
 
     def test_empty_answer_text_is_refused(self):
         for text in ('', '  \n\n'):
             with self.subTest(text=text), self.assertRaises(bench.RecordError) as raised:
-                bench.parse_answers(text, 'blank.txt')
+                bench_facts.parse_answers(text, 'blank.txt')
             self.assertIn('blank.txt', str(raised.exception))
 
 

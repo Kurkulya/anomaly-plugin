@@ -8,12 +8,12 @@ any other scope (`global` and the like) is split by target, and problems without
 now; inside a group the order is score, then the lower effort (S, M, L, then not set). A
 workflow-category problem can be fixed only with score WORKFLOW_MIN_SCORE or more, or the
 highest impact (calibrate_common.workflow_gate): below that it is shown as waiting and adds nothing
-to the sum. A problem whose target already had a reverted experiment says so, and a target that a win
-with 2 or more sightings is about is marked as protected from removal (flags.protected_by_win). With no
-plugin checkout (gitrepo.plugin_repo is None), a problem whose target is a skill or agent of this plugin
-names its addenda file as the fix home (calibrate_common.fix_home); a skill in addenda.NO_ADDENDA has
-none, and any other plugin target (code, docs, or a `<plugin>:...` that names no skill or agent) has none
-(calibrate_common.NO_PART).
+to the sum. A problem that already had a reverted experiment, or whose target had one, says so; a problem
+with a drafted experiment says that too; and a target that a win with 2 or more sightings is about is
+marked as protected from removal (flags.protected_by_win). With no plugin checkout (gitrepo.plugin_repo
+is None), a problem whose target is a skill or agent of this plugin names its addenda file as the fix home
+(calibrate_common.fix_home); a skill in addenda.NO_ADDENDA has none, and any other plugin target (code,
+docs, or a `<plugin>:...` that names no skill or agent) has none (calibrate_common.NO_PART).
 """
 from collections import namedtuple
 from datetime import date

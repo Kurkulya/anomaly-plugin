@@ -1,16 +1,18 @@
 """calibrate: the deterministic half of the weekly review. The skill talks with the user; the CLI
 ranks, records and judges, so the numbers never depend on the conversation.
 
-  plan     housekeeping (near-duplicates, stale anomalies, due experiments, unused plugin skills,
-           each from its owner's digest section), the backlog limit (calibrate_plan.backlog_lines)
-           and the open problems by scope, then the metric names, the allowed guards and the sessions
-           per kind
+  plan     the missing profile keys, the profile file path, housekeeping (near-duplicates, stale anomalies, due
+           experiments, unused plugin skills, each from its owner's digest section), the backlog limit
+           (calibrate_plan.backlog_lines) and the open problems by scope, then the metric names, the allowed guards
+           and the sessions per kind
   effort   set the effort of one or more anomalies (`--set signature=S`)
   declare  write the experiment BEFORE the change: expect, one metric, one guard, check_by, kind,
            and for a switch-over the new skill (ADR-0013); several `--signature` values make one batch
-           experiment: the same block, with one `batch` id, in each anomaly (ADR-0031); with a plugin checkout
-           the block's `commit` is its HEAD; a guard the quality alarm watches (ADR-0054) is said so, and the
-           `backlog:` warning covers only a primary metric that counts sightings
+           experiment: the same block, with one `batch` id, in each anomaly (ADR-0031); `--effort` sets the effort
+           of every named anomaly; with a plugin checkout the block's `commit` is its HEAD; a guard the quality
+           alarm watches (ADR-0054) is said so, and the `backlog:` warning covers only a primary metric that counts
+           sightings; refused while more than OVERDUE_LIMIT experiments are past their check date with no verdict
+           (check_overdue)
   fix      record the change AFTER it landed: `fixed_by` = `YYYY-MM-DD · <ref>`, status fixed, in every
            anomaly of a batch experiment with any member's signature; a commit that adds more lines than it
            removes in a plugin SKILL.md is refused unless `--budget` says what goes or why nothing can

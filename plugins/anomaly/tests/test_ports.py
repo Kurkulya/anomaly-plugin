@@ -8,7 +8,7 @@ import unittest
 from datetime import date
 from pathlib import Path
 
-from anomaly_loop import constants, ports, profile, repolayer
+from anomaly_loop import constants, ports, ports_cli, profile, repolayer
 from tests.fixtures import GitFixture, SharedRepoMixin, run_cli, write_text
 
 LINE = re.compile(r'(\S+) (\S+) = (.*?) ?\[([^\[\]]*)\]')
@@ -1186,8 +1186,8 @@ class ResolverTest(PortsCase):
 
 
 class ForStageTest(PortsCase):
-    """Ticket lighter-plugin 06: `ports --for <stage>`. The stage table is `ports.STAGE_PORTS`, a dict of stage name
-    -> the port names and model-role names that stage uses (a tuple per stage, empty when it uses none)."""
+    """Ticket lighter-plugin 06: `ports --for <stage>`. The stage table is `ports_cli.STAGE_PORTS`, a dict of stage
+    name -> the port names and model-role names that stage uses (a tuple per stage, empty when it uses none)."""
 
     NOT_MENTIONS = {   # stage -> {backticked known name that is not a port or role mention: why}
         'observe': {'review': 'the skill anomaly:review, not the model role (observe/SKILL.md:178)'},
@@ -1203,7 +1203,7 @@ class ForStageTest(PortsCase):
     }
 
     def stage_table(self):
-        return ports.STAGE_PORTS   # read inside the test: a missing table fails this test, not the module
+        return ports_cli.STAGE_PORTS   # read inside the test: a missing table fails this test, not the module
 
     def test_for_a_stage_prints_only_that_stages_port_and_model_lines_in_the_ports_shape(self):
         """AC-16."""

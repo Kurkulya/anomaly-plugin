@@ -38,7 +38,7 @@ COMMAND_MODULES = {
     'subagent-note': 'nudge',
     'calibrate': 'calibrate',
     'ticket': 'ticket_cli',
-    'ports': 'ports',
+    'ports': 'ports_cli',
     'host': 'host_cmd',
     'profile': 'profile_set',
     'bench': 'bench',

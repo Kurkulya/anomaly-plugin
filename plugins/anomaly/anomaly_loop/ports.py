@@ -2,7 +2,7 @@
 layer into the adapter of every port, the repo-layer commands, the model roles, the user stops and the budgets (MR
 size, ticket limit, eval cap).
 
-resolve() returns that structure and render() turns it into lines; other commands call resolve(), port(),
+resolve() returns that structure and `ports_cli.render()` turns it into lines; other commands call resolve(), port(),
 command() and profile_models(), never the printer. resolve() reads the profile and the repo layer's git facts
 and override file; the repository files only when a command is asked for, so a broken repository
 file cannot break a caller that needs only ports or risk patterns.
@@ -13,7 +13,7 @@ profile's before the ports and models resolve, so a set override value wins, and
 puts its port on the core default with the source `override`; a profile `none` keeps the core default as on an
 empty profile (ADR-0074). A map key (MAP_KEYS)
 merges per entry: a named entry replaces the profile's, `none` removes it, unnamed entries keep the profile's.
-Sources: `profile`, `core default + profile`, `override` and `core default + override`.
+Sources: `core default`, `profile`, `core default + profile`, `override` and `core default + override`.
 
 A value that is absent, blank or a template placeholder (profile.is_set) leaves its
 port on the next value in precedence order, at last the core default: an adapter is never guessed.
@@ -40,21 +40,13 @@ problem. The `parallel_tickets` key, profile only too, holds the ticket limit, t
 run at once (constants.PARALLEL_TICKETS_DEFAULT when not set), and takes the same values. The `eval_month_usd` key,
 profile only too, holds the eval cap in list-price dollars (constants.EVAL_MONTH_DEFAULT when not set), and takes the
 same values.
-`ports` also warns (stderr) for a REPLACED_STOP line, for each of the env vars in constants.OVERRIDING_ENV that is set, and when
-constants.SPAWN_DEPTH_ENV is an integer below constants.MIN_SPAWN_DEPTH (any other value: no warning).
-
-Output: one line per entry, `<section> <name> = <value> [<source>]` (value empty when unresolved).
-Sections, in order: `port` (name, or name.stack), `repo` (name, override, base, then one `unknown` per
-unknown key of the override file), `command`, `app` and `risk` (only what the override file sets), `model`,
-`user_stop`, `budget`.
-`--for <stage>` prints only the `port` and `model` lines of STAGE_PORTS[stage]; an unknown stage is a usage error.
+The `ports` command, its warnings and its output lines are in ports_cli.
 """
 import re
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import frontmatter, gitrepo, glab, hosts, paths, profile, repolayer
+from . import frontmatter, glab, hosts, paths, profile, repolayer
 from .constants import (ADD, EVAL_MONTH_DEFAULT, EVAL_MONTH_KEY, MODEL_FALLBACKS, MODEL_ROLES, MODELS_KEY,
                         MR_LINES_DEFAULT, MR_LINES_KEY, NAMEABLE_LENSES, OVERRIDE_NONE, PARALLEL_TICKETS_DEFAULT,
                         PARALLEL_TICKETS_KEY, PER_STACK_PORTS, PORTS, REPLACE, REVIEWERS_KEY, USER_STOP_VALUES, USER_STOPS, USER_STOPS_KEY)
@@ -69,32 +61,6 @@ OVERRIDE = repolayer.OVERRIDE
 CORE_AND_OVERRIDE = f'{CORE} + {OVERRIDE}'
 REPLACED_STOP = 'parallel_pick'   # a user stop that parallel_tickets replaces; an old line of it warns (ADR-0109)
 MAP_KEYS = (*(key for name, _, key, _ in PORTS if name in PER_STACK_PORTS), MODELS_KEY, USER_STOPS_KEY)   # per entry
-STAGE_PORTS = {   # stage (a skill folder) -> the ports and roles its SKILL.md names in backticks or its CLI calls reach
-    'architecture': ('explore',),
-    'assess': ('digest',),
-    'build': ('commit', 'branch', 'test_writer', 'implement', 'implementer', 'implement_wide', 'ui_check', 'browse'),
-    'calibrate': ('commit', 'branch', 'mr', 'implementer', 'ui_check', 'tracker', 'issue_source'),
-    'conduct': ('branch', 'explore', 'deep_analysis', 'orchestrate', 'ci', 'implementer', 'implement_wide', 'ui_check',
-                'browse'),
-    'decide': ('survey', 'stress'),
-    'diagnose': ('gather', 'explore', 'ui_check', 'browse'),
-    'explore': ('feedback', 'implementer', 'implement'),
-    'findings': ('label',),
-    'interview': ('issue_source', 'gather', 'explore', 'reference_source'),
-    'measure': (),
-    'observe': ('digest',),
-    'research': ('survey',),
-    'review': ('reviewers', 'conventions', 'review_code', 'review_combined', 'review_feature', 'review_security',
-               'review', 'ui_check', 'browse'),
-    'roadmap': (),
-    'setup': ('tracker', 'issue_source'),
-    'ship': ('mr', 'ci', 'tracker'),
-    'slice': ('gather', 'key_line', 'implement_wide', 'implement'),
-    'specify': ('gather', 'adr_folder'),
-    'tests': ('survey',),
-}
-
-
 @dataclass(frozen=True)
 class Port:
     name: str
@@ -543,84 +509,6 @@ def _resolve_count(values, key, default, unit):
     if re.fullmatch(r'[0-9]+', value) and int(value) > 0:
         return Setting(str(int(value)), PROFILE), ()
     return Setting(str(default), CORE), (f'{PROFILE} key {key}: {value!r} must be a positive whole number of {unit}',)
-
-
-def entry(section, name, value, source):
-    return f'{section} {name} = {value} [{source}]' if value else f'{section} {name} = [{source}]'
-
-
-def render_for(resolution, stage):
-    """The `port` and `model` lines of `render` that `stage` uses (STAGE_PORTS); a per-stack line follows its port."""
-    if stage not in STAGE_PORTS:
-        raise RecordError(f'unknown stage {stage!r} (known: {", ".join(STAGE_PORTS)})')
-    names = STAGE_PORTS[stage]
-    return port_lines(resolution, names) + model_lines(resolution, names)
-
-
-def port_lines(resolution, names=None):
-    """The `port` lines of `render`, only the ports in `names` when given; a per-stack line follows its port."""
-    return [entry('port', f'{line.name}.{line.stack}' if line.stack else line.name, line.value, line.source)
-            for line in resolution.ports if names is None or line.name in names]
-
-
-def model_lines(resolution, names=None):
-    """The `model` lines of `render`, only the roles in `names` when given."""
-    return [entry('model', role, setting.value, setting.source) for role, setting in resolution.models.items()
-            if names is None or role in names]
-
-
-def host_lines(resolution):
-    """The `host` capability lines of `render`."""
-    active = resolution.host or hosts.get_host(resolution.host_name)
-    caps = active.capabilities
-    return [
-        entry('host', 'subagent_resume', 'true' if caps.subagent_resume else 'false', active.name),
-        entry('host', 'nested_subagents', 'true' if caps.nested_subagents else 'false', active.name),
-    ]
-
-
-def render(resolution):
-    """The `ports` output lines."""
-    layer = resolution.layer
-    lines = port_lines(resolution)
-    lines.append(entry('repo', 'name', layer.name, layer.name_source))
-    lines.append(entry('repo', 'override', str(layer.override_path), 'found' if layer.override_found else 'absent'))
-    lines.append(entry('repo', 'base', layer.base.value, layer.base.source))
-    lines += [entry('repo', 'unknown', key, repolayer.OVERRIDE) for key in layer.unknown]
-    lines += [entry('command', name, setting.value, setting.source) for name, setting in layer.commands.items()]
-    lines += [entry('app', name, setting.value, setting.source) for name, setting in layer.app.items()]
-    lines += [entry('risk', 'pattern', pattern, repolayer.OVERRIDE) for pattern in layer.risk_patterns]
-    lines += model_lines(resolution)
-    lines += [entry('user_stop', name, setting.value, setting.source) for name, setting in resolution.user_stops.items()]
-    lines += host_lines(resolution)
-    lines.append(entry('budget', PARALLEL_TICKETS_KEY, resolution.parallel_tickets.value,
-                       resolution.parallel_tickets.source))
-    lines.append(entry('budget', MR_LINES_KEY, resolution.mr_lines.value, resolution.mr_lines.source))
-    lines.append(entry('budget', EVAL_MONTH_KEY, resolution.eval_month_usd.value, resolution.eval_month_usd.source))
-    return lines
-
-
-# ---------- the ports subcommand ----------
-
-def register(commands, common):
-    command = commands.add_parser('ports', parents=[common],
-                                  help='print the adapter of every port, the repo-layer commands, the model roles, '
-                                       'the user stops, the MR size budget, the ticket limit and the eval cap')
-    command.add_argument('--repo', help=gitrepo.REPO_HELP)
-    command.add_argument('--for', dest='stage', help='print only the port and model lines this stage uses')
-    command.set_defaults(handler=run_ports)
-
-
-def run_ports(args, environ):
-    home = paths.resolve_home(args.home, environ)
-    resolution = checked(resolve(home, gitrepo.repo_for(args.repo, outside_git=True),
-                                 host=args.host, environ=environ))
-    shown = render(resolution) if args.stage is None else render_for(resolution, args.stage)
-    for warning in (*resolution.warnings, *resolution.host.env_warnings(environ)):
-        print(f'warning: {warning}', file=sys.stderr)
-    for line in shown:
-        print(line)
-    return 0
 
 
 def profile_models(home, host_name):

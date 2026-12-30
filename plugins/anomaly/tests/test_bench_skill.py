@@ -22,7 +22,7 @@ from pathlib import Path
 from unittest import mock
 
 import anomaly_loop.bench_skill as bench_skill
-from anomaly_loop import bench_exec, bench_run, constants, eval_spend, files, paths, programs
+from anomaly_loop import bench_exec, bench_history, bench_run, constants, eval_spend, files, paths, programs
 from anomaly_loop.hosts.claude.replay import ClaudeReplayRunner
 from tests.fixtures import (BENCH, NOW, PLUGIN, TICKET_KEY, GitFixture, assistant, run_cli, ts, write_jsonl,
                             write_metrics_rows, write_text)
@@ -1273,7 +1273,7 @@ class HistoryRowTests(ReportCase):
                          [(1, 'with', 100, True), (1, 'without', 50, None), (2, 'with', 50, False),
                           (2, 'without', 0, None)])
         self.assertEqual(len({row['call'] for row in rows}), 1)
-        self.assertEqual(bench_run.call_time(rows[0]['call']), NOW)
+        self.assertEqual(bench_history.call_time(rows[0]['call']), NOW)
         shared = {'host': 'claude', 'case': 'demo-case', 'case_sha': bench_run.folder_sha(self.cases / 'demo-case'),
                   'skill': 'interview', 'model': 'model-x', 'plugin': '1.2.3', 'sha': sha, 'dirty': False, 'runs': 2,
                   'minutes': 1.5, 'end_reason': 'ok', 'skipped': 0}

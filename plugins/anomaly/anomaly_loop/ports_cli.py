@@ -2,8 +2,10 @@
 
 `ports` prints the lines of what ports.resolve() returns for the repository of `--repo` (a folder of it, default the
 working folder; a folder outside git is used as it is) and exits 0. It refuses with one `anomaly:` line and exit 2 on
-a problem of the profile or the override file (ports.checked), on a `--repo` that is no folder, and, without `--for`,
-on an error of reading the repo-layer commands (repolayer.resolve_commands).
+a problem that resolve() found in the profile or the override file (ports.checked), on an override file that cannot be
+read, on a `--repo` that is no folder, on a git failure in gitrepo.main_checkout (a repository with no origin name),
+and, without `--for`, on an error of reading the base branch or the repo-layer commands (repolayer.base_branch,
+repolayer.resolve_commands).
 `ports` also warns (stderr) for a ports.REPLACED_STOP line, and for what env_warnings of the active host returns. Only
 the claude host has any: for each of the env vars in constants.OVERRIDING_ENV that is set, and when
 constants.SPAWN_DEPTH_ENV is an integer below constants.MIN_SPAWN_DEPTH (any other value: no warning).

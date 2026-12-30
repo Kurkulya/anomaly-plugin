@@ -289,6 +289,30 @@ class ChangedFilesTests(SkillCase):
         (self.repo / 'big.txt').write_bytes(b'a' * (constants.BENCH_SKILL_MAX_FILE_BYTES + 1))
         self.assertEqual(self.changes(lambda: None).skipped, 0)
 
+    def test_a_file_that_grows_after_its_size_was_read_is_skipped_and_counted_and_read_only_to_the_limit(self):
+        before = bench_case.take_snapshot(self.repo)
+        self.write('grows.txt', 'x\n')
+        read = []
+
+        def opened(path, *args, **kwargs):
+            with open(path, 'ab') as f:
+                f.write(b'a' * (2 * constants.BENCH_SKILL_MAX_FILE_BYTES))
+            handle = open(path, *args, **kwargs)
+            whole_read = handle.read
+
+            def counted(*size):
+                data = whole_read(*size)
+                read.append(len(data))
+                return data
+
+            handle.read = counted
+            return handle
+
+        with mock.patch.object(bench_case, 'open', opened, create=True):
+            changes = bench_case.changed_files(before, self.repo)
+        self.assertEqual((changes.texts, changes.skipped), ({}, 1))
+        self.assertEqual(read, [constants.BENCH_SKILL_MAX_FILE_BYTES + 1])
+
     def test_a_changed_file_that_cannot_be_read_is_skipped_and_counted(self):
         self.write('locked.md', PLANTED)
         before = bench_case.take_snapshot(self.repo)

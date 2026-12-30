@@ -9,9 +9,9 @@
               prints a deny when a subagent's Bash command writes a file through the shell; exit 0
               always, and no output for anything else (it fails open)
 
-`stories` and `slice` print each error as one line, then each warning as `warning: ...`; they exit 1 on any
-error, 0 otherwise, and 2 with one `anomaly:` line for a folder that is not there. With no error the last
-line is `<action> check passed for <folder name>`, and `slice` prints its plan lines before it.
+`stories` and `slice` print each error as one line, then each warning as `warning: ...`; they exit 1 on any error,
+0 otherwise, and 2 with one `anomaly:` line for a folder that is not there or a unit file that is not UTF-8 text.
+With no error the last line is `<action> check passed for <folder name>`, and `slice` prints its plan lines before it.
 """
 import argparse
 import json

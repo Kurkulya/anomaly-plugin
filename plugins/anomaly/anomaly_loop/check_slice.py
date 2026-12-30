@@ -24,12 +24,17 @@ Warnings only:
 - a ticket's `Size:` line is missing, is not in the `~<n> lines` shape, or is outside 100-400 with no reason. No such
   warning for a `ready-for-human` ticket, or one that covers at least one AC, all of them `docs` or `look`.
 
-A folder that is not there is refused: one `anomaly:` line and exit 2.
+A folder that is not there, or a ticket, stories.md or seams.md that is not UTF-8 text, is refused: one `anomaly:`
+line and exit 2.
 
 The plan lines are printed only when there is no error and the folder has a ticket file: `at the start:`, then
 `after <blockers>:` lines, then `<NN> waits for <NN> (same helper: <names>)` lines, then one `critical path:` line.
 
-`ticket_cli` uses `draft_errors` and `draft_warnings` for a light-path draft (`ticket adhoc --from`).
+`ticket_cli` uses `draft_errors` and `draft_warnings` for a light-path draft (`ticket adhoc --from`). `draft_errors`
+refuses a draft with no title heading; a missing or bad `Status:`, or one other than `ready-for-agent`; a missing,
+empty or unreadable `Blocked by:`, or one that names a ticket; a missing or empty `Covers:`, `Tests:` or `Repro:`;
+a bad `Model:`; no AC checkbox; a missing or bad `## Hypotheses` section; or a line that the CLI writes later.
+`draft_warnings` only warns, on a shell operator in `Repro:`.
 """
 import re
 from itertools import combinations

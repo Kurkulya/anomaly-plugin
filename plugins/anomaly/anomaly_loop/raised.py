@@ -19,7 +19,8 @@ from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import constants, denied, files, finding, held, hosts, metrics, paths, privacy, profile, records, ticket, worklog
+from . import (constants, denied, files, finding, held, hosts, metrics, paths, privacy, profile, records, records_lines,
+               ticket, worklog)
 from .constants import (FINDING, LOOKS_LIKE_FINDING, METRICS_FILE, RAISED_CAUSES, RAISED_FINDINGS_FILE,
                         RAISED_LABELS_FILE, RAISED_LOCK_FILE, RAISED_ORIGINS, RAISED_PENDING_LABELS_FILE,
                         RAISED_PENDING_LOCK_FILE, RAISED_PROJECT_DIR, RAISED_SCAN_FILE, RAISED_TEXT_FILE,
@@ -1127,7 +1128,7 @@ def ticket_lines(home, rows, folders, by_kind, measured_rows, found_files):
     `measured_rows` are the metrics rows and `found_files` the ticket files found so far (see cached_ticket_file)."""
     measured = {row.get('session_id'): row for row in measured_rows}
     units, builds = {}, {}
-    for row in records.load_work_units(home):
+    for row in records_lines.load_work_units(home):
         units.setdefault(row.get('feature'), []).append(row)
         if row.get('stage') == constants.WORKLOG_BUILD_STAGE:
             builds.setdefault(row.get('feature'), []).append(row)

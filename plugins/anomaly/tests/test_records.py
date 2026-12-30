@@ -4,7 +4,7 @@ import unittest
 from datetime import date
 from pathlib import Path
 
-from anomaly_loop import constants, ideas, records
+from anomaly_loop import constants, ideas, records, records_lines
 from tests.fixtures import anomaly_text, write_anomaly_text, write_text
 
 
@@ -240,34 +240,35 @@ class LineFormatTest(HomeCase):
         return [json.loads(line) for line in (self.home / name).read_text(encoding='utf-8').splitlines()]
 
     def test_lens_line_has_the_five_fields_in_order(self):
-        records.append_lens(self.home, records.lens_record('s1', '2026-10-04', 'spec-reviewer', 3, 1))
-        records.append_lens(self.home, records.lens_record('s2', '2026-10-05', 'spec-reviewer', 0, 2))
+        records_lines.append_lens(self.home, records_lines.lens_record('s1', '2026-10-04', 'spec-reviewer', 3, 1))
+        records_lines.append_lens(self.home, records_lines.lens_record('s2', '2026-10-05', 'spec-reviewer', 0, 2))
         rows = self.lines('lenses.jsonl')
         self.assertEqual(list(rows[0]), ['session_id', 'date', 'lens', 'accepted', 'rejected'])
-        self.assertEqual(records.load_lenses(self.home), rows)
+        self.assertEqual(records_lines.load_lenses(self.home), rows)
         self.assertEqual(len(rows), 2)
 
     def test_lens_line_with_severity_stores_the_key_after_the_counts_and_without_it_has_none(self):
         """p1-17 AC-9, D-18: `lens_record` takes the optional `severity` key; the five-field shape stays without it."""
         severity = dict(first=[1, 1, 0, 0, 0], fix=[0, 0, 0, 1, 0])
-        record = records.lens_record('s1', '2026-10-04', 'spec-reviewer', 3, 1, severity=severity)
+        record = records_lines.lens_record('s1', '2026-10-04', 'spec-reviewer', 3, 1, severity=severity)
         self.assertEqual(record['severity'], severity)
         self.assertEqual(list(record)[:5], ['session_id', 'date', 'lens', 'accepted', 'rejected'])
-        self.assertNotIn('severity', records.lens_record('s1', '2026-10-04', 'spec-reviewer', 3, 1))
-        self.assertNotIn('severity', records.lens_record('s1', '2026-10-04', 'spec-reviewer', 3, 1, severity=None))
+        self.assertNotIn('severity', records_lines.lens_record('s1', '2026-10-04', 'spec-reviewer', 3, 1))
+        self.assertNotIn('severity',
+                         records_lines.lens_record('s1', '2026-10-04', 'spec-reviewer', 3, 1, severity=None))
 
     def test_lens_counts_must_be_non_negative_whole_numbers(self):
         for bad in ((-1, 0), (1, 'two')):
             with self.assertRaises(records.RecordError):
-                records.lens_record('s1', '2026-10-04', 'x', *bad)
+                records_lines.lens_record('s1', '2026-10-04', 'x', *bad)
         with self.assertRaises(records.RecordError):
-            records.lens_record('s1', '2026-10-04', '', 1, 1)
+            records_lines.lens_record('s1', '2026-10-04', '', 1, 1)
 
     def test_is_ticket_number_is_the_one_rule_for_a_two_digit_ticket_number(self):
         for good in ('00', '07', '14', '99'):
-            self.assertTrue(records.is_ticket_number(good), good)
+            self.assertTrue(records_lines.is_ticket_number(good), good)
         for bad in ('7', '007', '', 'ab', '0x', '07\n', ' 07', '٠٧', 7, None):
-            self.assertFalse(records.is_ticket_number(bad), bad)
+            self.assertFalse(records_lines.is_ticket_number(bad), bad)
 
     def test_is_count_is_the_one_rule_for_a_count_of_zero_or_more(self):
         for good in (0, 1, 250):
@@ -276,9 +277,11 @@ class LineFormatTest(HomeCase):
             self.assertFalse(records.is_count(bad), bad)
 
     def test_work_unit_line_has_the_four_fields_in_order_and_is_appended(self):
-        path = records.append_work_unit(self.home, records.work_unit_record('feat-a', 'build', 's1', '2026-10-04'))
+        path = records_lines.append_work_unit(
+            self.home, records_lines.work_unit_record('feat-a', 'build', 's1', '2026-10-04'))
         self.assertEqual(path, self.home / 'work-units.jsonl')
-        records.append_work_unit(self.home, records.work_unit_record('feat-a', 'review', 's1', '2026-10-05'))
+        records_lines.append_work_unit(self.home,
+                                       records_lines.work_unit_record('feat-a', 'review', 's1', '2026-10-05'))
         rows = self.lines('work-units.jsonl')
         self.assertEqual(list(rows[0]), ['feature', 'stage', 'session', 'date'])
         self.assertEqual([row['stage'] for row in rows], ['build', 'review'])
@@ -287,45 +290,45 @@ class LineFormatTest(HomeCase):
         for bad in (('', 'build', 's1', '2026-10-04'), ('f', '', 's1', '2026-10-04'),
                     ('f', 'build', '', '2026-10-04'), ('f', 'build', 's1', 'yesterday')):
             with self.subTest(bad=bad), self.assertRaises(records.RecordError):
-                records.work_unit_record(*bad)
+                records_lines.work_unit_record(*bad)
 
     def test_a_work_unit_fix_rounds_or_changed_lines_that_is_no_count_is_refused(self):
         for key in ('fix_rounds', 'changed_lines'):
             for bad in (-1, 1.5, '2', True):
                 with self.subTest(key=key, bad=bad), self.assertRaises(records.RecordError):
-                    records.work_unit_record('f', 'build', 's1', '2026-10-04', **{key: bad})
+                    records_lines.work_unit_record('f', 'build', 's1', '2026-10-04', **{key: bad})
 
     def test_check_lenses_refuses_a_malformed_value_and_accepts_a_well_formed_one(self):
         for bad in ('', 'review=org-sec', 'security=a,code=b', 'code=a,code=b', 'code=', 'code=a b',
                     'code=a=b', 'code=a,', 'security=a,b', None):
             with self.subTest(refused=bad), self.assertRaises(records.RecordError):
-                records.check_lenses(bad)
+                records_lines.check_lenses(bad)
         for good in ('security=org-sec', 'code=org-code,security=org-sec', 'code=anomaly:code'):
             with self.subTest(accepted=good):
-                records.check_lenses(good)
+                records_lines.check_lenses(good)
 
     def test_session_kind_last_line_per_session_wins(self):
-        records.append_session_kind(self.home, records.session_kind_record('s1', 'build', '2026-10-01'))
-        records.append_session_kind(self.home, records.session_kind_record('s2', 'config', '2026-10-01'))
-        records.append_session_kind(self.home, records.session_kind_record('s1', 'debug', '2026-10-03'))
+        records_lines.append_session_kind(self.home, records_lines.session_kind_record('s1', 'build', '2026-10-01'))
+        records_lines.append_session_kind(self.home, records_lines.session_kind_record('s2', 'config', '2026-10-01'))
+        records_lines.append_session_kind(self.home, records_lines.session_kind_record('s1', 'debug', '2026-10-03'))
         self.assertEqual(list(self.lines('session-kinds.jsonl')[0]), ['session_id', 'kind', 'set_on'])
-        kinds = records.load_session_kinds(self.home)
+        kinds = records_lines.load_session_kinds(self.home)
         self.assertEqual({sid: row['kind'] for sid, row in kinds.items()}, {'s1': 'debug', 's2': 'config'})
 
     def test_session_kind_must_be_known(self):
         with self.assertRaises(records.RecordError):
-            records.session_kind_record('s1', 'meeting', '2026-10-01')
+            records_lines.session_kind_record('s1', 'meeting', '2026-10-01')
 
     def test_a_line_file_that_is_not_utf8_is_a_record_error_naming_it(self):
         self.home.mkdir()
         (self.home / 'lenses.jsonl').write_bytes(b'{"session_id":"s1","lens":"r\xe9viewer"}\n')
         with self.assertRaises(records.RecordError) as raised:
-            records.load_lenses(self.home)
+            records_lines.load_lenses(self.home)
         self.assertIn('lenses.jsonl', str(raised.exception))
 
     def test_missing_files_read_as_empty(self):
-        self.assertEqual(records.load_lenses(self.home), [])
-        self.assertEqual(records.load_session_kinds(self.home), {})
+        self.assertEqual(records_lines.load_lenses(self.home), [])
+        self.assertEqual(records_lines.load_session_kinds(self.home), {})
         self.assertEqual(records.load_anomalies(self.home), [])
         self.assertEqual(ideas.load_ideas(self.home), [])
 

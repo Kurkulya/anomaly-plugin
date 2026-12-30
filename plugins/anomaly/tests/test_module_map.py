@@ -15,7 +15,7 @@ PACKAGE = PLUGIN / 'anomaly_loop'
 
 DOMAINS = {   # domain name -> module names, as `hosts.claude.hooks`
     'base': ['constants', 'denied', 'files', 'frontmatter', 'graph', 'paths', 'permutation', 'privacy', 'programs',
-             'records', 'scratch', 'shell'],
+             'records', 'records_lines', 'scratch', 'shell'],
     'tools': ['pkg_facts', 'terms_grep'],
     'hosts': ['hosts', 'hosts.antigravity', 'hosts.base', 'hosts.claude', 'hosts.claude.backfill_calls',
               'hosts.claude.hooks', 'hosts.claude.replay', 'hosts.claude.session_name', 'hosts.claude.settings_scan',
@@ -46,7 +46,6 @@ LONG_FOR_NOW = [   # the modules that are still over the length limit; the list 
     'mr',
     'ports',
     'raised',
-    'records',
     'ticket',
     'verdict',
 ]

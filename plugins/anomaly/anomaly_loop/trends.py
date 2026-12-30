@@ -83,7 +83,7 @@ def session_kind(row, overrides, build_skills, user_config):
     `plan` (a PLAN_SKILLS skill), `loop` (a LOOP_SKILLS skill), `research` (a RESEARCH_SKILLS
     skill), `config` (the session started under `user_config`), else `unknown` (ADR-0033).
 
-    `overrides` maps a session id to its session-kinds line (records.load_session_kinds),
+    `overrides` maps a session id to its session-kinds line (records_lines.load_session_kinds),
     `build_skills` is profile.build_skills(profile), `user_config` the Claude Code user folder."""
     override = overrides.get(row.get('session_id'))
     if override:

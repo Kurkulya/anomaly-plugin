@@ -60,8 +60,8 @@ from datetime import date, timedelta
 from pathlib import Path, PurePosixPath
 from statistics import median
 
-from . import (addenda, alarm, denied, digest, files, flags, gitrepo, hosts, observe, privacy, profile, records, scans,
-               trends, verdict, worklog)
+from . import (addenda, alarm, denied, digest, files, flags, gitrepo, hosts, observe, privacy, profile, records,
+               records_lines, scans, trends, verdict, worklog)
 from .constants import (ADDENDA_DIR, ALARM_GUARDS, BACKLOG_LIMIT, BACKLOG_QUIET_DAYS, BASELINE_DAYS, COMMIT_SCOPE,
                         EFFORT_WINDOW_DAYS, EFFORTS, EXPERIMENT_CHECK_DAYS,
                         EXPERIMENT_CHECK_SESSIONS, EXPERIMENT_CHECK_TICKETS, FIXED_BY_SEPARATOR, GUARD_HELP,
@@ -950,7 +950,7 @@ def run_usage(args, environ):
                      + ', '.join(f'{model} {flags.plural(calls, "call")}' for model, calls in unpriced.most_common()))
     path = context.home / USAGE_FILE
     if args.pct is not None:
-        replaced = store_usage(path, records.usage_record(context.today.isoformat(), round(total, 6), args.pct))
+        replaced = store_usage(path, records_lines.usage_record(context.today.isoformat(), round(total, 6), args.pct))
         lines.append(f'stored: {context.today} · {total:.2f} dollars · {args.pct}% of the plan, in {USAGE_FILE}')
         lines.append(observe.commit_home(context.home, [path], COMMIT_PREFIX + f'usage {args.pct}% on {context.today}'
                                          + (' (replaced)' if replaced else '')))

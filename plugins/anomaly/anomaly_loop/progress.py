@@ -44,7 +44,7 @@ import json
 import re
 from pathlib import Path
 
-from . import check, conduct, files, frontier, gitrepo, log, mr, paths, ports, profile, records, ticket, worklog
+from . import check, conduct, files, frontier, gitrepo, log, mr, paths, ports, profile, records_lines, ticket, worklog
 from .constants import TICKET_ADHOC_DIR, WORKLOG_BUILD_STAGE
 from .files import RecordError
 from .units import TICKETS_DIR, UNITS_DIR, is_adhoc, start_folder
@@ -100,11 +100,11 @@ def ticket_entry(path, parsed, entry, report):
 
 def last_stage(rows):
     """{name, ended} of the work-unit line with the newest `ended` (the text sorts in time order), the later line
-    winning a tie; a line whose `ended` is not such a time (records.is_ticket_time) is skipped; None when no line
+    winning a tie; a line whose `ended` is not such a time (records_lines.is_ticket_time) is skipped; None when no line
     has one."""
     newest = None
     for row in rows:
-        if records.is_ticket_time(row.get('ended')) and (newest is None or row['ended'] >= newest['ended']):
+        if records_lines.is_ticket_time(row.get('ended')) and (newest is None or row['ended'] >= newest['ended']):
             newest = row
     return None if newest is None else {'name': newest.get('stage'), 'ended': newest['ended']}
 

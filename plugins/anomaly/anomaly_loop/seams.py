@@ -27,7 +27,7 @@ not tracked by git, so the removed lines are printed.
 import re
 from pathlib import Path
 
-from . import files, gitrepo, records, ticket
+from . import files, gitrepo, records, records_lines, ticket
 from .constants import SEAM_BULLET, SEAM_REPLACES, TICKET_FIELD_SEPARATOR, TICKET_NUMBER_DIGITS
 from .files import RecordError
 
@@ -200,7 +200,7 @@ def ledger_line(name, owner, replaces, number):
         if TICKET_FIELD_SEPARATOR in value:
             raise RecordError(f'the {label} cannot hold "{TICKET_FIELD_SEPARATOR.strip()}" between spaces: {value}')
         fields.append(value)
-    records.check_ticket_number('the ticket', number)
+    records_lines.check_ticket_number('the ticket', number)
     name, owner, replaces = fields
     return (f'{SEAM_BULLET}{name}{TICKET_FIELD_SEPARATOR}{owner}{TICKET_FIELD_SEPARATOR}'
             f'{SEAM_REPLACES} {replaces} (ticket {number})')

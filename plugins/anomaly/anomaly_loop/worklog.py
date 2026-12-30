@@ -34,7 +34,7 @@ The measurement fields only add to that line, and no key of an earlier line is r
   doc_bytes  with `--docs FOLDER`: the byte total of the `.md` files (by file-name suffix, so case does
              not matter on Windows) in that folder and every sub-folder, summed here in Python (no shell
              pipe). A symbolic link is skipped.
-  ticket     with `--ticket NN` (two digits, records.is_ticket_number) on stage `build` or `review`
+  ticket     with `--ticket NN` (two digits, records_lines.is_ticket_number) on stage `build` or `review`
              (constants.WORKLOG_TICKET_STAGES). On `review` one line is one review round.
   mode       on stage `review` only, with `--mode M` (one of constants.REVIEW_MODES, the modes of the
              review skill).
@@ -72,7 +72,7 @@ from datetime import date, datetime
 from typing import NamedTuple
 import uuid
 
-from . import addenda, denied, files, flags, hosts, metrics, observe, paths, privacy, profile, records, trends
+from . import addenda, denied, files, flags, hosts, observe, paths, privacy, profile, records, records_lines, trends
 from .constants import (COMMIT_SCOPE, ELAPSED_GAP_MINUTES, METRICS_FILE, NO_START_WARNING, REVIEW_MODES,
                         SESSION_NAME_FROM, SESSION_NAME_PREFIX, SESSION_NAME_SEPARATOR, TICKET_TIME_FORMAT, TREND_WINDOW_DAYS,
                         WORKLOG_BUILD_STAGE, WORKLOG_REVIEW_STAGE, WORKLOG_START_FILE, WORKLOG_TICKET_STAGES)
@@ -146,12 +146,12 @@ def doc_bytes(folder):
 
 def check_ticket(stage, ticket):
     """--ticket of `start` and `add`: a stage that takes one, and a bare ticket number, refused with the same
-    `worklog: --ticket` text in both (records.work_unit_record checks the number again as a backstop)."""
+    `worklog: --ticket` text in both (records_lines.work_unit_record checks the number again as a backstop)."""
     if ticket is None:
         return
     if stage not in WORKLOG_TICKET_STAGES:
         raise RecordError(f'{LABEL}: --ticket is for stages {TICKET_STAGES} only, not {stage}')
-    records.check_ticket_number(f'{LABEL}: --ticket', ticket)
+    records_lines.check_ticket_number(f'{LABEL}: --ticket', ticket)
 
 
 def check_mode(stage, mode):
@@ -182,7 +182,7 @@ def started_at(rows, key):
         if tuple(row.get(name) for name in UNIT_FIELDS) == tuple(key.get(name) for name in UNIT_FIELDS):
             if 'consumed' in row:
                 started = None
-            elif records.is_ticket_time(row.get('started')):
+            elif records_lines.is_ticket_time(row.get('started')):
                 started = row['started']
     return started
 
@@ -232,7 +232,7 @@ def run_name(args, environ):
     privacy.check_identifier(LABEL, 'key', args.key)
     privacy.check_identifier(LABEL, 'stage', args.stage)
     if args.ticket is not None:
-        records.check_ticket_number(f'{LABEL}: --ticket (two-digit)', args.ticket)
+        records_lines.check_ticket_number(f'{LABEL}: --ticket (two-digit)', args.ticket)
     if profile.session_names(profile.load_profile(home)):
         print(session_name_line(args.key, args.stage, args.ticket))
     return 0
@@ -251,13 +251,13 @@ def run_add(args, environ):
     key = unit_key(args.feature, args.stage, args.ticket)
     started = started_at(files.load_lines(start_path), key)
     ended = records.now_text(args)
-    record = records.work_unit_record(args.feature, args.stage, session, args.today.isoformat(),
-                                      started=started, ended=ended, doc_bytes=bytes_total,
-                                      ticket=args.ticket, mode=args.mode, lenses=args.lenses,
-                                      fix_rounds=args.fix_rounds, changed_lines=args.changed_lines)
+    record = records_lines.work_unit_record(args.feature, args.stage, session, args.today.isoformat(),
+                                            started=started, ended=ended, doc_bytes=bytes_total,
+                                            ticket=args.ticket, mode=args.mode, lenses=args.lenses,
+                                            fix_rounds=args.fix_rounds, changed_lines=args.changed_lines)
     if args.fix_rounds is not None:
         try:
-            rows = [row for row in records.load_work_units(home) if row.get('feature') == args.feature]
+            rows = [row for row in records_lines.load_work_units(home) if row.get('feature') == args.feature]
         except RecordError:
             rows = []   # the warning is advice only: an unreadable file must not lose the line
         if args.ticket is not None or is_adhoc(rows):
@@ -267,7 +267,7 @@ def run_add(args, environ):
                 print(f'warning: --fix-rounds {args.fix_rounds} is lower than the '
                       f'{flags.plural(deltas, "delta review")} logged for this ticket')
     try:
-        denied.require_writable([records.work_units_path(home)])   # before the marker: a denied home leaves no marker
+        denied.require_writable([records_lines.work_units_path(home)])   # before the marker: denied home, no marker
     except OSError as error:
         denied.saved_later(error, denied.SAVED_WORK_UNIT, [record])
         return 0
@@ -276,7 +276,7 @@ def run_add(args, environ):
         # after it the start is lost and a retry warns, but the durable file never gets a line twice
         files.append_line(start_path, {**key, 'consumed': ended})
     try:
-        path = records.append_work_unit(home, record)
+        path = records_lines.append_work_unit(home, record)
     except OSError as error:
         denied.saved_later(error, denied.SAVED_WORK_UNIT, [record])
         return 0
@@ -289,7 +289,7 @@ def run_add(args, environ):
 
 def minutes_of(row):
     """Whole minutes from `started` to `ended` of a work-unit line, or None when it lacks either time."""
-    if not (records.is_ticket_time(row.get('started')) and records.is_ticket_time(row.get('ended'))):
+    if not (records_lines.is_ticket_time(row.get('started')) and records_lines.is_ticket_time(row.get('ended'))):
         return None
     span = datetime.strptime(row['ended'], TICKET_TIME_FORMAT) - datetime.strptime(row['started'], TICKET_TIME_FORMAT)
     return round(span.total_seconds() / 60)
@@ -374,10 +374,10 @@ class MergedTicket(NamedTuple):
 def merged_counts(rows):
     """A MergedTicket for each merged ticket (merged_tickets) among the lines `rows` of one work unit. Of several
     `build` lines of a ticket the one with the latest `ended` counts: a line with no readable `ended`
-    (records.is_ticket_time) ranks before every other, and of equal ones the later in the file counts."""
+    (records_lines.is_ticket_time) ranks before every other, and of equal ones the later in the file counts."""
     def end(row):
         value = row.get('ended')
-        return datetime.strptime(value, TICKET_TIME_FORMAT) if records.is_ticket_time(value) else datetime.min
+        return datetime.strptime(value, TICKET_TIME_FORMAT) if records_lines.is_ticket_time(value) else datetime.min
 
     builds = sorted((row for row in rows if row.get('stage') == WORKLOG_BUILD_STAGE), key=end)   # backfill appends late
     last = {row.get('ticket'): row for row in builds}
@@ -394,7 +394,7 @@ def merged_counts(rows):
 def lines_by_unit(home):
     """Work unit (feature) -> its work-unit lines in home, in file order."""
     units = {}
-    for line in records.load_work_units(home):
+    for line in records_lines.load_work_units(home):
         units.setdefault(line.get('feature'), []).append(line)
     return units
 
@@ -402,16 +402,16 @@ def lines_by_unit(home):
 def read_report(home, unit, host=None):
     """The UnitReport of a work unit from `work-units.jsonl` and `metrics.jsonl` in home; a unit with no
     lines raises NoUnitLines, a file that is not UTF-8 RecordError."""
-    everything = records.load_work_units(home)
+    everything = records_lines.load_work_units(home)
     rows = [row for row in everything if row.get('feature') == unit]
     if not rows:
         units = sorted({row['feature'] for row in everything if isinstance(row.get('feature'), str)})
         raise NoUnitLines(f"{LABEL}: no lines for work unit {unit}; the units that exist: "
                           f"{', '.join(units) or 'none'}")
-    target_host = None if host is None else metrics.row_host({'host': host})
+    target_host = None if host is None else records_lines.row_host({'host': host})
     measured = {}
     for row in files.load_lines(home / METRICS_FILE):
-        row_host = metrics.row_host(row)
+        row_host = records_lines.row_host(row)
         if row_host is None:
             continue
         if host is not None and row_host != target_host:
@@ -513,7 +513,7 @@ def per_ticket_section(context):
               for recent in (True, False)}
     for unit, rows in lines_by_unit(context.home).items():
         ends = [row['ended'] for row in rows
-                if row.get('stage') == WORKLOG_BUILD_STAGE and records.is_ticket_time(row.get('ended'))]
+                if row.get('stage') == WORKLOG_BUILD_STAGE and records_lines.is_ticket_time(row.get('ended'))]
         day = max(datetime.strptime(end, TICKET_TIME_FORMAT) for end in ends).date() if ends else None
         if day is None or not previous_start <= day <= context.today:
             continue

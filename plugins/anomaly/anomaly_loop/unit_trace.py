@@ -17,7 +17,7 @@ import re
 from collections import Counter
 from datetime import datetime
 
-from . import paths, ports, privacy, records, trace_send, worklog
+from . import paths, ports, privacy, records_lines, trace_send, worklog
 from .constants import TICKET_TIME_FORMAT, WORKLOG_REVIEW_STAGE
 from .files import RecordError, dump, write_text_own_temporary
 from .flags import plural
@@ -62,10 +62,10 @@ def stage_step(row):
     `anomaly.no_start`. None when the stage is not text, the ticket is given and is not text, or the line has no
     readable end or ends before it starts."""
     stage, ticket, started, ended = (row.get(key) for key in ('stage', 'ticket', 'started', 'ended'))
-    if not (isinstance(stage, str) and isinstance(ticket, str | None) and records.is_ticket_time(ended)):
+    if not (isinstance(stage, str) and isinstance(ticket, str | None) and records_lines.is_ticket_time(ended)):
         return None
     attributes = {'anomaly.stage': stage}
-    if not records.is_ticket_time(started):
+    if not records_lines.is_ticket_time(started):
         started, attributes['anomaly.no_start'] = ended, True
     start, end = nanos(started, 0), nanos(ended, 59)
     return None if end < start else {'name': stage, 'start': start, 'end': end, 'attributes': attributes}
@@ -354,7 +354,7 @@ def run_trace(args, environ):
     address = None if args.send is None else trace_send.check_address(args.send, LABEL)
     privacy.check_file_token(LABEL, 'unit', args.unit)
     home = paths.resolve_home(args.home, environ)
-    rows = records.load_work_units(home)
+    rows = records_lines.load_work_units(home)
     stages = stage_list(rows)
     # the sessions of the shown stages, each once; a value that is not text is a session with no transcript
     sessions = {dump(row.get('session')): row.get('session') for row, _ in stages if row.get('feature') == args.unit}

@@ -1,5 +1,5 @@
-"""raised_cli: the parser of `anomaly raised`; the handlers are in `raised`."""
-from . import constants, paths, raised
+"""raised_cli: the parser of `anomaly raised`; the handlers are in `raised` and `raised_report`."""
+from . import constants, paths, raised, raised_report
 
 
 def register(commands, common):
@@ -44,10 +44,10 @@ def register(commands, common):
                                      'subagent seconds; a hand label beats the reviewer\'s cause, which beats a label '
                                      'agent label; while finding_text is not on, also how many findings still have '
                                      'stored text')
-    report.set_defaults(handler=raised.run_report)
+    report.set_defaults(handler=raised_report.run_report)
     forget = actions.add_parser('forget-text', parents=[common],
                                 help='count the stored finding texts (path, line, problem and fix), and with --write '
                                      'remove them; refused while finding_text is on')
     forget.add_argument('--write', action='store_true',
                         help='remove the texts; the rows without text and the labels stay')
-    forget.set_defaults(handler=raised.run_forget_text)
+    forget.set_defaults(handler=raised_report.run_forget_text)

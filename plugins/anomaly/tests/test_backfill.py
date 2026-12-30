@@ -438,6 +438,19 @@ class LensTallyTest(BackfillCase):
                          (0, ['backfilled: 1 rows from sandboxed sessions',
                               'backfill: 1 failed records not rebuilt'], ''))
 
+    def test_a_failed_commit_of_a_rebuilt_tally_is_added_to_the_output_lines(self):
+        repo = GitFixture(self.root / 'repo')
+        self.home = repo.root / 'anomaly-home'
+        repo.write('README.md', 'x\n')
+        repo.commit(['README.md'], 'chore: start', datetime(2026, 10, 1).date())
+        (repo.root / '.git' / 'index.lock').write_text('', encoding='utf-8')
+        self.session(self.review_close(items=('code:2:1',)))
+        failures, lines = [], []
+        backfill.rebuilt_tallies(self.projects, self.home, self.root / 'data', NOW.date(), failures=failures,
+                                 lines=lines)
+        self.assertEqual([line.startswith('commit: failed') for line in failures], [True])
+        self.assertEqual(lines, [('err', failures[0])])
+
 
 BATCH_PATH = '/scratch/batch.json'
 

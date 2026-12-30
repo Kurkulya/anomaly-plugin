@@ -2,7 +2,8 @@
 
   pre-merge   whether a ticket may be merged (check_merge)
   pre-push    whether the head being pushed was reviewed and verified (check_merge)
-  stories     whether stories.md and decisions.md of a work unit keep their shapes (check_stories)
+  stories     whether stories.md, decisions.md and references.md of a work unit keep their shapes and
+              the reference files they name exist (check_stories)
   slice       exit 1 when the tickets of a work unit cannot be run by build (an AC in no Covers:,
               a missing line, a bad Status:, a bad Model:, a blocker with no reason, no file or in a
               cycle, a path:NN anchor, a missing reference/ or explore/ file an AC names); a ticket over 5 KB (copied lines not counted) only warns, and so does one whose
@@ -39,6 +40,8 @@ SLICE_WARN_BYTES = 5 * 1024
 STATUS_WORDS = (TICKET_STATUS_READY, TICKET_STATUS_HUMAN, TICKET_STATUS_NEEDS_INFO, TICKET_STATUS_WONTFIX,
                 TICKET_STATUS_IN_PROGRESS, TICKET_STATUS_DONE)
 HUMAN_STATUS = re.compile(rf'{re.escape(TICKET_STATUS_HUMAN)} \(.+\)')
+
+
 def line_anchor(body):
     """The first path:NN in a line that does not follow `://` or `@`, or None."""
     for match in check_stories.LINE_ANCHOR.finditer(body):

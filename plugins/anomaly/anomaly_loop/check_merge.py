@@ -14,10 +14,10 @@ by its ticket line (`Reviewed:`, `Green:`, `Verified:`, `Red:`, `Test:`, `Proof:
 line and exit 2. Only the index's file stats and the objects of a repeated merge are written:
 `git update-index --refresh` runs first, so a file dirty by its stat only (for example a line-ending
 change) cannot make the merge that follows refuse. A passing check prints a `note:` line for a test
-file excused by `Red-changed:`, then one `passed` line. The ticket lines are read with ticket.load;
-every commit id in them is normalised with git before it is compared, so a short id equals the full
-one. The test file is read from git at the `Red:` commit and at the head, or at the `Reviewed:`
-commit when an older review is kept.
+file excused by `Red-changed:`, then one `passed` line. The ticket lines are read with
+ticket.read_text and ticket.parse; every commit id in them is normalised with git before it is
+compared, so a short id equals the full one. The test file is read from git at the `Red:` commit and
+at the head, or at the `Reviewed:` commit when an older review is kept.
 
 An older review is kept (ADR-0111, review_kept) when every commit on the first-parent line from the
 `Reviewed:` commit to the head is a two-parent merge whose second parent is on the integration branch

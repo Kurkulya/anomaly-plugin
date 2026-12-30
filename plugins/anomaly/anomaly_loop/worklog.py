@@ -191,10 +191,10 @@ def session_name_line(key, stage, ticket):
 
 def run_start(args, environ):
     home = paths.resolve_home(args.home, environ)
-    privacy.check_identifier(WORKLOG_LABEL,'key', args.key)
-    privacy.check_identifier(WORKLOG_LABEL,'stage', args.stage)
+    privacy.check_identifier(WORKLOG_LABEL, 'key', args.key)
+    privacy.check_identifier(WORKLOG_LABEL, 'stage', args.stage)
     check_ticket(args.stage, args.ticket)
-    check_session(WORKLOG_LABEL,args.session)
+    check_session(WORKLOG_LABEL, args.session)
     data = paths.resolve_data(args.data, environ, home)
     started = records.now_text(args)
     try:
@@ -221,8 +221,8 @@ def run_start(args, environ):
 
 def run_name(args, environ):
     home = paths.resolve_home(args.home, environ)
-    privacy.check_identifier(WORKLOG_LABEL,'key', args.key)
-    privacy.check_identifier(WORKLOG_LABEL,'stage', args.stage)
+    privacy.check_identifier(WORKLOG_LABEL, 'key', args.key)
+    privacy.check_identifier(WORKLOG_LABEL, 'stage', args.stage)
     if args.ticket is not None:
         records_lines.check_ticket_number(f'{WORKLOG_LABEL}: --ticket (two-digit)', args.ticket)
     if profile.session_names(profile.load_profile(home)):
@@ -232,9 +232,9 @@ def run_name(args, environ):
 
 def run_add(args, environ):
     home = paths.resolve_home(args.home, environ)
-    session = records.require_session(WORKLOG_LABEL,args.session, environ)
+    session = records.require_session(WORKLOG_LABEL, args.session, environ)
     for key, value in (('feature', args.feature), ('stage', args.stage), ('session', session)):
-        privacy.check_identifier(WORKLOG_LABEL,key, value)
+        privacy.check_identifier(WORKLOG_LABEL, key, value)
     check_ticket(args.stage, args.ticket)
     check_mode(args.stage, args.mode)
     bytes_total = None if args.docs is None else doc_bytes(args.docs)

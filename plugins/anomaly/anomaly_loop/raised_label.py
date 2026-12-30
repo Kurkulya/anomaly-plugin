@@ -28,7 +28,7 @@ HAND_FIELD = re.compile(r'(cause|origin):[ \t]*(.*?)[ \t]*')
 
 def with_text(home, rows):
     """Those of the stored `rows` whose id the text file of home holds, each with the path, line, problem and fix of
-    that id, and those not split yet (holds_text), which hold their own."""
+    that id, and those not split yet (raised.holds_text), which hold their own."""
     texts = {row.get('id'): row for row in files.load_lines(home / RAISED_TEXT_FILE)}
     return [{**row, **texts.get(row.get('id'), {})} for row in rows if row.get('id') in texts or raised.holds_text(row)]
 
@@ -47,7 +47,8 @@ def require_project(target, pending, command):
 
 
 def valid_rows(rows):
-    """`rows` of `read_label_rows` with the row of each line that pending_row refuses as None, so it counts as no label."""
+    """`rows` of `raised.read_label_rows` with the row of each line that raised.pending_row refuses as None, so it
+    counts as no label."""
     return [(raw, raised.pending_row(raw)) for raw, _ in rows]
 
 

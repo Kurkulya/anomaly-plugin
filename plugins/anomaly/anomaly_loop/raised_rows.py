@@ -95,7 +95,7 @@ def write_neutral(out_path, rows):
 
 
 def split_old_rows(out_path, text_path):
-    """Split each stored row that holds its text (holds_text): first its text row is added to the text file, then the
+    """Split each stored row that holds its text (raised.holds_text): first its text row is added to the text file, then the
     findings file is written again in one step with its neutral row (write_neutral). A file with no such row is not
     written."""
     rows = files.load_lines(out_path)

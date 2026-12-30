@@ -14,7 +14,7 @@ At commit `f1b03e6c` the import circle counted imports inside functions. Without
 
 - **Circles.** The test prints one line per group of modules that reach each other. The fix is to move the shared code down, never to hide the import in a function.
 - **Length.** The limit is 600 lines and there is no list of exceptions. A split follows the jobs of the module, and the new module has the old name first, as `check_merge`.
-- **Platform modules.** `files.py` reads and writes files. `programs.py`, `gitrepo.py`, `gh.py` and `glab.py` run programs. The network has no shared module.
+- **Platform modules.** `files.py` reads and writes files. `programs.py`, `gitrepo.py`, `gh.py` and `glab.py` run programs. The network has no shared module. Folders, temporary folders, deletes and archives do not count as a call.
 - **The named list.** One entry stands for one call. It holds the module, the call and the reason, and lives only in [test_module_map.py](../../plugins/anomaly/tests/test_module_map.py).
 - **Changes to ADR-0125.** The domain `base` also holds `programs.py` and the shell-line reader `shell.py`, because `hosts` needs both and may import only `base`. The check that denies a shell write to a subagent stays in `hosts` and `pipeline`. The known list is empty, which was the revisit trigger of ADR-0125: its domains and directions stay as they are, and the empty list stays in the test. Its accepted risk about circles inside one domain is closed.
 - **One pull request.** The change that brought these rules is one pull request above the size limit, with each move in its own commit.

@@ -72,7 +72,7 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
-from ... import constants, denied, files, gitrepo, lens, metrics, observe, paths, privacy, records
+from ... import constants, denied, files, gitrepo, lens, metrics, observe, paths, privacy, records, records_lines
 from ...constants import (ANOMALIES_DIR, BACKFILL_STAMPS_FILE, BACKFILL_STATUS_FILE, COMMIT_SCOPE, INDEX_FILE, LENSES_FILE,
                           LENS_TALLY_FILE, SESSION_KINDS_FILE, TICKET_TIME_FORMAT, WORK_UNITS_FILE)
 from ...files import RecordError
@@ -235,7 +235,7 @@ def saved_object(payload):
 
 def saved_row(call_id, payload, stage, options, entry):
     """The row of a `saved later: work unit` line, with `call_id`, or None when it does not parse, fails the
-    record checks (records.work_unit_record, and the identifier check build_row makes), or has another feature,
+    record checks (records_lines.work_unit_record, and the identifier check build_row makes), or has another feature,
     stage, ticket or session than its call (`stage`, `options` and the call `entry`, as build_row reads them)."""
     data = saved_object(payload)
     if data is None:
@@ -248,7 +248,7 @@ def saved_row(call_id, payload, stage, options, entry):
     if not all(privacy.is_identifier(value) for value in names):
         return None
     try:
-        return records.work_unit_record(
+        return records_lines.work_unit_record(
             *names, data.get('date'), call=call_id, **{key: data.get(key) for key in (
                 'started', 'ended', 'doc_bytes', 'ticket', 'mode', 'lenses', 'fix_rounds', 'changed_lines')})
     except RecordError:
@@ -307,11 +307,11 @@ def build_row(call_id, stage, options, entry):
     if times is None or not all(privacy.is_identifier(value) for value in (feature, stage, session)):
         return None
     try:
-        return records.work_unit_record(feature, stage, session, times[0], ended=times[1],
-                                        ticket=text_option(options, 'ticket'),
-                                        mode=text_option(options, 'mode'), lenses=text_option(options, 'lenses'),
-                                        call=call_id, fix_rounds=count_of(options, 'fix-rounds'),
-                                        changed_lines=count_of(options, 'changed-lines'))
+        return records_lines.work_unit_record(feature, stage, session, times[0], ended=times[1],
+                                              ticket=text_option(options, 'ticket'),
+                                              mode=text_option(options, 'mode'), lenses=text_option(options, 'lenses'),
+                                              call=call_id, fix_rounds=count_of(options, 'fix-rounds'),
+                                              changed_lines=count_of(options, 'changed-lines'))
     except RecordError:
         return None
 
@@ -919,9 +919,9 @@ def rebuild(args, environ, home, lines):
             for path in changed:
                 scanned_transcript(scanned, path, since)
                 os.utime(lock_path)   # a long run keeps its lock past the stale age (D-12)
-            rows, _, _ = rebuilt_rows(projects, records.load_work_units(home), changed, per, scanned, since)
+            rows, _, _ = rebuilt_rows(projects, records_lines.load_work_units(home), changed, per, scanned, since)
             for row in rows:
-                records.append_work_unit(home, row)
+                records_lines.append_work_unit(home, row)
             line = (observe.commit_home(home, [home / WORK_UNITS_FILE],
                                         f'chore({COMMIT_SCOPE}): backfill {len(rows)} work units') if rows else None)
             failures = []
@@ -998,7 +998,7 @@ def transcript_sessions(projects):
 
 def work_units_text(home):
     """The text of the work-units file of `home` (a leading byte order mark kept); '' when there is no file."""
-    path = records.work_units_path(home)
+    path = records_lines.work_units_path(home)
     return files.read_input(path, keep_bom=True) if path.exists() else ''
 
 
@@ -1056,8 +1056,9 @@ def write_repair(home, sessions, plan, now, lines):
     if work_units_text(home) != text:
         backup.unlink()
         raise RecordError('backfill: work-units.jsonl changed while the repair ran; nothing was written, run it again')
-    files.write_text(records.work_units_path(home), '\n'.join(pieces))
-    line = observe.commit_home(home, [records.work_units_path(home)], f'chore({COMMIT_SCOPE}): repair work-unit sessions')
+    files.write_text(records_lines.work_units_path(home), '\n'.join(pieces))
+    line = observe.commit_home(home, [records_lines.work_units_path(home)],
+                               f'chore({COMMIT_SCOPE}): repair work-unit sessions')
     if line.startswith('commit: failed'):
         note(lines, 'err', line)
     return backup, len(moves)

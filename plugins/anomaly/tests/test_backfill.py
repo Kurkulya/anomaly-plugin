@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from unittest import mock
 
-from anomaly_loop import constants, denied as denied_route, files, lens, metrics, records
+from anomaly_loop import constants, denied as denied_route, files, lens, metrics, records, records_lines
 from anomaly_loop.hosts.claude import backfill
 from tests.fixtures import (NOW, SID, GitFixture, assistant, observed, posix_terminal, result, run_cli, ts,
                             write_jsonl)
@@ -498,8 +498,8 @@ class ObserveBatchTest(BackfillCase):
         self.run_ok()
         self.assertEqual(self.anomaly().effort, '')
         self.assertEqual([(line['session_id'], line['lens'], line['accepted'])
-                          for line in records.load_lenses(self.home)], [(SID, 'plan', 1)])
-        self.assertEqual(records.load_session_kinds(self.home)[SID]['kind'], 'build')
+                          for line in records_lines.load_lenses(self.home)], [(SID, 'plan', 1)])
+        self.assertEqual(records_lines.load_session_kinds(self.home)[SID]['kind'], 'build')
 
     def test_a_write_after_the_denied_call_is_not_the_batch(self):
         """AC-6: only a Write before the call counts."""
@@ -512,7 +512,7 @@ class ObserveBatchTest(BackfillCase):
     def test_a_batch_the_checks_refuse_writes_nothing(self):
         """AC-7: an unknown key (parse_batch), a new problem without a fix, and a lens line with a smaller
         count than the stored one next to a valid sighting."""
-        stored = records.lens_record(SID, '2026-10-01', 'security', 3, 1)
+        stored = records_lines.lens_record(SID, '2026-10-01', 'security', 3, 1)
         cases = {
             'unknown key': (batch_text(observed('slow-check', bogus=1)), None),
             'no fix': (batch_text(observed('slow-check', fix='')), None),
@@ -524,7 +524,7 @@ class ObserveBatchTest(BackfillCase):
                 self.tmp.cleanup()
                 self.setUp()
                 if seeded:
-                    records.append_lens(self.home, seeded)
+                    records_lines.append_lens(self.home, seeded)
                 before = self.home_files()
                 lens_before = (self.home / constants.LENSES_FILE).read_bytes() if seeded else None
                 self.session(self.denied_apply(content))
@@ -1317,8 +1317,8 @@ def unit_record(ticket='05', **changes):
     values = dict(feature='demo', stage='build', session=OTHER_SID, day='2026-10-01', started='2026-10-01 09:00',
                   ended='2026-10-01 09:30', doc_bytes=1234, ticket=ticket)
     values.update(changes)
-    return records.work_unit_record(values.pop('feature'), values.pop('stage'), values.pop('session'),
-                                    values.pop('day'), **values)
+    return records_lines.work_unit_record(values.pop('feature'), values.pop('stage'), values.pop('session'),
+                                          values.pop('day'), **values)
 
 
 def unit_add(ticket='05'):

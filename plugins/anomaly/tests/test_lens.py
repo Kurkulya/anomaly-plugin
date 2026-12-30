@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import cli, lens, records
+from anomaly_loop import cli, lens, records_lines
 from tests.fixtures import NOW, SID, assert_cli_error, denied_writes, run_cli, write_text
 
 OTHER_SID = '22222222-aaaa-bbbb-cccc-000000000002'
@@ -603,7 +603,7 @@ class ObserveHandOffTest(LensCase):
 
     def lens_rows(self):
         return [(row['session_id'], row['lens'], row['accepted'], row['rejected'])
-                for row in records.load_lenses(self.home)]
+                for row in records_lines.load_lenses(self.home)]
 
     def test_apply_puts_each_lens_once_into_home_with_the_summed_counts(self):
         self.add_ok('code', 3, 1)
@@ -614,7 +614,7 @@ class ObserveHandOffTest(LensCase):
         self.assertEqual((code, err), (0, ''), out)
         self.assertEqual(self.lens_rows(), [(SID, 'code', 4, 3), (SID, 'feature', 2, 0)])
         self.assertIn('lens: code logged (accepted 4, rejected 3)', out.splitlines())
-        self.assertEqual(records.load_lenses(self.home)[0]['date'], TODAY)
+        self.assertEqual(records_lines.load_lenses(self.home)[0]['date'], TODAY)
 
     def test_the_model_pick_wide_lens_is_accepted_and_apply_logs_it_like_model_pick(self):
         """Cost-levers ticket 02, AC-6: `build` counts an `implement_wide` ticket's pick under `model_pick_wide`, apart from `model_pick`."""
@@ -635,7 +635,7 @@ class ObserveHandOffTest(LensCase):
         self.assertEqual(batch, {'lenses': [dict(session=SID, lens='code', accepted=5, rejected=1, revised=3)]})
         code, out, err = self.apply(path)
         self.assertEqual((code, err), (0, ''), out)
-        row = records.load_lenses(self.home)[0]
+        row = records_lines.load_lenses(self.home)[0]
         self.assertEqual((row['accepted'], row['rejected'], row['revised']), (5, 1, 3))
 
     def test_a_serious_count_reaches_home_beside_the_other_counts(self):
@@ -645,7 +645,7 @@ class ObserveHandOffTest(LensCase):
         path, _ = self.summed()
         code, out, err = self.apply(path)
         self.assertEqual((code, err), (0, ''), out)
-        row = records.load_lenses(self.home)[0]
+        row = records_lines.load_lenses(self.home)[0]
         self.assertEqual((row['accepted'], row['rejected'], row['serious']), (5, 1, 3))
 
     def test_without_revised_the_home_line_keeps_its_two_counts(self):
@@ -653,7 +653,8 @@ class ObserveHandOffTest(LensCase):
         self.add_ok('code', 3, 1)
         path, _ = self.summed()
         self.apply(path)
-        self.assertEqual(set(records.load_lenses(self.home)[0]), {'session_id', 'date', 'lens', 'accepted', 'rejected'})
+        self.assertEqual(set(records_lines.load_lenses(self.home)[0]),
+                         {'session_id', 'date', 'lens', 'accepted', 'rejected'})
 
     def test_applying_the_same_batch_again_changes_nothing(self):
         self.add_ok('code', 3, 1)

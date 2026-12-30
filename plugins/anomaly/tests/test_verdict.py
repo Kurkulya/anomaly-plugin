@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from anomaly_loop import constants, permutation, records, trends, verdict
+from anomaly_loop import constants, permutation, records, records_lines, trends, verdict
 from tests.fixtures import context, metrics_row, write_anomaly_with, write_text, write_experiment_anomaly, write_metrics_rows
 from tests.test_calibrate import FIX, CalibrateCase, build_lines, spread, units
 
@@ -198,7 +198,7 @@ PER_TICKET = 'active minutes per merged ticket'   # AC-31
 
 class MinutesPerTicketTest(CalibrateCase):
     def build_line(self, session, stage='build', ticket=None, ended='2026-10-01 10:40', feature='feat-a'):
-        records.append_work_unit(self.home, records.work_unit_record(
+        records_lines.append_work_unit(self.home, records_lines.work_unit_record(
             feature, stage, session, '2026-10-01', ended=ended, ticket=ticket))
 
     def values(self, rows):

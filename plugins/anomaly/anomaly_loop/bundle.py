@@ -15,7 +15,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import cli, constants, gitrepo, lens, paths, ports, privacy, raised, records, units, worklog
+from . import cli, constants, gitrepo, lens, paths, ports, privacy, raised, records, records_lines, units, worklog
 from .ticket import load as load_ticket, metric_counts, resolve_reference
 
 RESULT_OPTIONS = (('--branch', 'branch'), ('--merge', 'merge'), ('--open', 'open'), ('--suites', 'suites'),
@@ -41,16 +41,16 @@ def severity_text(text):
 def mode_text(text):
     """The argparse type of `--mode`: the text as given, checked by the work-unit record's own mode check."""
     try:
-        records.check_review_mode(text)
+        records_lines.check_review_mode(text)
     except records.RecordError as error:
         raise argparse.ArgumentTypeError(str(error)) from None
     return text
 
 
 def ticket_text(text):
-    """The argparse type of `--ticket`: the text as given, checked by records.check_ticket_number."""
+    """The argparse type of `--ticket`: the text as given, checked by records_lines.check_ticket_number."""
     try:
-        records.check_ticket_number('--ticket', text)
+        records_lines.check_ticket_number('--ticket', text)
     except records.RecordError as error:
         raise argparse.ArgumentTypeError(str(error)) from None
     return text
@@ -201,7 +201,7 @@ def run_build_close(args, environ):
     else:
         privacy.check_identifier('build close', 'session', session)
     if args.ticket_number is not None:
-        records.check_ticket_number('build close: --ticket', args.ticket_number)
+        records_lines.check_ticket_number('build close: --ticket', args.ticket_number)
     if args.docs is not None:
         worklog.docs_folder(args.docs)
     result = [*passed(args, RESULT_OPTIONS), *[f'--ac={ac}' for ac in args.ac or ()],
@@ -250,7 +250,7 @@ def reviewed_ticket(args, ticket):
     ticket file `NN-*.md` of the unit --feature names, in the main checkout; the repository is the one of --repo,
     else of the working folder, looked up from `units.start_folder`, and is the value returned. Any other TICKET
     is returned with --repo, both as given."""
-    if not records.is_ticket_number(ticket):
+    if not records_lines.is_ticket_number(ticket):
         return ticket, args.repo
     privacy.check_file_token('review close', 'feature', args.feature)
     folder = Path(args.repo) if args.repo else Path.cwd()
@@ -277,7 +277,7 @@ def run_review_close(args, environ):
                                           gitrepo.repo_for(repo, outside_git=True), host=args.host,
                                           environ=environ))
     if lenses:   # before any step, so a refused agent name writes no `Reviewed:` line and no worklog row
-        records.check_lenses(lenses)
+        records_lines.check_lenses(lenses)
     steps = []
     if args.reviewed is not None:
         head = args.reviewed[1]

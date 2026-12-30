@@ -34,7 +34,8 @@ import json
 import sys
 from pathlib import Path
 
-from . import files, frontier, gitrepo, log, mr, paths, ports, profile, records, scans, seams, ticket, units, worklog
+from . import (files, frontier, gitrepo, log, mr, paths, ports, profile, records, records_lines, scans, seams, ticket,
+               units, worklog)
 from .constants import TICKET_STATUS_DONE, USER_STOP_VALUES, USER_STOPS
 from .graph import chain_lengths
 
@@ -79,17 +80,17 @@ def register(commands, common):
 
 
 def merged_option(text):
-    """The argparse type of `--merged`: one ticket number (records.is_ticket_number)."""
-    if not records.is_ticket_number(text):
+    """The argparse type of `--merged`: one ticket number (records_lines.is_ticket_number)."""
+    if not records_lines.is_ticket_number(text):
         raise argparse.ArgumentTypeError(f'a ticket number (NN), got: {text}')
     return text
 
 
 def running_option(text):
-    """The argparse type of `--running` and `--stopped`: ticket numbers (records.is_ticket_number) with `,` between
-    them, each once."""
+    """The argparse type of `--running` and `--stopped`: ticket numbers (records_lines.is_ticket_number) with `,`
+    between them, each once."""
     numbers = text.split(',')
-    if not all(map(records.is_ticket_number, numbers)):
+    if not all(map(records_lines.is_ticket_number, numbers)):
         raise argparse.ArgumentTypeError(f'ticket numbers (NN) with commas between them, got: {text}')
     return tuple(dict.fromkeys(numbers))
 

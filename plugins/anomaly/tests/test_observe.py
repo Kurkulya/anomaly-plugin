@@ -9,7 +9,7 @@ from datetime import timedelta
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, constants, files, observe, records
+from anomaly_loop import addenda, constants, files, observe, records, records_lines
 from tests.fixtures import (NOW, SID, GitFixture, anomaly_text, bulk_problems, denied_writes, observed, run_cli,
                             write_anomaly_text, write_batch, write_experiment_anomaly, write_text)
 
@@ -303,7 +303,7 @@ class PrivacyTest(ObserveCase):
 
 class LensTest(ObserveCase):
     def lenses(self):
-        return records.load_lenses(self.home)
+        return records_lines.load_lenses(self.home)
 
     def test_one_line_per_lens_in_the_shared_format(self):
         code, out, _ = self.apply(lenses=[
@@ -506,7 +506,7 @@ class SessionKindTest(ObserveCase):
         self.assertEqual([json.loads(line) for line in lines],
                          [dict(session_id=SID, kind='build', set_on=TODAY),
                           dict(session_id=SID, kind='debug', set_on=TODAY)])
-        self.assertEqual(records.load_session_kinds(self.home)[SID]['kind'], 'debug')
+        self.assertEqual(records_lines.load_session_kinds(self.home)[SID]['kind'], 'debug')
 
     def test_the_plan_and_loop_kinds_are_accepted(self):
         for kind in ('plan', 'loop'):
@@ -514,7 +514,7 @@ class SessionKindTest(ObserveCase):
                 code, out, err = self.apply(kind=dict(session=SID, kind=kind))
                 self.assertEqual((code, err), (0, ''))
                 self.assertIn(f'kind: {SID} is now {kind}', out.splitlines())
-                self.assertEqual(records.load_session_kinds(self.home)[SID]['kind'], kind)
+                self.assertEqual(records_lines.load_session_kinds(self.home)[SID]['kind'], kind)
 
     def test_the_same_kind_again_adds_no_line(self):
         self.apply(kind=dict(session=SID, kind='build'))

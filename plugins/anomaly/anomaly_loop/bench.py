@@ -104,8 +104,8 @@ from datetime import datetime
 from pathlib import Path
 from statistics import median
 
-from . import (eval_spend, files, flags, gitrepo, hosts, metrics, paths, ports, privacy, profile, records, seams,
-               ticket, trends, worklog)
+from . import (eval_spend, files, flags, gitrepo, hosts, metrics, paths, ports, privacy, profile, records,
+               records_lines, seams, ticket, trends, worklog)
 from .constants import (BENCH_FALSE_HIGH, BENCH_FOUND_FLOOR, BENCH_MAX_RUNS, BENCH_WINDOW, EVAL_SCRATCH_PREFIXES,
                         FINDING, FINDING_SEVERITIES, LOOKS_LIKE_FINDING, OWASP_2021, TICKET_NUMBER_DIGITS,
                         TICKET_STATUS_READY, USER_STOP_VALUES, USER_STOPS_KEY, WORKLOG_BUILD_STAGE,
@@ -897,7 +897,7 @@ def add_test_counts(replay, scratch, path, record, folder=None, timeout=None):
 def minutes_per_ticket(replay, session):
     """The elapsed minutes per merged ticket of the run session's `build` lines of the config's unit in the home's
     `work-units.jsonl` (worklog.elapsed_per_merged), or None when the session is unknown or merged no ticket."""
-    builds = [row for row in records.load_work_units(replay.home)
+    builds = [row for row in records_lines.load_work_units(replay.home)
               if session and row.get('session') == session and row.get('feature') == replay.unit
               and row.get('stage') == WORKLOG_BUILD_STAGE]
     if not builds:

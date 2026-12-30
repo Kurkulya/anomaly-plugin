@@ -37,7 +37,7 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import files, gitrepo, paths, ports, privacy, records, units
+from . import files, gitrepo, paths, ports, privacy, records, records_lines, units
 from .constants import (KEY_LINE_CORE, NO_START_WARNING, PROOF_KINDS, TICKET_ADHOC_DIR, TICKET_FIELD_SEPARATOR, TICKET_SLUG_MAX_CHARS,
                         TICKET_STATUS_DONE, TICKET_STATUS_HUMAN, TICKET_STATUS_IN_PROGRESS, TICKET_STATUS_NEEDS_INFO,
                         TICKET_STATUS_READY, TICKET_STATUS_UNKNOWN, TICKET_STATUS_WONTFIX, TICKET_START_UNKNOWN,
@@ -346,7 +346,7 @@ def resolve_reference(path):
     """The ticket file a ticket argument names: `<unit folder>/NN` is the one `tickets/NN-*.md` file of that
     folder; any other argument (a full file path, an existing file) is returned as given."""
     given = Path(path)
-    if not records.is_ticket_number(given.name) or given.exists():
+    if not records_lines.is_ticket_number(given.name) or given.exists():
         return path
     matches = find_blockers(given.parent / 'tickets', given.name)
     if len(matches) != 1:

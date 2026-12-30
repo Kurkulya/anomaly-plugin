@@ -17,7 +17,7 @@ from importlib import import_module
 from pathlib import Path
 from types import MappingProxyType
 
-from . import addenda, ideas, metrics, paths, profile, records
+from . import addenda, ideas, metrics, paths, profile, records, records_lines
 
 # Digest sections as (module, function), in output order. The trends come first so the digest
 # opens with direction; the index section follows them.
@@ -73,16 +73,16 @@ class Context:
 
     @cached_property
     def metrics_rows(self):
-        target = metrics.row_host({'host': self.host or paths.DEFAULT_HOST})
-        return tuple(row for row in self.all_metrics_rows if metrics.row_host(row) == target)
+        target = records_lines.row_host({'host': self.host or paths.DEFAULT_HOST})
+        return tuple(row for row in self.all_metrics_rows if records_lines.row_host(row) == target)
 
     @cached_property
     def lenses(self):
-        return tuple(records.load_lenses(self.home))
+        return tuple(records_lines.load_lenses(self.home))
 
     @cached_property
     def session_kinds(self):
-        return MappingProxyType(records.load_session_kinds(self.home))
+        return MappingProxyType(records_lines.load_session_kinds(self.home))
 
     @cached_property
     def profile(self):

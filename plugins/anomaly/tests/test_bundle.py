@@ -11,7 +11,7 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import records
+from anomaly_loop import records_lines
 from tests.fixtures import SID, GitFixture, assert_cli_error, denied_writes, run_cli, write_text
 from tests.test_ticket import TICKET_TEXT
 
@@ -201,8 +201,8 @@ class BuildCloseTest(BundleCase):
         and another review mode; the line is written and the exit code is 0 either way."""
         for feature, ticket, mode in (('unit', '02', 'delta'), ('unit', '02', 'delta'), ('other', '02', 'delta'),
                                       ('unit', '03', 'delta'), ('unit', '02', 'ticket')):
-            records.append_work_unit(self.home, records.work_unit_record(feature, 'review', SID, '2026-10-04',
-                                                                         ticket=ticket, mode=mode))
+            records_lines.append_work_unit(self.home, records_lines.work_unit_record(
+                feature, 'review', SID, '2026-10-04', ticket=ticket, mode=mode))
         for case, flags in (('equal', ('--fix-rounds', '2')), ('not given', ())):
             with self.subTest(case=case):
                 code, out, err = self.close('--ticket', '02', *flags)
@@ -214,8 +214,8 @@ class BuildCloseTest(BundleCase):
             self.assertIn('warning: --fix-rounds 1 is lower than the 2 delta reviews logged for this ticket', out + err)
             self.assertEqual([row['stage'] for row in self.jsonl(self.home, 'work-units.jsonl')].count('build'), 3)
         for feature in ('solo', 'solo', 'unit', 'unit'):
-            records.append_work_unit(self.home, records.work_unit_record(feature, 'review', SID, '2026-10-04',
-                                                                         mode='delta'))
+            records_lines.append_work_unit(self.home, records_lines.work_unit_record(
+                feature, 'review', SID, '2026-10-04', mode='delta'))
         with self.subTest(case='no ticket, a unit with no ticket number on any line'):
             code, out, err = self.close('--feature', 'solo', '--fix-rounds', '1')
             self.assertEqual(code, 0, (out, err))

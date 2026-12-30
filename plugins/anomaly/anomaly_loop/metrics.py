@@ -17,7 +17,7 @@ import contextlib
 from collections import Counter
 from datetime import datetime, timedelta
 
-from . import constants, denied, hosts, paths, profile
+from . import constants, denied, hosts, paths, profile, records_lines
 from .constants import METRICS_FILE, METRICS_LOCK_FILE, PROMPT_CACHE_DAYS, PROMPT_CACHE_FILE, STATE_FILE
 from .files import dump, file_lock, load_lines, write_lines
 from .hosts.claude.transcript import (
@@ -83,26 +83,15 @@ CORE_NUMBER_FIELDS = ('wall_min', 'active_min')
 
 # ---------- row validation and host normalization ----------
 
-def row_host(row):
-    """Return the normalized lowercase host name of a metrics row: legacy rows without `host`
-    read as 'claude'; rows with a blank or non-string explicit `host` return None."""
-    if not isinstance(row, dict):
-        return None
-    if 'host' not in row:
-        return paths.DEFAULT_HOST
-    host = row.get('host')
-    return host.strip().lower() if isinstance(host, str) and host.strip() else None
-
-
 def all_host_rows(home):
-    """The metrics rows of `home`, of every host, without those that name no host (row_host)."""
-    return [row for row in load_lines(home / METRICS_FILE) if row_host(row) is not None]
+    """The metrics rows of `home`, of every host, without those that name no host (records_lines.row_host)."""
+    return [row for row in load_lines(home / METRICS_FILE) if records_lines.row_host(row) is not None]
 
 
 def normalize_row(row):
     """Validate the 6 core fields of `row` and return a row with `host` populated (legacy -> 'claude'),
     or None if any core field is missing or malformed."""
-    host = row_host(row)
+    host = records_lines.row_host(row)
     if host is None:
         return None
     for field in CORE_TEXT_FIELDS:
@@ -293,7 +282,7 @@ def run_measure(args, environ):
         return 0
     if args.quiet:
         return 0
-    totals = summarize_rows([r for r in load_lines(out_path) if row_host(r) == host_obj.name])
+    totals = summarize_rows([r for r in load_lines(out_path) if records_lines.row_host(r) == host_obj.name])
     print(f"metrics: processed {result['processed']}, skipped {result['skipped']}, rows {totals['rows']}")
     unreadable = result['unreadable']
     if unreadable:

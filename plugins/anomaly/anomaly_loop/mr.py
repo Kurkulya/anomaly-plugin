@@ -103,7 +103,8 @@ from itertools import groupby
 from pathlib import Path
 from typing import NamedTuple
 
-from . import check, constants, denied, files, frontier, gitrepo, held, paths, ports, privacy, records, ticket, units
+from . import (check, constants, denied, files, frontier, gitrepo, held, paths, ports, privacy, records, ticket,
+               ticket_lines, units)
 from .constants import TICKET_ADHOC_DIR, TICKET_STATUS_DONE, TICKET_STATUS_HUMAN, TICKET_STATUS_WONTFIX
 from .files import RecordError
 
@@ -129,7 +130,7 @@ DEFAULT_TYPE = 'feat'
 BRANCH_TYPES = ('feat', 'fix', 'docs', 'style', 'refactor', 'perf', 'test', 'build', 'ci', 'chore', 'revert')
 NO_KEY = 'no-ticket'
 WIP_LINE = 'Work in progress'
-COUNTED = ('suites', 'type_checks', 'reviewer_passes', 'high')   # the Metrics counts the Tested section sums (ticket.METRIC_COUNTS keys)
+COUNTED = ('suites', 'type_checks', 'reviewer_passes', 'high')   # the Metrics counts the Tested section sums (ticket_lines.METRIC_COUNTS keys)
 ATTRIBUTION = re.compile(r'\s*(?:co-authored-by:|generated with\b)', re.I)   # the start of an attribution line
 BREAKING_LINE = re.compile(r'\s*[-*+]\s+(?:D-\d+:\s*)?Breaking:\s*(\S.*?)\s*$')   # `- Breaking: x` or `- D-n: Breaking: x`
 DECISION_TAIL = re.compile(r'\.?\s+(?:Why|Source):.*$')   # the Why and Source of a `- D-n:` line, not part of the fact
@@ -242,7 +243,7 @@ def tested_lines(merged, docs_gate, verified=None):
     lines = []
     each = [ticket.metric_counts(parsed) for _, parsed in merged]
     counts = []
-    for label, key in ticket.METRIC_COUNTS:
+    for label, key in ticket_lines.METRIC_COUNTS:
         found = [count[key] for count in each if key in count]
         if key in COUNTED and found:
             counts.append(f'{label} {sum(found)}')
@@ -272,7 +273,7 @@ def read_held(folder, command):
     """The (body, ending) lines of `<folder>/held.md`; none with no file; a linked file is refused."""
     path = Path(folder) / held.HELD_FILE
     files.check_single_link(path, command)
-    return ticket.split_lines(ticket.read_text(path, 'held file')) if path.is_file() else []
+    return ticket_lines.split_lines(ticket.read_text(path, 'held file')) if path.is_file() else []
 
 
 def unit_parts(folder, repo, resolution, key_line, docs_gate, draft, title_text):
@@ -306,9 +307,9 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft, title_text)
                      for found in map(BREAKING_LINE.match, decisions.splitlines()) if found)
     finish_path = folder / FINISH_FILE
     files.check_single_link(finish_path, 'mr body')
-    finish = ticket.split_lines(ticket.read_text(finish_path, 'finish file')) if finish_path.is_file() else []
+    finish = ticket_lines.split_lines(ticket.read_text(finish_path, 'finish file')) if finish_path.is_file() else []
     held_lines = read_held(folder, 'mr body')
-    finish_open = facts(ticket.values_of(finish, FINISH_LABELS['--open']))
+    finish_open = facts(ticket_lines.values_of(finish, FINISH_LABELS['--open']))
     answered = [fact for fact in finish_open if FINISH_ANSWER.search(fact)]
     review = [] if draft else review_lines(review_subjects(repo, resolution.layer.base.value))
     sections = [
@@ -324,7 +325,7 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft, title_text)
                        + [f'- {fact} (held{f", {where(number)}" if number else ""})'
                           for number, problem in held.open_findings(held_lines) if (fact := plain(problem))]),
         ('Breaking changes', [f'- {fact}' for fact in [
-            *breaking, *(fact for fact in facts(ticket.values_of(finish, FINISH_LABELS['--breaking']))
+            *breaking, *(fact for fact in facts(ticket_lines.values_of(finish, FINISH_LABELS['--breaking']))
                          if fact not in breaking)]]),
         ('Tested', [f'- {line}' for line in tested_lines(
             merged, docs_gate,
@@ -333,8 +334,8 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft, title_text)
     ]
     keys = {parsed.key for _, parsed in tickets if parsed.key and parsed.key != NO_KEY}
     key = (next(iter(keys)) if len(keys) == 1 else folder.resolve().name) if keys else NO_KEY
-    summary = title_text or ticket.draft_title(ticket.split_lines(text)) or folder.resolve().name
-    why = plain(ticket.value_of(ticket.split_lines(text), WHY_KEY) or '')
+    summary = title_text or ticket.draft_title(ticket_lines.split_lines(text)) or folder.resolve().name
+    why = plain(ticket_lines.value_of(ticket_lines.split_lines(text), WHY_KEY) or '')
     return title_line(branch_type(repo), key, summary), why, sections
 
 
@@ -392,7 +393,7 @@ def review_lines(commits):
 def adhoc_parts(path, repo, resolution, key_line, title_text):
     """(title, why, sections) of an ad-hoc ticket file; the title and `title_text` are as in `unit_parts`."""
     text, parsed = ticket.load(path, key_line)
-    why = plain(ticket.value_of(ticket.split_lines(text), WHAT_TO_BUILD_KEY) or '')
+    why = plain(ticket_lines.value_of(ticket_lines.split_lines(text), WHAT_TO_BUILD_KEY) or '')
     subjects = branch_subjects(repo, resolution.layer.base.value)
     title = title_line(branch_type(repo), parsed.key or NO_KEY,
                        title_text or parsed.title.removeprefix(ticket.ADHOC_TITLE_PREFIX))
@@ -488,8 +489,8 @@ def read_state(path):
     """{label: value} of the lines of the MR file that have a value; {} when the file is absent."""
     if not path.is_file():
         return {}
-    lines = ticket.split_lines(ticket.read_text(path, 'MR file'))
-    return {label: value for label in STATE_LABELS if (value := ticket.value_of(lines, label))}
+    lines = ticket_lines.split_lines(ticket.read_text(path, 'MR file'))
+    return {label: value for label in STATE_LABELS if (value := ticket_lines.value_of(lines, label))}
 
 
 def write_state(path, state):
@@ -779,7 +780,8 @@ def open_wave_proofs(folder):
     """The names of the unit's tickets that hold an old open `Proof: look wave <n>` line: the full value is read,
     since `Ticket.proof_kinds` keeps only the kind word and a report path reads as `look` too."""
     return [path.stem for path in frontier.ticket_paths(folder / units.TICKETS_DIR)
-            if any(map(ticket.is_wave_proof, ticket.values_of(ticket.split_lines(ticket.read_text(path)), 'Proof')))]
+            if any(map(ticket.is_wave_proof,
+                       ticket_lines.values_of(ticket_lines.split_lines(ticket.read_text(path)), 'Proof')))]
 
 
 def write_gate(args, label):
@@ -788,9 +790,9 @@ def write_gate(args, label):
         raise RecordError(f'{args.target}: mr {label.lower()} is for a work-unit folder; an ad-hoc ticket keeps its '
                           f'own line: run `ticket {label.lower()} <ticket> <sha>`')
     if label == VERIFIED_LABEL and (waiting := open_wave_proofs(Path(args.target))):
-        raise RecordError(f'mr verified: an open `Proof: {ticket.LOOK} {ticket.PROOF_WAVE} <n>` line in '
+        raise RecordError(f'mr verified: an open `Proof: {ticket_lines.LOOK} {ticket_lines.PROOF_WAVE} <n>` line in '
                           f'{", ".join(waiting)}; run that ticket’s UI check and record its report path first '
-                          f'(`ticket proof <ticket> {ticket.LOOK} <report path>`)')
+                          f'(`ticket proof <ticket> {ticket_lines.LOOK} <report path>`)')
     sha = gitrepo.require_commit(gitrepo.repo_for(args.repo), args.ref)
     state = read_state(found.state)
     state[label] = sha
@@ -824,9 +826,10 @@ def run_finish(args, environ):
         raise RecordError(f'{args.target}: mr finish is for a work-unit folder; an ad-hoc ticket has no finish file')
     path = Path(args.target) / FINISH_FILE
     files.check_single_link(path, 'mr finish')
-    present = ticket.split_lines(files.read_input(path, keep_bom=True)) if path.is_file() else []
-    ending = ticket.line_ending(present)
-    written = {(option, found) for option, label in FINISH_LABELS.items() for found in ticket.values_of(present, label)}
+    present = ticket_lines.split_lines(files.read_input(path, keep_bom=True)) if path.is_file() else []
+    ending = ticket_lines.line_ending(present)
+    written = {(option, found) for option, label in FINISH_LABELS.items()
+               for found in ticket_lines.values_of(present, label)}
     new = [f'{FINISH_LABELS[option]}: {item}' for option, item in dict.fromkeys(lines) if (option, item) not in written]
     if new:
         separator = ending if present and not present[-1][1] else ''

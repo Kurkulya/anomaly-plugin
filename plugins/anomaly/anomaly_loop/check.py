@@ -58,7 +58,7 @@ import sys
 from itertools import combinations
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
-from . import files, gitrepo, log, paths, ports, profile, seams, ticket
+from . import files, gitrepo, log, paths, ports, profile, seams, ticket, ticket_lines
 from .constants import (GLOSSARY_FILE_CORE, KEY_LINE_CORE, PROOF_KINDS, TICKET_ADHOC_DIR, TICKET_FIELD_SEPARATOR, TICKET_NUMBER_DIGITS, TICKET_STATUS_DONE,
                         TICKET_STATUS_HUMAN, TICKET_STATUS_IN_PROGRESS, TICKET_STATUS_NEEDS_INFO,
                         TICKET_STATUS_READY, TICKET_STATUS_WONTFIX)
@@ -130,7 +130,7 @@ def acceptance_test_result(repo, parsed, commit, target, repo_arg=None, where='t
     if parsed.red is None:
         if parsed.red_changed:
             return None, f'note: no Red: line; the ticket says why: {reasons}'
-        if parsed.ac_kinds and ticket.BEHAVIOUR not in parsed.ac_kinds:
+        if parsed.ac_kinds and ticket_lines.BEHAVIOUR not in parsed.ac_kinds:
             return None, None
         return ('Red: no Red: line; the acceptance test cannot be checked '
                 '(record the red commit with ticket red)'), None
@@ -151,7 +151,8 @@ def acceptance_test_result(repo, parsed, commit, target, repo_arg=None, where='t
 def proof_problem(parsed):
     """The problem of a ticket, with or without a `Red:` or `Red-changed:` line: no `Proof:` line for a look or measure
     kind its ACs use (`Proof: look wave <n>` counts as look), else None. A docs AC needs no line."""
-    missing = [kind for kind in ticket.PROOF_LINE_KINDS if kind in parsed.ac_kinds and kind not in parsed.proof_kinds]
+    missing = [kind for kind in ticket_lines.PROOF_LINE_KINDS
+               if kind in parsed.ac_kinds and kind not in parsed.proof_kinds]
     if not missing:
         return None
     return ('Proof: no ' + ' and no '.join(f'Proof: {kind} line' for kind in missing)
@@ -373,7 +374,7 @@ def ac_ids(text):
         if not match:
             continue
         ac, tag = match.groups()
-        if tag and not re.fullmatch(ticket.AC_TAG, tag):
+        if tag and not re.fullmatch(ticket_lines.AC_TAG, tag):
             errors.append(f'stories.md:{number}: "{tag.strip()}" after {ac} is no proof-kind tag; an AC carries one '
                           f'of {", ".join(PROOF_KINDS)} or no tag ({AC_TAG_SHAPE})')
         if ac in ids:
@@ -594,20 +595,16 @@ HYPOTHESES_MIN, HYPOTHESES_MAX = 3, 5
 CLI_LINES = ('Result', 'Metrics', 'Built', 'Reviewed', 'Verified', 'Green', 'Red', 'Red-changed', 'Proof')   # written later by the CLI
 
 
-def where(lines, key):
-    """The 1-based number of the first line of this key."""
-    return ticket.find_lines(lines, key)[0] + 1
-
-
 def status_errors(lines, parsed):
     """(line number, message) pairs for a missing or wrong `Status:` line."""
-    if not ticket.find_lines(lines, 'Status'):
+    if not ticket_lines.find_lines(lines, 'Status'):
         return [(1, f'no Status: line ({STATUS_SHAPE})')]
-    raw = ticket.value_of(lines, 'Status')
+    raw = ticket_lines.value_of(lines, 'Status')
     if parsed.status not in STATUS_WORDS:
-        return [(where(lines, 'Status'), f'Status: "{raw}" is not a status word ({", ".join(STATUS_WORDS)})')]
+        return [(ticket_lines.where(lines, 'Status'),
+                 f'Status: "{raw}" is not a status word ({", ".join(STATUS_WORDS)})')]
     if parsed.status == TICKET_STATUS_HUMAN and not HUMAN_STATUS.fullmatch(raw):
-        return [(where(lines, 'Status'), f'Status: "{raw}" gives no reason ({STATUS_SHAPE})')]
+        return [(ticket_lines.where(lines, 'Status'), f'Status: "{raw}" gives no reason ({STATUS_SHAPE})')]
     return []
 
 
@@ -625,7 +622,7 @@ def reason_problems(value):
                 groups[start] = index
         elif char == ')':
             strays.append(index)
-    blockers = [match for match in ticket.BLOCKER_NUMBER.finditer(value)
+    blockers = [match for match in ticket_lines.BLOCKER_NUMBER.finditer(value)
                 if not any(start < match.start() < end for start, end in groups.items())]
     limits = [match.start() for match in blockers[1:]] + [len(value)]
     problems = []
@@ -648,13 +645,15 @@ def blocked_errors(lines, parsed, empty_is_error=False, need_reasons=False):
     if not parsed.has_blocked_line:
         return [(1, f'no Blocked by: line ({BLOCKED_SHAPE})')]
     if empty_is_error and not parsed.blocked_by.strip():
-        return [(where(lines, 'Blocked by'), f'Blocked by: is empty ({BLOCKED_SHAPE})')]
+        return [(ticket_lines.where(lines, 'Blocked by'), f'Blocked by: is empty ({BLOCKED_SHAPE})')]
     problems = reason_problems(parsed.blocked_by) if need_reasons else []
     if problems:
-        return [(where(lines, 'Blocked by'), f'Blocked by: {problem} ({BLOCKED_SHAPE})') for problem in problems]
+        return [(ticket_lines.where(lines, 'Blocked by'), f'Blocked by: {problem} ({BLOCKED_SHAPE})')
+                for problem in problems]
     if parsed.blockers_unreadable:
-        return [(where(lines, 'Blocked by'), f'Blocked by: "{parsed.blocked_by}" {ticket.BLOCKED_UNREADABLE} '
-                                             f'({BLOCKED_SHAPE})')]
+        return [(ticket_lines.where(lines, 'Blocked by'),
+                 f'Blocked by: "{parsed.blocked_by}" {ticket_lines.BLOCKED_UNREADABLE} '
+                 f'({BLOCKED_SHAPE})')]
     return []
 
 
@@ -662,21 +661,22 @@ def key_errors(lines, keys):
     """(line number, message) pairs for each `(key, shape)` whose line is missing or empty."""
     errors = []
     for key, shape in keys:
-        if not ticket.find_lines(lines, key):
+        if not ticket_lines.find_lines(lines, key):
             errors.append((1, f'no {key}: line ({shape})'))
-        elif not ticket.value_of(lines, key).strip():
-            errors.append((where(lines, key), f'{key}: is empty ({shape})'))
+        elif not ticket_lines.value_of(lines, key).strip():
+            errors.append((ticket_lines.where(lines, key), f'{key}: is empty ({shape})'))
     return errors
 
 
 def model_errors(lines, parsed):
     """(line number, message) pairs for a `Model:` line that is empty or names no implementer role. The line
     is optional: a ticket without it runs on `implement`."""
-    if not ticket.find_lines(lines, 'Model'):
+    if not ticket_lines.find_lines(lines, 'Model'):
         return []
     errors = key_errors(lines, (('Model', MODEL_SHAPE),))
     if parsed.model.strip() and parsed.model not in ticket.IMPLEMENTER_ROLES:
-        errors.append((where(lines, 'Model'), f'Model: "{parsed.model}" is not an implementer role ({MODEL_SHAPE})'))
+        errors.append((ticket_lines.where(lines, 'Model'),
+                       f'Model: "{parsed.model}" is not an implementer role ({MODEL_SHAPE})'))
     return errors
 
 
@@ -684,7 +684,7 @@ def ticket_errors(name, text, parsed, folder, graph, key_line=KEY_LINE_CORE):
     """Errors for one ticket file: the missing or wrong lines, a blocker with no good reason, an unresolved
     blocker, a line anchor. The key line is the `key_line` line.
     Fills `graph` with the resolved blockers of the ticket, keyed by its number."""
-    lines = ticket.split_lines(text)
+    lines = ticket_lines.split_lines(text)
     errors = [f'{name}:{number}: {message}'
               for number, message in status_errors(lines, parsed) + blocked_errors(lines, parsed, need_reasons=True)]
     if parsed.has_blocked_line and not parsed.blockers_unreadable:
@@ -692,7 +692,7 @@ def ticket_errors(name, text, parsed, folder, graph, key_line=KEY_LINE_CORE):
         graph[number] = []
         for blocker in parsed.blockers:
             if ticket.find_blocker(folder, blocker) is None:
-                errors.append(f'{name}:{where(lines, "Blocked by")}: blocked by {blocker}: no ticket file '
+                errors.append(f'{name}:{ticket_lines.where(lines, "Blocked by")}: blocked by {blocker}: no ticket file '
                               f'{blocker}-*.md in tickets/ ({BLOCKED_SHAPE})')
             else:
                 graph[number].append(blocker)
@@ -700,12 +700,12 @@ def ticket_errors(name, text, parsed, folder, graph, key_line=KEY_LINE_CORE):
                for number, message in key_errors(lines, (('Covers', COVERS_SHAPE), ('Tests', TESTS_SHAPE),
                                                          (key_line, f'{key_line}: {KEY_VALUE_SHAPE}')))]
     errors += [f'{name}:{number}: {message}' for number, message in model_errors(lines, parsed)]
-    skip = ticket.fenced(lines)
+    skip = ticket_lines.fenced(lines)
     copied = False   # the line above is a copied D or T line, or an indented Amended line under one
     for number, (body, _) in enumerate(lines, 1):
         fenced = number - 1 in skip
-        amended = copied and body[:1].isspace() and ticket.AMENDED_LINE.match(body)
-        copied = not fenced and bool(ticket.COPIED_HEAD.match(body) or amended)
+        amended = copied and body[:1].isspace() and ticket_lines.AMENDED_LINE.match(body)
+        copied = not fenced and bool(ticket_lines.COPIED_HEAD.match(body) or amended)
         match = None if fenced or copied else line_anchor(body)
         if match:
             errors.append(f'{name}:{number}: {match.group(0)} is a path with a line number '
@@ -718,7 +718,7 @@ def hypotheses_errors(lines):
     fewer than 3 or more than 5 numbered lines (`1. ...`; fenced code is not read), or a numbered line lacks
     `confirmed` or `refuted` (any case) right after a colon, or the word `probe`. The section ends at a
     heading or at the first non-blank line that is not a numbered item."""
-    skip = ticket.fenced(lines)
+    skip = ticket_lines.fenced(lines)
     start = next((index for index, (body, _) in enumerate(lines)
                   if index not in skip and HYPOTHESES_HEADING.match(body)), None)
     if start is None:
@@ -744,12 +744,12 @@ def draft_errors(text):
     heading, the required lines (the same line checks as ticket_errors, a bad `Model:` included), `Status: ready-for-agent`, at
     least one AC checkbox, a Hypotheses section (hypotheses_errors) and none of the lines the CLI writes
     later. Empty when the draft is valid."""
-    lines, parsed = ticket.split_lines(text), ticket.parse(text)
+    lines, parsed = ticket_lines.split_lines(text), ticket.parse(text)
     problems = []
     if not ticket.draft_title(lines):
         problems.append('no "# <title>" heading')
-    if ticket.find_lines(lines, 'Status') and parsed.status != TICKET_STATUS_READY:
-        problems.append(f'Status: "{ticket.value_of(lines, "Status")}" must be {TICKET_STATUS_READY}')
+    if ticket_lines.find_lines(lines, 'Status') and parsed.status != TICKET_STATUS_READY:
+        problems.append(f'Status: "{ticket_lines.value_of(lines, "Status")}" must be {TICKET_STATUS_READY}')
     else:
         problems += [message for _, message in status_errors(lines, parsed)]
     problems += [message for _, message in blocked_errors(lines, parsed, empty_is_error=True)]
@@ -758,12 +758,12 @@ def draft_errors(text):
     problems += [message for _, message in key_errors(lines, (('Covers', COVERS_SHAPE), ('Tests', TESTS_SHAPE),
                                                              ('Repro', REPRO_SHAPE)))]
     problems += [message for _, message in model_errors(lines, parsed)]
-    skip = ticket.fenced(lines)
-    if not any(index not in skip and ticket.CHECKBOX.match(body) for index, (body, _) in enumerate(lines)):
+    skip = ticket_lines.fenced(lines)
+    if not any(index not in skip and ticket_lines.CHECKBOX.match(body) for index, (body, _) in enumerate(lines)):
         problems.append('no acceptance criterion: add a line like "- [ ] AC-1: <criterion>"')
     problems += hypotheses_errors(lines)
     problems += [f'{key}: is written by the CLI later; remove it from the draft'
-                 for key in CLI_LINES if ticket.find_lines(lines, key)]
+                 for key in CLI_LINES if ticket_lines.find_lines(lines, key)]
     return problems
 
 
@@ -773,7 +773,7 @@ REPRO_OPERATOR = re.compile(r'[;|<>]|&&')
 def draft_warnings(text):
     """The warnings for a draft that passed draft_errors: a `Repro:` value with a shell operator is not one
     plain command, and the test writer runs it as written."""
-    repro = ticket.value_of(ticket.split_lines(text), 'Repro') or ''
+    repro = ticket_lines.value_of(ticket_lines.split_lines(text), 'Repro') or ''
     if REPRO_OPERATOR.search(repro):
         return ['Repro: should be one plain command (no ; && || | > <), because the test writer runs it as written']
     return []
@@ -782,7 +782,7 @@ def draft_warnings(text):
 def tagged_acs(text, kinds):
     """The ids of the ACs of a stories text that carry one of the tags in `kinds`."""
     matches = (AC_LINE.match(line) for line in (text or '').splitlines())
-    tags = ((match.group(1), re.fullmatch(ticket.AC_TAG, match.group(2))) for match in matches if match)
+    tags = ((match.group(1), re.fullmatch(ticket_lines.AC_TAG, match.group(2))) for match in matches if match)
     return {ac for ac, tag in tags if tag and tag.group(1) in kinds}
 
 
@@ -797,11 +797,11 @@ def hub_warnings(name, parsed, docs, glossary_file):
 
 
 def size_warnings(name, lines, parsed, light):
-    """The warnings for a ticket's `Size:` line (`lines`: ticket.split_lines of the text; `light`: tagged_acs of the stories
-    for `docs` and `look`): none for a `ready-for-human` ticket or one that covers at least one AC, all of them `docs` or `look`."""
+    """The warnings for a ticket's `Size:` line (`lines`: ticket_lines.split_lines of the text; `light`: tagged_acs of
+    the stories for `docs` and `look`): none for a `ready-for-human` ticket or one that covers at least one AC, all of them `docs` or `look`."""
     if parsed.status == TICKET_STATUS_HUMAN or (parsed.covers and light.issuperset(parsed.covers)):
         return []
-    value = ticket.value_of(lines, 'Size')
+    value = ticket_lines.value_of(lines, 'Size')
     if value is None:
         return [f'{name}: no Size line']
     match = SIZE_LINE.fullmatch(value)
@@ -830,12 +830,12 @@ def slice(folder, key_line=KEY_LINE_CORE, glossary_file=GLOSSARY_FILE_CORE):
         errors.extend(f'stories.md:{number}: {ac} is in no ticket\'s Covers: line ({COVERS_SHAPE})'
                       for ac, number in uncovered_acs(stories_text, (parsed for _, _, parsed in loaded)))
         errors.extend(named_reference_errors(named_references(stories_text)[0], folder))
-    docs = tagged_acs(stories_text, {ticket.DOCS})
-    light = tagged_acs(stories_text, {ticket.DOCS, ticket.LOOK})
+    docs = tagged_acs(stories_text, {ticket_lines.DOCS})
+    light = tagged_acs(stories_text, {ticket_lines.DOCS, ticket_lines.LOOK})
     for name, text, parsed in loaded:
         errors.extend(ticket_errors(name, text, parsed, tickets_dir, graph, key_line))
-        lines = ticket.split_lines(text)
-        copied = {index for first, end in ticket.copied_blocks(lines) for index in range(first, end)}
+        lines = ticket_lines.split_lines(text)
+        copied = {index for first, end in ticket_lines.copied_blocks(lines) for index in range(first, end)}
         own = sum(len((body + end).encode('utf-8')) for index, (body, end) in enumerate(lines)
                   if index not in copied)
         if own > SLICE_WARN_BYTES:
@@ -846,7 +846,7 @@ def slice(folder, key_line=KEY_LINE_CORE, glossary_file=GLOSSARY_FILE_CORE):
         number = TICKET_NUMBER.match(name.rsplit('/', 1)[-1]).group(1)
         path = blocker_cycle(graph, number)
         if path:
-            line = ticket.find_lines(ticket.split_lines(text), 'Blocked by')[0] + 1
+            line = ticket_lines.find_lines(ticket_lines.split_lines(text), 'Blocked by')[0] + 1
             errors.append(f'{name}:{line}: blocker cycle {" -> ".join(path)} ({BLOCKED_SHAPE})')
     return errors, warnings
 

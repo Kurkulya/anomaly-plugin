@@ -105,7 +105,7 @@ from pathlib import Path
 from statistics import median
 
 from . import (eval_spend, files, flags, gitrepo, hosts, metrics, paths, ports, privacy, profile, records,
-               records_lines, seams, ticket, trends, worklog)
+               records_lines, seams, ticket, ticket_lines, trends, worklog)
 from .constants import (BENCH_FALSE_HIGH, BENCH_FOUND_FLOOR, BENCH_MAX_RUNS, BENCH_WINDOW, EVAL_SCRATCH_PREFIXES,
                         FINDING, FINDING_SEVERITIES, LOOKS_LIKE_FINDING, OWASP_2021, TICKET_NUMBER_DIGITS,
                         TICKET_STATUS_READY, USER_STOP_VALUES, USER_STOPS_KEY, WORKLOG_BUILD_STAGE,
@@ -621,19 +621,19 @@ def ready_ticket(config, path, copied):
     if not path.is_file():
         raise RecordError(f'{config}: tickets: no ticket file at {path}')
     try:
-        lines = ticket.split_lines(ticket.read_text(path))
+        lines = ticket_lines.split_lines(ticket.read_text(path))
         ticket.require_status(lines)
     except RecordError as error:
         raise RecordError(f'{config}: tickets: {path}: {error}') from None
-    ticket.put_line(lines, 'Status', TICKET_STATUS_READY)
+    ticket_lines.put_line(lines, 'Status', TICKET_STATUS_READY)
     for key in REPLAY_DROPPED_LINES:
-        ticket.remove_lines(lines, key)
+        ticket_lines.remove_lines(lines, key)
     ticket.untick(lines)
-    parsed = ticket.parse(ticket.join_lines(lines))
+    parsed = ticket.parse(ticket_lines.join_lines(lines))
     kept = [number for number in parsed.blockers if number in copied]
     if not parsed.blockers_unreadable and len(kept) < len(parsed.blockers):
-        ticket.put_line(lines, 'Blocked by', ', '.join(kept) or 'none')
-    return path.name, ticket.join_lines(lines)
+        ticket_lines.put_line(lines, 'Blocked by', ', '.join(kept) or 'none')
+    return path.name, ticket_lines.join_lines(lines)
 
 
 def load_replay(config):

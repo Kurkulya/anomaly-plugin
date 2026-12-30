@@ -3,7 +3,7 @@
 import re
 from pathlib import Path
 
-from . import files, held, privacy, records, ticket
+from . import files, held, privacy, records, ticket_lines
 from .files import RecordError
 
 FINDINGS_FILE = 'findings.md'
@@ -55,10 +55,10 @@ def run_add(args, environ):
         privacy.check_text('finding add', f'--{option}', fields[option])
     line = f'- {fields["ticket"]} · {args.severity} · {fields["lens"]} · {fields["at"]} — {fields["problem"]}'
     files.check_single_link(path, 'finding add')
-    present = ticket.split_lines(files.read_input(path, keep_bom=True)) if path.is_file() else []
+    present = ticket_lines.split_lines(files.read_input(path, keep_bom=True)) if path.is_file() else []
     if any(body == line for body, _ in present):
         raise RecordError(f'finding add: {FINDINGS_FILE} already holds the line for: {fields["problem"]}')
-    ending = ticket.line_ending(present)
+    ending = ticket_lines.line_ending(present)
     separator = ending if present and not present[-1][1] else ''
     files.append_single_link(path, separator + line + ending, 'finding add')
     print(path)
@@ -72,7 +72,7 @@ def run_list(args, environ):
     if not Path(path).is_file():
         return 0
     found = []
-    for body, _ in reversed(ticket.split_lines(files.read_input(path))):   # newest first
+    for body, _ in reversed(ticket_lines.split_lines(files.read_input(path))):   # newest first
         match = LINE.fullmatch(body)
         if match:
             found.append((match['severity'] != 'Medium', body))

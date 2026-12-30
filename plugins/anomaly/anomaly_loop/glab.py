@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 from urllib.parse import quote
 
-from . import constants
+from . import constants, denied
 
 # What a failed call says when the network, not the request, is at fault (timeouts, resets, DNS,
 # TLS, and the gateway statuses). Unverified against glab's own wording: a failure it does not
@@ -93,7 +93,6 @@ def run(*args, environ=None):
     except FileNotFoundError:
         raise CiError('glab is not installed or not on PATH') from None
     except OSError as error:
-        from . import denied      # here: it loads command modules, which every CLI call would then pay for
         kind = CiDenied if denied.is_denied(error) else CiError
         raise kind(f'cannot run glab: {error}') from None
 

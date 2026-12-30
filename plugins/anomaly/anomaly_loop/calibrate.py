@@ -8,17 +8,9 @@ ranks, records and judges, so the numbers never depend on the conversation.
   effort   set the effort of one or more anomalies (`--set signature=S`)
   declare  write the experiment BEFORE the change (calibrate_declare)
   fix      record the change AFTER it landed (calibrate_declare)
-  verify   judge a due experiment from the numbers and write its result; a batch experiment is judged
-           once, from any member, and the result is written into every member; an experiment with a `commit`
-           also gets the count of commits to the plugin's PLUGIN_CODE folders since it, a warning only; a worse
-           `interrupts` guard shared with other experiments (ADR-0053) is `inconclusive` with the check date set to
-           today, so the user decides at once; a sighting-category guard is watched by the quality alarm (ADR-0054),
-           shown but never setting the result; `--again` clears a result verify wrote and judges it again
-           (check_again), and a non-revert result sets a reopened member with no sighting after the fix day back to
-           `fixed`
-  decide   the user's result for an experiment the numbers could not judge, into every member of a batch; with
-           `--alarm <category>` a revert of an experiment a firing quality alarm line names (firing_alarm), whatever
-           its result, with the old result in the reason (ADR-0054)
+  verify   judge a due experiment from the numbers and write its result (calibrate_verdict)
+  decide   the user's result for an experiment the numbers could not judge, or a revert on a quality alarm
+           (calibrate_verdict)
   close    mark anomalies wontfix, or `stale` with --stale (the stale offers of `plan`)
   merge    fold a near-duplicate into the anomaly that stays
   drop     remove the addenda line of an experiment that has a verdict, keep the result, log why
@@ -26,20 +18,18 @@ ranks, records and judges, so the numbers never depend on the conversation.
            percentage in USAGE_FILE in home, and from USAGE_MEDIAN_MIN_LINES lines on the median dollars per
            plan percent is printed
 
-The code of `plan` lives in calibrate_plan.py, that of `declare` and `fix` in calibrate_declare.py, the helpers
-that the commands share in calibrate_common.py, the metric registry in verdict_metrics.py and the verdict in verdict.py.
+The code of `plan` lives in calibrate_plan.py, that of `declare` and `fix` in calibrate_declare.py, that of `verify`
+and `decide` in calibrate_verdict.py, the helpers that the commands share in calibrate_common.py, the metric registry in
+verdict_metrics.py and the verdict in verdict.py.
 """
 import json
 from collections import Counter
-from datetime import timedelta
-from pathlib import Path
 from statistics import median
 
-from . import (addenda, alarm, calibrate_common, calibrate_declare, calibrate_plan, denied, digest, due, files, flags,
-               gitrepo, observe, privacy, records, records_lines, trends, unit_report, verdict, verdict_metrics)
-from .constants import (ADDENDA_DIR, ALARM_GUARDS, EFFORTS, EXPERIMENT_CHECK_DAYS, FIXED_BY_SEPARATOR, GUARD_HELP,
-                        PLUGIN_CODE, RARE_EVENT_RULE, SESSION_KINDS, SHARED_GUARD_RULE, SIGHTING_MAX_CHARS,
-                        USAGE_DAYS, USAGE_FILE, USAGE_MEDIAN_MIN_LINES, USAGE_PCT_RANGE, VERDICT_RULE)
+from . import (addenda, calibrate_common, calibrate_declare, calibrate_plan, calibrate_verdict, denied, digest, files,
+               flags, observe, privacy, records, records_lines, trends, unit_report)
+from .constants import (EFFORTS, EXPERIMENT_CHECK_DAYS, GUARD_HELP, SESSION_KINDS, SIGHTING_MAX_CHARS, USAGE_DAYS,
+                        USAGE_FILE, USAGE_MEDIAN_MIN_LINES, USAGE_PCT_RANGE)
 from .files import RecordError
 
 MERGED_HEADING = 'Merged'
@@ -61,180 +51,6 @@ def run_effort(args, environ):
     print('\n'.join(f'effort: {s} is {anomalies[s].effort}' for s in dict.fromkeys(changed)))
     print(observe.save_anomalies(home, args.today, anomalies, changed,
                                  calibrate_common.COMMIT_PREFIX + 'set effort'))
-    return 0
-
-
-def plugin_commits_line(context, experiment):
-    """Verify's line with the number of commits to the plugin's PLUGIN_CODE folders since the experiment's `commit`, a
-    warning only; a `not counted` line when that commit is not an ancestor of HEAD; None when it has no `commit`, there
-    is no plugin checkout, or the sha names no commit there."""
-    plugin = gitrepo.plugin_repo(context.plugin_root, context.profile) if experiment.commit else None
-    if plugin is None:
-        return None
-    repo, folder = plugin
-    lead = f'- plugin changes since the declare ({gitrepo.short(experiment.commit)}):'
-    try:
-        count = gitrepo.commits_since(repo, experiment.commit, [Path(folder) / name for name in PLUGIN_CODE])
-    except gitrepo.NotAncestor:
-        return f'{lead} not counted, the commit is not an ancestor of HEAD (a warning only)'
-    if count is None:
-        return None
-    return (f'{lead} {flags.plural(count, "commit")} to {" and ".join(f"{name}/" for name in PLUGIN_CODE)} '
-            '(a warning only)')
-
-
-VERIFY_RULES = (VERDICT_RULE, RARE_EVENT_RULE, SHARED_GUARD_RULE)   # a reason that ends with one was written by verify
-
-
-def check_again(anomaly):
-    """Refuse `verify --again` for a result verify did not write (none, or the user's), and for a revert of a fix
-    that is a line of an addenda file: the revert removed that line, and a new verdict would not bring it back."""
-    label = f'verify --again for {anomaly.signature}'
-    experiment = anomaly.experiment
-    if experiment is None or not experiment.result or not experiment.reason.endswith(VERIFY_RULES):
-        raise RecordError(f'{label}: verify did not write its result '
-                          f'({getattr(experiment, "reason", "") or "no result"})')
-    ref = anomaly.fixed_by.partition(FIXED_BY_SEPARATOR)[2].strip()
-    if experiment.result == 'revert' and ref.startswith(f'{ADDENDA_DIR}/'):
-        raise RecordError(f'{label}: its fix was a line of {ref}, which the revert removed; declare it again instead')
-
-
-def came_back(anomaly):
-    """True when the anomaly has a sighting dated after its fix day."""
-    fix_day = records.fix_date(anomaly)
-    return any(day is not None and day > fix_day for day in map(records.sighting_day, anomaly.sightings))
-
-
-def run_verify(args, environ):
-    context = digest.context_from_args(args, environ, strict=True)
-    anomalies = addenda.writable(context)
-    seen = next((a for a in context.anomalies if a.signature == args.signature), None)
-    if seen is None:
-        raise RecordError(f'no anomaly {args.signature!r} in home')
-    members = records.batch_members(anomalies.values(), anomalies[seen.signature])
-    if args.again:
-        check_again(seen)
-        for experiment in [seen.experiment] + [member.experiment for member in members]:
-            experiment.result = experiment.reason = ''
-    reason = due.experiment_due(context, seen)
-    if reason is None:
-        raise RecordError(f'the experiment of {seen.signature} is not due')
-    found = verdict.verdict(context, seen)
-    signatures = [member.signature for member in members]
-    lines = [f'verify: {", ".join(signatures)} ({reason})']
-    if seen.experiment.skill:
-        lines.append(f'switch-over: {calibrate_common.switch_over_text(seen.experiment.kind, seen.experiment.skill)}')
-    lines += verdict.reading_lines(found)
-    if found.fall_backs is not None:
-        lines.append(f'- fall-backs: {found.fall_backs} (in neither side)')
-    if found.no_factor:
-        lines.append(f'- sessions skipped for a model with no factor: {found.no_factor}')
-    if found.no_meta:
-        lines.append(f'- sessions skipped for a spawn without .meta.json: {found.no_meta}')
-    if not verdict.is_rare_event(found.readings[0].name):
-        lines.append(f'- {verdict_metrics.SIGHTINGS_SINCE_FIX}: {found.sightings_since}')
-    on_fix_day = verdict.fix_day_line(seen, found)
-    if on_fix_day:
-        lines.append(on_fix_day)
-    changes = plugin_commits_line(context, seen.experiment)
-    if changes:
-        lines.append(changes)
-    lines.append(f'result: {found.result} ({found.reason})')
-    if found.result != 'inconclusive' or reason != due.DUE_FOR_DECISION:
-        calibrate_common.require_writable(context.home, signatures,
-                                          *calibrate_common.addendum_files(context.home, members, found.result))
-    if found.result != 'inconclusive':
-        removed = [line for member in members
-                   for line in calibrate_common.write_result(context.home, member, found.result, found.reason)]
-        reopened = ('' if found.result != 'revert' else
-                    '; the anomaly is reopened' if len(members) == 1 else '; the anomalies are reopened')
-        lines += [f'written: result {found.result}{reopened}'] + removed
-    elif reason == due.DUE_FOR_DECISION:
-        still = ('still inconclusive: the guard rise is still shared;' if found.reason.endswith(SHARED_GUARD_RULE)
-                 else 'still inconclusive after the moved check date:')
-        lines.append(f'{still} the user decides (`calibrate decide --signature {seen.signature} --result keep|revert`)')
-        print('\n'.join(lines))
-        return 0
-    else:
-        shared = found.reason.endswith(SHARED_GUARD_RULE)
-        check_by = (args.today + timedelta(days=0 if shared else EXPERIMENT_CHECK_DAYS)).isoformat()
-        for member in members:
-            calibrate_common.write_result(context.home, member, 'inconclusive', found.reason)
-            member.experiment.check_by = check_by
-        lines.append('written: result inconclusive; ' + (
-            f'the user decides (`calibrate decide --signature {seen.signature} --result keep|revert`)' if shared
-            else f'check date moved once, to {check_by}'))
-    if args.again and found.result != 'revert':
-        fixed = [member for member in members if member.status == 'reopened' and not came_back(member)]
-        for member in fixed:
-            member.status = 'fixed'
-        if fixed:
-            lines.append(f'written: status fixed again for {", ".join(m.signature for m in fixed)} '
-                         '(no sighting after the fix day)')
-    lines.append(observe.save_anomalies(context.home, args.today, anomalies, signatures,
-                                        calibrate_common.COMMIT_PREFIX + f'verify {", ".join(signatures)}'))
-    print('\n'.join(lines))
-    return 0
-
-
-def measurable(anomaly):
-    try:
-        verdict.verdict_inputs(anomaly)
-    except RecordError:
-        return False
-    return True
-
-
-ALARM_CATEGORIES = ', '.join(verdict.guard_category(name) for name in ALARM_GUARDS)
-
-
-def firing_alarm(context, members, category, signature):
-    """The first firing Alarm (alarm.read_alarms) of the watched guard `category` (`rework` or `rework sightings`)
-    whose names include a member of the batch; RecordError for an unknown category or when no firing line names one;
-    `signature` is the one the user passed, named in the refusals."""
-    label = f'decide --alarm {category} for {signature}'
-    guard = next((name for name in ALARM_GUARDS if category in (name, verdict.guard_category(name))), None)
-    if guard is None:
-        raise RecordError(f'{label}: no alarm of that name; the alarms are: {ALARM_CATEGORIES}')
-    signatures = {member.signature for member in members}
-    for found in alarm.read_alarms(context):
-        if found.guard == guard and found.state == alarm.ALARM and signatures & {a.signature for a in found.names}:
-            return found
-    raise RecordError(f'{label}: no firing {guard} alarm names it; see the quality alarms of the digest')
-
-
-def run_decide(args, environ):
-    """Write the user's result into the anomaly and, for a batch experiment, into every member
-    (records.batch_members); each member must be due and beyond the numbers. With `--alarm` the result is a revert
-    that a firing alarm line names (firing_alarm), whatever the result and the due state of the experiment (D-9)."""
-    if args.alarm and args.result != 'revert':
-        raise RecordError(f'decide --alarm {args.alarm} for {args.signature}: --alarm takes only --result revert')
-    context = digest.context_from_args(args, environ, strict=True)
-    anomalies = addenda.writable(context)
-    anomaly = addenda.find(anomalies, args.signature)
-    members = records.batch_members(anomalies.values(), anomaly)
-    reason, on_alarm = 'decided by the user', ''
-    if args.alarm:
-        found = firing_alarm(context, members, args.alarm, args.signature)
-        where = f'on the {found.guard} alarm ({found.kind})'
-        on_alarm = f' {where}'
-        reason = f'reverted by the user {where}; it was {anomaly.experiment.result or "pending"}; ADR-0054'
-    else:
-        for member in members:
-            why = due.experiment_due(context, member)
-            if why is None:
-                raise RecordError(f'the experiment of {member.signature} is not due')
-            if why != due.DUE_FOR_DECISION and measurable(member):
-                raise RecordError(f'the numbers can still judge {member.signature}: run `calibrate verify` first')
-    signatures = [member.signature for member in members]
-    calibrate_common.require_writable(context.home, signatures,
-                                      *calibrate_common.addendum_files(context.home, members, args.result))
-    removed = [line for member in members
-               for line in calibrate_common.write_result(context.home, member, args.result, reason)]
-    print('\n'.join([f'decided: {", ".join(signatures)} result {args.result}{on_alarm}'
-                     + ('; reopened' if args.result == 'revert' else '')] + removed))
-    print(observe.save_anomalies(context.home, args.today, anomalies, signatures,
-                                 calibrate_common.COMMIT_PREFIX + f'decide {", ".join(signatures)}'))
     return 0
 
 
@@ -409,7 +225,7 @@ def register(commands, common):
     declare.add_argument('--effort', help=f'{", ".join(EFFORTS)}')
     declare.add_argument('--approved', action='store_true',
                          help="only after the user's explicit yes to changing this plugin")
-    fix = action('fix', calibrate_declare.run_fix,'record the change after it landed')
+    fix = action('fix', calibrate_declare.run_fix, 'record the change after it landed')
     fix.add_argument('--signature', required=True)
     change = fix.add_mutually_exclusive_group(required=True)
     change.add_argument('--ref', help='the commit or file that holds the change')
@@ -418,15 +234,16 @@ def register(commands, common):
     fix.add_argument('--budget', help='for a commit that adds more lines than it removes in a plugin SKILL.md: the line '
                                       'removed or merged, or why none can go; recorded with the fix')
     fix.add_argument('--date', help='the day it landed (default today)')
-    verify = action('verify', run_verify, 'judge a due experiment and write its result')
+    verify = action('verify', calibrate_verdict.run_verify, 'judge a due experiment and write its result')
     verify.add_argument('--signature', required=True)
     verify.add_argument('--again', action='store_true',
                         help='judge again a result verify wrote, under the rules of today (ADR-0053)')
-    decide = action('decide', run_decide, "write the user's result for an experiment the numbers cannot judge")
+    decide = action('decide', calibrate_verdict.run_decide,
+                    "write the user's result for an experiment the numbers cannot judge")
     decide.add_argument('--signature', required=True)
     decide.add_argument('--result', required=True, choices=('keep', 'revert'))
     decide.add_argument('--alarm', help='revert an experiment a firing quality alarm line names (ADR-0054): '
-                                        f'{ALARM_CATEGORIES}; '
+                                        f'{calibrate_verdict.ALARM_CATEGORIES}; '
                                         'takes only --result revert')
     close = action('close', run_close, 'mark anomalies wontfix, or stale with --stale')
     close.add_argument('--signature', action='append', required=True)

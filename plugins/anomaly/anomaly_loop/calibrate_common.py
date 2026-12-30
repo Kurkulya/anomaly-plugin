@@ -1,6 +1,7 @@
 """What the calibrate commands share: the commit prefix, the workflow gate, the reverted attempts, the sessions of each
 kind, whether a target is this plugin and where its fix goes, the words of a switch-over, the addenda line writes, the
-write probe of an action and the write of a result. `calibrate`, calibrate_declare and calibrate_plan use it."""
+write probe of an action and the write of a result. `calibrate`, calibrate_declare, calibrate_plan and
+calibrate_verdict use it."""
 from collections import Counter
 from pathlib import Path
 

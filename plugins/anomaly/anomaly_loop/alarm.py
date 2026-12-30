@@ -5,7 +5,7 @@ candidate experiment declares, the sighting rate of the last ALARM_DAYS days aga
 before them (ADR-0009's one-way test, trends.real_change). It gives one `Alarm` per tested line: its state
 (`alarm`, `thin`, `quiet` or `unknown`), the two samples, the change, the sightings of the last window and the
 candidates a firing line names. A candidate is an experiment, one per batch, with a fix day in the last
-ALARM_CANDIDATE_DAYS days. `quality_alarm_section(context)` renders the read for the digest; calibrate calls
+ALARM_CANDIDATE_DAYS days. `quality_alarm_section(context)` renders the read for the digest; calibrate_verdict calls
 the read too. The alarm never writes and never reverts by itself.
 """
 from collections import namedtuple

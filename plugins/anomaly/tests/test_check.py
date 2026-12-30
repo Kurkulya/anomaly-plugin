@@ -770,7 +770,7 @@ GOOD_LOG = '2026-10-01 10:00 specify: ACs: AC-1, AC-2, AC-3; claim check passed\
 
 
 class CheckStoriesTest(unittest.TestCase):
-    """AC-8, AC-9: `check stories <folder>`. Unit API assumed: `check.stories(folder)` takes a Path and
+    """AC-8, AC-9: `check stories <folder>`. Unit API assumed: `check_stories.stories(folder)` takes a Path and
     returns `(errors, warnings)`, two lists of one-line strings. Each error names the file and the line
     (`stories.md:7: ...`) and the allowed shape."""
 
@@ -790,9 +790,10 @@ class CheckStoriesTest(unittest.TestCase):
                 write_text(self.folder / name, texts[key])
 
     def stories(self):
-        from anomaly_loop import check
-        self.assertTrue(hasattr(check, 'stories'), 'check.stories(folder) -> (errors, warnings) is missing')
-        return check.stories(self.folder)
+        from anomaly_loop import check_stories
+        self.assertTrue(hasattr(check_stories, 'stories'),
+                        'check_stories.stories(folder) -> (errors, warnings) is missing')
+        return check_stories.stories(self.folder)
 
     def assert_error(self, line_number, *fragments, file_name=None):
         errors, _ = self.stories()
@@ -1003,12 +1004,12 @@ class CheckStoriesTest(unittest.TestCase):
         gets one error that names that home and not the dropped `.scratch`, not an error per owner. The copy
         names a missing unit as owner in both files, so a per-owner error would show."""
         import shutil
-        from anomaly_loop import check
+        from anomaly_loop import check_stories
         stray = self.root / 'unit'
         shutil.copytree(self.folder, stray)
         write_text(stray / 'stories.md', GOOD_STORIES.replace('ticket 05', '`missing-unit`'))
         write_text(stray / 'decisions.md', GOOD_DECISIONS + self.DECISION_WITH_OWNER.format('`missing-unit`'))
-        errors, _ = check.stories(stray)
+        errors, _ = check_stories.stories(stray)
         self.assertEqual(len(errors), 1, errors)
         self.assertIn('.anomaly', errors[0])
         self.assertNotIn('.scratch', errors[0])
@@ -1087,12 +1088,12 @@ class CheckStoriesTest(unittest.TestCase):
     def test_an_adr_folder_outside_the_repo_falls_back_to_the_core_folder(self):
         """ADR-0017's accepted risk: an absolute, `..`, `.` or URL value names no folder of the repo, so the
         lookup uses the core folder `docs/adr`; a relative value is normalized (no slash, no `./`)."""
-        from anomaly_loop import check
+        from anomaly_loop import check_stories
         for value, folder in (('/abs/adr', 'docs/adr'), ('../adr', 'docs/adr'), ('.', 'docs/adr'),
                               ('https://wiki.example/adr', 'docs/adr'), ('docs/adr/', 'docs/adr'),
                               ('./docs/adr', 'docs/adr'), ('decisions/', 'decisions')):
             with self.subTest(value=value):
-                self.assertEqual(check.adr_folder_path(value), folder)
+                self.assertEqual(check_stories.adr_folder_path(value), folder)
 
     def test_a_specify_line_without_the_ids_shape_is_an_error_naming_the_shape(self):
         self.put(log=GOOD_LOG + '2026-10-02 10:00 specify: ACs: AC-1, AC-2 claim check passed\n')
@@ -1116,10 +1117,11 @@ class CheckStoriesTest(unittest.TestCase):
         self.assertEqual(self.stories(), ([], []))
 
     def test_the_shapes_in_the_errors_are_the_text_of_formats_md(self):
-        from anomaly_loop import check
+        from anomaly_loop import check, check_stories
         from tests.fixtures import PLUGIN
         formats = (PLUGIN / 'docs' / 'formats.md').read_text(encoding='utf-8')
-        shapes = {name: value for name, value in vars(check).items() if name.endswith('_SHAPE')}
+        shapes = {name: value for module in (check, check_stories)
+                  for name, value in vars(module).items() if name.endswith('_SHAPE')}
         self.assertGreaterEqual(len(shapes), 10)
         for name, shape in shapes.items():
             with self.subTest(name=name):
@@ -1368,7 +1370,7 @@ def slice_ticket(number, covers='AC-1', blocked='none', status='ready-for-agent'
 
 class CheckSliceTest(unittest.TestCase):
     """AC-10, AC-11: `check slice <work-unit folder>`. Unit API assumed: `check.slice(folder)` takes a Path
-    and returns `(errors, warnings)` as `check.stories` does. Each error starts `<file>:<line>:` and names
+    and returns `(errors, warnings)` as `check_stories.stories` does. Each error starts `<file>:<line>:` and names
     the allowed shape or values in brackets. Story ACs are the `- AC-<n>:` lines of stories.md."""
 
     def setUp(self):

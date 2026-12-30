@@ -383,7 +383,7 @@ def batch_members(anomalies, anomaly):
 def same_batch_id(anomalies, anomaly):
     """Every other anomaly of `anomalies` whose experiment holds the anomaly's `batch` id, closed or not; none
     when it has no batch. The one test of a shared batch id: batch_members, and the sightings of a batch verdict
-    (verdict.own_sightings), which still counts a closed member's sightings."""
+    (verdict_metrics.own_sightings), which still counts a closed member's sightings."""
     batch = batch_id(anomaly)
     return [other for other in anomalies if batch and other.signature != anomaly.signature
             and other.experiment is not None and other.experiment.batch == batch]

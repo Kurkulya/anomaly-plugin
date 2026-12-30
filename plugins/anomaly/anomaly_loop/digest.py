@@ -25,7 +25,7 @@ SECTIONS = (
     ('trends', 'trends_section'),
     ('alarm', 'quality_alarm_section'),
     ('trends', 'top_skills_section'),
-    ('trends', 'experiments_due_section'),
+    ('due', 'experiments_due_section'),
     ('trends', 'experiment_results_section'),
     ('trends', 'reverted_section'),
     ('worklog', 'per_ticket_section'),

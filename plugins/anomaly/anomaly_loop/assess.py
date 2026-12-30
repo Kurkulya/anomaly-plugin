@@ -28,7 +28,7 @@ from datetime import date
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
-from . import addenda, denied, ideas, observe, paths, privacy, profile, records, verdict
+from . import addenda, denied, ideas, observe, paths, privacy, profile, records, verdict_metrics
 from .constants import (ASSESS_DEFAULT_SCOPE, COMMIT_SCOPE, EFFORTS, GUARD_HELP, LINK_DIGEST_LENGTH,
                         LINK_TRACKING_PARAMS, LINK_TRACKING_PREFIXES, NUDGE_MIN_SCORE, PARAGRAPH_MAX_CHARS,
                         SIGHTING_MAX_CHARS, TEXT_KEY_LENGTH, TEXT_KEY_PREFIX, UNKNOWN_REPO)
@@ -174,7 +174,7 @@ def adopted(args, anomalies, today):
     missing = [name for name in ('signature', *EXPERIMENT_OPTIONS) if not (getattr(args, name) or '').strip()]
     if missing:
         raise RecordError('verdict adopt needs a drafted experiment: missing ' + ', '.join(f'--{n}' for n in missing))
-    metric, guard = verdict.experiment_metrics('the drafted experiment', args.metric, args.guard)
+    metric, guard = verdict_metrics.experiment_metrics('the drafted experiment', args.metric, args.guard)
     experiment = records.Experiment(expect=args.expect.strip(), metric=metric, guard=guard,
                                     check_by=args.check_by or '')
     existing = next((a for a in anomalies if a.signature == args.signature), None)

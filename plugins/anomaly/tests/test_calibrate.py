@@ -10,8 +10,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import (addenda, calibrate, cli, constants, files, gitrepo, hosts, index, records,
-                          trends)
+from anomaly_loop import addenda, calibrate, cli, constants, due, files, gitrepo, hosts, index, records
 from anomaly_loop.hosts.base import PackagingSpec
 from tests.fixtures import (NOW, PLUGIN, GitFixture, assert_cli_error, context, metrics_row, run_cli, write_anomaly_with,
                             posix_terminal, write_build_skills_profile, write_experiment_anomaly, write_metrics_rows, write_text,
@@ -318,7 +317,7 @@ class VerifyCommandTest(CalibrateCase):
         anomaly = self.anomaly('slow-check')
         self.assertEqual((anomaly.experiment.result, anomaly.status, anomaly.experiment.check_by),
                          ('unproven', 'fixed', '2026-10-01'))
-        self.assertIsNone(trends.experiment_due(self.ctx(), anomaly))
+        self.assertIsNone(due.experiment_due(self.ctx(), anomaly))
 
     def test_decide_still_accepts_only_keep_or_revert(self):
         self.experiment()
@@ -932,7 +931,7 @@ class DeclareCommandTest(CalibrateCase):
         write_metrics_rows(self.home, self.rows([f'2026-09-{22 + n % 8:02d}' for n in range(20)]))
         due_by_sessions = self.anomaly(session_only)
         self.assertFalse(records.is_due(due_by_sessions, TODAY))
-        self.assertIsNotNone(trends.experiment_due(self.ctx(), due_by_sessions))
+        self.assertIsNotNone(due.experiment_due(self.ctx(), due_by_sessions))
         self.assertIn('declared: slow-check', self.declare_directly('slow-check'))
 
     def test_a_batch_counts_once_by_its_batch_id(self):

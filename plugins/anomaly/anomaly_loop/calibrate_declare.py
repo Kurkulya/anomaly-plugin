@@ -11,15 +11,20 @@
            that is not an active problem, a workflow fix below the gate (calibrate_common.workflow_gate), an
            experiment in flight, only part of an open batch, a draft that differs from the first one
            (check_same_draft), an addenda line of the last experiment still in its file (archive_for_declare), or a
-           missing or wrong value; the reverted attempts are printed as `tried before:`
+           missing or wrong value; prints the `declared:` line, then what applies: the watched guard, the switch-over,
+           the sessions of the kind, the `backlog:` warning and each reverted attempt (`tried before:`), then the
+           `commit:` line and the `next:` step
   fix      record the change AFTER it landed: `fixed_by` = `YYYY-MM-DD · <ref>`, status fixed, in every
-           anomaly of a batch experiment with any member's signature; a commit that adds more lines than it
-           removes in a plugin SKILL.md is refused unless `--budget` says what goes or why nothing can
-           (check_skill_budget); with `--addendum` the CLI makes the change itself, a line in an addenda
+           anomaly of a batch experiment with any member's signature; `--ref` names the commit or file that holds
+           the change; a commit that adds more lines than it removes in a plugin SKILL.md is refused unless
+           `--budget` says what goes or why nothing can (check_skill_budget); the `--budget` text goes into the
+           `## Addenda log` of each anomaly; with `--addendum` the CLI makes the change itself, a line in an addenda
            file in home (ADR-0023); refused when a plugin checkout is set (calibrate_common.ADDENDUM_CHECKOUT_SET);
            `--date` is the day it landed (default today), not in the future; refused with no open declared
-           experiment or a fix already recorded (check_fixable), and for an addendum that fails checked_addendum;
-           with no commit to count, it says the budget check is skipped (BUDGET_SKIPPED)
+           experiment or a fix already recorded (check_fixable), for a metric or guard that
+           verdict_metrics.resolve_metric does not know, and for an addendum that fails checked_addendum; prints the
+           addendum it wrote, the `fixed:` line with when the experiment is due, the switch-over, BUDGET_SKIPPED
+           with no commit to count, and the `commit:` line
 
 Declaring (ADR-0002). An experiment is declared before the change: one metric, one guard from
 QUALITY_GUARDS, and `declared_on` = today; `fix` refuses a fix dated before it, and sets a blank

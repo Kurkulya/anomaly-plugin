@@ -1,6 +1,6 @@
 """What the headless bench runs share: the scratch repository and its commits, the cost and the minutes of a run,
 the mean of the values known, the run record file, the removal of a scratch folder and the cap factor. `bench`,
-bench_run and bench_skill use it."""
+bench_replay, bench_run and bench_skill use it."""
 import glob
 import json
 import os

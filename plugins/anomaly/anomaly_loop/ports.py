@@ -505,7 +505,7 @@ def replaced_stop_warnings(values, layer):
     """The one warning for a REPLACED_STOP line under `user_stops` in the profile `values` or the override file of
     `layer`, whatever its value: both are read before the merge, where an override `none` removes the line. It names
     the override file when the line is there, else the profile; none without the line. It stays beside
-    resolve_user_stops, whose pair bench and `profile set` read."""
+    resolve_user_stops, whose pair bench_replay and `profile set` read."""
     for text, where in ((layer.adapters.get(USER_STOPS_KEY, ''), layer.override_path),
                         (values.get(USER_STOPS_KEY, ''), PROFILE)):
         if REPLACED_STOP in frontmatter.nested(text)[0]:

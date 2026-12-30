@@ -50,7 +50,7 @@ QUALITY_GUARDS, and `declared_on` = today; `fix` refuses a fix dated before it, 
 check_by to the fix day + EXPERIMENT_CHECK_DAYS. A target that is this plugin (`<plugin>:<skill>` in
 any case, or a path inside the plugin folder or its checkout) needs --approved.
 
-The metric registry and the verdict live in verdict.py.
+The metric registry lives in verdict_metrics.py, the verdict in verdict.py.
 """
 import json
 import secrets
@@ -61,7 +61,7 @@ from pathlib import Path, PurePosixPath
 from statistics import median
 
 from . import (addenda, alarm, denied, digest, files, flags, gitrepo, hosts, observe, privacy, profile, records,
-               records_lines, scans, trends, unit_report, verdict)
+               records_lines, scans, trends, unit_report, verdict, verdict_metrics)
 from .constants import (ADDENDA_DIR, ALARM_GUARDS, BACKLOG_LIMIT, BACKLOG_QUIET_DAYS, BASELINE_DAYS, COMMIT_SCOPE,
                         EFFORT_WINDOW_DAYS, EFFORTS, EXPERIMENT_CHECK_DAYS,
                         EXPERIMENT_CHECK_SESSIONS, EXPERIMENT_CHECK_TICKETS, FIXED_BY_SEPARATOR, GUARD_HELP,
@@ -189,7 +189,7 @@ def plan_lines(context):
     if not found:
         lines.append('- no open problems')
     counts = recent_sessions_by_kind(context)
-    lines += ['', 'metrics: ' + ', '.join(verdict.METRIC_NAMES), 'guards: ' + ', '.join(QUALITY_GUARDS),
+    lines += ['', 'metrics: ' + ', '.join(verdict_metrics.METRIC_NAMES), 'guards: ' + ', '.join(QUALITY_GUARDS),
               f'sessions in the last {BASELINE_DAYS} days: '
               + (', '.join(f'{kind} {counts[kind]}' for kind in SESSION_KINDS if counts[kind]) or 'none')]
     return lines
@@ -495,13 +495,13 @@ def run_declare(args, environ):
         raise RecordError(f'{label}: --metric is required: exactly one primary metric')
     if not guard.strip():
         raise RecordError(f'{label}: --guard is required: exactly one guard metric that must not get worse')
-    metric, guard = verdict.experiment_metrics(label, metric, guard)
+    metric, guard = verdict_metrics.experiment_metrics(label, metric, guard)
     privacy.check_text(label, 'expect', expect, SIGHTING_MAX_CHARS)
     kind = args.kind if args.kind is not None else draft.kind
     if kind not in ('',) + SESSION_KINDS:
         raise RecordError(f'{label}: kind {kind!r} must be one of {", ".join(SESSION_KINDS)}')
     skill = (args.skill if args.skill is not None else draft.skill).strip()
-    if skill and verdict.resolve_metric(metric).per_ticket:
+    if skill and verdict_metrics.resolve_metric(metric).per_ticket:
         raise RecordError(f'{label}: the metric {metric} takes no skill, got {skill} (clear a drafted one with '
                           "--skill ''): a switch-over compares sessions, not tickets")
     build_skills = profile.build_skills(context.profile)
@@ -531,7 +531,7 @@ def run_declare(args, environ):
              + (f'skill {skill} · due after {EXPERIMENT_CHECK_SESSIONS} {skill} sessions' if skill else
                 f'check by {check_by or f"the fix day + {EXPERIMENT_CHECK_DAYS} days"}')
              + (f' · batch {batch}' if batch else '')]
-    if verdict.is_watched(verdict.resolve_metric(guard)):
+    if verdict.is_watched(verdict_metrics.resolve_metric(guard)):
         lines.append(f'guard: {guard} is watched by the quality alarm of the digest, not judged per experiment '
                      '(ADR-0054)')
     if skill:
@@ -542,10 +542,10 @@ def run_declare(args, environ):
                      + ('' if sessions >= EXPERIMENT_CHECK_SESSIONS else
                         f'; fewer than {EXPERIMENT_CHECK_SESSIONS}, so before and after will be thin: '
                         "leave --kind out (declare again with --kind '') unless the user wants this kind"))
-    judgeable = verdict.first_judgeable_fix_day(context)
-    if (verdict.is_sighting_metric(metric) and not verdict.is_rare_event(metric)
+    judgeable = verdict_metrics.first_judgeable_fix_day(context)
+    if (verdict_metrics.is_sighting_metric(metric) and not verdict.is_rare_event(metric)
             and (judgeable is None or judgeable > today)):
-        began = verdict.backlog_start(context)
+        began = verdict_metrics.backlog_start(context)
         lines.append(f'backlog: {metric} counts sightings, and '
                      + (f'the backlog starts on {began}, so a fix can be judged on it only from {judgeable}'
                         if began else 'the backlog has no sightings yet, so it cannot be judged')
@@ -610,7 +610,7 @@ def run_fix(args, environ):
     label = f'fix for {anomaly.signature}'
     experiment = anomaly.experiment
     for value in (experiment.metric, experiment.guard):
-        verdict.resolve_metric(value)
+        verdict_metrics.resolve_metric(value)
     day = date.fromisoformat(args.date) if args.date and records.is_date(args.date) else None
     if args.date and day is None:
         raise RecordError(f'{label}: --date {args.date!r} must be a date like {today.isoformat()}')
@@ -642,7 +642,7 @@ def run_fix(args, environ):
                  f'{EXPERIMENT_CHECK_SESSIONS} {experiment.skill} sessions (the check date alone does not make a '
                  'switch-over due)', f'switch-over: {switch_over_text(experiment.kind, experiment.skill)}']
     else:
-        if verdict.is_fix_rounds_metric(experiment.metric):
+        if verdict_metrics.is_fix_rounds_metric(experiment.metric):
             after = f' or after {EXPERIMENT_CHECK_TICKETS} counted tickets of {VERDICT_MIN_UNITS} or more units'
         else:
             after = f' or after {EXPERIMENT_CHECK_SESSIONS} {experiment.kind} sessions' if experiment.kind else ''
@@ -717,7 +717,7 @@ def run_verify(args, environ):
     if found.no_meta:
         lines.append(f'- sessions skipped for a spawn without .meta.json: {found.no_meta}')
     if not verdict.is_rare_event(found.readings[0].name):
-        lines.append(f'- {verdict.SIGHTINGS_SINCE_FIX}: {found.sightings_since}')
+        lines.append(f'- {verdict_metrics.SIGHTINGS_SINCE_FIX}: {found.sightings_since}')
     on_fix_day = verdict.fix_day_line(seen, found)
     if on_fix_day:
         lines.append(on_fix_day)

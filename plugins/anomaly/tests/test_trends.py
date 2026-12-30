@@ -5,7 +5,7 @@ import unittest
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from anomaly_loop import digest, trends, verdict
+from anomaly_loop import digest, trends, verdict_metrics
 from tests.fixtures import (anomaly_text, context, metrics_row, run_cli, write_build_skills_profile,
                             write_experiment_anomaly, write_metrics_rows, write_text)
 from tests.test_calibrate import units
@@ -481,7 +481,7 @@ class ExperimentDueByTicketsTest(TrendsCase):
         write_text(self.home / 'work-units.jsonl', ''.join(json.dumps(line) + '\n' for line in lines))
 
     def experiment(self, signature='slow', check_by='2026-10-20', kind='build', fixed_by=FIX,
-                   metric=verdict.FIX_ROUNDS_PER_TICKET, **fields):
+                   metric=verdict_metrics.FIX_ROUNDS_PER_TICKET, **fields):
         write_experiment_anomaly(self.home, signature, metric=metric, guard='interrupts',
                                  check_by=check_by, kind=kind, fixed_by=fixed_by, **fields)
 

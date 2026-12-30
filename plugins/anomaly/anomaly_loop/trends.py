@@ -55,7 +55,7 @@ def denials(row):
 
 
 # Trend metrics as (label, function of a row giving a number or None, statistic of a window: median or
-# mean). The one place a trend metric's statistic is decided: the digest and the verdict registry read it.
+# mean). The one place a trend metric's statistic is decided: the digest and the metric registry read it.
 # Interrupts are a mean: they are 0 in nearly every session, so their median never moves.
 METRICS = (('weighted tokens', weighted_tokens, median), ('active minutes', active_minutes, median),
            ('interrupts', interrupts, fmean), ('denials', denials, median))
@@ -396,8 +396,8 @@ def experiment_due(context, anomaly):
       - no result yet, and the check date has come (records.is_due: DUE_BY_DATE), or
         EXPERIMENT_CHECK_SESSIONS sessions of the experiment's kind came after the fix day (this
         needs a kind and a date-first `fixed_by`, records.fix_date); for the metric
-        verdict.FIX_ROUNDS_PER_TICKET, in place of sessions, EXPERIMENT_CHECK_TICKETS counted tickets
-        of VERDICT_MIN_UNITS work units or more that began after the fix day (verdict.ticket_sides),
+        verdict_metrics.FIX_ROUNDS_PER_TICKET, in place of sessions, EXPERIMENT_CHECK_TICKETS counted tickets
+        of VERDICT_MIN_UNITS work units or more that began after the fix day (verdict_metrics.ticket_sides),
         whatever the kind; or
       - the result is `inconclusive` and its moved check date has come (DUE_FOR_DECISION).
     A switch-over (an experiment with a `skill`, ADR-0013) is due by sessions only: the check date
@@ -413,9 +413,10 @@ def experiment_due(context, anomaly):
     fix_day = fix_date(anomaly)
     if experiment.result or fix_day is None:
         return None
-    from . import verdict   # here: verdict imports this module at its top
-    if verdict.is_fix_rounds_metric(experiment.metric):
-        tickets, units = verdict.ticket_samples(verdict.ticket_sides(context.home, fix_day, context.today)[1])
+    from . import verdict_metrics   # here: verdict_metrics imports this module at its top
+    if verdict_metrics.is_fix_rounds_metric(experiment.metric):
+        tickets, units = verdict_metrics.ticket_samples(
+            verdict_metrics.ticket_sides(context.home, fix_day, context.today)[1])
         due = tickets.n >= EXPERIMENT_CHECK_TICKETS and units.n >= VERDICT_MIN_UNITS
         return f'{tickets.n} counted tickets since the fix' if due else None
     if not experiment.kind:

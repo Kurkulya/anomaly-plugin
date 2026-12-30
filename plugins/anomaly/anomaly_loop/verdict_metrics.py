@@ -45,10 +45,10 @@ cover the baseline.
 Ticket sides (`fix rounds per ticket`). The days are those of trends.fix_window_days. Before holds the tickets
 merged in the BASELINE_DAYS days before the fix day; after holds the tickets merged since, of a unit whose lines
 all have a readable date after the fix day. Any other ticket, and one without a readable date, is on neither side.
-The experiment's kind and skill do not filter tickets. The value of a side is the mean over its counted tickets
-(n), and chance alone shuffles whole work units between the sides. With fewer than VERDICT_MIN_TICKETS counted
-tickets or VERDICT_MIN_UNITS units that hold them on a side, the reading is unknown and real_change is not asked.
-The `tickets:` line shows the share with 2 or more fix rounds and the median changed lines of each side.
+The experiment's kind and skill do not filter tickets. The value of a side is the mean over its counted tickets (n),
+and chance alone shuffles whole work units between the sides. With fewer than VERDICT_MIN_TICKETS counted tickets or
+VERDICT_MIN_UNITS units that hold them on a side, the reading is unknown and real_change is not asked. The `tickets:`
+line (verdict.tickets_line) shows the share with 2 or more fix rounds and the median changed lines of each side.
 """
 from collections import Counter
 from dataclasses import dataclass

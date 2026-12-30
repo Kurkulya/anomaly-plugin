@@ -7,7 +7,7 @@ code that has a context and needs one row. The kind is computed on read and neve
 working folder under the user config folder (`config`), else `unknown` (ADR-0033).
 `fix_windows(context, fix_day, kind, skill)` is the one split of sessions around a fix (baseline
 before, sessions after; for a switch-over, old-skill sessions against new-skill ones, `skill_side`);
-when an experiment is due, and its digest section, are in due.
+the rule for a due experiment and its digest section are in due.py.
 `real_change(before, after, statistic, direction)` is the one owner of "is this a real change"
 (ADR-0009): the digest trend lines and the verdict of an experiment both call it.
 All sections cost no model tokens and only read the context. Dates are in the clock of

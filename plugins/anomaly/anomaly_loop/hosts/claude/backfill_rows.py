@@ -25,12 +25,13 @@ stays for sessions from before it), only when the same Bash command holds the ma
 numbers them (part_id); a call both rules match is rebuilt once under one `call` id, with the record of the line. A line
 whose JSON does not parse or whose record fails the record checks is a failed record and writes nothing; so is a
 `work unit` line whose feature, stage, ticket or session is not the call's own, and an `observe batch` path that is not
-the call's own `--file` (both made absolute with normpath, never realpath). A result that holds a `work unit:` line has
-its row written, so its `work unit` lines are not read. Known limits: the `work unit` lines are numbered, not matched to
-their calls, so when an earlier call of the Bash command prints no such line (its row was written), a later line takes
-the earlier call's part id and bundle, and when any call of the command wrote its row (a `work unit:` line) a saved line
-of another call is not read; all `lens tally` lines of one Bash command go to its first call that writes them, so two
-`lens tally add` calls with different sessions make a failed record.
+the call's own `--file` (both made absolute with normpath, never realpath), unless `--file` is a bare name and the
+path has that file name: backfill.rebuilt_batches then checks that its folder is the data folder. A result that holds
+a `work unit:` line has its row written, so its `work unit` lines are not read. Known limits: the `work unit` lines are
+numbered, not matched to their calls, so when an earlier call of the Bash command prints no such line (its row was
+written), a later line takes the earlier call's part id and bundle, and when any call of the command wrote its row (a
+`work unit:` line) a saved line of another call is not read; all `lens tally` lines of one Bash command go to its first
+call that writes them, so two `lens tally add` calls with different sessions make a failed record.
 """
 import argparse
 import json
@@ -413,6 +414,8 @@ def scanned_transcript(scanned, path, since=None):
         scanned[path] = scan_transcript(path, since)
     return scanned[path]
 
+
+# ---------- building the rows ----------
 
 def key_of(row):
     return tuple(row.get(name) for name in KEY_FIELDS)

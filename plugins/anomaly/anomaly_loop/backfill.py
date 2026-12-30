@@ -1,7 +1,7 @@
 """backfill: the command. It keeps the arguments and all the printing; the work is in hosts/claude/: backfill_rows.py
 reads the Claude session transcripts and builds the rows, backfill.py rebuilds the records and keeps the status, and
-backfill_repair.py repairs the rows stored under a random session id. The last two return their output as (stream, line)
-pairs, and none of the three prints (ADR-0061, ADR-0055)."""
+backfill_repair.py repairs the rows stored under a random session id. The last two add their output to the list
+`lines` as (stream, line) pairs, and none of the three prints (ADR-0061, ADR-0055)."""
 import sys
 
 from . import cli, denied, paths

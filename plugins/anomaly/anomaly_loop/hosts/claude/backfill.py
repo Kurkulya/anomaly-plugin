@@ -4,7 +4,7 @@
 
 The reading of the transcripts is in backfill_rows.py: which call is a denied call, the fields of its row, and the
 `saved later:` lines with their known limits. The repair of the rows stored under a random session id
-(`backfill --repair-sessions`) is in backfill_repair.py, which takes the lock of this module.
+(`backfill --repair-sessions`) is in backfill_repair.py, which with `--write` takes the lock of this module.
 
 A run holds `backfill.lock` in home, as `measure` holds `metrics.lock`, and commits the work-units file it wrote in one commit.
 It keeps its counts, its failed records, its last failure and the seen mark of `backfill --status` in
@@ -33,7 +33,8 @@ a key tally_runs refuses drops every key of the call; a call with no `--severity
 A denied `observe apply` is rebuilt from the `content` of the last Write before it to its `--file` path:
 observe.parse_batch and observe.apply_batch take it (each batch makes its own commit; a sighting already
 recorded for its session is skipped; a new problem without effort is recorded with a blank one). A refused
-batch, or one with no earlier Write, writes nothing and counts as not rebuilt (D-11).
+batch, or one with no earlier Write whose path is not the lens batch file (see below), writes nothing and counts
+as not rebuilt (D-11).
 
 A session with a tally line or a sum line among its `saved later:` lines is summed as above; a sum line whose session
 name the CLI would refuse, or whose session has no tally run, is a failed record (`<session>#lens`). A batch with no

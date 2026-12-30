@@ -20,8 +20,8 @@ DOMAINS = {   # domain name -> module names, as `hosts.claude.hooks`
     'hosts': ['hosts', 'hosts.antigravity', 'hosts.base', 'hosts.claude', 'hosts.claude.backfill_calls',
               'hosts.claude.hooks', 'hosts.claude.replay', 'hosts.claude.session_name', 'hosts.claude.settings_scan',
               'hosts.claude.transcript', 'hosts.codex', 'hosts.generic'],
-    'environment': ['ci', 'gh', 'gitrepo', 'glab', 'host_cmd', 'ports', 'preflight', 'profile', 'profile_set',
-                    'repolayer', 'risk', 'scans'],
+    'environment': ['ci', 'gh', 'gitrepo', 'glab', 'host_cmd', 'ports', 'ports_cli', 'preflight', 'profile',
+                    'profile_set', 'repolayer', 'risk', 'scans'],
     'pipeline': ['check', 'check_merge', 'check_slice', 'check_stories', 'conduct', 'docscan', 'finding', 'frontier',
                  'held', 'log', 'mr', 'mr_body', 'mr_state', 'progress', 'roadmap', 'seams', 'ticket', 'ticket_cli',
                  'ticket_lines', 'ticket_write', 'unit_report', 'units'],
@@ -38,7 +38,6 @@ KNOWN = []   # the wrong imports that are left, as `importer -> imported`
 LONG_FOR_NOW = [   # the modules that are still over the length limit; the list only gets shorter
     'hosts.claude.backfill',
     'hosts.claude.transcript',
-    'ports',
 ]
 CIRCLE_FOR_NOW = []   # the modules that are still in an import circle, now none; the list never gets longer
 DIRECT_CALLS = [   # (module, call, reason) for each direct call outside its platform module; one entry is one call

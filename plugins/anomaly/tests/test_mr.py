@@ -27,7 +27,7 @@ from datetime import date
 from pathlib import Path, PurePosixPath
 from unittest import mock
 
-from anomaly_loop import denied, glab, held, mr
+from anomaly_loop import denied, glab, held, mr, mr_body
 from anomaly_loop.files import RecordError
 from tests.fixtures import GitFixture, assert_cli_error, posix_terminal, run_cli, write_text
 from tests.test_check import slice_ticket
@@ -840,20 +840,20 @@ class FactTest(unittest.TestCase):
         """AC-36."""
         for text in ('Co-Authored-By: Helper <helper@example.invalid>', 'Generated with Some Tool', '  generated with x'):
             with self.subTest(text=text):
-                self.assertEqual(mr.plain(text), '')
+                self.assertEqual(mr_body.plain(text), '')
 
     def test_plain_keeps_a_commit_id_and_still_turns_a_pipe_into_a_slash_and_folds_to_one_line(self):
         """AC-16 (D-6): ids come back as written; a count of digits stays too."""
         for text in ('merged in at 1a2b3c4; the docs pass follows', 'docs pass (merge 1a2b3c4 and 9f8e7d6)',
                      'raise the limit to 10000000 rows', 'call init() first'):
             with self.subTest(text=text):
-                self.assertEqual(mr.plain(text), text)
-        self.assertEqual(mr.plain('fixed in 1a2b3c4 | a|b\n  today'), 'fixed in 1a2b3c4 / a/b today')
+                self.assertEqual(mr_body.plain(text), text)
+        self.assertEqual(mr_body.plain('fixed in 1a2b3c4 | a|b\n  today'), 'fixed in 1a2b3c4 / a/b today')
 
     def test_a_summary_that_is_only_punctuation_has_no_title(self):
         """AC-36."""
         with self.assertRaises(RecordError):
-            mr.title_line('feat', KEY, '---')
+            mr_body.title_line('feat', KEY, '---')
 
 
 class AdhocCase(MrCase):

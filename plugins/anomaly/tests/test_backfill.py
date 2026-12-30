@@ -11,7 +11,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from unittest import mock
 
 from anomaly_loop import constants, denied as denied_route, files, lens, metrics, records, records_lines
-from anomaly_loop.hosts.claude import backfill
+from anomaly_loop.hosts.claude import backfill, backfill_repair
 from tests.fixtures import (NOW, SID, GitFixture, assistant, observed, posix_terminal, result, run_cli, ts,
                             write_jsonl)
 
@@ -818,7 +818,7 @@ class RepairEdgesTest(BackfillCase):
         self.session([call(ts(1), 'c-1', worklog_add(session='rand-a')),
                       call(ts(2), 'c-2', worklog_add(session='rand-late'))])
         self.rows_file(self.ROW % 'rand-a')
-        real, appended = backfill.repair_plan, []
+        real, appended = backfill_repair.repair_plan, []
 
         def plan_then_append(sessions, home):
             plan = real(sessions, home)
@@ -828,7 +828,7 @@ class RepairEdgesTest(BackfillCase):
                     handle.write(self.ROW % 'rand-late')
             return plan
 
-        with mock.patch.object(backfill, 'repair_plan', plan_then_append):
+        with mock.patch.object(backfill_repair, 'repair_plan', plan_then_append):
             code, out, err = self.repair('--write')
         self.assertEqual((code, err), (0, ''))
         self.assertTrue(out.startswith('repair: 2 work-unit rows moved to their session (delete the backup once the repair looks right); backup: '), out)
@@ -839,7 +839,7 @@ class RepairEdgesTest(BackfillCase):
     def test_a_row_appended_after_the_plan_is_made_again_stops_the_write_with_exit_2_and_changes_nothing_else(self):
         self.session([call(ts(1), 'c-1', worklog_add(session='rand-a'))])
         self.rows_file(self.ROW % 'rand-a')
-        real, appended = backfill.repair_plan, []
+        real, appended = backfill_repair.repair_plan, []
 
         def plan_then_append(sessions, home):
             plan = real(sessions, home)
@@ -849,7 +849,7 @@ class RepairEdgesTest(BackfillCase):
                     handle.write(self.ROW % f'rand-late-{len(appended)}')
             return plan
 
-        with mock.patch.object(backfill, 'repair_plan', plan_then_append):
+        with mock.patch.object(backfill_repair, 'repair_plan', plan_then_append):
             code, out, err = self.repair('--write')
         self.assertEqual((code, out), (2, ''))
         self.assertIn('changed while the repair ran', err)
@@ -863,7 +863,7 @@ class RepairEdgesTest(BackfillCase):
         repo.write('anomaly-home/' + constants.WORK_UNITS_FILE, self.ROW % 'rand-a')
         repo.commit(['anomaly-home/' + constants.WORK_UNITS_FILE], 'chore: start', datetime(2026, 10, 1).date())
         head = repo.git('rev-parse', 'HEAD')
-        real, rewritten = backfill.repair_plan, []
+        real, rewritten = backfill_repair.repair_plan, []
 
         def plan_then_rewrite(sessions, home):
             plan = real(sessions, home)
@@ -872,7 +872,7 @@ class RepairEdgesTest(BackfillCase):
                 (self.home / constants.WORK_UNITS_FILE).write_text(self.ROW % 'rand-none', encoding='utf-8', newline='')
             return plan
 
-        with mock.patch.object(backfill, 'repair_plan', plan_then_rewrite):
+        with mock.patch.object(backfill_repair, 'repair_plan', plan_then_rewrite):
             code, out, err = self.repair('--write')
         self.assertEqual((code, out, err), (0, 'repair: nothing to repair\n', ''))
         self.assertEqual([p.name for p in self.home.iterdir() if p.name.endswith('.bak')], [])

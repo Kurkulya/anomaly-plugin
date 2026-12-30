@@ -20,7 +20,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import (constants, denied, files, finding, held, hosts, metrics, paths, privacy, profile, records, records_lines,
-               ticket, worklog)
+               ticket, unit_report)
 from .constants import (FINDING, LOOKS_LIKE_FINDING, METRICS_FILE, RAISED_CAUSES, RAISED_FINDINGS_FILE,
                         RAISED_LABELS_FILE, RAISED_LOCK_FILE, RAISED_ORIGINS, RAISED_PENDING_LABELS_FILE,
                         RAISED_PENDING_LOCK_FILE, RAISED_PROJECT_DIR, RAISED_SCAN_FILE, RAISED_TEXT_FILE,
@@ -1051,8 +1051,9 @@ def ticket_facts(key, builds, found):
             counts = ticket.metric_counts(ticket.parse(ticket.read_text(found)))
         except (OSError, files.RecordError):
             pass
-    mine = [row for row in builds.get(key[1], ()) if row.get('ticket') == key[2] and worklog.minutes_of(row) is not None]
-    return counts.get('fix_rounds'), counts.get('high'), worklog.elapsed_minutes(mine) if mine else None
+    mine = [row for row in builds.get(key[1], ())
+            if row.get('ticket') == key[2] and unit_report.minutes_of(row) is not None]
+    return counts.get('fix_rounds'), counts.get('high'), unit_report.elapsed_minutes(mine) if mine else None
 
 
 def ticket_line(kind, value, keys, facts, costs):
@@ -1142,9 +1143,9 @@ def ticket_lines(home, rows, folders, by_kind, measured_rows, found_files):
     costs = {}
     for unit in {key[1] for key in facts}:
         if unit in units:
-            report = worklog.unit_report(unit, units[unit], measured)
-            costs[unit] = (worklog.weighted_per_merged(report), worklog.dollars_per_merged(report),
-                           worklog.unpriced_sessions(report))
+            report = unit_report.unit_report(unit, units[unit], measured)
+            costs[unit] = (unit_report.weighted_per_merged(report), unit_report.dollars_per_merged(report),
+                           unit_report.unpriced_sessions(report))
     lines = [ticket_line(kind, value, keys, facts, costs)
              for kind, values in LABEL_VALUES.items() for value in values for keys in [tickets[kind].get(value)] if keys]
     if lines:

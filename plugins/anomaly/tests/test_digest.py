@@ -8,7 +8,8 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, constants, digest, ideas, index, metrics, profile, records, records_lines, worklog
+from anomaly_loop import (addenda, constants, digest, ideas, index, metrics, profile, records, records_lines,
+                          unit_report, worklog)
 from tests.fixtures import anomaly_text, context, run_cli, value_in, write_experiment_anomaly, write_text
 
 
@@ -348,7 +349,7 @@ class ElapsedAndDollarsSectionTest(DigestCase):
     def test_a_merged_ticket_gives_its_date_and_changed_lines_and_a_bad_value_reads_as_missing(self):
         good = self.closed('alpha', '01', '2026-10-01 10:00', changed_lines=140)
         bad = self.closed('alpha', '02', '2026-10-01 11:00', changed_lines=-1) | {'date': 'soon'}
-        self.assertEqual([(ticket.day, ticket.changed_lines) for ticket in worklog.merged_counts([good, bad])],
+        self.assertEqual([(ticket.day, ticket.changed_lines) for ticket in unit_report.merged_counts([good, bad])],
                          [(date(2026, 10, 1), 140), (None, None)])
 
     def test_a_build_line_without_a_ticket_number_is_no_ticket_in_a_unit_with_numbered_tickets(self):

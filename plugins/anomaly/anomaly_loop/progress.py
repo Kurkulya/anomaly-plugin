@@ -20,11 +20,11 @@ object is schema 1; its keys, in this order:
   tickets     one object per ticket, in ticket order: slug, title, status, blocked_by (`NN` list), kind (`done`, or
               the frontier kind), reason (the frontier line without its `<NN-slug>: ` prefix; null for done), red,
               reviewed, verified and green (the line is there with a value), build_minutes (the minutes of the ticket's
-              timed `build` lines, worklog.minutes_of; null when none is timed), high and fix_rounds (the
+              timed `build` lines, unit_report.minutes_of; null when none is timed), high and fix_rounds (the
               `Metrics:` counts, ticket.metric_counts; null when absent)
   mr          {link, reviewed, verified}: the `MR:`, `Reviewed:` and `Verified:` values of `mr.md`
               (mr.read_state), each null when absent; null when `mr.md` cannot be read
-  cost        {weighted_tokens, merged, build_minutes} of worklog.read_report; null when the unit has no
+  cost        {weighted_tokens, merged, build_minutes} of unit_report.read_report; null when the unit has no
               work-unit line, or `work-units.jsonl` or `metrics.jsonl` is not UTF-8
   warnings    one text per ticket that cannot be loaded or classified; that ticket is left out; one text per file
               that cannot be read (`log.md`, `mr.md`, or a ticket or `log.md` the pick reads, which the pick then
@@ -37,17 +37,18 @@ A `--unit` value that check.unit_folders gives no folder for (a name with no uni
 path other than `.anomaly/<name>`) prints only `schema`, `unit` (null) and `warnings`; so do no `.anomaly/`
 folder or one that cannot be listed, no unit picked, a `--repo` that is not a folder, a working folder that is
 gone and a git call that fails, each with a warning. Every case exits 0; only bad arguments exit 2. The work-unit
-lines are read only through worklog.read_report (ADR-0014). Nothing is written and nothing leaves the machine. The
-JSON is `json.dumps` with its default arguments: one line, ASCII escapes.
+lines are read only through unit_report.read_report (ADR-0014). Nothing is written and nothing leaves the machine.
+The JSON is `json.dumps` with its default arguments: one line, ASCII escapes.
 """
 import json
 import re
 from pathlib import Path
 
 from . import (check, conduct, files, frontier, gitrepo, log, mr, paths, ports, profile, records_lines, ticket,
-               ticket_lines, worklog)
+               ticket_lines)
 from .constants import TICKET_ADHOC_DIR, WORKLOG_BUILD_STAGE
 from .files import RecordError
+from .unit_report import NoUnitLines, minutes_of, read_report
 from .units import TICKETS_DIR, UNITS_DIR, is_adhoc, start_folder
 
 SCHEMA = 1
@@ -73,7 +74,7 @@ def ticket_minutes(report, number):
     """The minutes of the ticket's timed `build` lines, or None when none is timed (or there is no report)."""
     if report is None:
         return None
-    spans = [worklog.minutes_of(row) for row in report.rows
+    spans = [minutes_of(row) for row in report.rows
              if row.get('stage') == WORKLOG_BUILD_STAGE and row.get('ticket') == number]
     timed = [span for span in spans if span is not None]
     return sum(timed) if timed else None
@@ -119,11 +120,12 @@ def warn_unreadable_log(folder, warnings):
 
 
 def unit_report(home, unit, warnings, host=None):
-    """The worklog.read_report of the unit, or None when it has no work-unit line (read_report raises NoUnitLines)
-    or a file it reads is not UTF-8 (a text in `warnings` names it; a file it cannot open reads as missing)."""
+    """The unit_report.read_report of the unit, or None when it has no work-unit line (read_report raises
+    NoUnitLines) or a file it reads is not UTF-8 (a text in `warnings` names it; a file it cannot open reads as
+    missing)."""
     try:
-        return worklog.read_report(home, unit, host=host)
-    except worklog.NoUnitLines:
+        return read_report(home, unit, host=host)
+    except NoUnitLines:
         return None
     except READ_ERRORS as error:
         warnings.append(f'the work-unit lines cannot be read, stage and cost show null: {error}')

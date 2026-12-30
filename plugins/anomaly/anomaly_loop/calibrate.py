@@ -61,7 +61,7 @@ from pathlib import Path, PurePosixPath
 from statistics import median
 
 from . import (addenda, alarm, denied, digest, files, flags, gitrepo, hosts, observe, privacy, profile, records,
-               records_lines, scans, trends, verdict, worklog)
+               records_lines, scans, trends, unit_report, verdict)
 from .constants import (ADDENDA_DIR, ALARM_GUARDS, BACKLOG_LIMIT, BACKLOG_QUIET_DAYS, BASELINE_DAYS, COMMIT_SCOPE,
                         EFFORT_WINDOW_DAYS, EFFORTS, EXPERIMENT_CHECK_DAYS,
                         EXPERIMENT_CHECK_SESSIONS, EXPERIMENT_CHECK_TICKETS, FIXED_BY_SEPARATOR, GUARD_HELP,
@@ -885,11 +885,11 @@ def run_drop(args, environ):
 def week_dollars(context):
     """(dollars, dollars by model, unpriced calls by model) of the metrics rows whose `last_ts` falls in the last
     USAGE_DAYS days (trends.window_start), the day in the clock of context.now; the dollars are each row's
-    worklog.dollars_of, and a row without them adds nothing."""
+    unit_report.dollars_of, and a row without them adds nothing."""
     since = trends.window_start(context.today, USAGE_DAYS)
     total, by_model, unpriced = 0.0, Counter(), Counter()
     for row in context.metrics_rows:
-        day, dollars = trends.session_day(row, context.now.tzinfo, 'last_ts'), worklog.dollars_of(row)
+        day, dollars = trends.session_day(row, context.now.tzinfo, 'last_ts'), unit_report.dollars_of(row)
         if day is None or not since <= day <= context.today or dollars is None:
             continue
         total += dollars

@@ -10,13 +10,14 @@ METRIC_NAMES (case and outer spaces do not matter; anything else is refused):
     tokens, so a switch-over leaves the new coverage out (ADR-0013); ports that cannot be read stop the metric. Registered here only, not a digest trend;
   - `active minutes per merged ticket`: a session's `active_min` divided by the distinct merged
     tickets of the work-unit `build` lines the session wrote (a build line is written after the
-    merge), by the rule of `worklog.merged_tickets`: a repeated build of a ticket
+    merge), by the rule of `unit_report.merged_tickets`: a repeated build of a ticket
     counts once, and a light-path build in a unit with no ticket number counts as one. By the
     statistic of active minutes. A session with no merged ticket has no value: it is left out, never
     read as 0. Registered here only, not a digest trend;
   - `fix rounds per ticket`: the mean `fix_rounds` of the merged tickets of the work-unit `build` lines
-    (worklog.merged_counts: of a ticket, the line that ended last counts). Its sides hold tickets, not sessions (see
-    Ticket sides); a ticket without a count is left out, never read as 0. Registered here only, not a digest trend;
+    (unit_report.merged_counts: of a ticket, the line that ended last counts). Its sides hold tickets, not sessions
+    (see Ticket sides); a ticket without a count is left out, never read as 0. Registered here only, not a digest
+    trend;
   - `model-weighted tokens per dispatch <agent>`, for any agent name (kept in its case): the agent's
     `model_weighted_by_agent` (each API call's weighted tokens times its model's factor,
     constants.MODEL_FACTORS) divided by its `subagents.by_type` count, by the statistic of weighted
@@ -99,7 +100,7 @@ from itertools import chain
 from math import ceil
 from statistics import fmean, median
 
-from . import permutation, ports, records, trends, worklog
+from . import permutation, ports, records, trends, unit_report, worklog
 from .constants import (ALARM_GUARDS, BASELINE_DAYS, CATEGORIES, GUARD_MIN_SIGHTINGS, QUALITY_GUARDS, RARE_EVENT_RULE,
                         REVIEWERS_KEY, SECURITY_LENS, SECURITY_REVIEWER, SHARED_GUARD_NAMES, SHARED_GUARD_RULE,
                         VERDICT_MIN_TICKETS, VERDICT_MIN_UNITS, VERDICT_RULE)
@@ -182,14 +183,14 @@ def weighted_without_security(row, agent=SECURITY_REVIEWER):
 
 def merged_by_session(home):
     """Session id -> how many distinct merged tickets the work-unit lines in home give the session: per
-    unit (feature), worklog.merged_tickets of the session's lines, with the unit ad-hoc by all its lines."""
+    unit (feature), unit_report.merged_tickets of the session's lines, with the unit ad-hoc by all its lines."""
     counts = Counter()
-    for lines in worklog.lines_by_unit(home).values():
-        adhoc, sessions = worklog.is_adhoc(lines), {}
+    for lines in unit_report.lines_by_unit(home).values():
+        adhoc, sessions = unit_report.is_adhoc(lines), {}
         for line in lines:
             sessions.setdefault(line.get('session'), []).append(line)
         for session, held in sessions.items():
-            counts[session] += len(worklog.merged_tickets(held, adhoc))
+            counts[session] += len(unit_report.merged_tickets(held, adhoc))
     return counts
 
 
@@ -205,14 +206,14 @@ def minutes_per_ticket(context, anomaly, rows, days):
 
 
 def ticket_sides(home, fix_day, today):
-    """(before, since): for each side one list per work unit of its worklog.MergedTicket records on that side
+    """(before, since): for each side one list per work unit of its unit_report.MergedTicket records on that side
     (Ticket sides in the module doc)."""
     (first, last), (start, end) = trends.fix_window_days(fix_day, today)
     before, since = [], []
-    for lines in worklog.lines_by_unit(home).values():
+    for lines in unit_report.lines_by_unit(home).values():
         days = (line.get('date') for line in lines)   # every line: a recovered one can be appended at the end
         new = all(records.is_date(day) and date.fromisoformat(day) > fix_day for day in days)
-        tickets = worklog.merged_counts(lines)
+        tickets = unit_report.merged_counts(lines)
         before.append([t for t in tickets if t.day and first <= t.day <= last])
         since.append([t for t in tickets if new and t.day and start <= t.day <= end])
     return before, since

@@ -19,7 +19,7 @@ The stop report (`wave_lines`, included in `conduct next`'s `report` field) is, 
                                        `--running` ones; the three counts add up to the tickets
   next: <ticket>, ...                  the startable tickets (the `start` entries of frontier.classify) that
                                        `--running` does not name
-  cost: ...                            the unit cost line (worklog.cost_line)
+  cost: ...                            the unit cost line (unit_report.cost_line)
   conflict fixes: <n> of <m> merged tickets
                                        m: the done tickets; n: those of them that log.md names (conflict_fixes)
 
@@ -27,7 +27,7 @@ The names and the count of a group are `0` and no names when it is empty; `next`
 start. The ticket rules are the ones `frontier` uses (frontier.read); a ticket that frontier reports as an error
 (no `Blocked by:` line, a blocker with no ticket file) ends the command with exit 2 and prints no line. The work
 unit key of the cost line is the name of the folder, as in `worklog add`; a unit with no work-unit line has no cost
-line (`worklog.NoUnitLines`).
+line (`unit_report.NoUnitLines`).
 """
 import argparse
 import json
@@ -35,7 +35,7 @@ import sys
 from pathlib import Path
 
 from . import (files, frontier, gitrepo, log, mr, paths, ports, profile, records, records_lines, scans, seams, ticket,
-               units, worklog)
+               unit_report, units)
 from .constants import TICKET_STATUS_DONE, USER_STOP_VALUES, USER_STOPS
 from .graph import chain_lengths
 
@@ -160,7 +160,7 @@ def wave_lines(folder, home, host=None, environ=None, running=(), stopped=()):
     fixed = sum(parsed.status == TICKET_STATUS_DONE and path.stem in conflicts for path, parsed in tickets)
     env = {} if environ is None else environ
     host_name = paths.resolve_host(host, env, profile.default_host(profile.load_profile(home)))
-    cost = worklog.cost_line(worklog.read_report(home, folder.resolve().name, host=host_name))
+    cost = unit_report.cost_line(unit_report.read_report(home, folder.resolve().name, host=host_name))
     return [f'{LABELS[0]}: {counts["done"]}',
             f'{LABELS[1]}: {counted(counts["failed"])}',
             f'{LABELS[2]}: {counted(counts["open"])}',
@@ -343,7 +343,7 @@ def next_step(folder, home, context, running=(), host=None, environ=None, stoppe
                        inline=inline, merged=merged)
     try:
         report = {'report': wave_lines(folder, home, host=host_name, environ=env, running=running, stopped=stopped)}
-    except worklog.NoUnitLines:
+    except unit_report.NoUnitLines:
         report = {'report': None, 'report_error': NO_LINES_ERROR}
     except files.RecordError as error:   # NoUnitLines is a RecordError, so it stays above; a file that is not UTF-8
         report = {'report': None, 'report_error': str(error)}

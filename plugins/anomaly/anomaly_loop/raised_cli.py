@@ -1,5 +1,5 @@
-"""raised_cli: the parser of `anomaly raised`; the handlers are in `raised` and `raised_report`."""
-from . import constants, paths, raised, raised_report
+"""raised_cli: the parser of `anomaly raised`; the handlers are in `raised`, `raised_rows` and `raised_report`."""
+from . import constants, paths, raised, raised_report, raised_rows
 
 
 def register(commands, common):
@@ -11,7 +11,7 @@ def register(commands, common):
     collect.add_argument('--projects', help='transcript root (default: env ANOMALY_PROJECTS, '
                                             f'then $CLAUDE_CONFIG_DIR/projects, then {paths.DEFAULT_PROJECTS})')
     collect.add_argument('--quiet', action='store_true', help='print nothing')
-    collect.set_defaults(handler=raised.run_collect)
+    collect.set_defaults(handler=raised_rows.run_collect)
     label = actions.add_parser('label', parents=[common],
                                help='store the label lines of a file as model rows in finding-labels.jsonl (the '
                                     'pending file of the project when home is read-only); prints counts only')

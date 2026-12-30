@@ -8,8 +8,8 @@ import statistics
 from collections import Counter
 from pathlib import Path
 
-from . import (constants, denied, files, metrics, paths, profile, raised, records_lines, ticket, ticket_write,
-               unit_report)
+from . import (constants, denied, files, metrics, paths, profile, raised, raised_rows, records_lines, ticket,
+               ticket_write, unit_report)
 from .constants import RAISED_FINDINGS_FILE, RAISED_LABELS_FILE, RAISED_LOCK_FILE, RAISED_TEXT_FILE
 
 CHECKED_ROWS = 30   # rows with a hand label and a giver's label of a kind before the report trusts that giver
@@ -87,7 +87,7 @@ def run_forget_text(args, environ):
             print('forget-text: no text stored')
         elif args.write:
             if rewrite:   # never through the text file, which would hold the text once more
-                raised.write_neutral(out_path, rows)
+                raised_rows.write_neutral(out_path, rows)
             for path in text_files:
                 path.unlink(missing_ok=True)
             print(f'forget-text: removed {len(ids)} texts')

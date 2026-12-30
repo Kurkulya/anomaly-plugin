@@ -1,5 +1,5 @@
-"""raised_cli: the parser of `anomaly raised`; the handlers are in `raised` and `raised_report`."""
-from . import constants, paths, raised, raised_report
+"""raised_cli: the parser of `anomaly raised`; the handlers are in `raised_rows`, `raised_label` and `raised_report`."""
+from . import constants, paths, raised, raised_label, raised_report, raised_rows
 
 
 def register(commands, common):
@@ -11,7 +11,7 @@ def register(commands, common):
     collect.add_argument('--projects', help='transcript root (default: env ANOMALY_PROJECTS, '
                                             f'then $CLAUDE_CONFIG_DIR/projects, then {paths.DEFAULT_PROJECTS})')
     collect.add_argument('--quiet', action='store_true', help='print nothing')
-    collect.set_defaults(handler=raised.run_collect)
+    collect.set_defaults(handler=raised_rows.run_collect)
     label = actions.add_parser('label', parents=[common],
                                help='store the label lines of a file as model rows in finding-labels.jsonl (the '
                                     'pending file of the project when home is read-only); prints counts only')
@@ -19,7 +19,7 @@ def register(commands, common):
     label.add_argument('--model', required=True, help='the name of the model that gave the labels')
     label.add_argument('--relabel-other', action='store_true',
                        help='let a cause label replace a stored model cause of `other`')
-    label.set_defaults(handler=raised.run_label)
+    label.set_defaults(handler=raised_label.run_label)
     batch = actions.add_parser('batch', parents=[common],
                                help='write the stored findings that have no model label of a kind as a file of rows '
                                     '(cause) or a folder of ticket packets (origin) for a labeller; cause leaves out a '
@@ -29,16 +29,16 @@ def register(commands, common):
     batch.add_argument('--limit', help='rows or packets at most (a whole number of 1 or more; default: '
                                        f'{constants.RAISED_CAUSE_BATCH_LIMIT} for cause, '
                                        f'{constants.RAISED_ORIGIN_BATCH_LIMIT} for origin)')
-    batch.set_defaults(handler=raised.run_batch)
+    batch.set_defaults(handler=raised_label.run_batch)
     sample = actions.add_parser('hand-sample', parents=[common],
-                                help=f'write {raised.HAND_FILE} with at most {raised.HAND_SAMPLE_LIMIT} stored '
+                                help=f'write {raised_label.HAND_FILE} with at most {raised_label.HAND_SAMPLE_LIMIT} stored '
                                      'findings that have a ticket file and no hand label, those with a reviewer cause '
                                      'first, for the owner to fill in; prints the count')
-    sample.set_defaults(handler=raised.run_hand_sample)
+    sample.set_defaults(handler=raised_label.run_hand_sample)
     apply = actions.add_parser('hand-apply', parents=[common],
-                               help=f'store the filled {raised.HAND_FILE} as hand rows in finding-labels.jsonl (the '
+                               help=f'store the filled {raised_label.HAND_FILE} as hand rows in finding-labels.jsonl (the '
                                     'pending file of the project when home is read-only); prints counts only')
-    apply.set_defaults(handler=raised.run_hand_apply)
+    apply.set_defaults(handler=raised_label.run_hand_apply)
     report = actions.add_parser('report', parents=[common],
                                 help='print counts of the stored findings, their labels, their tickets and the '
                                      'subagent seconds; a hand label beats the reviewer\'s cause, which beats a label '

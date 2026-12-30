@@ -1,19 +1,23 @@
-"""calibrate: the deterministic half of the weekly review. The skill talks with the user; this
-module ranks, records and judges, so the numbers never depend on the conversation.
+"""calibrate: the deterministic half of the weekly review. The skill talks with the user; the CLI
+ranks, records and judges, so the numbers never depend on the conversation.
 
-  plan     housekeeping (near-duplicates, stale anomalies, due experiments, unused plugin skills,
-           each from its owner's digest section), the backlog limit (backlog_lines) and the open problems by scope
+  plan     the missing profile keys, the profile file path, housekeeping (near-duplicates, stale anomalies, due
+           experiments, unused plugin skills, each from its owner's digest section), the backlog limit
+           (calibrate_plan.backlog_lines) and the open problems by scope, then the metric names, the allowed guards
+           and the sessions per kind
   effort   set the effort of one or more anomalies (`--set signature=S`)
   declare  write the experiment BEFORE the change: expect, one metric, one guard, check_by, kind,
            and for a switch-over the new skill (ADR-0013); several `--signature` values make one batch
-           experiment: the same block, with one `batch` id, in each anomaly (ADR-0031); with a plugin checkout
-           the block's `commit` is its HEAD; a guard the quality alarm watches (ADR-0054) is said so, and the
-           `backlog:` warning covers only a primary metric that counts sightings
+           experiment: the same block, with one `batch` id, in each anomaly (ADR-0031); `--effort` sets the effort
+           of every named anomaly; with a plugin checkout the block's `commit` is its HEAD; a guard the quality
+           alarm watches (ADR-0054) is said so, and the `backlog:` warning covers only a primary metric that counts
+           sightings; refused while more than OVERDUE_LIMIT experiments are past their check date with no verdict
+           (check_overdue)
   fix      record the change AFTER it landed: `fixed_by` = `YYYY-MM-DD · <ref>`, status fixed, in every
            anomaly of a batch experiment with any member's signature; a commit that adds more lines than it
            removes in a plugin SKILL.md is refused unless `--budget` says what goes or why nothing can
            (check_skill_budget); with `--addendum` the CLI makes the change itself, a line in an addenda
-           file in home (ADR-0023); refused when a plugin checkout is set (ADDENDUM_CHECKOUT_SET)
+           file in home (ADR-0023); refused when a plugin checkout is set (calibrate_common.ADDENDUM_CHECKOUT_SET)
   verify   judge a due experiment from the numbers and write its result; a batch experiment is judged
            once, from any member, and the result is written into every member; an experiment with a `commit`
            also gets the count of commits to the plugin's PLUGIN_CODE folders since it, a warning only; a worse
@@ -32,25 +36,13 @@ module ranks, records and judges, so the numbers never depend on the conversatio
            percentage in USAGE_FILE in home, and from USAGE_MEDIAN_MIN_LINES lines on the median dollars per
            plan percent is printed
 
-Batches. Open and reopened problems are grouped: a `repo:` or `plugin:` scope is one batch;
-any other scope (`global` and the like) is split by target, and problems without a target share one
-`untargeted` batch. The groups are ranked by the summed score of the problems that can be fixed
-now; inside a group the order is score, then the lower effort (S, M, L, then not set). A
-workflow-category problem can be fixed only with score WORKFLOW_MIN_SCORE or more, or the
-highest impact (workflow_gate): below that it is shown
-as waiting and adds nothing to the sum. A problem whose target already had a reverted experiment
-says so, and a target that a win with 2 or more sightings is about is marked as protected
-from removal (flags.protected_by_win). With no plugin checkout (gitrepo.plugin_repo is None), a problem
-whose target is a skill or agent of this plugin names its addenda file as the fix home (fix_home); a
-skill in addenda.NO_ADDENDA has none, and any other plugin target (code, docs, or a `<plugin>:...` that
-names no skill or agent) has none (NO_PART).
-
 Declaring (ADR-0002). An experiment is declared before the change: one metric, one guard from
 QUALITY_GUARDS, and `declared_on` = today; `fix` refuses a fix dated before it, and sets a blank
 check_by to the fix day + EXPERIMENT_CHECK_DAYS. A target that is this plugin (`<plugin>:<skill>` in
 any case, or a path inside the plugin folder or its checkout) needs --approved.
 
-The metric registry lives in verdict_metrics.py, the verdict in verdict.py.
+The code of `plan` lives in calibrate_plan.py, the helpers that the commands share in calibrate_common.py,
+the metric registry in verdict_metrics.py and the verdict in verdict.py.
 """
 import json
 import secrets
@@ -60,139 +52,20 @@ from datetime import date, timedelta
 from pathlib import Path, PurePosixPath
 from statistics import median
 
-from . import (addenda, alarm, denied, digest, due, files, flags, gitrepo, hosts, observe, privacy, profile, records,
-               records_lines, scans, trends, unit_report, verdict, verdict_metrics)
-from .constants import (ADDENDA_DIR, ALARM_GUARDS, BACKLOG_LIMIT, BACKLOG_QUIET_DAYS, BASELINE_DAYS, COMMIT_SCOPE,
-                        EFFORT_WINDOW_DAYS, EFFORTS, EXPERIMENT_CHECK_DAYS,
+from . import (addenda, alarm, calibrate_common, calibrate_plan, denied, digest, due, files, flags, gitrepo, hosts,
+               observe, privacy, profile, records, records_lines, scans, trends, unit_report, verdict, verdict_metrics)
+from .constants import (ADDENDA_DIR, ALARM_GUARDS, BASELINE_DAYS, EFFORTS, EXPERIMENT_CHECK_DAYS,
                         EXPERIMENT_CHECK_SESSIONS, EXPERIMENT_CHECK_TICKETS, FIXED_BY_SEPARATOR, GUARD_HELP,
-                        IMPACT_RANGE, PLUGIN_CODE, QUALITY_GUARDS, RARE_EVENT_RULE, SESSION_KINDS, SHARED_GUARD_RULE,
-                        SIGHTING_MAX_CHARS, USAGE_DAYS, USAGE_FILE, USAGE_MEDIAN_MIN_LINES, USAGE_PCT_RANGE,
-                        VERDICT_MIN_UNITS, VERDICT_RULE, WORKFLOW_CATEGORIES, WORKFLOW_MIN_SCORE)
+                        PLUGIN_CODE, RARE_EVENT_RULE, SESSION_KINDS, SHARED_GUARD_RULE, SIGHTING_MAX_CHARS,
+                        USAGE_DAYS, USAGE_FILE, USAGE_MEDIAN_MIN_LINES, USAGE_PCT_RANGE, VERDICT_MIN_UNITS,
+                        VERDICT_RULE)
 from .files import RecordError
 
 MERGED_HEADING = 'Merged'
-WHOLE_SCOPES = ('repo:', 'plugin:')   # scopes that are one batch each; any other scope is split by target
-UNTARGETED = 'untargeted'
-NO_PART = 'fix home: none, not one skill or agent of the plugin'
-ADDENDUM_CHECKOUT_SET = 'a plugin checkout is set: change the skill there'
-COMMIT_PREFIX = f'chore({COMMIT_SCOPE}): calibrate '
 BATCH_ID_BYTES = 4   # a batch id is this many random bytes in hex, drawn again while an anomaly holds it (new_batch_id)
 BUDGET_SKIPPED = ('budget: skipped, no commit of the plugin checkout to count: the ref names none, or no plugin checkout is '
                   'set')
 OVERDUE_LIMIT = 10   # `declare` is refused while more experiments than this are past their check date with no verdict
-
-
-# ---------- batches ----------
-
-ScopeBatch = namedtuple('ScopeBatch', 'scope total problems')
-
-
-def workflow_gate(anomaly):
-    """Why a workflow-category fix must wait, or None when it may be made."""
-    if anomaly.category not in WORKFLOW_CATEGORIES or anomaly.score >= WORKFLOW_MIN_SCORE \
-            or anomaly.impact == IMPACT_RANGE[1]:
-        return None
-    return f'a workflow fix needs score {WORKFLOW_MIN_SCORE} or more, or impact {IMPACT_RANGE[1]}'
-
-
-def effort_rank(anomaly):
-    return EFFORTS.index(anomaly.effort) if anomaly.effort in EFFORTS else len(EFFORTS)
-
-
-def batch_key(anomaly):
-    """The batch a problem belongs to (see the module doc)."""
-    scope, target = anomaly.scope.strip(), anomaly.target.strip()
-    if scope.startswith(WHOLE_SCOPES):
-        return scope
-    return f'target: {target}' if target else UNTARGETED
-
-
-def batches(context):
-    """Open and reopened problems in batches, best batch first."""
-    groups = {}
-    for anomaly in records.ranked(context.anomalies):
-        if anomaly.kind == 'problem':
-            groups.setdefault(batch_key(anomaly), []).append(anomaly)
-    found = []
-    for scope, problems in groups.items():
-        problems.sort(key=lambda a: (-a.score, effort_rank(a), a.signature))
-        total = sum(a.score for a in problems if workflow_gate(a) is None)
-        found.append(ScopeBatch(scope, total, problems))
-    return sorted(found, key=lambda batch: (-batch.total, batch.scope))
-
-
-def reverted_attempts(anomalies):
-    """(anomaly, text) for every reverted experiment, the current one and the archived ones."""
-    found = []
-    for anomaly in anomalies:
-        experiment = anomaly.experiment
-        if experiment is not None and experiment.result == 'revert':
-            day = records.fix_date(anomaly)
-            text = f'{experiment.metric}, fixed {day.isoformat() if day else "?"}'
-            found.append((anomaly, text + (f'; {experiment.reason}' if experiment.reason else '')))
-        found += [(anomaly, line) for line in records.archived_reverts(anomaly)]
-    return found
-
-
-def tried_before(anomalies, anomaly):
-    """The reverted attempts on this anomaly or on its target."""
-    target = anomaly.target.strip()
-    return [f'{other.signature} reverted ({text})' for other, text in reverted_attempts(anomalies)
-            if other.signature == anomaly.signature or (target and other.target.strip() == target)]
-
-
-def problem_line(context, anomaly, plugin):
-    """The plan's line of one problem; `plugin` is gitrepo.plugin_repo's answer."""
-    marks = []
-    gate = workflow_gate(anomaly)
-    if gate:
-        marks.append(f'waits: {gate}')
-    experiment = anomaly.experiment
-    if experiment is not None and not experiment.result and not anomaly.fixed_by.strip():
-        marks.append(f'experiment drafted (metric {experiment.metric or "?"})')
-    marks += [f'tried before: {text}' for text in tried_before(context.anomalies, anomaly)]
-    target = anomaly.target.strip()
-    wins = flags.protected_by_win(context, target, target) if target else 0
-    if wins:
-        marks.append(f'protected: a win with {wins} sightings is about this target; never remove it '
-                     'without an explicit override')
-    home = fix_home(context, target, plugin)
-    if home:
-        marks.append(home)
-    head = (f'  - {anomaly.score} {anomaly.signature} · {anomaly.category} · effort {anomaly.effort or "?"}'
-            f' · {anomaly.target or "no target"}')
-    return ' · '.join([head] + marks)
-
-
-HOUSEKEEPING = (flags.near_duplicates, flags.stale, due.experiments_due_section, flags.unused_skills)
-
-
-def recent_sessions_by_kind(context):
-    """Kind -> number of sessions that started in the last BASELINE_DAYS days."""
-    since = trends.window_start(context.today, BASELINE_DAYS)
-    return Counter(trends.context_session_kind(context, row) for _, row in trends.rows_in_window(context, since))
-
-
-def plan_lines(context):
-    """The plan's lines."""
-    lines = ['## Housekeeping']
-    tidy = digest.render(context, HOUSEKEEPING)
-    lines += [f'#{line}' if line.startswith('## ') else line for line in tidy] or ['- nothing to tidy']
-    lines += ['', '## Backlog', *backlog_lines(context),
-              '', '## Batches (summed score of the problems that can be fixed now)']
-    found = batches(context)
-    plugin = gitrepo.plugin_repo(context.plugin_root, context.profile)
-    for number, batch in enumerate(found, start=1):
-        count = flags.plural(len(batch.problems), 'problem')
-        lines.append(f'{number}. {batch.scope} · score {batch.total} · {count}')
-        lines += [problem_line(context, a, plugin) for a in batch.problems]
-    if not found:
-        lines.append('- no open problems')
-    counts = recent_sessions_by_kind(context)
-    lines += ['', 'metrics: ' + ', '.join(verdict_metrics.METRIC_NAMES), 'guards: ' + ', '.join(QUALITY_GUARDS),
-              f'sessions in the last {BASELINE_DAYS} days: '
-              + (', '.join(f'{kind} {counts[kind]}' for kind in SESSION_KINDS if counts[kind]) or 'none')]
-    return lines
 
 
 # ---------- writing ----------
@@ -212,40 +85,6 @@ def only_one(values, what):
     return values[0] if values else None
 
 
-def changes_this_plugin(context, target):
-    """True when the target is this plugin (addenda.plugin_part)."""
-    if not target.strip():
-        return False
-    return addenda.plugin_part(context, target, gitrepo.plugin_repo(context.plugin_root, context.profile)) is not None
-
-
-def takes_no_addenda(part):
-    return not part.agent and part.name in addenda.NO_ADDENDA
-
-
-def fix_home(context, target, plugin):
-    """The plan's fix-home mark of a target with no plugin checkout (ADR-0023), or None: the addenda file
-    (relative to home), or why there is none (NO_PART when not one skill or agent of the plugin).
-    With a checkout (`plugin` set) there is no mark."""
-    part = None if plugin is not None else addenda.plugin_part(context, target, plugin)
-    if part is None:
-        return None
-    if part.unit is None:
-        return NO_PART
-    if takes_no_addenda(part):
-        return f'fix home: none, {part.name} takes no addenda'
-    path = addenda.addendum_path(context.home, part.name, part.agent)
-    return f'fix home: {addenda.home_relative(context.home, path)}'
-
-
-def switch_over_text(kind, skill):
-    """Which sessions a switch-over to `skill` compares (trends.fix_windows), as declare, fix and verify say it."""
-    return (f'{kind} sessions since the fix that ran {skill} and no other build skill, against the {kind} '
-            f'sessions that did not run it, from {BASELINE_DAYS} days before the fix to today; a fall-back '
-            f'({skill} beside another build skill), the fix day and a sighting of no session on a side are '
-            'in neither')
-
-
 Addendum = namedtuple('Addendum', 'path unit line')   # the addenda file, the skill folder or agent file, the rule
 
 
@@ -257,13 +96,13 @@ def checked_addendum(context, anomaly, label, line, environ):
     target = anomaly.target.strip()
     plugin = gitrepo.plugin_repo(context.plugin_root, context.profile)
     if plugin is not None:
-        raise RecordError(f'{label}: {ADDENDUM_CHECKOUT_SET}')
+        raise RecordError(f'{label}: {calibrate_common.ADDENDUM_CHECKOUT_SET}')
     part = addenda.plugin_part(context, target, plugin)
     if part is None or part.unit is None:
         raise RecordError(f'{label}: an addendum adds to one skill or agent of this plugin; the target '
                           f'{target or "(none)"} is not `<plugin>:<skill>`, `<plugin>:<agent>` or a path inside one '
                           'skill folder or agent file')
-    if takes_no_addenda(part):
+    if calibrate_common.takes_no_addenda(part):
         raise RecordError(f'{label}: {part.name} takes no addenda')
     if not line.strip():
         raise RecordError(f'{label}: --addendum is empty; give the rule in one line')
@@ -280,58 +119,7 @@ def checked_addendum(context, anomaly, label, line, environ):
     return Addendum(addenda.addendum_path(context.home, part.name, part.agent), part.unit, line)
 
 
-def check_record(anomaly):
-    """Validate the changed anomaly record as observe.write_anomalies does, before an addenda file changes, so a
-    record that cannot be saved leaves the addenda file as it was."""
-    problems = records.validate_anomaly(anomaly)
-    if problems:
-        raise RecordError(f'anomaly {anomaly.signature}: ' + '; '.join(problems))
-
-
-def write_addendum(home, anomaly, addendum):
-    """Append the tagged line to its addenda file and commit that file alone; returns the lines to print.
-    The fixed anomaly record is validated first (check_record)."""
-    check_record(anomaly)
-    tagged = addenda.append_line(addendum.path, addendum.line, anomaly.signature, addenda.stamp(addendum.unit))
-    return [f'addendum: {tagged}',
-            observe.commit_home(home, [addendum.path], COMMIT_PREFIX + f'addendum for {anomaly.signature}')]
-
-
-def remove_addendum(home, anomaly, path):
-    """Remove the anomaly's tagged line from the addenda file `path` and commit that file alone; returns the lines
-    to print, [] when the file holds no such line. The changed anomaly record is validated first (check_record)."""
-    check_record(anomaly)
-    removed = addenda.remove_line(path, anomaly.signature)
-    if removed is None:
-        return []
-    return [f'removed: {removed}',
-            observe.commit_home(home, [path], COMMIT_PREFIX + f'remove the addendum of {anomaly.signature}')]
-
-
-def require_writable(home, signatures, *extra):
-    """Before the first write of an action: probe the anomaly files of `signatures`, the index and the `extra` paths
-    (denied.require_writable), so a denied target leaves every file as it was."""
-    denied.require_writable([*(records.anomaly_path(home, signature) for signature in signatures),
-                             Path(home) / observe.INDEX_FILE, *extra])
-
-
-def addendum_files(home, anomalies, result):
-    """The addenda files a result writes: a revert removes the line of each anomaly whose fix names one."""
-    if result != 'revert':
-        return []
-    return [path for path in (addenda.addendum_file(home, anomaly) for anomaly in anomalies) if path is not None]
-
-
 # ---------- the subcommands ----------
-
-def run_plan(args, environ):
-    context = digest.context_from_args(args, environ)
-    message = profile.missing_message(context.profile)
-    lines = (([message] if message else []) + [f'profile file: {context.profile.path}', '']
-             + plan_lines(context))
-    print('\n'.join(lines))
-    return 0
-
 
 def run_effort(args, environ):
     context = digest.context_from_args(args, environ, strict=True)
@@ -343,9 +131,10 @@ def run_effort(args, environ):
             raise RecordError(f'--set {pair!r}: write signature=effort, the effort one of {", ".join(EFFORTS)}')
         addenda.find(anomalies, signature).effort = effort
         changed.append(signature)
-    require_writable(home, changed)
+    calibrate_common.require_writable(home, changed)
     print('\n'.join(f'effort: {s} is {anomalies[s].effort}' for s in dict.fromkeys(changed)))
-    print(observe.save_anomalies(home, args.today, anomalies, changed, COMMIT_PREFIX + 'set effort'))
+    print(observe.save_anomalies(home, args.today, anomalies, changed,
+                                 calibrate_common.COMMIT_PREFIX + 'set effort'))
     return 0
 
 
@@ -362,13 +151,13 @@ def check_declarable(context, anomaly, approved):
         raise RecordError(f'{label}: only a problem gets a fix; {anomaly.signature} is a {anomaly.kind}')
     if not anomaly.active:
         raise RecordError(f'{label}: the anomaly is {anomaly.status}')
-    gate = workflow_gate(anomaly)
+    gate = calibrate_common.workflow_gate(anomaly)
     if gate:
         raise RecordError(f'{label}: {anomaly.category} is a workflow category, score {anomaly.score}; {gate}')
     current = anomaly.experiment
     if current is not None and not records.has_verdict(current) and anomaly.fixed_by.strip():
         raise RecordError(in_flight_text(label, anomaly))
-    if changes_this_plugin(context, anomaly.target) and not approved:
+    if calibrate_common.changes_this_plugin(context, anomaly.target) and not approved:
         raise RecordError(f'{label}: {anomaly.target} is part of this plugin; change it only after the '
                           "user's explicit yes, then pass --approved")
 
@@ -519,7 +308,8 @@ def run_declare(args, environ):
             raise RecordError(f'{label}: effort {args.effort!r} must be one of {", ".join(EFFORTS)}')
         for member in members:
             member.effort = args.effort
-    earlier = list(dict.fromkeys(text for member in members for text in tried_before(anomalies.values(), member)))
+    earlier = list(dict.fromkeys(text for member in members
+                                 for text in calibrate_common.tried_before(anomalies.values(), member)))
     batch = new_batch_id(anomalies.values()) if len(members) > 1 else ''
     commit = plugin_head(context)
     for member in members:
@@ -535,9 +325,9 @@ def run_declare(args, environ):
         lines.append(f'guard: {guard} is watched by the quality alarm of the digest, not judged per experiment '
                      '(ADR-0054)')
     if skill:
-        lines.append(f'switch-over: {switch_over_text(kind, skill)}')
+        lines.append(f'switch-over: {calibrate_common.switch_over_text(kind, skill)}')
     if kind:
-        sessions = recent_sessions_by_kind(context)[kind]
+        sessions = calibrate_common.recent_sessions_by_kind(context)[kind]
         lines.append(f'kind: {sessions} {kind} sessions in the last {BASELINE_DAYS} days'
                      + ('' if sessions >= EXPERIMENT_CHECK_SESSIONS else
                         f'; fewer than {EXPERIMENT_CHECK_SESSIONS}, so before and after will be thin: '
@@ -552,9 +342,9 @@ def run_declare(args, environ):
                      + '; until then the verdict stays inconclusive. Consider the guard interrupts, '
                        'and a number such as active minutes as the metric')
     lines += [f'tried before: {text}' for text in earlier]
-    require_writable(home, signatures)
+    calibrate_common.require_writable(home, signatures)
     lines.append(observe.save_anomalies(home, today, anomalies, signatures,
-                                        COMMIT_PREFIX + f'declare {", ".join(signatures)}'))
+                                        calibrate_common.COMMIT_PREFIX + f'declare {", ".join(signatures)}'))
     lines.append(f'next: make the change, then record it with `calibrate fix --signature {anomaly.signature} '
                  '--ref <commit or file>`')
     print('\n'.join(lines))
@@ -635,12 +425,13 @@ def run_fix(args, environ):
             addenda.log_line(member, f'budget {day.isoformat()} · {budget}')
         if not records.is_date(member.experiment.check_by):
             member.experiment.check_by = (day + timedelta(days=EXPERIMENT_CHECK_DAYS)).isoformat()
-    require_writable(home, signatures, *([] if addendum is None else [addendum.path]))
-    written = [] if addendum is None else write_addendum(home, anomaly, addendum)
+    calibrate_common.require_writable(home, signatures, *([] if addendum is None else [addendum.path]))
+    written = [] if addendum is None else calibrate_common.write_addendum(home, anomaly, addendum)
     if experiment.skill:
         lines = [f'fixed: {", ".join(signatures)} · fixed_by {anomaly.fixed_by} · due after '
                  f'{EXPERIMENT_CHECK_SESSIONS} {experiment.skill} sessions (the check date alone does not make a '
-                 'switch-over due)', f'switch-over: {switch_over_text(experiment.kind, experiment.skill)}']
+                 'switch-over due)',
+                 f'switch-over: {calibrate_common.switch_over_text(experiment.kind, experiment.skill)}']
     else:
         if verdict_metrics.is_fix_rounds_metric(experiment.metric):
             after = f' or after {EXPERIMENT_CHECK_TICKETS} counted tickets of {VERDICT_MIN_UNITS} or more units'
@@ -651,21 +442,9 @@ def run_fix(args, environ):
     if skipped:
         lines.append(skipped)
     lines.append(observe.save_anomalies(home, today, anomalies, signatures,
-                                        COMMIT_PREFIX + f'fix {", ".join(signatures)}'))
+                                        calibrate_common.COMMIT_PREFIX + f'fix {", ".join(signatures)}'))
     print('\n'.join(written + lines))
     return 0
-
-
-def write_result(home, anomaly, result, reason):
-    """Write the experiment's result; a revert also reopens the anomaly and removes its line from the addenda file
-    its fix names (remove_addendum). Returns the lines to print."""
-    anomaly.experiment.result = result
-    anomaly.experiment.reason = reason
-    if result != 'revert':
-        return []
-    anomaly.status = 'reopened'
-    path = addenda.addendum_file(home, anomaly)
-    return [] if path is None else remove_addendum(home, anomaly, path)
 
 
 VERIFY_RULES = (VERDICT_RULE, RARE_EVENT_RULE, SHARED_GUARD_RULE)   # a reason that ends with one was written by verify
@@ -708,7 +487,7 @@ def run_verify(args, environ):
     signatures = [member.signature for member in members]
     lines = [f'verify: {", ".join(signatures)} ({reason})']
     if seen.experiment.skill:
-        lines.append(f'switch-over: {switch_over_text(seen.experiment.kind, seen.experiment.skill)}')
+        lines.append(f'switch-over: {calibrate_common.switch_over_text(seen.experiment.kind, seen.experiment.skill)}')
     lines += verdict.reading_lines(found)
     if found.fall_backs is not None:
         lines.append(f'- fall-backs: {found.fall_backs} (in neither side)')
@@ -726,10 +505,11 @@ def run_verify(args, environ):
         lines.append(changes)
     lines.append(f'result: {found.result} ({found.reason})')
     if found.result != 'inconclusive' or reason != due.DUE_FOR_DECISION:
-        require_writable(context.home, signatures, *addendum_files(context.home, members, found.result))
+        calibrate_common.require_writable(context.home, signatures,
+                                          *calibrate_common.addendum_files(context.home, members, found.result))
     if found.result != 'inconclusive':
-        removed = [line for member in members for line in write_result(context.home, member, found.result,
-                                                                       found.reason)]
+        removed = [line for member in members
+                   for line in calibrate_common.write_result(context.home, member, found.result, found.reason)]
         reopened = ('' if found.result != 'revert' else
                     '; the anomaly is reopened' if len(members) == 1 else '; the anomalies are reopened')
         lines += [f'written: result {found.result}{reopened}'] + removed
@@ -743,7 +523,7 @@ def run_verify(args, environ):
         shared = found.reason.endswith(SHARED_GUARD_RULE)
         check_by = (args.today + timedelta(days=0 if shared else EXPERIMENT_CHECK_DAYS)).isoformat()
         for member in members:
-            write_result(context.home, member, 'inconclusive', found.reason)
+            calibrate_common.write_result(context.home, member, 'inconclusive', found.reason)
             member.experiment.check_by = check_by
         lines.append('written: result inconclusive; ' + (
             f'the user decides (`calibrate decide --signature {seen.signature} --result keep|revert`)' if shared
@@ -756,7 +536,7 @@ def run_verify(args, environ):
             lines.append(f'written: status fixed again for {", ".join(m.signature for m in fixed)} '
                          '(no sighting after the fix day)')
     lines.append(observe.save_anomalies(context.home, args.today, anomalies, signatures,
-                                        COMMIT_PREFIX + f'verify {", ".join(signatures)}'))
+                                        calibrate_common.COMMIT_PREFIX + f'verify {", ".join(signatures)}'))
     print('\n'.join(lines))
     return 0
 
@@ -811,12 +591,14 @@ def run_decide(args, environ):
             if why != due.DUE_FOR_DECISION and measurable(member):
                 raise RecordError(f'the numbers can still judge {member.signature}: run `calibrate verify` first')
     signatures = [member.signature for member in members]
-    require_writable(context.home, signatures, *addendum_files(context.home, members, args.result))
-    removed = [line for member in members for line in write_result(context.home, member, args.result, reason)]
+    calibrate_common.require_writable(context.home, signatures,
+                                      *calibrate_common.addendum_files(context.home, members, args.result))
+    removed = [line for member in members
+               for line in calibrate_common.write_result(context.home, member, args.result, reason)]
     print('\n'.join([f'decided: {", ".join(signatures)} result {args.result}{on_alarm}'
                      + ('; reopened' if args.result == 'revert' else '')] + removed))
     print(observe.save_anomalies(context.home, args.today, anomalies, signatures,
-                                 COMMIT_PREFIX + f'decide {", ".join(signatures)}'))
+                                 calibrate_common.COMMIT_PREFIX + f'decide {", ".join(signatures)}'))
     return 0
 
 
@@ -829,10 +611,10 @@ def run_close(args, environ):
         if not anomaly.active:
             raise RecordError(f'anomaly {signature} is already {anomaly.status}')
         anomaly.status = status
-    require_writable(home, args.signature)
+    calibrate_common.require_writable(home, args.signature)
     print('\n'.join(f'closed: {s} is {status}' for s in args.signature))
     print(observe.save_anomalies(home, args.today, anomalies, args.signature,
-                                 COMMIT_PREFIX + 'close ' + ', '.join(args.signature)))
+                                 calibrate_common.COMMIT_PREFIX + 'close ' + ', '.join(args.signature)))
     return 0
 
 
@@ -845,12 +627,12 @@ def run_merge(args, environ):
     merged = records.merge_anomalies(kept, folded)
     if merged is not None:
         anomalies[kept.signature] = kept = merged
-    require_writable(home, [kept.signature, folded.signature])
+    calibrate_common.require_writable(home, [kept.signature, folded.signature])
     folded.status = 'wontfix'
     folded.sections.append((MERGED_HEADING, f'Merged into {kept.signature} on {args.today.isoformat()}.'))
     print(f'merged: {folded.signature} into {kept.signature} (seen {kept.occurrences} times, score {kept.score})')
     print(observe.save_anomalies(home, args.today, anomalies, [kept.signature, folded.signature],
-                                 COMMIT_PREFIX + f'merge {folded.signature} into {kept.signature}'))
+                                 calibrate_common.COMMIT_PREFIX + f'merge {folded.signature} into {kept.signature}'))
     return 0
 
 
@@ -872,12 +654,12 @@ def run_drop(args, environ):
     if not reason:
         raise RecordError(f'{label}: --reason is empty; say why the line goes, in one line')
     privacy.check_text(label, 'reason', reason, SIGHTING_MAX_CHARS)
-    require_writable(home, [anomaly.signature], path)
+    calibrate_common.require_writable(home, [anomaly.signature], path)
     addenda.log_line(anomaly, f'dropped {today.isoformat()} · {reason}')
-    lines = remove_addendum(home, anomaly, path)
+    lines = calibrate_common.remove_addendum(home, anomaly, path)
     lines.append(f'dropped: {anomaly.signature}; the result {experiment.result} stays')
     lines.append(observe.save_anomalies(home, today, anomalies, [anomaly.signature],
-                                        COMMIT_PREFIX + f'drop the addendum of {anomaly.signature}'))
+                                        calibrate_common.COMMIT_PREFIX + f'drop the addendum of {anomaly.signature}'))
     print('\n'.join(lines))
     return 0
 
@@ -952,7 +734,8 @@ def run_usage(args, environ):
     if args.pct is not None:
         replaced = store_usage(path, records_lines.usage_record(context.today.isoformat(), round(total, 6), args.pct))
         lines.append(f'stored: {context.today} · {total:.2f} dollars · {args.pct}% of the plan, in {USAGE_FILE}')
-        lines.append(observe.commit_home(context.home, [path], COMMIT_PREFIX + f'usage {args.pct}% on {context.today}'
+        lines.append(observe.commit_home(context.home, [path],
+                                         calibrate_common.COMMIT_PREFIX + f'usage {args.pct}% on {context.today}'
                                          + (' (replaced)' if replaced else '')))
     per_pct, count = usage_median(path)
     if count >= USAGE_MEDIAN_MIN_LINES:
@@ -971,7 +754,8 @@ def register(commands, common):
         parser.set_defaults(handler=denied.routed(handler) if routed else handler)
         return parser
 
-    action('plan', run_plan, 'housekeeping and the open problems grouped by scope', routed=False)   # plan only reads
+    action('plan', calibrate_plan.run_plan, 'housekeeping and the open problems grouped by scope',
+           routed=False)   # plan only reads
     effort = action('effort', run_effort, 'set the effort of anomalies')
     effort.add_argument('--set', action='append', required=True, help='signature=S|M|L (repeatable)')
     declare = action('declare', run_declare, 'record an experiment before the change')
@@ -1023,47 +807,3 @@ def register(commands, common):
                                        "the week's /usage plan percentage")
     usage.add_argument('--pct', type=int, help=f'the /usage plan percentage of the week, {USAGE_PCT_RANGE[0]} to '
                                                f'{USAGE_PCT_RANGE[1]}; one line in {USAGE_FILE} in home')
-
-
-# ---------- the backlog section of the plan ----------
-
-def effort_line(context):
-    """How many of the problems first seen in the last EFFORT_WINDOW_DAYS days, of any status, have an effort."""
-    since = trends.window_start(context.today, EFFORT_WINDOW_DAYS)
-    new = [a for a in context.anomalies if a.kind == 'problem' and records.is_date(a.first_seen)
-           and since <= date.fromisoformat(a.first_seen) <= context.today]
-    count = (f'{sum(a.effort in EFFORTS for a in new)} of {flags.plural(len(new), "problem")}' if new
-             else 'no problems')
-    return f'effort: {count} first seen in the last {EFFORT_WINDOW_DAYS} days'
-
-
-def backlog_lines(context):
-    """The effort line, the backlog line and, over BACKLOG_LIMIT, one line per problem to offer as `stale` besides
-    those of the stale section: quiet for more than BACKLOG_QUIET_DAYS days, lowest score then longest quiet first,
-    and no more than the excess less the stale section's."""
-    problems, over = flags.backlog_size(context.anomalies)
-    line = f'backlog: {flags.plural(problems, "open problem")}, limit {BACKLOG_LIMIT}'
-    if not over:
-        return [effort_line(context), line]
-    stale = {a.signature for a in flags.stale_problems(context)}
-    wanted = max(0, over - len(stale))
-    quiet = sorted((a for a in context.anomalies if flags.may_be_offered(a) and a.signature not in stale
-                    and flags.quiet_days(context, a) > BACKLOG_QUIET_DAYS),
-                   key=lambda a: (a.score, -flags.quiet_days(context, a), a.signature))
-    offered = quiet[:wanted]
-    line += f': {over} over; '
-    if not wanted:
-        line += f'the {len(stale)} offered as stale above {"is" if len(stale) == 1 else "are"} enough'
-    else:
-        if stale:
-            line += f'{len(stale)} {"is" if len(stale) == 1 else "are"} offered as stale above; '
-        if not offered:
-            line += 'no other can be offered yet' if stale else 'none can be offered yet'
-        else:
-            if len(offered) < wanted:
-                line += f'only {len(offered)}{" more" if stale else ""} can be offered; '
-            line += f'offer to close the {len(offered)} below as stale'
-    return [effort_line(context), line] + [
-        f'- {a.signature}: score {a.score}, last on {a.last_seen} ({flags.quiet_days(context, a)} days ago); '
-        'offer stale' for a in offered]
-

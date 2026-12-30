@@ -25,7 +25,8 @@ DOMAINS = {   # domain name -> module names, as `hosts.claude.hooks`
     'pipeline': ['check', 'check_merge', 'check_stories', 'conduct', 'docscan', 'finding', 'frontier', 'held', 'log',
                  'mr', 'mr_body', 'mr_state', 'progress', 'roadmap', 'seams', 'ticket', 'ticket_cli', 'ticket_lines',
                  'ticket_write', 'unit_report', 'units'],
-    'loop': ['addenda', 'alarm', 'assess', 'calibrate', 'digest', 'due', 'eval_spend', 'flags',
+    'loop': ['addenda', 'alarm', 'assess', 'calibrate', 'calibrate_common', 'calibrate_plan', 'digest', 'due',
+             'eval_spend', 'flags',
              'hosts.claude.backfill',   # placed by its job, which is to rebuild loop records, not by its folder
              'ideas', 'index', 'lens', 'metrics', 'observe', 'raised', 'raised_cli', 'raised_report', 'repeats',
              'trace_send', 'trends', 'unit_trace', 'verdict', 'verdict_metrics', 'worklog'],

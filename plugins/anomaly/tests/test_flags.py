@@ -7,7 +7,8 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import calibrate, constants, digest, flags, gitrepo, hosts, metrics, records_lines, repeats, scans
+from anomaly_loop import (calibrate_plan, constants, digest, flags, gitrepo, hosts, metrics, records_lines, repeats,
+                          scans)
 from anomaly_loop.hosts.base import PackagingSpec
 from tests import test_metrics
 from tests.fixtures import (GitFixture, SharedRepoMixin, anomaly_text, assistant, context, metrics_row, run_cli, ts,
@@ -339,7 +340,7 @@ class StaleTest(FlagsCase):
         self.assertEqual(flags.stale(self.context)[1:],
                          ['- old-valid: seen once, last on 2026-06-01 (125 days ago); offer stale'])
         with mock.patch.object(flags, 'BACKLOG_LIMIT', 0):
-            lines = calibrate.backlog_lines(self.context)
+            lines = calibrate_plan.backlog_lines(self.context)
         self.assertTrue(lines[1].startswith('backlog: 4 open problems'), lines[1])
         self.assertEqual(lines[2:], ['- recent-valid: score 1, last on 2026-09-19 (15 days ago); offer stale'])
 

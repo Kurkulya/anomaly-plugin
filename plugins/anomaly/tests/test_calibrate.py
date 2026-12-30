@@ -10,8 +10,8 @@ from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import (addenda, calibrate, calibrate_common, calibrate_plan, cli, constants, due, files, gitrepo,
-                          hosts, index, records)
+from anomaly_loop import (addenda, calibrate_common, calibrate_plan, calibrate_verdict, cli, constants, due, files,
+                          gitrepo, hosts, index, records)
 from anomaly_loop.hosts.base import PackagingSpec
 from tests.fixtures import (NOW, PLUGIN, GitFixture, assert_cli_error, context, metrics_row, run_cli, write_anomaly_with,
                             posix_terminal, write_build_skills_profile, write_experiment_anomaly, write_metrics_rows, write_text,
@@ -1371,7 +1371,7 @@ class AddendumRemovalTest(CalibrateCase):
 
 class MeasurableTest(CalibrateCase):
     def test_an_anomaly_with_no_experiment_cannot_be_measured(self):
-        self.assertFalse(calibrate.measurable(write_anomaly_with(self.home, 'bare')))
+        self.assertFalse(calibrate_verdict.measurable(write_anomaly_with(self.home, 'bare')))
 
 
 # ---------- batches and housekeeping ----------

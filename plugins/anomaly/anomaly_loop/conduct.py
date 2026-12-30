@@ -34,8 +34,8 @@ import json
 import sys
 from pathlib import Path
 
-from . import (files, frontier, gitrepo, log, mr, paths, ports, profile, records, records_lines, scans, seams, ticket,
-               unit_report, units)
+from . import (files, frontier, gitrepo, log, mr_state, paths, ports, profile, records, records_lines, scans, seams,
+               ticket, unit_report, units)
 from .constants import TICKET_STATUS_DONE, USER_STOP_VALUES, USER_STOPS
 from .graph import chain_lengths
 
@@ -198,9 +198,10 @@ def question(stop, reason, **more):
 
 
 def ready_on_tip(folder, repo):
-    """For the unit's mr.md `Ready: <sha> <branch>` line (`mr ready`, mr.ready_of): True when its sha is the local tip
-    of that branch in `repo`, False when it is not (a moved tip or a missing branch), None with no such line."""
-    ready = mr.ready_of(mr.read_state(folder / mr.STATE_FILE))
+    """For the unit's mr.md `Ready: <sha> <branch>` line (`mr ready`, mr_state.ready_of): True when its sha is the
+    local tip of that branch in `repo`, False when it is not (a moved tip or a missing branch), None with no such
+    line."""
+    ready = mr_state.ready_of(mr_state.read_state(folder / mr_state.STATE_FILE))
     if ready is None:
         return None
     sha, branch = ready
@@ -283,14 +284,15 @@ def step_object(folder, repo, home, context, running=(), host=None, environ=None
     if not named and all(entry.kind == frontier.WAITING and parsed[entry.path].status in ticket.WAITS_FOR_PERSON
                          for entry in entries):   # every ticket is done, or the ones left wait for a person
         settled = f'{folder.resolve().name}: every ticket is done{" or waits for a person" if entries else ""}'
-        state = mr.read_state(folder / mr.STATE_FILE)
-        line = mr.ready_of(state)   # a Merged line counts only for the Ready value it was written for
-        if line is not None and state.get(mr.MERGED_LABEL) == ' '.join(line):
-            return {'schema': SCHEMA, 'action': DONE, 'reason': f'{settled} and the {mr.STATE_FILE} has a Merged line'}
+        state = mr_state.read_state(folder / mr_state.STATE_FILE)
+        line = mr_state.ready_of(state)   # a Merged line counts only for the Ready value it was written for
+        if line is not None and state.get(mr_state.MERGED_LABEL) == ' '.join(line):
+            return {'schema': SCHEMA, 'action': DONE,
+                    'reason': f'{settled} and the {mr_state.STATE_FILE} has a Merged line'}
         ready = ready_on_tip(folder, repo)
         if ready:
             return {'schema': SCHEMA, 'action': DONE,
-                    'reason': f'{settled} and the {mr.STATE_FILE} Ready line names the branch tip'}
+                    'reason': f'{settled} and the {mr_state.STATE_FILE} Ready line names the branch tip'}
         stale = {} if ready is None else {READY_FIELD: STALE}
         if not entries:
             return {'schema': SCHEMA, 'action': FINISH, 'reason': settled, **stale}

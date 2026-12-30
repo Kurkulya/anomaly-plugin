@@ -23,7 +23,7 @@ object is schema 1; its keys, in this order:
               timed `build` lines, unit_report.minutes_of; null when none is timed), high and fix_rounds (the
               `Metrics:` counts, ticket_write.metric_counts; null when absent)
   mr          {link, reviewed, verified}: the `MR:`, `Reviewed:` and `Verified:` values of `mr.md`
-              (mr.read_state), each null when absent; null when `mr.md` cannot be read
+              (mr_state.read_state), each null when absent; null when `mr.md` cannot be read
   cost        {weighted_tokens, merged, build_minutes} of unit_report.read_report; null when the unit has no
               work-unit line, or `work-units.jsonl` or `metrics.jsonl` is not UTF-8
   warnings    one text per ticket that cannot be loaded or classified; that ticket is left out; one text per file
@@ -44,7 +44,7 @@ import json
 import re
 from pathlib import Path
 
-from . import (check, conduct, files, frontier, gitrepo, log, mr, paths, ports, profile, records_lines,
+from . import (check, conduct, files, frontier, gitrepo, log, mr_state, paths, ports, profile, records_lines,
                ticket_lines, ticket_write)
 from .constants import TICKET_ADHOC_DIR, WORKLOG_BUILD_STAGE
 from .files import RecordError
@@ -133,16 +133,16 @@ def unit_report(home, unit, warnings, host=None):
 
 
 def mr_gate(folder, warnings):
-    """{link, reviewed, verified}: the `MR:` value of the unit's mr.md (mr.read_state) and the shas of its
-    `Reviewed:` and `Verified:` lines (mr.gate_sha), each None when absent; None
+    """{link, reviewed, verified}: the `MR:` value of the unit's mr.md (mr_state.read_state) and the shas of its
+    `Reviewed:` and `Verified:` lines (mr_state.gate_sha), each None when absent; None
     when mr.md cannot be read (then a text in `warnings` names it)."""
     try:
-        state = mr.read_state(folder / mr.STATE_FILE)
+        state = mr_state.read_state(folder / mr_state.STATE_FILE)
     except READ_ERRORS as error:
-        warnings.append(f'{mr.STATE_FILE} cannot be read, mr shows null: {error}')
+        warnings.append(f'{mr_state.STATE_FILE} cannot be read, mr shows null: {error}')
         return None
-    return {'link': state.get(mr.MR_LABEL), 'reviewed': mr.gate_sha(state, mr.REVIEWED_LABEL),
-            'verified': mr.gate_sha(state, mr.VERIFIED_LABEL)}
+    return {'link': state.get(mr_state.MR_LABEL), 'reviewed': mr_state.gate_sha(state, mr_state.REVIEWED_LABEL),
+            'verified': mr_state.gate_sha(state, mr_state.VERIFIED_LABEL)}
 
 
 def build(folder, home, picked_by, host=None):
@@ -297,7 +297,7 @@ def located_report(repo_option, unit, home, host=None, environ=None):
         start = start_folder(Path(repo_option) if repo_option else Path.cwd())
         repo = gitrepo.find_repo(start)
         root = gitrepo.shared_root(start, repo)
-        branch = '' if repo is None or unit is not None else mr.current_branch(repo)
+        branch = '' if repo is None or unit is not None else mr_state.current_branch(repo)
     except (gitrepo.GitError, OSError) as error:
         return unit_null([f'no work unit: {error}'])
     env = {} if environ is None else environ

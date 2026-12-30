@@ -6,7 +6,7 @@ import sys
 from datetime import timedelta
 from typing import NamedTuple
 
-from . import hosts, metrics, paths, ports, profile, trends, worklog
+from . import hosts, metrics, paths, ports, profile, trends, unit_report
 from .constants import EVAL_SCRATCH_PREFIXES
 from .files import RecordError
 from .flags import plural
@@ -17,7 +17,7 @@ SCRATCH_PARTS = {command: re.compile(re.escape(prefix) + '[a-z0-9_]{8}') for com
 
 class MonthSpend(NamedTuple):
     """The eval spend of one month: all its dollars, the dollars of each command that has a session in it (in
-    EVAL_SCRATCH_PREFIXES order), and how many sessions have no full price (worklog.is_priced)."""
+    EVAL_SCRATCH_PREFIXES order), and how many sessions have no full price (unit_report.is_priced)."""
     total: float
     split: dict
     unpriced: int
@@ -46,8 +46,8 @@ def month_spend(rows, day, tz):
     unpriced = 0
     for command, started, row in eval_sessions(rows, tz):
         if (started.year, started.month) == (day.year, day.month):
-            amounts[command].append(worklog.dollars_of(row) or 0)
-            unpriced += not worklog.is_priced(row)
+            amounts[command].append(unit_report.dollars_of(row) or 0)
+            unpriced += not unit_report.is_priced(row)
     return MonthSpend(sum(amount for found in amounts.values() for amount in found),
                       {command: sum(found) for command, found in amounts.items() if found}, unpriced)
 

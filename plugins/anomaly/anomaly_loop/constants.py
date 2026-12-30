@@ -388,6 +388,7 @@ BUNDLE_STOP = 'anomaly: {bundle} stopped at {step} (exit {code})'   # the stderr
 SESSION_NAME_PREFIX = 'session name: '   # the printed line that names a session; `worklog start` prints it, the title hook reads it
 SESSION_NAME_SEPARATOR = ' · '       # between the parts of a session name: `<unit> · <stage>` and ` · <NN>`
 SESSION_NAME_FROM = 'from '          # before the ticket number in a conduct session name: `<unit> · conduct · from <NN>`
+WORKLOG_LABEL = 'worklog'            # starts the error texts of the `worklog` command and of unit_report.NoUnitLines
 BACKFILL_STAMPS_FILE = 'backfill-transcripts.json'   # in the data folder, never committed: {home, transcripts: {transcript: {size, mtime, rebuilt, failed}}} of the last good run
 RAISED_FINDINGS_FILE = 'raised-findings.jsonl'   # in home: one row without text per finding line a reviewer raised, written by `raised collect`
 RAISED_TEXT_FILE = 'raised-text.jsonl'   # in home: the path, line, problem and fix of a stored finding, by its id

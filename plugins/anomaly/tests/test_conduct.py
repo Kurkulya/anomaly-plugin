@@ -9,7 +9,7 @@ import shutil
 import unittest
 from datetime import date
 
-from anomaly_loop import cli, conduct, files, frontier, worklog
+from anomaly_loop import cli, conduct, files, frontier, unit_report
 from tests import test_progress, test_worklog
 from tests.fixtures import assert_cli_error, run_cli, write_text
 from tests.test_check import slice_ticket
@@ -64,7 +64,7 @@ class WaveReportTest(test_worklog.ReportCase):
         return conduct.wave_lines(folder, self.home)
 
     def cost_of_report(self):
-        return worklog.cost_line(worklog.read_report(self.home, self.UNIT))
+        return unit_report.cost_line(unit_report.read_report(self.home, self.UNIT))
 
     def test_wave_lines_builds_six_lines_labelled_done_failed_open_next_cost_conflict_fixes_with_the_counts(self):
         """Alpha is done; bravo is in progress with no Result line, so failed; charlie can start; delta waits. With no
@@ -115,7 +115,7 @@ class WaveReportTest(test_worklog.ReportCase):
         self.assertTrue('none' in lines[3] and not any(name in lines[3] for name in ('alpha', 'bravo', 'charlie')),
                         lines[3])
 
-    def test_the_cost_line_is_worklog_cost_line_for_the_unit_and_home(self):
+    def test_the_cost_line_is_unit_report_cost_line_for_the_unit_and_home(self):
         self.write_files()
         lines = self.wave_lines_of(self.unit(self.wave_tickets()))
         self.assertEqual(lines[4], self.cost_of_report())
@@ -131,7 +131,7 @@ class WaveReportTest(test_worklog.ReportCase):
         self.assertEqual(lines[4], self.cost_of_report())
 
     def test_a_unit_with_no_work_unit_line_raises_no_unit_lines_naming_the_unit(self):
-        with self.assertRaises(worklog.NoUnitLines) as caught:
+        with self.assertRaises(unit_report.NoUnitLines) as caught:
             self.wave_lines_of(self.unit(self.wave_tickets()))
         self.assertIn(self.UNIT, str(caught.exception))
 

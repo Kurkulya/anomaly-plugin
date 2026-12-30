@@ -17,7 +17,7 @@ import re
 from collections import Counter
 from datetime import datetime
 
-from . import paths, ports, privacy, records_lines, trace_send, worklog
+from . import paths, ports, privacy, records_lines, trace_send, unit_report
 from .constants import TICKET_TIME_FORMAT, WORKLOG_REVIEW_STAGE
 from .files import RecordError, dump, write_text_own_temporary
 from .flags import plural
@@ -250,7 +250,7 @@ def unit_steps(unit, rows, stages, transcripts, fix_agents, with_calls):
             tickets.setdefault(row.get('ticket'), []).append(step)
     lines = [row for row in rows if row.get('feature') == unit]
     planned = any(row.get('stage') == WORKLOG_REVIEW_STAGE and row.get('mode') in PLAN_MODES for row in lines)
-    adhoc = worklog.is_adhoc(lines) and not planned
+    adhoc = unit_report.is_adhoc(lines) and not planned
     reviews = {number: sorted((step for step in group if step['name'] == WORKLOG_REVIEW_STAGE),
                               key=lambda step: step['start'])
                for number, group in tickets.items() if number is not None or adhoc}

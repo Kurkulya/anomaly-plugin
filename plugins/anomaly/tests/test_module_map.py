@@ -28,6 +28,7 @@ DOMAINS = {   # domain name -> module names, as `hosts.claude.hooks`
     'loop': ['addenda', 'alarm', 'assess', 'calibrate', 'calibrate_common', 'calibrate_declare', 'calibrate_plan',
              'calibrate_verdict', 'digest', 'due', 'eval_spend', 'flags',
              'hosts.claude.backfill',   # placed by its job, which is to rebuild loop records, not by its folder
+             'hosts.claude.backfill_repair', 'hosts.claude.backfill_rows',
              'ideas', 'index', 'lens', 'metrics', 'observe', 'raised', 'raised_cli', 'raised_label', 'raised_report',
              'raised_rows', 'repeats', 'trace_send', 'trends', 'unit_trace', 'verdict', 'verdict_metrics', 'worklog'],
     'bench': ['bench', 'bench_case', 'bench_exec', 'bench_facts', 'bench_history', 'bench_replay', 'bench_run',
@@ -36,7 +37,6 @@ DOMAINS = {   # domain name -> module names, as `hosts.claude.hooks`
 }
 KNOWN = []   # the wrong imports that are left, as `importer -> imported`
 LONG_FOR_NOW = [   # the modules that are still over the length limit; the list only gets shorter
-    'hosts.claude.backfill',
     'hosts.claude.transcript',
 ]
 CIRCLE_FOR_NOW = []   # the modules that are still in an import circle, now none; the list never gets longer

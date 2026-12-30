@@ -37,7 +37,7 @@ COMMAND_MODULES = {
     'session-name': 'nudge',
     'subagent-note': 'nudge',
     'calibrate': 'calibrate',
-    'ticket': 'ticket',
+    'ticket': 'ticket_cli',
     'ports': 'ports',
     'host': 'host_cmd',
     'profile': 'profile_set',

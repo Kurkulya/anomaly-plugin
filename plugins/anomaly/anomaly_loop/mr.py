@@ -363,7 +363,8 @@ def cleanup_one(args, environ, repo, target):
         return 0, f'{name}: the MR is {state}; nothing deleted'
     if source != branch:
         return 0, f'{name}: the MR source is {source}, not {branch}; nothing deleted'
-    lines[mr_state.MERGED_LABEL] = f'{ready[0]} {branch}'   # first: `conduct next` reads it as done once the branch is gone
+    # first: `conduct next` reads it as done once the branch is gone
+    lines[mr_state.MERGED_LABEL] = f'{ready[0]} {branch}'
     mr_state.write_state(found.state, lines)
     failed = gitrepo.remove_stale_worktree(repo, branch)   # then: a worktree whose folder is gone holds its branch
     swept = ''

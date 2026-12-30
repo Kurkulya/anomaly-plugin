@@ -30,8 +30,8 @@ path has that file name: backfill.rebuilt_batches then checks that its folder is
 a `work unit:` line has its row written, so its `work unit` lines are not read. Known limits: the `work unit` lines are
 numbered, not matched to their calls, so when an earlier call of the Bash command prints no such line (its row was
 written), a later line takes the earlier call's part id and bundle, and when any call of the command wrote its row (a
-`work unit:` line) a saved line of another call is not read; all `lens tally` lines of one Bash command go to its first
-call that writes them, so two `lens tally add` calls with different sessions make a failed record.
+`work unit:` line) a saved `work unit` line of another call is not read; all `lens tally` lines of one Bash command go
+to its first call that writes them, so two `lens tally add` calls with different sessions make a failed record.
 """
 import argparse
 import json

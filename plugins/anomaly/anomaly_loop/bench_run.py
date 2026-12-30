@@ -126,7 +126,7 @@ def commit_messages(folder):
     commits = folder / 'commits.md'
     if not commits.is_file():
         return BASE_MESSAGE, CHANGE_MESSAGE
-    blocks = COMMIT_BLOCK.findall(commits.read_text(encoding='utf-8'))
+    blocks = COMMIT_BLOCK.findall(files.read_text(commits))
     if len(blocks) != 2:
         raise RecordError(f'{commits}: expected 2 commit messages in code blocks, found {len(blocks)}')
     return blocks[0].strip(), blocks[1].strip()
@@ -183,7 +183,7 @@ def text_sha(text):
 
 def file_sha(path):
     """The sha256 of the bytes of the file `path`: the `agent_sha` of a row."""
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    return hashlib.sha256(files.read_bytes(path)).hexdigest()
 
 
 def prompt_sha(mode):
@@ -209,7 +209,7 @@ def folder_sha(folder):
     by_name = {path.relative_to(folder).as_posix(): path for path in folder.rglob('*')
                if path.is_file() and not any(parent in nested for parent in path.parents)}
     for name in sorted(by_name, key=lambda name: (name.lower().split('/'), name)):
-        data = by_name[name].read_bytes()
+        data = files.read_bytes(by_name[name])
         digest.update(f'{name}\0{len(data)}\0'.encode('utf-8') + data)
     return digest.hexdigest()
 

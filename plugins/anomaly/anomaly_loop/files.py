@@ -1,5 +1,6 @@
 """Reading and writing loop files: JSON lines, atomic whole-file writes and a raw `append_text` (UTF-8, no line
-ending translation); and the one reader of a UTF-8 text input (a record file, a batch, an option's file or stdin)."""
+ending translation); the one reader of a UTF-8 text input (a record file, a batch, an option's file or stdin); and
+plain readers of a file that raise what the direct call raises, never RecordError."""
 import errno
 import json
 import os
@@ -37,6 +38,26 @@ def read_input(source, keep_bom=False):
     except UnicodeDecodeError as error:
         name = 'standard input' if stdin else str(source)
         raise RecordError(f'{name}: not UTF-8 text (byte {error.start})') from None
+
+
+def read_bytes(path):
+    """The bytes of the file as they are, a byte order mark and line ends included. It raises the error of
+    Path.read_bytes, never RecordError."""
+    return Path(path).read_bytes()
+
+
+def read_text(path, errors='strict'):
+    """The text of the file, read as UTF-8: a byte order mark is kept as the first character and CRLF and CR
+    become LF. `errors` is that of Path.read_text. It raises the error of Path.read_text (with 'strict',
+    UnicodeDecodeError for bytes that are not UTF-8), never RecordError."""
+    return Path(path).read_text(encoding='utf-8', errors=errors)
+
+
+def open_text(path):
+    """An open UTF-8 text handle for a caller that reads line by line and closes it with `with`: a byte order
+    mark is kept, CRLF and CR become LF and a byte that is not UTF-8 is replaced. It raises the error of
+    open, never RecordError."""
+    return open(path, encoding='utf-8', errors='replace')
 
 
 def write_text(path, text):

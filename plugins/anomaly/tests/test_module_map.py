@@ -50,7 +50,6 @@ CIRCLE_FOR_NOW = [   # the modules that are still in an import circle; the list 
     'observe', 'trends', 'verdict', 'worklog',
 ]
 DIRECT_CALLS = [   # (module, call, reason) for each direct call outside its platform module; one entry is one call
-    # these stay
     ('bench_skill', 'open', 'reads at most a set size'),
     ('constants', 'read_text', 'package data, not a path of the user'),
     ('host_cmd', 'replace', 'a checked write inside one folder'),
@@ -63,22 +62,6 @@ DIRECT_CALLS = [   # (module, call, reason) for each direct call outside its pla
     ('terms_grep', 'open', 'address and link checks'),
     ('terms_grep', 'fdopen', 'address and link checks'),
     ('trace_send', 'HTTPConnection', 'this computer only'),
-    # these move to a platform module; this part only gets shorter
-    ('addenda', 'read_bytes', 'moves in this unit'),
-    ('addenda', 'read_bytes', 'moves in this unit'),
-    ('bench_run', 'read_text', 'moves in this unit'),
-    ('bench_run', 'read_bytes', 'moves in this unit'),
-    ('bench_run', 'read_bytes', 'moves in this unit'),
-    ('check', 'read_text', 'moves in this unit'),
-    ('host_cmd', 'read_bytes', 'moves in this unit'),
-    ('hosts.claude.backfill', 'read_text', 'moves in this unit'),
-    ('hosts.claude.backfill', 'read_text', 'moves in this unit'),
-    ('hosts.claude.transcript', 'open', 'moves in this unit'),
-    ('hosts.claude.transcript', 'read_text', 'moves in this unit'),
-    ('nudge', 'read_text', 'moves in this unit'),
-    ('scans', 'read_text', 'moves in this unit'),
-    ('scans', 'read_text', 'moves in this unit'),
-    ('upgrade', 'read_text', 'moves in this unit'),
 ]
 
 MAY_IMPORT = {   # domain -> the other domains that it may import

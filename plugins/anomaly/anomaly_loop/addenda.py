@@ -61,11 +61,11 @@ def stamp(target):
     target = Path(target)
     digest = hashlib.sha256()
     if target.is_file():
-        digest.update(target.read_bytes())
+        digest.update(files.read_bytes(target))
     else:
         found = sorted((item.relative_to(target).as_posix(), item) for item in target.rglob('*') if item.is_file())
         for relative, item in found:
-            data = item.read_bytes()
+            data = files.read_bytes(item)
             digest.update(f'{relative}\0{len(data)}\0'.encode('utf-8'))
             digest.update(data)
     return digest.hexdigest()[:STAMP_CHARS]

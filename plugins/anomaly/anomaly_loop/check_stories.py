@@ -8,7 +8,7 @@ command and prints the result).
 Each error and warning is one line that starts with its file (`folder:` for a wrong layout); most errors
 give the line and the allowed shape: `<file>:<line>: <problem> (<allowed shape>)`.
 
-`frontier`, `docscan`, `mr_body`, `progress` and the slice checks of `check` use names of this module too.
+`frontier`, `docscan`, `mr_body`, `progress` and `check_slice` use names of this module too.
 """
 import glob
 import re

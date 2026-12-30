@@ -22,9 +22,9 @@ DOMAINS = {   # domain name -> module names, as `hosts.claude.hooks`
               'hosts.claude.transcript', 'hosts.codex', 'hosts.generic'],
     'environment': ['ci', 'gh', 'gitrepo', 'glab', 'host_cmd', 'ports', 'preflight', 'profile', 'profile_set',
                     'repolayer', 'risk', 'scans'],
-    'pipeline': ['check', 'check_merge', 'check_stories', 'conduct', 'docscan', 'finding', 'frontier', 'held', 'log',
-                 'mr', 'mr_body', 'mr_state', 'progress', 'roadmap', 'seams', 'ticket', 'ticket_cli', 'ticket_lines',
-                 'ticket_write', 'unit_report', 'units'],
+    'pipeline': ['check', 'check_merge', 'check_slice', 'check_stories', 'conduct', 'docscan', 'finding', 'frontier',
+                 'held', 'log', 'mr', 'mr_body', 'mr_state', 'progress', 'roadmap', 'seams', 'ticket', 'ticket_cli',
+                 'ticket_lines', 'ticket_write', 'unit_report', 'units'],
     'loop': ['addenda', 'alarm', 'assess', 'calibrate', 'calibrate_common', 'calibrate_plan', 'digest', 'due',
              'eval_spend', 'flags',
              'hosts.claude.backfill',   # placed by its job, which is to rebuild loop records, not by its folder

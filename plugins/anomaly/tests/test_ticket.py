@@ -11,7 +11,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import check, cli, privacy, ticket, ticket_write
+from anomaly_loop import check_slice, cli, privacy, ticket, ticket_write
 from anomaly_loop.constants import MODEL_ROLES, PROOF_KINDS, TICKET_TITLE_MAX_CHARS
 from tests.fixtures import NOW, GitFixture, assert_cli_error, run_cli, write_text
 
@@ -1348,10 +1348,10 @@ def draft_text(drop=(), replace=None, extra='', hypotheses=hypotheses_section())
 
 
 class DraftCheckTest(unittest.TestCase):
-    """The draft check as a unit: `check.draft_errors(text)` returns the list of problems (empty when valid)."""
+    """The draft check as a unit: `check_slice.draft_errors(text)` returns the list of problems (empty when valid)."""
 
     def check(self, text):
-        return check.draft_errors(text)
+        return check_slice.draft_errors(text)
 
     def test_a_valid_draft_has_no_problem(self):
         self.assertEqual(self.check(draft_text()), [])

@@ -1117,10 +1117,10 @@ class CheckStoriesTest(unittest.TestCase):
         self.assertEqual(self.stories(), ([], []))
 
     def test_the_shapes_in_the_errors_are_the_text_of_formats_md(self):
-        from anomaly_loop import check, check_stories
+        from anomaly_loop import check_slice, check_stories
         from tests.fixtures import PLUGIN
         formats = (PLUGIN / 'docs' / 'formats.md').read_text(encoding='utf-8')
-        shapes = {name: value for module in (check, check_stories)
+        shapes = {name: value for module in (check_slice, check_stories)
                   for name, value in vars(module).items() if name.endswith('_SHAPE')}
         self.assertGreaterEqual(len(shapes), 10)
         for name, shape in shapes.items():
@@ -1369,7 +1369,7 @@ def slice_ticket(number, covers='AC-1', blocked='none', status='ready-for-agent'
 
 
 class CheckSliceTest(unittest.TestCase):
-    """AC-10, AC-11: `check slice <work-unit folder>`. Unit API assumed: `check.slice(folder)` takes a Path
+    """AC-10, AC-11: `check slice <work-unit folder>`. Unit API assumed: `check_slice.slice(folder)` takes a Path
     and returns `(errors, warnings)` as `check_stories.stories` does. Each error starts `<file>:<line>:` and names
     the allowed shape or values in brackets. Story ACs are the `- AC-<n>:` lines of stories.md."""
 
@@ -1386,9 +1386,9 @@ class CheckSliceTest(unittest.TestCase):
         write_text(self.folder / 'tickets' / f'{slug}.md', text)
 
     def slice(self):
-        from anomaly_loop import check
-        self.assertTrue(hasattr(check, 'slice'), 'check.slice(folder) -> (errors, warnings) is missing')
-        return check.slice(self.folder)
+        from anomaly_loop import check_slice
+        self.assertTrue(hasattr(check_slice, 'slice'), 'check_slice.slice(folder) -> (errors, warnings) is missing')
+        return check_slice.slice(self.folder)
 
     def assert_error(self, prefix, *fragments):
         errors, _ = self.slice()
@@ -1457,13 +1457,13 @@ class CheckSliceTest(unittest.TestCase):
     def test_line_anchor_is_linear_on_a_very_long_line_and_keeps_its_anchors(self):
         """Adhoc 2026-10-08-fix-the-10-findings-of-the-eval-fixes-cu, AC-1: the time grows about 8x for 8x the
         input (16000 vs 128000 repeats of the unit, ratio under 24), on a run of `a.a/` and on a run of `-`."""
-        from anomaly_loop import check
+        from anomaly_loop import check_slice
 
         def best(text):
             times = []
             for _ in range(3):
                 started = time.perf_counter()
-                check.line_anchor(text)
+                check_slice.line_anchor(text)
                 times.append(time.perf_counter() - started)
             return min(times)
 
@@ -1471,10 +1471,10 @@ class CheckSliceTest(unittest.TestCase):
             with self.subTest(unit=repr(unit)):
                 small, large = best(unit * 16000), best(unit * 128000)
                 self.assertLess(large / small, 24, (small, large))
-        self.assertIsNone(check.line_anchor('-' * 16000))
-        self.assertTrue(check.line_anchor('see .eslintrc.js:4').group(0).endswith('eslintrc.js:4'))
-        self.assertTrue(check.line_anchor('/abs/p.py:9').group(0).endswith('p.py:9'))
-        self.assertIsNone(check.line_anchor('https://example.com/x/check.py:42'))
+        self.assertIsNone(check_slice.line_anchor('-' * 16000))
+        self.assertTrue(check_slice.line_anchor('see .eslintrc.js:4').group(0).endswith('eslintrc.js:4'))
+        self.assertTrue(check_slice.line_anchor('/abs/p.py:9').group(0).endswith('p.py:9'))
+        self.assertIsNone(check_slice.line_anchor('https://example.com/x/check.py:42'))
 
     def test_an_oversize_ticket_only_warns(self):
         self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', body='x' * (5 * 1024)))

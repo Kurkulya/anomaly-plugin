@@ -27,7 +27,7 @@ not tracked by git, so the removed lines are printed.
 import re
 from pathlib import Path
 
-from . import files, gitrepo, records, records_lines, ticket
+from . import files, gitrepo, records, records_lines, ticket, ticket_lines
 from .constants import SEAM_BULLET, SEAM_REPLACES, TICKET_FIELD_SEPARATOR, TICKET_NUMBER_DIGITS
 from .files import RecordError
 
@@ -95,7 +95,7 @@ def ledger_owners(folder):
     `owner_groups`; none when the unit has no ledger."""
     text = read_ledger(Path(folder) / SEAMS_FILE, missing_ok=True)
     found = []
-    for body, _ in ticket.split_lines(text):
+    for body, _ in ticket_lines.split_lines(text):
         fields = line_fields(body)
         if fields:
             found.append((fields[0], [owner for owner, _, _ in owner_groups(fields[1])]))
@@ -177,7 +177,7 @@ def judge(body, changes, content_at):
 
 def prune(text, changes, content_at):
     """(new text, one report line per ledger line the merge made stale)."""
-    lines, kept, report = ticket.split_lines(text), ticket.Lines(), []
+    lines, kept, report = ticket_lines.split_lines(text), ticket_lines.Lines(), []
     kept.bom = lines.bom
     for body, end in lines:
         verdict = judge(body, changes, content_at)
@@ -188,7 +188,7 @@ def prune(text, changes, content_at):
         report.append(f'{verb}: {detail}: {body}')
         if new_body is not None:
             kept.append([new_body, end])
-    return ticket.join_lines(kept), report
+    return ticket_lines.join_lines(kept), report
 
 
 # ---------- add ----------
@@ -208,14 +208,14 @@ def ledger_line(name, owner, replaces, number):
 
 def append_line(text, line):
     """(new text, True) with the line as the last line; (text, False) when the same line is already there."""
-    lines = ticket.split_lines(text)
+    lines = ticket_lines.split_lines(text)
     if any(body == line for body, _ in lines):
         return text, False
     if lines:
-        ticket.insert_after(lines, len(lines) - 1, line)
+        ticket_lines.insert_after(lines, len(lines) - 1, line)
     else:
         lines.append([line, '\n'])
-    return ticket.join_lines(lines), True
+    return ticket_lines.join_lines(lines), True
 
 
 # ---------- the command line ----------

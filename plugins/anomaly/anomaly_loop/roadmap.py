@@ -97,7 +97,7 @@ def is_alignment_row(cells):
 def skipped_lines(lines):
     """The indexes of the lines of the fenced code blocks and of the HTML comment blocks, their first and last
     lines included; whichever opens first holds the other. A fence or comment that is never closed is none, so no
-    table after it is lost; `ticket.fenced`, the other fence scanner, hides the rest of the file there."""
+    table after it is lost; `ticket_lines.fenced`, the other fence scanner, hides the rest of the file there."""
     skipped = set()
     unclosed = {}   # fence mark: the shortest opener that found no close; a later one as long finds none either
     comments_close = True   # False once a comment found no close: no later one finds one

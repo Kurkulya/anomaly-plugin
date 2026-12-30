@@ -28,7 +28,7 @@ The rule "every blocker is done" is `ticket.unfinished_blockers` and `ticket.is_
 from pathlib import Path
 from typing import NamedTuple
 
-from . import check, files, ticket, units
+from . import check, files, ticket, ticket_lines, units
 from .constants import KEY_LINE_CORE, TICKET_STATUS_DONE, TICKET_STATUS_IN_PROGRESS
 from .files import RecordError
 
@@ -61,7 +61,7 @@ def blocked_text(parsed, unfinished):
     if unfinished:
         reasons.append('blocked by ' + ', '.join(f'{number} ({status})' for number, status, _ in unfinished))
     if parsed.blockers_unreadable:
-        reasons.append(f'Blocked by: "{parsed.blocked_by}" {ticket.BLOCKED_UNREADABLE}')
+        reasons.append(f'Blocked by: "{parsed.blocked_by}" {ticket_lines.BLOCKED_UNREADABLE}')
     return '; '.join(reasons)
 
 

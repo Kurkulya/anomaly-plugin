@@ -44,7 +44,8 @@ import json
 import re
 from pathlib import Path
 
-from . import check, conduct, files, frontier, gitrepo, log, mr, paths, ports, profile, records_lines, ticket, worklog
+from . import (check, conduct, files, frontier, gitrepo, log, mr, paths, ports, profile, records_lines, ticket,
+               ticket_lines, worklog)
 from .constants import TICKET_ADHOC_DIR, WORKLOG_BUILD_STAGE
 from .files import RecordError
 from .units import TICKETS_DIR, UNITS_DIR, is_adhoc, start_folder
@@ -199,7 +200,7 @@ def has_base(folder, branch, warnings):
             warnings.append(f'{folder.name}/{TICKETS_DIR}/{path.name} cannot be read, the unit pick left it '
                             f'out: {error}')
             continue
-        if ticket.value_of(ticket.split_lines(text), 'Base') == branch:
+        if ticket_lines.value_of(ticket_lines.split_lines(text), 'Base') == branch:
             return True
     return False
 

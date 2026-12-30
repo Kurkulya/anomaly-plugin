@@ -40,7 +40,8 @@ problem. The `parallel_tickets` key, profile only too, holds the ticket limit, t
 run at once (constants.PARALLEL_TICKETS_DEFAULT when not set), and takes the same values. The `eval_month_usd` key,
 profile only too, holds the eval cap in list-price dollars (constants.EVAL_MONTH_DEFAULT when not set), and takes the
 same values.
-The `ports` command, its warnings and its output lines are in ports_cli.
+The `ports` command is in ports_cli, which prints the output lines and the warnings: those of replaced_stop_warnings
+and those of env_warnings of the active host.
 """
 import re
 from dataclasses import dataclass

@@ -8,7 +8,7 @@ per-session summary rows with `'host': 'claude'` plus, with `prompt_excerpts`
 Counting rules: one API call is written as several entries sharing message.id,
 so usage is de-duplicated by (file, message.id) with the MAX of each field; an
 entry with no non-empty string message.id is de-duplicated by its uuid instead,
-and with neither it is its own call.
+and with neither by the identity of the entry object in memory.
 A tool call with no string id is its own call.
 Tools, skills, friction and time cover the main file and its subagents; prompts,
 slash commands, question dialogs, titles, agent names, branches and cwd come

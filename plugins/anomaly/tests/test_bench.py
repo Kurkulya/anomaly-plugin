@@ -18,7 +18,8 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import bench, bench_run, cli, constants, eval_spend, flags, metrics, paths, ticket
+from anomaly_loop import (bench, bench_facts, bench_run, bench_score, cli, constants, eval_spend, flags, metrics, paths,
+                          ticket)
 from anomaly_loop.seams import SEAMS_FILE
 from tests.fixtures import (BENCH, NOW, PLUGIN, TICKET_KEY, GitFixture, SharedRepoMixin, assert_cli_error, assistant, run_cli, ts, write_jsonl,
                             write_metrics_rows, write_text)
@@ -354,7 +355,7 @@ class CategoryTest(ScoreCase):
                             ('server-side request forgery', 'A10'), ('Injection then A01', 'A03'),
                             ('A01 then Injection', 'A01')):
             with self.subTest(text=text):
-                self.assertEqual(bench.category_of(text), label)
+                self.assertEqual(bench_score.category_of(text), label)
 
     def test_the_public_category_name_alone_is_read_for_every_category(self):
         for label, name in constants.OWASP_2021:
@@ -844,17 +845,17 @@ class FixtureShapeTest(unittest.TestCase):
                 self.assertEqual(spec['fixture'], name)
 
     def test_every_defect_list_loads_through_its_one_reader(self):
-        """Unique ids and a min severity in the scale are rules of bench.load_fixture, which refuses a list
+        """Unique ids and a min severity in the scale are rules of bench_score.load_fixture, which refuses a list
         that breaks one; the test does not restate them."""
         for name, path, _, _ in FIXTURES:
             with self.subTest(name):
-                self.assertEqual(bench.load_fixture(path).name, name)
+                self.assertEqual(bench_score.load_fixture(path).name, name)
 
     def test_each_holdout_list_is_marked_holdout_and_numbers_its_items(self):
         for name, folder, prefix, planted, decoys in (('holdout-code', 'code', 'HC', 6, 2),
                                                       ('holdout-security', 'security', 'HS', 10, 3)):
             with self.subTest(name):
-                fixture = bench.load_fixture(BENCH / 'holdout' / folder / 'defects.json')
+                fixture = bench_score.load_fixture(BENCH / 'holdout' / folder / 'defects.json')
                 self.assertIs(fixture.holdout, True)
                 self.assertEqual(sorted(item.id for item in fixture.defects),
                                  sorted(f'{prefix}-D{number}' for number in range(1, planted + 1)))
@@ -923,12 +924,13 @@ class FixtureShapeTest(unittest.TestCase):
         self.assertRegex(ticket_text, re.compile(r'^- D-\d+: .*`Your pantry list is new\.`', re.M))
 
     def test_the_plan_tickets_shared_helper_defect_is_found_at_the_blocker_line_of_the_csv_ticket(self):
-        fixture = bench.load_fixture(BENCH / 'plan' / 'tickets' / 'defects.json')
+        fixture = bench_score.load_fixture(BENCH / 'plan' / 'tickets' / 'defects.json')
         csv_ticket = 'tickets/03-csv-export.md'
         for severity, path, line in (('Medium', csv_ticket, 3), ('High', csv_ticket, 3),
                                      ('High', 'tickets/02-report-date-column.md', 10), ('High', csv_ticket, 10)):
             with self.subTest(severity=severity, path=path, line=line):
-                scored = bench.score_run(fixture, bench.parse_findings(finding(severity, path, line), 'run'))
+                scored = bench_score.score_run(fixture,
+                                               bench_score.parse_findings(finding(severity, path, line), 'run'))
                 self.assertEqual((list(scored.found), len(scored.false_high)), (['D3'], 0))
         _, texts = self.plan_lines('D3', 'tickets')
         self.assertEqual([file for file, text in texts if text.startswith('Blocked by:')], [csv_ticket])
@@ -1876,8 +1878,8 @@ class FactsCase(ScoreCase):
 
     def score_text(self, *lines):
         """The scored result of one answer text against the small facts list."""
-        facts = bench.load_facts(self.write_facts())
-        return bench.score_facts(facts, bench.parse_answers('\n'.join(lines) + '\n', 'answers.txt'))
+        facts = bench_facts.load_facts(self.write_facts())
+        return bench_facts.score_facts(facts, bench_facts.parse_answers('\n'.join(lines) + '\n', 'answers.txt'))
 
 
 class FactsFixtureTest(FactsCase):
@@ -1890,7 +1892,7 @@ class FactsFixtureTest(FactsCase):
 
     def test_the_real_fixture_loads_with_its_questions_expected_facts_and_decoys(self):
         self.spec()
-        loaded = bench.load_facts(self.PATH)
+        loaded = bench_facts.load_facts(self.PATH)
         self.assertEqual((len(loaded.questions), len(loaded.facts), len(loaded.decoys)), (3, 6, 5))
 
     def test_the_questions_cover_a_3_file_call_chain_a_moved_claim_and_callers_that_can_pass_none(self):
@@ -1939,7 +1941,7 @@ class FactsFixtureTest(FactsCase):
             path = self.root / 'bad.json'
             write_text(path, json.dumps(change(data)))
             with self.subTest(case=name), self.assertRaises(bench.RecordError) as raised:
-                bench.load_facts(path)
+                bench_facts.load_facts(path)
             self.assertIn('bad.json', str(raised.exception))
 
 
@@ -1965,7 +1967,8 @@ class FactsScoreTest(FactsCase):
         prose = ['The answer is in a.py:11 — see below.', 'a.py:11 — no bullet', '- see a.py:11 for details',
                  '- a note with no place', '', 'old.py:30 — also prose',
                  '- Rejected: a.py:11 — stale', '- at 10:30 — the job ran']
-        answers = bench.parse_answers('\n'.join(prose + [self.answer('b.py', 20, 'real claim')]) + '\n', 'answers.txt')
+        answers = bench_facts.parse_answers('\n'.join(prose + [self.answer('b.py', 20, 'real claim')]) + '\n',
+                                            'answers.txt')
         self.assertEqual([(a.path, a.line, a.fact) for a in answers], [('b.py', 20, 'real claim')])
         result = self.score_text(*prose)
         self.assertEqual((list(result.found), list(result.decoy_hits)), ([], []))
@@ -1973,13 +1976,13 @@ class FactsScoreTest(FactsCase):
     def test_a_near_miss_answer_line_is_refused_with_its_file_and_line_number(self):
         for line in ('- `a.py`:7 — x', '- a.py:7-10 — x', '- **a.py:7** — x'):
             with self.subTest(line=line), self.assertRaises(bench.RecordError) as raised:
-                bench.parse_answers(f'prose first\n{line}\n', 'answers.txt')
+                bench_facts.parse_answers(f'prose first\n{line}\n', 'answers.txt')
             self.assertIn('answers.txt:2', str(raised.exception))
 
     def test_empty_answer_text_is_refused(self):
         for text in ('', '  \n\n'):
             with self.subTest(text=text), self.assertRaises(bench.RecordError) as raised:
-                bench.parse_answers(text, 'blank.txt')
+                bench_facts.parse_answers(text, 'blank.txt')
             self.assertIn('blank.txt', str(raised.exception))
 
 
@@ -3269,7 +3272,7 @@ class AbReviewTest(AbReplayCase):
                 self.assertIn('anomaly:review', prompt)
                 self.assertIn('cumulative', prompt)
                 self.assertRegex(prompt, r'(?i)last review:? yes')
-                self.assertIn(bench.SHAPE, prompt)
+                self.assertIn(bench_score.SHAPE, prompt)
                 head = re.search(r'([0-9a-f]{7,40})\.\.\.HEAD', prompt)
                 self.assertIsNotNone(head, prompt)
                 self.assertTrue(built['start_commit'].startswith(head[1]), (head[1], built['start_commit']))

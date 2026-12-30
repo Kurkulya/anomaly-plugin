@@ -17,7 +17,7 @@ import unittest
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from unittest import mock
 
-from anomaly_loop import bench, cli, eval_spend, paths
+from anomaly_loop import bench, bench_score, cli, eval_spend, paths
 from anomaly_loop.files import RecordError
 from tests.fixtures import (BENCH, NOW, PLUGIN, TICKET_KEY, assistant, run_cli, ts, user, write_jsonl,
                             write_metrics_rows, write_text)
@@ -450,7 +450,7 @@ class ScoreTest(RunCase):
         (sets / 'causes.json').write_text(json.dumps({'holdout-code': answers}), encoding='utf-8')
         source = sets / 'holdout' / 'code' / 'defects.json'
         with mock.patch.object(paths, 'DEFAULT_PLUGIN_ROOT', self.plugin):
-            self.assertEqual(bench_run().load_answers(source, bench.load_fixture(source)), answers)
+            self.assertEqual(bench_run().load_answers(source, bench_score.load_fixture(source)), answers)
         self.assertEqual(bench_run().HOLDOUT_SETS.get('holdout-code'), ('holdout/code', 'code'))
         self.assertEqual(bench_run().HOLDOUT_SETS.get('holdout-security'), ('holdout/security', 'security'))
 
@@ -634,8 +634,8 @@ class HistoryRowTest(RunCase):
         self.assertEqual(len(rows), 1)
         row = rows[0]
         self.assertEqual(set(row), self.KEYS)
-        fixture = bench.load_fixture(str(BENCH / 'code' / 'defects.json'))
-        scored = bench.score_run(fixture, bench.parse_findings(FINDING, 'run'))
+        fixture = bench_score.load_fixture(str(BENCH / 'code' / 'defects.json'))
+        scored = bench_score.score_run(fixture, bench_score.parse_findings(FINDING, 'run'))
         self.assertEqual((row['set'], row['host'], row['agent'], row['model'], row['mode']),
                          ('code', 'claude', 'code', 'm-code', 'ticket'))
         self.assertEqual((row['run'], row['runs'], row['capped']), (1, 1, False))
@@ -979,10 +979,10 @@ class HoldoutOutputTest(RunCase):
             (self.home / 'bench-runs.jsonl').unlink()
             self.holdout_call(fixture_dir, '2026-12-01T10:00:00+00:00', self.ONE, plugin=old)
             code, lines, refused = call(failed, self.ONE)
-            fixture = bench.load_fixture(str(Path(fixture_dir) / 'defects.json'))
-            scored = bench.score_run(fixture, bench.parse_findings(self.ONE['result_text'], 'run'))
+            fixture = bench_score.load_fixture(str(Path(fixture_dir) / 'defects.json'))
+            scored = bench_score.score_run(fixture, bench_score.parse_findings(self.ONE['result_text'], 'run'))
             self.assertEqual(len(refused), 1)
-            self.assertEqual((code, lines), (1, [*refused, *bench.render(fixture, [scored], None),
+            self.assertEqual((code, lines), (1, [*refused, *bench_score.render(fixture, [scored], None),
                                                  'vs before 2026-12-01 no-git: lost 0, gained 0',
                                                  'holdout looks: 2 since 2026-12-01']))
 
@@ -1211,14 +1211,14 @@ class CompareTest(RunCase):
 
     def test_the_base_is_the_later_call_in_time_even_when_its_key_sorts_smaller_across_a_clock_change(self):
         earlier, later = '2026-10-25T02:30:00+02:00', '2026-10-25T02:10:00+01:00'
-        fixture = bench.load_fixture(str(BENCH / 'code' / 'defects.json'))
+        fixture = bench_score.load_fixture(str(BENCH / 'code' / 'defects.json'))
         stamp = {key: self.row[key] for key in ('set', 'agent', 'mode', 'fixture_sha', 'prompt_sha', 'model')}
         history = [*self.call_rows(earlier, ['D1', 'D3']), *self.call_rows(later, ['D1'])]
         line, lost = bench_run().compare_with_last(fixture, history, stamp, [{'found_ids': ['D1', 'D3']}])
         self.assertEqual((line, lost), ('vs last 2026-10-25 1a2b3c4d: lost none, gained D3', []))
 
     def test_a_row_with_no_call_or_a_call_time_with_no_timezone_is_skipped_and_never_raises(self):
-        fixture = bench.load_fixture(str(BENCH / 'code' / 'defects.json'))
+        fixture = bench_score.load_fixture(str(BENCH / 'code' / 'defects.json'))
         stamp = {key: self.row[key] for key in ('set', 'agent', 'mode', 'fixture_sha', 'prompt_sha', 'model')}
         no_call = {key: value for key, value in self.call_rows(self.NEWER, ['D1'])[0].items() if key != 'call'}
         naive = self.call_rows('2026-12-06T10:00:00', ['D1'])

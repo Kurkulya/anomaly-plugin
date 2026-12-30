@@ -18,7 +18,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
-from . import bench, eval_spend, files, gitrepo, paths, profile, scans
+from . import bench, bench_score, eval_spend, files, gitrepo, paths, profile, scans
 from .constants import BENCH_MAX_RUNS, BENCH_RUNS_FILE, EVAL_SCRATCH_PREFIXES, RAISED_CAUSES
 from .files import RecordError
 
@@ -326,7 +326,7 @@ def job_plan(name, *, host, runner, plugin=None, home, models, mode=None, model=
     link = next((path for path in sorted(folder.rglob('*')) if path.is_symlink()), None)
     if link is not None:
         raise RecordError(f'bench run: {name} holds a symlink: {link.relative_to(folder).as_posix()}')
-    fixture = bench.load_fixture(str(folder / 'defects.json'))
+    fixture = bench_score.load_fixture(str(folder / 'defects.json'))
     answers = load_answers(folder / 'defects.json', fixture)
     label = fixture.name if fixture_dir is not None else name
     mode = mode or mode_of(set_folder)
@@ -532,16 +532,16 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
             if not run['capped']:
                 try:
                     check_run(run)
-                    findings = bench.parse_findings(run['result_text'], 'run')
+                    findings = bench_score.parse_findings(run['result_text'], 'run')
                 except RecordError as error:
                     refused.append(f'bench run: {label} run {number} refused: {error}; raw answer {raw}')
                     print(refused[-1], file=sys.stderr)
                     continue
-                result = bench.score_run(fixture, findings)
+                result = bench_score.score_run(fixture, findings)
                 scored.append(result)
                 row.update(found=len(result.found), missed=len(result.missed), false_high=len(result.false_high),
-                           found_ids=list(result.found), recall=bench.recall(result, fixture),
-                           precision=bench.precision(result))
+                           found_ids=list(result.found), recall=bench_score.recall(result, fixture),
+                           precision=bench_score.precision(result))
             rows.append(row)
             any_capped = any_capped or run['capped']
     except BaseException:
@@ -563,7 +563,7 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
         return [line]
     if not rows:
         return []
-    lines = [*bench.render(fixture, scored, answers), line]
+    lines = [*bench_score.render(fixture, scored, answers), line]
     if fixture.holdout:
         lines.append(looks_line(files.load_lines(Path(home) / BENCH_RUNS_FILE), stamp))
     return lines

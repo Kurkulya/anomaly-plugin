@@ -29,7 +29,7 @@ DOMAINS = {   # domain name -> module names, as `hosts.claude.hooks`
              'hosts.claude.backfill',   # placed by its job, which is to rebuild loop records, not by its folder
              'ideas', 'index', 'lens', 'metrics', 'observe', 'raised', 'repeats', 'trace_send', 'trends', 'unit_trace',
              'verdict', 'verdict_metrics', 'worklog'],
-    'bench': ['bench', 'bench_run', 'bench_skill'],
+    'bench': ['bench', 'bench_facts', 'bench_run', 'bench_score', 'bench_skill'],
     'entry': ['backfill', 'bundle', 'cli', 'nudge', 'upgrade'],
 }
 KNOWN = []   # the wrong imports that are left, as `importer -> imported`

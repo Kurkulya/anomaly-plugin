@@ -5,18 +5,24 @@ ranks, records and judges, so the numbers never depend on the conversation.
            experiments, unused plugin skills, each from its owner's digest section), the backlog limit
            (calibrate_plan.backlog_lines) and the open problems by scope, then the metric names, the allowed guards
            and the sessions per kind
-  effort   set the effort of one or more anomalies (`--set signature=S`)
+  effort   set the effort of one or more anomalies (`--set signature=S`); refused for an unknown signature or effort;
+           prints one `effort:` line each and the `commit:` line
   declare  write the experiment BEFORE the change (calibrate_declare)
   fix      record the change AFTER it landed (calibrate_declare)
   verify   judge a due experiment from the numbers and write its result (calibrate_verdict)
   decide   the user's result for an experiment the numbers could not judge, or a revert on a quality alarm
            (calibrate_verdict)
-  close    mark anomalies wontfix, or `stale` with --stale (the stale offers of `plan`)
-  merge    fold a near-duplicate into the anomaly that stays
-  drop     remove the addenda line of an experiment that has a verdict, keep the result, log why
+  close    mark anomalies wontfix, or `stale` with --stale (the stale offers of `plan`); refused for an unknown
+           signature or one not active; prints one `closed:` line each and the `commit:` line
+  merge    fold a near-duplicate into the anomaly that stays; refused for an unknown signature, or unless the two
+           differ, are active and have the same kind; prints the `merged:` and `commit:` lines
+  drop     remove the addenda line of an experiment that has a verdict, keep the result, log why; refused for an
+           unknown signature, no tagged line, no verdict, or a wrong `--reason`; prints the `removed:` and `dropped:`
+           lines, each with its `commit:` line
   usage    the list-price dollars of the last USAGE_DAYS days by model; `--pct` stores the week's /usage plan
            percentage in USAGE_FILE in home, and from USAGE_MEDIAN_MIN_LINES lines on the median dollars per
-           plan percent is printed
+           plan percent is printed; models with no price are on an `unpriced` line; refused for a `--pct` outside
+           USAGE_PCT_RANGE; `--pct` also prints the `stored:` and `commit:` lines
 
 The code of `plan` lives in calibrate_plan.py, that of `declare` and `fix` in calibrate_declare.py, that of `verify`
 and `decide` in calibrate_verdict.py, the helpers that the commands share in calibrate_common.py, the metric registry in

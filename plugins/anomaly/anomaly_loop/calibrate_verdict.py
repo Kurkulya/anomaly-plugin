@@ -4,24 +4,26 @@
   verify   judge a due experiment from the numbers and write its result; a batch experiment is judged
            once, from any member, and the result is written into every member; an experiment with a `commit`
            also gets the count of commits to the plugin's PLUGIN_CODE folders since it, a warning only; a worse
-           `interrupts` guard shared with other experiments (ADR-0053) is `inconclusive` with the check date set to
-           today, so the user decides at once; a sighting-category guard is watched by the quality alarm (ADR-0054),
-           shown but never setting the result; `--again` clears a result verify wrote and judges it again
-           (check_again), and a non-revert result sets a reopened member with no sighting after the fix day back to
-           `fixed`; a `revert` reopens the anomaly and removes its addenda line; any other first `inconclusive` moves
-           the check date once, and after it the user decides; refused for an unknown signature, an experiment that
-           is not due or one that cannot be measured (verdict.verdict_inputs), and `--again` for a result verify did
-           not write or for the revert of an addenda line; prints the `verify:` line, the switch-over, the readings,
-           the sessions left out, the sightings since the fix and on the fix day, the plugin commits, the `result:`
-           line, what was written and the `commit:` line; a result that is still `inconclusive` after the moved check
-           date prints that the user decides and writes nothing
+           `interrupts` guard shared with other experiments (ADR-0053) never reverts by itself: with no other reason
+           to revert, the first result is `inconclusive` with the check date set to today, so the user decides at once;
+           a sighting-category guard is watched by the quality alarm (ADR-0054), shown but never setting the result;
+           `--again` clears a result verify wrote and judges it again (check_again), and a non-revert result sets a
+           reopened member with no sighting after the fix day back to `fixed`; a `revert` reopens the anomaly and
+           removes its addenda line; any other first `inconclusive` moves the check date once, and after it the user
+           decides; refused for an unknown signature, an experiment that is not due or one that cannot be measured
+           (verdict.verdict_inputs), and `--again` for a result verify did not write or for the revert of an addenda
+           line; prints the `verify:` line, the switch-over, the readings (with the `tickets:` line of a ticket
+           metric), the sessions left out, the sightings since the fix and on the fix day, the plugin commits, the
+           `result:` line, what was written, each addenda line removed with its own `commit:` line, and the `commit:`
+           line of the records; a result that is still `inconclusive` after the moved check date prints that the user
+           decides and writes nothing
   decide   the user's result for an experiment the numbers could not judge, into every member of a batch; with
            `--alarm <category>` a revert of an experiment a firing quality alarm line names (firing_alarm), whatever
            its result, with the old result in the reason (ADR-0054); `--result` is keep or revert, and `--alarm`
-           takes only revert; without `--alarm`, refused while a member is not due or the numbers can still judge it;
-           a revert reopens the anomaly and removes its addenda line; `--alarm` is refused for an unknown category
-           or when no firing line names the experiment; prints the `decided:` line, each addenda line removed and the
-           `commit:` line
+           takes only revert; refused for an unknown signature; without `--alarm`, also refused while a member is not
+           due or the numbers can still judge it; a revert reopens the anomaly and removes its addenda line; `--alarm`
+           is refused for an unknown category or when no firing line names the experiment; prints the `decided:` line,
+           each addenda line removed with its own `commit:` line, and the `commit:` line of the records
 """
 from datetime import timedelta
 from pathlib import Path

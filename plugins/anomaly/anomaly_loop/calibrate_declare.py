@@ -6,8 +6,9 @@
            experiment: the same block, with one `batch` id, in each anomaly (ADR-0031); `--effort` sets the effort
            of every named anomaly; with a plugin checkout the block's `commit` is its HEAD; a guard the quality
            alarm watches (ADR-0054) is said so, and the `backlog:` warning covers only a primary metric that counts
-           sightings; refused while more than OVERDUE_LIMIT experiments are past their check date with no verdict
-           (check_overdue); an option left out keeps the draft of the first anomaly; also refused for an anomaly
+           sightings, other than `sightings since the fix`; refused while more than OVERDUE_LIMIT experiments are past
+           their check date with no verdict (check_overdue); an option left out keeps the draft of the first anomaly,
+           except a drafted check_by that is past or not a date; also refused for an unknown signature, an anomaly
            that is not an active problem, a workflow fix below the gate (calibrate_common.workflow_gate), an
            experiment in flight, only part of an open batch, a draft that differs from the first one
            (check_same_draft), an addenda line of the last experiment still in its file (archive_for_declare), or a
@@ -20,16 +21,18 @@
            `--budget` says what goes or why nothing can (check_skill_budget); the `--budget` text goes into the
            `## Addenda log` of each anomaly; with `--addendum` the CLI makes the change itself, a line in an addenda
            file in home (ADR-0023); refused when a plugin checkout is set (calibrate_common.ADDENDUM_CHECKOUT_SET);
-           `--date` is the day it landed (default today), not in the future; refused with no open declared
-           experiment or a fix already recorded (check_fixable), for a metric or guard that
-           verdict_metrics.resolve_metric does not know, and for an addendum that fails checked_addendum; prints the
-           addendum it wrote, the `fixed:` line with when the experiment is due, the switch-over, BUDGET_SKIPPED
-           with no commit to count, and the `commit:` line
+           `--date` is the day it landed (default today), not in the future; refused for an unknown signature, with no
+           open declared experiment or a fix already recorded (check_fixable), for a metric or guard that
+           verdict_metrics.resolve_metric does not know, for a wrong `--date`, `--ref` or `--budget`, for an addendum
+           that fails checked_addendum, and for an addenda file that is full or already holds a line of this
+           experiment (addenda.append_line); prints the `addendum:` line with its own `commit:` line, the `fixed:` line
+           with when the experiment is due, the switch-over, BUDGET_SKIPPED with no commit to count, and the `commit:`
+           line
 
 Declaring (ADR-0002). An experiment is declared before the change: one metric, one guard from
-QUALITY_GUARDS, and `declared_on` = today; `fix` refuses a fix dated before it, and sets a blank
-check_by to the fix day + EXPERIMENT_CHECK_DAYS. A target that is this plugin (`<plugin>:<skill>` in
-any case, or a path inside the plugin folder or its checkout) needs --approved.
+constants.QUALITY_GUARDS, and `declared_on` = today; `fix` refuses a fix dated before it, and sets a blank
+check_by to the fix day + EXPERIMENT_CHECK_DAYS. A target that is this plugin (`<plugin>:<anything>` in any case,
+or a path inside the plugin folder or its checkout) needs --approved.
 """
 import secrets
 import sys

@@ -237,6 +237,7 @@ def draft_title(lines):
     skip = fenced(lines)
     return next((m.group(1) for i, (body, _) in enumerate(lines) if i not in skip and (m := HEADING.match(body))), None)
 
+
 COPY_SOURCE_FILES = {'D': 'decisions.md', 'T': 'decisions.md', 'AC': 'stories.md'}   # the planning file that holds the source of each copied kind
 COPY_START_CHARS = 60   # how much of each line an `error:` of the copy check shows
 

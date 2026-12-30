@@ -765,7 +765,7 @@ class ConductNextTest(test_progress.ProgressCase):
 
     def test_a_ready_line_with_a_missing_branch_or_no_branch_gives_finish(self):
         """AC-56 (D-56, Amended): the line names a branch that does not exist (`ready: stale`), or holds only the sha
-        of the tip, which is no line (mr.ready_of), so no `ready` field."""
+        of the tip, which is no line (mr_state.ready_of), so no `ready` field."""
         self.all_done()
         tip = self.commit_on(f'feat/{self.UNIT}', 'tip')
         for label, branch, ready in (('a missing branch', 'feat/gone', STALE), ('no branch', None, None)):

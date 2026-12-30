@@ -7,7 +7,7 @@ nothing when a check fails."""
 import re
 from pathlib import Path
 
-from . import files, privacy, records, ticket_lines
+from . import files, mr_state, privacy, records, ticket_lines
 from .files import RecordError
 
 HELD_FILE = 'held.md'
@@ -48,11 +48,10 @@ def register(commands, common):
 
 
 def require_folder(target, command):
-    from . import mr   # mr imports held at module level, so held imports it here
     if not Path(target).is_dir():
         raise RecordError(f'{command}: {target} is not a work-unit folder that exists')
     try:
-        mr.locate(target)
+        mr_state.locate(target)
     except RecordError as error:
         raise RecordError(f'{command}: {error}') from None
     return Path(target) / HELD_FILE

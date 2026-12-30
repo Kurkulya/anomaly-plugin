@@ -70,17 +70,9 @@ command writes nothing to the MR file, prints `run in your own terminal: <comman
 command that is not safe to paste, it keeps the `anomaly:` line and exit 2, as every other failure does. `cleanup` is
 not handed over: a blocked `glab` is its unit's error.
 
-The MR file holds the lines `MR: <link>`, `Reviewed: <sha>`, `Verified: <sha>`, `Ready: <sha> <branch>` and
-`Merged: <sha> <branch>`, in this order, and is written only here: `put` sets the first, `reviewed` and `verified` set
-the next two (the ref is resolved to a full commit id through git), `ready` sets the fourth to the full id of the
-current head and the current branch after the MR tool marks the MR ready, or at once with no MR to mark ready,
-`cleanup` alone sets the last (the value of the `Ready:` line), and each leaves the other lines as they were.
-`gate_sha` reads the sha of a gate line, `ready_of` the sha and branch of the `Ready:` line. A work unit folder
-keeps it as `<folder>/mr.md`; an ad-hoc ticket as the sibling `<ticket name>.mr.md` in `.anomaly/adhoc/`,
-which holds only the `MR:` line: the gate lines of an ad-hoc ticket are its own `Reviewed:` and `Verified:` lines
-(`ticket reviewed`, `ticket verified`), so `reviewed` and `verified` refuse an ad-hoc ticket. A folder target must be
-a work unit folder (a folder in `.anomaly/`, not `adhoc`). `verified` refuses, writing nothing, while a ticket of the
-unit has an open `Proof: look wave <n>` line, and names each such ticket.
+`reviewed` and `verified` write their line of the MR file (mr_state) and refuse an ad-hoc ticket, which keeps its
+own. `verified` refuses, writing nothing, while a ticket of the unit has an open `Proof: look wave <n>` line, and
+names each such ticket.
 
 `finish` appends one `Open: <item>` or `Breaking: <item>` line per item, in call order, to `<folder>/finish.md`
 and prints its path; a line the file already holds is not written again. Each item is one line and passes the privacy
@@ -101,23 +93,14 @@ import sys
 from importlib import import_module
 from itertools import groupby
 from pathlib import Path
-from typing import NamedTuple
 
-from . import (check, constants, denied, files, frontier, gitrepo, held, paths, ports, privacy, records, ticket,
-               ticket_lines, ticket_write, units)
-from .constants import TICKET_ADHOC_DIR, TICKET_STATUS_DONE, TICKET_STATUS_HUMAN, TICKET_STATUS_WONTFIX
+from . import (check, constants, denied, files, frontier, gitrepo, held, mr_state, paths, ports, privacy, records,
+               ticket, ticket_lines, ticket_write, units)
+from .constants import TICKET_STATUS_DONE, TICKET_STATUS_HUMAN, TICKET_STATUS_WONTFIX
 from .files import RecordError
 
-BODY_FILE = 'mr-body.md'                 # in a work unit folder
-ADHOC_SUFFIX = '.mr-body.md'             # after the name of an ad-hoc ticket, beside it
-STATE_FILE = 'mr.md'                     # the MR link and the gate lines, in a work unit folder
-ADHOC_STATE_SUFFIX = '.mr.md'            # after the name of an ad-hoc ticket, beside it
 FINISH_FILE = 'finish.md'                # the finish results, in a work unit folder; written only by `mr finish`
 FINISH_LABELS = {'--open': 'Open', '--breaking': 'Breaking'}   # the line label of each `mr finish` option
-MR_LABEL, REVIEWED_LABEL, VERIFIED_LABEL, READY_LABEL = 'MR', 'Reviewed', 'Verified', 'Ready'
-MERGED_LABEL = 'Merged'
-READ_ONLY = 'Read-only file system'   # git's text for a write into the read-only `.git/worktrees` under the sandbox; libc text, so a non-English locale can miss it
-STATE_LABELS = (MR_LABEL, REVIEWED_LABEL, VERIFIED_LABEL, READY_LABEL, MERGED_LABEL)   # the lines of the MR file, in file order
 ADAPTERS = {name: import_module(f'.{name}', __package__) for name in constants.MR_ADAPTERS}   # the module of each adapter
 # (glab.py, gh.py): each has HOST, ERROR and create_mr, update_mr, ready_mr, view_mr
 ADAPTER_ERRORS = tuple(module.ERROR for module in ADAPTERS.values())
@@ -178,7 +161,7 @@ def register(commands, common):
                                 help=f'the user said yes to this step; needed while the {OUTWARD_STOP} stop is ask')
         action.add_argument('--repo', help=gitrepo.REPO_HELP)
         action.set_defaults(handler=handed_over(handler))
-    for label, handler in ((REVIEWED_LABEL, run_reviewed), (VERIFIED_LABEL, run_verified)):
+    for label, handler in ((mr_state.REVIEWED_LABEL, run_reviewed), (mr_state.VERIFIED_LABEL, run_verified)):
         gate = actions.add_parser(label.lower(), parents=[common],
                                   help=f'write the {label}: line of mr.md with the full commit id of a ref')
         gate.add_argument('target', help='a work-unit folder (an ad-hoc ticket has its own line: ticket reviewed, '
@@ -329,7 +312,8 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft, title_text)
                          if fact not in breaking)]]),
         ('Tested', [f'- {line}' for line in tested_lines(
             merged, docs_gate,
-            None if draft else gate_sha(read_state(folder / STATE_FILE), VERIFIED_LABEL))]),
+            None if draft else mr_state.gate_sha(mr_state.read_state(folder / mr_state.STATE_FILE),
+                                                 mr_state.VERIFIED_LABEL))]),
         ('How to review', [HOW_TO_REVIEW_LINE, *review] if review else []),
     ]
     keys = {parsed.key for _, parsed in tickets if parsed.key and parsed.key != NO_KEY}
@@ -339,14 +323,9 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft, title_text)
     return title_line(branch_type(repo), key, summary), why, sections
 
 
-def current_branch(repo):
-    """The name of the current branch, '' on a detached head."""
-    return gitrepo.run(repo, 'branch', '--show-current').stdout.strip()
-
-
 def branch_type(repo):
     """The type before the first `/` of the current branch name when it is one of BRANCH_TYPES, else `feat`."""
-    kind, slash, _ = current_branch(repo).partition('/')
+    kind, slash, _ = mr_state.current_branch(repo).partition('/')
     return kind if slash and kind in BRANCH_TYPES else DEFAULT_TYPE
 
 
@@ -428,30 +407,6 @@ def check_privacy(label, title, body):
             section = 'body'   # the lines after the title, until a heading
 
 
-class Target(NamedTuple):
-    """What an action works on: `unit` is True for a work unit folder, False for an ad-hoc ticket; `body` is the
-    MR body file and `state` the MR file (mr.md) of that unit or ticket."""
-    unit: bool
-    body: Path
-    state: Path
-
-
-def locate(target):
-    """The Target of a work unit folder or an ad-hoc ticket file (a file outside `.anomaly/adhoc/` is refused)."""
-    target = Path(target)
-    if target.is_dir():
-        if units.unit_home(target) not in units.OWNER_HOME_DIRS or units.is_adhoc(target.resolve()):
-            raise RecordError(f'{target}: not a work-unit folder (a folder in {" or ".join(units.OWNER_HOME_DIRS)}, '
-                              f'not {TICKET_ADHOC_DIR.name})')
-        return Target(True, target / BODY_FILE, target / STATE_FILE)
-    if not target.is_file():
-        raise RecordError(f'{target}: not a work-unit folder or a ticket file')
-    if not units.is_adhoc(target.resolve().parent):
-        raise RecordError(f'{target}: a ticket file must be an ad-hoc ticket (in {TICKET_ADHOC_DIR}); '
-                          'give the work-unit folder for a unit')
-    return Target(False, target.with_name(target.stem + ADHOC_SUFFIX), target.with_name(target.stem + ADHOC_STATE_SUFFIX))
-
-
 def run_body(args, environ):
     home = paths.resolve_home(args.home, environ)
     target = Path(args.target)
@@ -463,7 +418,7 @@ def run_body(args, environ):
     if args.title is not None:
         title_text = records.require_one_line('--title', args.title)
         privacy.check_text('mr body', '--title', title_text)
-    found = locate(target)
+    found = mr_state.locate(target)
     repo = gitrepo.repo_for(args.repo)
     resolution = ports.resolve(home, repo)
     key_line = ports.key_line_of(resolution)
@@ -484,19 +439,6 @@ def run_body(args, environ):
 
 
 # ---------- put, ready, show, reviewed and verified ----------
-
-def read_state(path):
-    """{label: value} of the lines of the MR file that have a value; {} when the file is absent."""
-    if not path.is_file():
-        return {}
-    lines = ticket_lines.split_lines(ticket.read_text(path, 'MR file'))
-    return {label: value for label in STATE_LABELS if (value := ticket_lines.value_of(lines, label))}
-
-
-def write_state(path, state):
-    """The MR file: the lines of `state` in STATE_LABELS order."""
-    files.write_text(path, ''.join(f'{label}: {state[label]}\n' for label in STATE_LABELS if label in state))
-
 
 def read_title_and_body(path, target):
     """(title, body) of an MR body file: the title from the first `Title:` line, the body from the lines after the
@@ -559,7 +501,7 @@ def check_same_mr(tool, project, number, link, repo, environ):
     if shown.rstrip('/').lower() != link.rstrip('/').lower():
         raise RecordError(f'the MR line names {link}, but merge request {number} of the origin project is {shown}; '
                           'it is not an MR of this repository')
-    branch = current_branch(repo)
+    branch = mr_state.current_branch(repo)
     if source != branch:
         raise RecordError(f'the MR {link} has the source branch "{source}", but the current branch is '
                           f'"{branch or "(detached head)"}"; check out the branch of the MR')
@@ -576,7 +518,7 @@ def require_confirmed(args, resolution, action):
 
 def run_put(args, environ):
     home = paths.resolve_home(args.home, environ)
-    found = locate(args.target)
+    found = mr_state.locate(args.target)
     repo = gitrepo.repo_for(args.repo)
     resolution = ports.resolve(home, repo)
     name, project = tool_and_project(repo, resolution)
@@ -587,62 +529,49 @@ def run_put(args, environ):
         return 0
     require_confirmed(args, resolution, 'put')
     tool = ADAPTERS[name]
-    state = read_state(found.state)
-    if MR_LABEL in state:
-        number = mr_number(state[MR_LABEL], found.state)
-        draft = check_same_mr(tool, project, number, state[MR_LABEL], repo, environ)
+    state = mr_state.read_state(found.state)
+    if mr_state.MR_LABEL in state:
+        number = mr_number(state[mr_state.MR_LABEL], found.state)
+        draft = check_same_mr(tool, project, number, state[mr_state.MR_LABEL], repo, environ)
         ports.call_tool(ADAPTER_ERRORS, tool.update_mr, project, number, title, body, draft, environ=environ)
     else:
-        branch = current_branch(repo)
+        branch = mr_state.current_branch(repo)
         if not branch:
             raise RecordError('the head is detached: check out the branch of the work to open its MR')
-        state[MR_LABEL] = ports.call_tool(ADAPTER_ERRORS, tool.create_mr, project, title, body, branch,
-                                          resolution.layer.base.value, environ=environ)
-        write_state(found.state, state)
-    print(state[MR_LABEL])
+        state[mr_state.MR_LABEL] = ports.call_tool(ADAPTER_ERRORS, tool.create_mr, project, title, body, branch,
+                                                   resolution.layer.base.value, environ=environ)
+        mr_state.write_state(found.state, state)
+    print(state[mr_state.MR_LABEL])
     return 0
 
 
 def mr_link(state, found, target):
-    """The link of the `MR:` line in `state` (read_state of found.state); no such line is an error that says to
-    run `mr put` first."""
-    link = state.get(MR_LABEL)
+    """The link of the `MR:` line in `state` (mr_state.read_state of found.state); no such line is an error that says
+    to run `mr put` first."""
+    link = state.get(mr_state.MR_LABEL)
     if link is None:
         raise RecordError(f'{found.state}: no MR line; run `mr put {target}` first')
     return link
 
 
 def existing_mr(args, environ):
-    """(adapter module, project, number, link, repo, Target) of the MR in the MR file, for `ready` and `show`."""
+    """(adapter module, project, number, link, repo, mr_state.Target) of the MR in the MR file, for `ready` and
+    `show`."""
     home = paths.resolve_home(args.home, environ)
-    found = locate(args.target)
+    found = mr_state.locate(args.target)
     repo = gitrepo.repo_for(args.repo)
     name, project = tool_and_project(repo, ports.resolve(home, repo))
     if name is None:
         raise RecordError('the mr port is on its core default: there is no MR tool to call '
                           '(set mr_tool in the profile or in the repo override file, not to `none`)')
-    link = mr_link(read_state(found.state), found, args.target)
+    link = mr_link(mr_state.read_state(found.state), found, args.target)
     if project is None:
         raise RecordError('the repository has no origin remote: there is no MR to call')
     return ADAPTERS[name], project, mr_number(link, found.state), link, repo, found
 
 
-def ready_of(state):
-    """(sha, branch) of the `Ready: <sha> <branch>` value in `state` (read_state), or None when it has no such
-    line or the line names no branch."""
-    sha, _, branch = state.get(READY_LABEL, '').partition(' ')
-    return (sha, branch.strip()) if sha and branch.strip() else None
-
-
-def gate_sha(state, label):
-    """The sha of the `Reviewed:` or `Verified:` line in `state` (read_state), the first word of its value; None
-    with no line."""
-    value = state.get(label)
-    return value.split()[0] if value else None
-
-
 def run_ready(args, environ):
-    found = locate(args.target)
+    found = mr_state.locate(args.target)
     if found.unit:
         unanswered = held.unanswered_numbers(read_held(args.target, 'mr ready'))
         if unanswered:
@@ -652,26 +581,26 @@ def run_ready(args, environ):
     resolution = ports.resolve(paths.resolve_home(args.home, environ), repo)
     name, project = tool_and_project(repo, resolution)
     if project is None and found.unit:   # no MR to mark ready: the line alone records ship's ready step (D-56)
-        branch = current_branch(repo)
+        branch = mr_state.current_branch(repo)
         if not branch:
             raise RecordError('the head is detached: check out the integration branch to write its Ready line')
         if branch == resolution.layer.base.value:
             raise RecordError(f'the current branch is the base branch {branch}: check out the integration branch '
                               'to write its Ready line')
-        state = read_state(found.state)
-        state[READY_LABEL] = f'{gitrepo.require_commit(repo, "HEAD")} {branch}'
-        write_state(found.state, state)
-        print(f'{READY_LABEL}: {state[READY_LABEL]} (no MR to mark ready: {no_mr_reason(name)})')
+        state = mr_state.read_state(found.state)
+        state[mr_state.READY_LABEL] = f'{gitrepo.require_commit(repo, "HEAD")} {branch}'
+        mr_state.write_state(found.state, state)
+        print(f'{mr_state.READY_LABEL}: {state[mr_state.READY_LABEL]} (no MR to mark ready: {no_mr_reason(name)})')
         return 0
     tool, project, number, link, repo, found = existing_mr(args, environ)
     require_confirmed(args, resolution, 'ready')
     check_same_mr(tool, project, number, link, repo, environ)   # the current branch is the MR's source branch
-    ready = f'{gitrepo.require_commit(repo, "HEAD")} {current_branch(repo)}' if found.unit else None
+    ready = f'{gitrepo.require_commit(repo, "HEAD")} {mr_state.current_branch(repo)}' if found.unit else None
     ports.call_tool(ADAPTER_ERRORS, tool.ready_mr, project, number, environ=environ)
     if ready is not None:   # an ad-hoc ticket's MR file holds only the MR line
-        state = read_state(found.state)
-        state[READY_LABEL] = ready
-        write_state(found.state, state)
+        state = mr_state.read_state(found.state)
+        state[mr_state.READY_LABEL] = ready
+        mr_state.write_state(found.state, state)
     print(f'{link}\nstate: ready for review')
     return 0
 
@@ -709,47 +638,39 @@ def ready_units(repo):
     root = gitrepo.shared_root(repo)
     return [folder for home in units.OWNER_HOME_DIRS if (root / home).is_dir()
             for folder in sorted((root / home).iterdir())
-            if folder.is_dir() and not units.is_adhoc(folder.resolve()) and has_ready_line(folder)]
-
-
-def has_ready_line(folder):
-    """True when the folder's MR file has a `Ready:` line or cannot be read (RecordError)."""
-    try:
-        return ready_of(read_state(folder / STATE_FILE)) is not None
-    except RecordError:
-        return True
+            if folder.is_dir() and not units.is_adhoc(folder.resolve()) and mr_state.has_ready_line(folder)]
 
 
 def cleanup_one(args, environ, repo, target):
     """(exit code, line) of `mr cleanup` for one target. The guard is the MR state `merged` and the MR source branch
     being the branch of the `Ready:` line (the view of the MR tool), never `git branch -d`, which also deletes an
     unmerged branch while its remote-tracking ref exists."""
-    found = locate(target)
+    found = mr_state.locate(target)
     name = Path(target).resolve().name
-    lines = read_state(found.state)
-    ready = ready_of(lines)
+    lines = mr_state.read_state(found.state)
+    ready = mr_state.ready_of(lines)
     if ready is None:
-        return 0, f'{name}: no {READY_LABEL} line in {found.state}; nothing deleted'
+        return 0, f'{name}: no {mr_state.READY_LABEL} line in {found.state}; nothing deleted'
     branch = ready[1]
     if gitrepo.resolve_commit(repo, f'refs/heads/{branch}') is None:
         return 0, f'{name}: no local branch {branch}; nothing deleted'
     tool_name, project = tool_and_project(repo, ports.resolve(paths.resolve_home(args.home, environ), repo))
     if project is None:
         return 0, f'{name}: {no_mr_reason(tool_name)}; nothing deleted'
-    if MR_LABEL not in lines:
+    if mr_state.MR_LABEL not in lines:
         return 0, f'{name}: no MR line in {found.state}; nothing deleted'
-    number = mr_number(lines[MR_LABEL], found.state)
+    number = mr_number(lines[mr_state.MR_LABEL], found.state)
     _, state, _, source, _ = ports.call_tool(ADAPTER_ERRORS, ADAPTERS[tool_name].view_mr, project, number,
                                              environ=environ)
     if state != 'merged':
         return 0, f'{name}: the MR is {state}; nothing deleted'
     if source != branch:
         return 0, f'{name}: the MR source is {source}, not {branch}; nothing deleted'
-    lines[MERGED_LABEL] = f'{ready[0]} {branch}'   # first: `conduct next` reads it as done once the branch is gone
-    write_state(found.state, lines)
+    lines[mr_state.MERGED_LABEL] = f'{ready[0]} {branch}'   # first: `conduct next` reads it as done once the branch is gone
+    mr_state.write_state(found.state, lines)
     failed = gitrepo.remove_stale_worktree(repo, branch)   # then: a worktree whose folder is gone holds its branch
     swept = ''
-    if failed and READ_ONLY in failed:
+    if failed and mr_state.READ_ONLY in failed:
         swept = f'{name}: the worktree record of {branch} is left to the harness sweep (read-only under the sandbox)\n'
     elif failed:
         return 2, f'{name}: the MR is merged, but git worktree remove failed, so {branch} is kept: {failed}'
@@ -785,28 +706,28 @@ def open_wave_proofs(folder):
 
 
 def write_gate(args, label):
-    found = locate(args.target)
+    found = mr_state.locate(args.target)
     if not found.unit:
         raise RecordError(f'{args.target}: mr {label.lower()} is for a work-unit folder; an ad-hoc ticket keeps its '
                           f'own line: run `ticket {label.lower()} <ticket> <sha>`')
-    if label == VERIFIED_LABEL and (waiting := open_wave_proofs(Path(args.target))):
+    if label == mr_state.VERIFIED_LABEL and (waiting := open_wave_proofs(Path(args.target))):
         raise RecordError(f'mr verified: an open `Proof: {ticket_lines.LOOK} {ticket_lines.PROOF_WAVE} <n>` line in '
                           f'{", ".join(waiting)}; run that ticket’s UI check and record its report path first '
                           f'(`ticket proof <ticket> {ticket_lines.LOOK} <report path>`)')
     sha = gitrepo.require_commit(gitrepo.repo_for(args.repo), args.ref)
-    state = read_state(found.state)
+    state = mr_state.read_state(found.state)
     state[label] = sha
-    write_state(found.state, state)
+    mr_state.write_state(found.state, state)
     print(f'{label}: {sha}')
     return 0
 
 
 def run_reviewed(args, environ):
-    return write_gate(args, REVIEWED_LABEL)
+    return write_gate(args, mr_state.REVIEWED_LABEL)
 
 
 def run_verified(args, environ):
-    return write_gate(args, VERIFIED_LABEL)
+    return write_gate(args, mr_state.VERIFIED_LABEL)
 
 
 # ---------- finish ----------
@@ -822,7 +743,7 @@ def run_finish(args, environ):
         lines.append((option, item))
     if not lines:
         raise RecordError('mr finish: give at least one --open or --breaking item')
-    if not locate(args.target).unit:
+    if not mr_state.locate(args.target).unit:
         raise RecordError(f'{args.target}: mr finish is for a work-unit folder; an ad-hoc ticket has no finish file')
     path = Path(args.target) / FINISH_FILE
     files.check_single_link(path, 'mr finish')

@@ -14,7 +14,7 @@ handling)."""
 import re
 from typing import NamedTuple
 
-from . import files, gitrepo, mr, progress
+from . import files, gitrepo, mr_state, progress
 from .files import printable
 from .graph import blocker_cycle
 
@@ -297,11 +297,11 @@ def finished_units(root):
     units = {}
     for folder in progress.unit_folders(root):
         try:
-            state = mr.read_state(folder / mr.STATE_FILE)
+            state = mr_state.read_state(folder / mr_state.STATE_FILE)
         except progress.READ_ERRORS:
             units[folder.name] = None
             continue
-        units[folder.name] = mr.READY_LABEL in state or mr.MERGED_LABEL in state
+        units[folder.name] = mr_state.READY_LABEL in state or mr_state.MERGED_LABEL in state
     return units
 
 
@@ -315,7 +315,7 @@ def unit_warnings(rows, named, units):
             warnings.append(f'{row.id} is in-unit, but {subject} finished')
     for name, finished in units.items():
         if finished is None:
-            warnings.append(f'unit {name}: {mr.STATE_FILE} cannot be read')
+            warnings.append(f'unit {name}: {mr_state.STATE_FILE} cannot be read')
         elif finished and name not in named:
             warnings.append(f'unit {name} is finished, but no roadmap row names it')
     return warnings

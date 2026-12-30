@@ -58,7 +58,7 @@ import sys
 from itertools import combinations
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
-from . import files, gitrepo, log, paths, ports, profile, seams, ticket, ticket_lines, ticket_write
+from . import files, gitrepo, log, mr_state, paths, ports, profile, seams, ticket, ticket_lines, ticket_write
 from .constants import (GLOSSARY_FILE_CORE, KEY_LINE_CORE, PROOF_KINDS, TICKET_ADHOC_DIR, TICKET_FIELD_SEPARATOR, TICKET_NUMBER_DIGITS, TICKET_STATUS_DONE,
                         TICKET_STATUS_HUMAN, TICKET_STATUS_IN_PROGRESS, TICKET_STATUS_NEEDS_INFO,
                         TICKET_STATUS_READY, TICKET_STATUS_WONTFIX)
@@ -1057,16 +1057,16 @@ def run_pre_merge(args, environ):
 
 
 def run_pre_push(args, environ):
-    from . import mr   # inside the function: mr imports this module
-    found = mr.locate(args.target)
+    found = mr_state.locate(args.target)
     if found.unit:
         if not found.state.is_file():
             raise files.RecordError(f'{found.state}: no MR file; `mr reviewed` and `mr verified` write it')
-        state = mr.read_state(found.state)
-        gate_lines = [(label, mr.gate_sha(state, label)) for label in (mr.REVIEWED_LABEL, mr.VERIFIED_LABEL)]
+        state = mr_state.read_state(found.state)
+        gate_lines = [(label, mr_state.gate_sha(state, label))
+                      for label in (mr_state.REVIEWED_LABEL, mr_state.VERIFIED_LABEL)]
     else:
         _, parsed = ticket.load(args.target)
-        gate_lines = [(mr.REVIEWED_LABEL, parsed.reviewed), (mr.VERIFIED_LABEL, parsed.verified)]
+        gate_lines = [(mr_state.REVIEWED_LABEL, parsed.reviewed), (mr_state.VERIFIED_LABEL, parsed.verified)]
     repo = gitrepo.repo_for(args.repo)
     head = gitrepo.require_commit(repo, 'HEAD')
     problems = pre_push(repo, gate_lines, head, args.target if found.unit else None, args.repo)

@@ -11,7 +11,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from unittest import mock
 
 from anomaly_loop import constants, denied as denied_route, files, lens, metrics, records, records_lines
-from anomaly_loop.hosts.claude import backfill, backfill_repair
+from anomaly_loop.hosts.claude import backfill, backfill_repair, backfill_rows
 from tests.fixtures import (NOW, SID, GitFixture, assistant, observed, posix_terminal, result, run_cli, ts,
                             write_jsonl)
 
@@ -169,7 +169,7 @@ class RebuildTest(BackfillCase):
         the bundle printed before it stopped), so the lines after the stop line do not hide the denial."""
         text = ('Exit code 2\n' + stopped('build close', 'worklog add', "anomaly: [Errno 30] Read-only file system: '/h/work-units.jsonl'")
                 + '\nticket result: merged 05\ntally: model_pick accepted 1, rejected 0\n')
-        self.assertTrue(backfill.is_denied_result(text))
+        self.assertTrue(backfill_rows.is_denied_result(text))
         self.session([call(ts(1), 'c-b', 'anomaly build close tickets/05-x.md --feature demo --session '
                            f'{OTHER_SID} --branch feat/x --ticket 05'), denied(ts(2), 'c-b', text)])
         self.run_ok()
@@ -182,7 +182,7 @@ class RebuildTest(BackfillCase):
                                (f'{DENIED}\n{usage}', False), (f'{DENIED}\n{usage}\n', False),
                                (f'{DENIED}\n{stopped("build close", "worklog add")}\n', True)):
             with self.subTest(text=text):
-                self.assertEqual(backfill.is_denied_result(text), expected)
+                self.assertEqual(backfill_rows.is_denied_result(text), expected)
         self.session([call(ts(1), 'c-1', worklog_add()), denied(ts(2), 'c-1', f'{DENIED}\n{usage}')])
         self.run_ok()
         self.assertEqual(self.rows(), [])
@@ -997,7 +997,7 @@ class StatusTest(BackfillCase):
         self.assertEqual([row['call'] for row in self.rows()], ['c-new'])
 
     def test_a_denied_call_at_exactly_the_since_time_is_rebuilt_and_one_a_second_earlier_is_not(self):
-        """The since rule is `called < since_epoch` in `anomaly_loop/hosts/claude/backfill.py`: the first run
+        """The since rule is `called < since_epoch` in `anomaly_loop/hosts/claude/backfill_rows.py`: the first run
         sets `since` to the clock, here NOW; the edge call is kept, the earlier one skipped."""
         self.now = NOW
         at_since = ts(0, hour=12, day=4)
@@ -1040,7 +1040,7 @@ class StatusTest(BackfillCase):
         """The stamps come from the first listing; the readers list again, so a transcript deleted in between has no entry."""
         self.session(self.rebuilt_call())
         self.session(self.rebuilt_call('c-two', minute=5, ticket='02'), sid=OTHER_SID)
-        listing = backfill.transcript_paths
+        listing = backfill_rows.transcript_paths
         listings = []
 
         def vanishing(projects):
@@ -1048,7 +1048,7 @@ class StatusTest(BackfillCase):
             listings.append(paths)
             return paths if len(listings) == 1 else [path for path in paths if OTHER_SID not in path.name]
 
-        with mock.patch.object(backfill, 'transcript_paths', vanishing):
+        with mock.patch.object(backfill_rows, 'transcript_paths', vanishing):
             self.run_ok()
         self.assertGreater(len(listings), 1)
         self.assertEqual([row['call'] for row in self.rows()], ['c-ok'])
@@ -1191,7 +1191,7 @@ class StatusTest(BackfillCase):
         """The failure is stored inside the lock; the reason of an OSError holds no path."""
         self.session(self.rebuilt_call())
         secret = str(self.root / 'secret-file')
-        with mock.patch('anomaly_loop.hosts.claude.backfill.rebuilt_rows', side_effect=OSError(5, 'Input/output error', secret)):
+        with mock.patch('anomaly_loop.hosts.claude.backfill_rows.rebuilt_rows', side_effect=OSError(5, 'Input/output error', secret)):
             code, _, err = self.backfill()
         self.assertEqual(code, 2)
         lines = self.status_lines()
@@ -1289,7 +1289,7 @@ class StatusTest(BackfillCase):
         repo = self.use_repo_home()
         (repo.root / '.git' / 'index.lock').write_text('', encoding='utf-8')
         self.session(self.rebuilt_call())
-        with mock.patch('anomaly_loop.hosts.claude.backfill.rebuilt_rows', side_effect=OSError(5, 'Input/output error')):
+        with mock.patch('anomaly_loop.hosts.claude.backfill_rows.rebuilt_rows', side_effect=OSError(5, 'Input/output error')):
             code, _, err = self.backfill()
         self.assertEqual(code, 2)
         self.assertIn('commit: failed', err)

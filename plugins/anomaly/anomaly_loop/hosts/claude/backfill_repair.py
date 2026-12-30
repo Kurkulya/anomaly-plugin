@@ -4,8 +4,8 @@ session id (ADR-0081).
 A row can be mapped when its session id is the session of no transcript and the transcripts of exactly one session hold
 an `anomaly` call with `--session <its id>`; it then moves to that session, unless the transcript file stem is no valid
 session id (privacy.is_identifier).
-Without `--write` it is a dry run: it takes no lock and writes nothing, and its one line has the counts of the rows under
-unknown session ids, of those that can be mapped and of those that cannot.
+Without `--write` it is a dry run: it takes no lock and writes nothing, and its one line has the counts of the rows
+under unknown session ids, of those that can be mapped and of those that cannot.
 With `--write` it holds the lock of backfill.py (backfill.LOCK_FILE; when another run holds it, the line is
 `backfill: skipped, another run holds <lock>`), writes a backup copy of the file next to it, sets only the `session` of
 each mapped row and commits the file, not the backup, in one commit. Its line names the number of rows moved and the

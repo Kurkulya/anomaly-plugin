@@ -2,8 +2,8 @@
 
 Its config is a JSON object with every key of REPLAY_FIELDS and exactly one of `tickets` and `stories`; a missing or
 invalid key, or a home whose resolved user stops are not all `auto` (or whose `user_stops` key has a problem), is
-refused before any repository is made. It makes a scratch repository on branch `main` whose one commit is a `git
-archive` of `start`, writes an empty `.anomaly/<unit>/seams.md` (a frozen unit's ledger names helpers of later
+refused before any repository is made. It makes a scratch repository on branch `main` whose one commit is a
+`git archive` of `start`, writes an empty `.anomaly/<unit>/seams.md` (a frozen unit's ledger names helpers of later
 tickets), copies the `tickets` into `.anomaly/<unit>/tickets/` as `ready-for-agent` (uncommitted) without the
 REPLAY_DROPPED_LINES, with every AC box unticked and with only the `Blocked by:` entries among the copied tickets (by
 the `NN-` number of a copied file name; a value that is rewritten keeps only the numbers, `none` when no entry is left;

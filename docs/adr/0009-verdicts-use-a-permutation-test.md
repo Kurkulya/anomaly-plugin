@@ -1,6 +1,6 @@
 # ADR-0009: Verdicts use a permutation test
 
-Status: Accepted; its guard step amended by ADR-0053 (a worse guard shared with other experiments goes to the user), and for `rework sightings` and `late-catch sightings` by ADR-0054 (a weekly alarm in the digest) · Date: 2026-10-06 · Owner: VK · Revisit-by: 2026-12-01
+Status: Accepted; its guard step amended by ADR-0053 (a worse guard shared with other experiments goes to the user), and for `rework sightings` and `late-catch sightings` by ADR-0054 (a weekly alarm in the digest) · Date: 2026-10-06 · Owner: VK
 
 ## Context
 
@@ -109,22 +109,20 @@ risks).
 ## Accepted risks
 
 - [ ] False verdicts: about 15% of fixes that did nothing are reverted, and about 10% remain at
-  any guard level. Owner: VK · revisit 2026-12-01.
+  any guard level. Owner: VK.
 - [ ] The power of the guard against a real quality loss was not simulated; the power run used a
-  guard with no loss. A real drop in quality may be missed. Owner: VK · revisit 2026-12-01.
+  guard with no loss. A real drop in quality may be missed. Owner: VK.
 - [ ] `GUARD_LEVEL` and `VERDICT_LEVEL` are both 0.10, so no test proves which one the guard
   reads: swapping them passes the suite. Owner: VK · revisit 2026-12-01.
 - [ ] A median permutation test gives chance alone 1.0 when every session in both windows has the
-  same value (5 sessions at 150 against 5 at 100 reads "+50% → within noise"). Owner: VK ·
-  revisit 2026-12-01.
+  same value (5 sessions at 150 against 5 at 100 reads "+50% → within noise"). Owner: VK.
 - [ ] The digest cost grows with the sessions per window: measured 0.06 s, 0.18 s and 0.48 s per
   trend line at 20, 60 and 150 sessions per window, and 2.7 s for the whole digest on the real
-  home on 2026-10-06. Owner: VK · revisit 2026-12-01.
+  home on 2026-10-06. Owner: VK.
 
 ## Revisit
 
-After the five experiments due on 2026-10-25 have a result under this rule, and at the latest on
-2026-12-01: are the false-verdict rate and the guard level still acceptable?
+When the owner overrules a `keep` or `revert` that the test gave.
 
 ## Sources
 
@@ -134,3 +132,5 @@ into `feat/no-ticket/verdict-noise-band`: a698430 (07, due after 20 sessions), b
 readings carry samples), 52cac4d (02, permutation verdict), ec6fea4 (04, interrupts as a mean),
 034f95c (03, one-way guard), ada2fcd (05, `unproven`), 5c46424 (06, digest verdict words).
 Replaces the gate and the due count of ADR-0002.
+
+Amended 2026-12-27: ADR-0114 sets other limits for fix rounds per ticket. The risk that no test tells the guard level from the verdict level is mostly gone: a test now covers the level the guard reads (`plugins/anomaly/tests/test_verdict.py`).

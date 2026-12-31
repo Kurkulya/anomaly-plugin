@@ -51,3 +51,13 @@ Standard library only (Python 3.13+). Runtime paths and host/session discovery u
 - **Skill-text tests check one block.** A skill-text test checks its key tokens inside one
   paragraph, bullet, or numbered step block, through the `rule_sentences` helper of
   `plugins/anomaly/tests/test_cli.py`, never across a character window.
+- **`Accepted` means merged to `main`.** An ADR in `docs/adr/` says `Accepted`, or `Superseded` when
+  another ADR replaces it, and never `Proposed` (ADR-0118). `plugins/anomaly/tests/test_adr.py`
+  guards the statuses.
+- **A revisit date only when the date is the trigger.** An ADR has a revisit date only when the date
+  itself is the trigger; otherwise it names the event that reopens it (ADR-0118).
+- **A new module needs a domain.** Give each new module of `anomaly_loop/` a domain in
+  `plugins/anomaly/tests/test_module_map.py` (ADR-0125).
+- **A module keeps three more rules.** No import circle, 600 lines at most, no new direct call to
+  a program, the network or a file. See `plugins/anomaly/tests/test_module_map.py` and
+  ADR-0126.

@@ -1,10 +1,10 @@
 # ADR-0038: Conduct follows the parallel picks of `conduct next`
 
-Status: Proposed; partly supersedes ADR-0035 (its size sentence, ADR-0035:17); partly superseded by [ADR-0109](0109-conduct-starts-a-ticket-when-its-blockers-are-merged.md) (the wave parts) and by [ADR-0110](0110-a-blocker-needs-a-reason-and-tickets-may-share-files.md) (the share-no-path rule) · Date: 2026-10-24 · Owner: VK · Revisit-by: 2027-01-24
+Status: Accepted; partly supersedes ADR-0035 (its size sentence, ADR-0035:17); partly superseded by [ADR-0109](0109-conduct-starts-a-ticket-when-its-blockers-are-merged.md) (the wave parts) and by [ADR-0110](0110-a-blocker-needs-a-reason-and-tickets-may-share-files.md) (the share-no-path rule) · Date: 2026-10-24 · Owner: VK
 
 Decision: `plugins/anomaly/skills/conduct/PARALLEL.md` step 1 no longer moves a `par` ticket to `seq` for its size. A `parallel` wave of `conduct next` runs its `par` tickets in parallel and its `seq` tickets after them, as given.
 Why: the size rule had no data source, so the main window demoted picks on its own guess, and a wave that `conduct next` called parallel ran one ticket after the other.
-Revisit: after the next three parallel waves, or 2027-01-24.
+Revisit: when conduct holds back a ticket that `conduct next` said to start.
 
 ## Context
 
@@ -28,7 +28,7 @@ A choice that code already made should not be made again in skill prose from a v
 
 ## Accepted risks
 
-- [ ] Tiny `par` tickets cost a runner start: a one-line docs ticket in a parallel wave gets its own worktree and runner (about 28K start tokens and one `command install`). Owner: VK · Revisit: after the next three parallel waves.
+- [ ] Tiny `par` tickets cost a runner start: a one-line docs ticket in a parallel wave gets its own worktree and runner (about 28K start tokens and one `command install`). Owner: VK.
 
 ## Sources
 

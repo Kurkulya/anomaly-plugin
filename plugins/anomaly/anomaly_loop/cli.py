@@ -37,8 +37,8 @@ COMMAND_MODULES = {
     'session-name': 'nudge',
     'subagent-note': 'nudge',
     'calibrate': 'calibrate',
-    'ticket': 'ticket',
-    'ports': 'ports',
+    'ticket': 'ticket_cli',
+    'ports': 'ports_cli',
     'host': 'host_cmd',
     'profile': 'profile_set',
     'bench': 'bench',
@@ -63,8 +63,9 @@ COMMAND_MODULES = {
     'scratch': 'scratch',
     'preflight': 'preflight',
     'doctor': 'upgrade',
-    'raised': 'raised',
+    'raised': 'raised_cli',
     'roadmap': 'roadmap',
+    'trace': 'unit_trace',
 }
 COMMANDS = tuple(dict.fromkeys(COMMAND_MODULES.values()))   # subcommand modules, by name, in help order
 

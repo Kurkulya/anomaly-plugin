@@ -1,10 +1,10 @@
 # ADR-0075: The CLI owns the key cards that setup shows
 
-Status: Proposed; extends ADR-0058, replaces nothing · Date: 2026-12-07 · Owner: VK · Revisit-by: 2027-03-07
+Status: Accepted; extends ADR-0058, replaces nothing · Date: 2026-12-07 · Owner: VK
 
 Decision: a new read-only command `profile explain [<key>] [--optional] [--repo <dir>]` prints a profile overview (one row per key: meaning, current value, suggestion, what a skip keeps) or a key card for one key. Its plain-words text lives in one table in core beside `PROFILE_KEYS` and `OPTIONAL_KEYS`; a test fails when a key has no entry. The CLI detects the suggestion for `glossary_file` and `mr_tool` only; the setup skill shows the overview first, adds labelled guesses for three keys, and offers "accept all" or "one by one". The skill change is a lever under ADR-0043 whose A/B replay the user waives; one setup run by the user is its proof.
 Why: the setup skill told the model to "say what it does" with no text to say (`plugins/anomaly/skills/setup/SKILL.md:27` at `6fb8a9c4`), so each run invented its own words, and the user did not understand the questions. Text in code is the same on every host, a coverage test keeps it complete, and the skill stays inside the `main` actor budget.
-Revisit: after the user's proof run, when a host other than Claude runs setup, or 2027-03-07.
+Revisit: after the user's proof run, or when a host other than Claude runs setup.
 
 ## Context
 
@@ -31,14 +31,14 @@ The card mixes fixed text with values code computes (current value, core default
 
 ## Accepted risks
 
-- [ ] The template comments and the reference Meaning column stay as short second copies that can drift from the table. Owner: VK · revisit 2027-03-07.
-- [ ] One person's run is the only proof of "understood"; no second host is run. Owner: VK · revisit 2027-03-07.
-- [ ] "Accept all" can save a labelled guess the user did not read. Owner: VK · revisit 2027-03-07.
-- [ ] Suggestion detection does not recognise a self-hosted GitLab (or other self-hosted MR tool) origin, so it gives no `mr_tool` suggestion there. Owner: VK · revisit 2027-03-07.
+- [ ] The template comments and the reference Meaning column stay as short second copies that can drift from the table. Owner: VK.
+- [ ] One person's run is the only proof of "understood"; no second host is run. Owner: VK.
+- [ ] "Accept all" can save a labelled guess the user did not read. Owner: VK.
+- [ ] Suggestion detection does not recognise a self-hosted GitLab (or other self-hosted MR tool) origin, so it gives no `mr_tool` suggestion there. Owner: VK.
 
 ## Revisit
 
-After the user's proof run, when another host runs setup, or 2027-03-07.
+After the user's proof run, or when another host runs setup.
 
 ## Sources
 

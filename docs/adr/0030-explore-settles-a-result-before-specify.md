@@ -1,10 +1,10 @@
 # ADR-0030: Explore settles a result before specify
 
-Status: Proposed; extends the files of a work unit folder (ADR-0011) with `explore.md` and `explore/`, as ADR-0017 and ADR-0028 do · Date: 2026-10-22 · Owner: VK · Revisit-by: 2027-01-22
+Status: Accepted; extends the files of a work unit folder (ADR-0011) with `explore.md` and `explore/`, as ADR-0017 and ADR-0028 do · Date: 2026-10-22 · Owner: VK
 
 Decision: when the interview finds that the answer will be found by trying, a new stage `explore` runs before specify: one implementer and the user loop on a throwaway branch `explore/<unit>` through a new `feedback` port, with no tickets, tests, reviews or docs, until the user says "settled". Explore writes its decisions as `D-n` lines, `explore.md` (branch, tip, reference files) and reference screenshots or probe outputs under `.anomaly/<unit>/explore/`. Code proven by `look` is kept and brought in by the unit's first ticket; code proven by `behaviour` is rebuilt under a red test, with the branch as the design reference.
 Why: in the baseline UI unit the user changed the design 4 times after seeing the built screens; each change went through amend, red-test change, implementer, review and docs, and those tickets took 43% of the night. A result you must see is settled faster in a loop than in tickets.
-Revisit: when two units in a row discard most of their explore branch, when explore sessions take longer than the tickets they replace, or 2027-01-22.
+Revisit: when two units in a row discard most of their explore branch, or when explore sessions take longer than the tickets they replace.
 
 ## Context
 
@@ -30,8 +30,8 @@ A test written after its code passes at once and can never be red, so behaviour 
 
 ## Accepted risks
 
-- [ ] Look files that import behaviour code may need stubs until the behaviour tickets land. Owner: VK · Revisit: 2027-01-22.
-- [ ] A wrong "known" answer at the interview skips explore and brings back design changes during build. Owner: VK · Revisit: 2027-01-22.
+- [ ] Look files that import behaviour code may need stubs until the behaviour tickets land. Owner: VK.
+- [ ] A wrong "known" answer at the interview skips explore and brings back design changes during build. Owner: VK.
 
 ## Sources
 

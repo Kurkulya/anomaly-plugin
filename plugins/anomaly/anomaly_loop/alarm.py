@@ -4,15 +4,15 @@
 candidate experiment declares, the sighting rate of the last ALARM_DAYS days against the BASELINE_DAYS days
 before them (ADR-0009's one-way test, trends.real_change). It gives one `Alarm` per tested line: its state
 (`alarm`, `thin`, `quiet` or `unknown`), the two samples, the change, the sightings of the last window and the
-candidates a firing line names. A candidate is an experiment, one per batch, with a fix day in the last
-ALARM_CANDIDATE_DAYS days. `quality_alarm_section(context)` renders the read for the digest; calibrate calls
-the read too. The alarm never writes and never reverts by itself.
+candidates a firing line names. A candidate is an experiment, one per batch, whose result is not `revert`, with a
+fix day in the last ALARM_CANDIDATE_DAYS days. `quality_alarm_section(context)` renders the read for the digest;
+calibrate_verdict calls the read too. The alarm never writes and never reverts by itself.
 """
 from collections import namedtuple
 from datetime import timedelta
 from statistics import fmean
 
-from . import permutation, trends, verdict
+from . import permutation, trends, verdict, verdict_metrics
 from .constants import (ALARM_CANDIDATE_DAYS, ALARM_DAYS, ALARM_GUARDS, ALARM_NAMES, BASELINE_DAYS,
                         SESSION_KINDS)
 from .records import fix_date, one_per_batch
@@ -64,12 +64,13 @@ def read_with(context, found, by_kind):
     declared = {a.experiment.kind for a in found}
     alarms = []
     for guard in ALARM_GUARDS:
-        lines = verdict.category_sightings(verdict.guard_category(guard))(context, None)
+        lines = verdict_metrics.category_sightings(verdict.guard_category(guard))(context, None)
         for kind in (kind for kind in SESSION_KINDS if kind in declared):
             after_rows, before_rows = by_kind.get(kind, ([], []))
-            before = trends.sample(fmean, verdict.sighting_counts(context, lines, before_rows, before_days, kind))
-            after = trends.sample(fmean, verdict.sighting_counts(context, lines, after_rows,
-                                                                 (last_first, context.today), kind))
+            before = trends.sample(fmean,
+                                   verdict_metrics.sighting_counts(context, lines, before_rows, before_days, kind))
+            after = trends.sample(fmean, verdict_metrics.sighting_counts(context, lines, after_rows,
+                                                                         (last_first, context.today), kind))
             change = trends.real_change(before, after, fmean, permutation.WORSE)
             look = verdict.guard_look(verdict.Reading(guard, before, after, after.total, change))
             state = {'worse': ALARM, 'thin': THIN, 'unknown': UNKNOWN, 'same': QUIET, 'better': QUIET}[look]

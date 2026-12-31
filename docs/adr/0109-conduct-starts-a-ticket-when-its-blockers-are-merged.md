@@ -1,10 +1,10 @@
 # ADR-0109: Conduct starts a ticket when its blockers are merged, with no waves
 
-Status: Proposed; supersedes the wave parts of ADR-0035 and ADR-0038, and the wave and prep-branch parts of ADR-0062 · Date: 2026-12-22 · Owner: VK · Revisit-by: 2027-03-22
+Status: Accepted; supersedes the wave parts of ADR-0035 and ADR-0038, and the wave and prep-branch parts of ADR-0062 · Date: 2026-12-22 · Owner: VK
 
 Decision: conduct has no waves. `conduct next` (schema 2) returns `start` with the tickets to start now, or `wait`; conduct names its running tickets with `--running`. At most `parallel_tickets` tickets run at once (default 4). Each ticket a runner builds has its own worktree; without runners one ticket at a time builds in the main window.
 Why: a wave waits for its slowest ticket. In a simulation of 17 past units the change saves about 16% of build time together with ADR-0110, and a limit of 4 is as good as no limit.
-Revisit: when the comparison over the next 3 units of 4 or more tickets shows less than 10% saved, or fix rounds or tokens per ticket rise by more than 10%; or 2027-03-22.
+Revisit: when the comparison over the next 3 units of 4 or more tickets shows less than 10% saved, or fix rounds or tokens per ticket rise by more than 10%.
 
 ## Context
 
@@ -32,9 +32,9 @@ A start rule that looks at one ticket's own blockers needs no group. One design 
 
 ## Accepted risks
 
-- [ ] The saving is simulated from tickets that were mostly built one after another. Owner: VK · revisit 2027-03-22.
-- [ ] One question holds up tickets that have nothing to do with it. Owner: VK · revisit 2027-03-22.
-- [ ] Each ticket pays for one worktree and one `command install`. Owner: VK · revisit 2027-03-22.
+- [ ] The saving is simulated from tickets that were mostly built one after another. Owner: VK.
+- [ ] One question holds up tickets that have nothing to do with it. Owner: VK.
+- [ ] Each ticket pays for one worktree and one `command install`. Owner: VK.
 
 ## Sources
 

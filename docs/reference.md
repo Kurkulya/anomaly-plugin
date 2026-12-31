@@ -92,16 +92,16 @@ Runtime paths, host selection, and session identity are resolved in `plugins/ano
 
 | Where / Flag | Precedence | Default |
 |---|---|---|
-| `home` (`--home`) | `--home` → `ANOMALY_HOME` → `CLAUDE_PLUGIN_OPTION_HOME`; Claude gives the plugin option to hooks only, so the `nudge` hook exports it as `ANOMALY_HOME` for Bash calls ([ADR-0071](adr/0071-session-start-hook-exports-anomaly-home.md)) | [`paths.DEFAULT_HOME`](../plugins/anomaly/anomaly_loop/paths.py#L30) |
-| `data` (`--data`) | `--data` → `ANOMALY_DATA` | OS cache outside `home` ([`paths._default_data_dir`](../plugins/anomaly/anomaly_loop/paths.py#L104)) |
+| `home` (`--home`) | `--home` → `ANOMALY_HOME` → `CLAUDE_PLUGIN_OPTION_HOME`; Claude gives the plugin option to hooks only, so the `nudge` hook exports it as `ANOMALY_HOME` for Bash calls ([ADR-0119](adr/0119-session-start-hook-exports-anomaly-home.md)) | [`paths.DEFAULT_HOME`](../plugins/anomaly/anomaly_loop/paths.py#L30) |
+| `data` (`--data`) | `--data` → `ANOMALY_DATA` | OS cache outside `home` ([`paths._default_data_dir`](../plugins/anomaly/anomaly_loop/paths.py#L105)) |
 | `temp` (`scratch`) | `anomaly scratch <name>` (per-session skill input/batch files; never under plugins folder) | `<temp>/anomaly` |
 | `host` (`--host`) | `--host` → `ANOMALY_HOST` → live AI env vars (`ANTIGRAVITY_AGENT`, `CLAUDECODE`, `CLAUDE_PLUGIN_ROOT`, `CODEX_SANDBOX`, `CODEX_CI`, `CURSOR_TRACE_ID`) → `profile.md` `default_host:` | `claude` |
-| `session` (`--session`) | `--session` → `ANOMALY_SESSION_ID` → `ANTIGRAVITY_CONVERSATION_ID` → `CLAUDE_SESSION_ID` → `CLAUDE_CODE_SESSION_ID` | `None` (`worklog start` / `build start` / `review start` mint `session: <uuid>`) |
+| `session` (`--session`) | `--session` → `ANOMALY_SESSION_ID` → `ANTIGRAVITY_CONVERSATION_ID` → `CLAUDE_SESSION_ID` → `CLAUDE_CODE_SESSION_ID` | `None` (`worklog start` / `build start` / `review start` mint `session: <uuid>`; with `--session` given they mint none, see [worklog](#worklog)) |
 | `projects` (`--projects`) | `--projects` → `ANOMALY_PROJECTS` → `$CLAUDE_CONFIG_DIR/projects` (when `CLAUDE_CONFIG_DIR` is set) | `~/.claude/projects` |
 | `user_config` (`--user-config`) | `--user-config` → `ANOMALY_USER_CONFIG` | `~/.claude` |
 | `plugin_root` | option → `CLAUDE_PLUGIN_ROOT` | package root (`plugins/anomaly`) |
 
-The `data` folder holds throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, filled only with `prompt_excerpts: on` in the profile, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the `bench stale` marker (`BENCH_STALE_MARKER_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see [The weekly nudge](#the-weekly-nudge)), the raw answer of each `bench run` run (the `bench-run/` folder, named by [`RAW_FOLDER`](../plugins/anomaly/anomaly_loop/bench_run.py#L52)), the result file of each `bench skill` call (the `bench-skill/` folder; see [Skill bench](#skill-bench); each run is also a row of `bench-skill-runs.jsonl` in home), the last seen version (`last-seen-version`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), and the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`). Per-session skill files (`observe-batch-<session>.json`, `assess-source-<session>.txt`, `assess-body-<session>.txt`) are written to `<temp>/anomaly` via `anomaly scratch <name>`.
+The `data` folder holds throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, filled only with `prompt_excerpts: on` in the profile, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the `bench stale` marker (`BENCH_STALE_MARKER_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see [The weekly nudge](#the-weekly-nudge)), the raw answer of each `bench run` run (the `bench-run/` folder, named by [`RAW_FOLDER`](../plugins/anomaly/anomaly_loop/bench_run.py#L62)), the result file of each `bench skill` call (the `bench-skill/` folder; see [Skill bench](#skill-bench); each run is also a row of `bench-skill-runs.jsonl` in home), the last seen version (`last-seen-version`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), and the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`). The `traces/` folder holds one trace file for each work unit, written by `trace` and replaced by each run (see [The trace command](#the-trace-command)). Per-session skill files (`observe-batch-<session>.json`, `assess-source-<session>.txt`, `assess-body-<session>.txt`) are written to `<temp>/anomaly` via `anomaly scratch <name>`.
 
 The data folder must not be inside `home`: throwaway state is never written into `home` (the one
 exception is `metrics.lock`, the lock of a `measure` run or an Eval cap refresh, as `home` is the one folder a hook
@@ -111,13 +111,13 @@ command stops with an error (`PathError`) if the data folder resolves inside `ho
 **5-plug `Host` contract (`plugins/anomaly/anomaly_loop/hosts/base.py`).** Every AI runtime integration in `anomaly_loop/hosts/<host>/` exports a pure-data `HOST` satisfying `hosts.base.Host` (zero `print()` or `sys.exit()` calls) across five plugs:
 
 1. **Packaging (`packaging: PackagingSpec`):** `skills_dir`, `agents_dir`, `strip_frontmatter_keys`, `map_frontmatter_keys`, and `extra_skills_dirs` used by `anomaly host install`.
-2. **Hooks (`hooks: HooksSpec | None`):** optional hook formatters, `start_notes(stage)`, `session_env(environ)` (on `claude`, the `ANOMALY_HOME` export, ADR-0071), and `hook_only_findings(environ, home, home_source, home_exported, data)` (the upgrade notice's hook-only sentences) (populated on `claude` in `hosts/claude/hooks.py`).
-3. **Transcript (`transcript: TranscriptImporter | None`):** optional session scanner for `measure` (populated on `claude` in `hosts/claude/transcript.py`).
+2. **Hooks (`hooks: HooksSpec | None`):** optional hook formatters, `start_notes(stage)`, `session_env(environ)` (on `claude`, the `ANOMALY_HOME` export, ADR-0119), and `hook_only_findings(environ, home, home_source, home_exported, data)` (the upgrade notice's hook-only sentences) (populated on `claude` in `hosts/claude/hooks.py`).
+3. **Transcript (`transcript: TranscriptImporter | None`):** optional session reader for `measure`, `raised collect` and `trace` (populated on `claude` in `hosts/claude/transcript.py`); on a host without one, `trace` shows no agent runs or calls.
 4. **Models and capabilities (`capabilities: HostCapabilities`, `role_defaults`, `model_hint`, `valid_model()`, `env_warnings()`):** declares `subagent_resume` and `nested_subagents`, per-role default models, model validation, and host env warnings.
 5. **Replay (`replay: ReplayRunner | None`):** optional headless driver for `bench replay`, `bench run` and `bench skill` (populated on `claude` in `hosts/claude/replay.py`).
 
 The loop's thresholds and time windows live in one file,
-`plugins/anomaly/anomaly_loop/constants.py`, with list prices and model factors loaded from `plugins/anomaly/anomaly_loop/data/prices.json`. The scanner limits of `hosts/claude/transcript.py` and the text
+`plugins/anomaly/anomaly_loop/constants.py`, with list prices and model factors loaded from `plugins/anomaly/anomaly_loop/data/prices.json`. The scanner limits of `hosts/claude/transcript.py` and `hosts/claude/transcript_text.py` and the text
 limits of `privacy.py` are kept in those modules.
 
 ## Profile
@@ -165,7 +165,7 @@ absent, blank or still a `<placeholder>` counts as missing.
 | `parallel_tickets` | optional: the ticket limit, the most tickets of one work unit that run at the same time, a positive whole number (core default: see Ticket limit). `conduct next` uses it; `ports` prints it. Read from `profile.md` only; any other value stops `ports` with one `anomaly:` line |
 | `prompt_excerpts` | optional: `on` lets `measure` keep a short redacted excerpt of each typed prompt in the prompt cache, which the digest's repeated-prompts section reads. Unset or `off` (the core default): no excerpt is kept; any other value counts as `off` |
 | `session_names` | optional: `off` stops the stage starts and `worklog name` from printing the `session name:` line (see `worklog`). Unset or `on` (the core default): the line is printed. `profile set` accepts only `on` or `off`; the rule is `session_names` in `plugins/anomaly/anomaly_loop/profile.py` |
-| `finding_text` | optional: whether the text of review findings is saved. For every user, `raised collect` saves a row without text in `raised-findings.jsonl` for each new finding, and no key turns that off (its fields: `collect_rows` and `neutral_row` in `plugins/anomaly/anomaly_loop/raised.py`). `on` also saves the path, line, problem and fix in `raised-text.jsonl`, unless the privacy check refuses the line. Text is saved only for findings collected after the key is turned on: a transcript read while the key is not `on` is marked as read, and its findings are stored without text and get none later. Unset or `off` (the core default): no new text is saved; any other value counts as `off`. Only `raised batch` and `raised hand-sample` need `on` (else they print the `raised: off` line); `raised forget-text` removes stored text and is refused while the key is `on`. `profile set` accepts only `on` or `off`; the rule is `finding_text` in `plugins/anomaly/anomaly_loop/profile.py` ([ADR-0106](adr/0106-a-raised-finding-is-stored-by-default-without-its-text.md)) |
+| `finding_text` | optional: whether the text of review findings is saved. For every user, `raised collect` saves a row without text in `raised-findings.jsonl` for each new finding, and no key turns that off (its fields: `collect_rows` and `neutral_row` in `plugins/anomaly/anomaly_loop/raised_rows.py`). `on` also saves the path, line, problem and fix in `raised-text.jsonl`, unless the privacy check refuses the line. Text is saved only for findings collected after the key is turned on: a transcript read while the key is not `on` is marked as read, and its findings are stored without text and get none later. Unset or `off` (the core default): no new text is saved; any other value counts as `off`. Only `raised batch` and `raised hand-sample` need `on` (else they print the `raised: off` line); `raised forget-text` removes stored text and is refused while the key is `on`. `profile set` accepts only `on` or `off`; the rule is `finding_text` in `plugins/anomaly/anomaly_loop/profile.py` ([ADR-0106](adr/0106-a-raised-finding-is-stored-by-default-without-its-text.md)) |
 | `eval_month_usd` | optional: the eval cap, a positive whole number of dollars (core default: see Eval cap). The digest shows the eval spend against it; `ports` prints it; the bench commands stop at it. Read from `profile.md` only; any other value stops `ports` with one `anomaly:` line |
 
 After changing `ticket_key`, run `measure --full` so old rows are rescanned.
@@ -267,7 +267,7 @@ two or more, `ports` stops with one `anomaly:` line naming the key and its file,
 override file (other commands use the first line). An extend port lists every such line after the repo's own docs. The `models` and
 `ui_check:` blocks follow the same `name: value` rule.
 
-**Model roles and host capabilities.** `models.<host>:` (with bare `models:` aliasing `models.claude:`, and fallback hosts merging `models.<host>:` over `models.generic:`) maps each role to a host-valid model string. On `claude`, `codex`, and `generic`, a role value is `<model>` or `<model> <effort>` (`MODEL_EFFORTS` in `plugins/anomaly/anomaly_loop/constants.py`, e.g. `review: opus high`); on `antigravity`, valid values are `VALID_MODELS` in `plugins/anomaly/anomaly_loop/hosts/antigravity/__init__.py`. Any value rejected by `host.valid_model()` stops `ports` with one `anomaly:` line naming the file, key, role, and hint. Without the key, defaults come from each host's `ROLE_DEFAULTS` in `plugins/anomaly/anomaly_loop/hosts/<host>/__init__.py` (Claude derives them from `MODEL_ROLES` in `plugins/anomaly/anomaly_loop/constants.py`; Antigravity uses its tier names; Codex and Generic default to `default`). A repository's override file may set `models` or `models.<host>:` too: a role it sets wins over the profile's role and prints `[override]`, the others keep the profile's (see the override file below). `review_code`, `review_feature` and `review_security` are optional per-lens roles: one left out takes the value of `review` and prints the source of `review` too (`[profile]` when the profile sets only `review`). `review_combined`, the role of `anomaly:code` in combined mode, left out takes the value and source of `review_code` instead (`MODEL_FALLBACKS` in `plugins/anomaly/anomaly_loop/constants.py`). A model or effort change is a measured experiment ([ADR-0018](adr/0018-model-changes-are-measured-experiments.md)); a lever meant to make builds faster or cheaper first passes an A/B replay (see Replay bench, [ADR-0040](adr/0040-a-lever-passes-an-ab-replay-before-it-lands.md)); a lever whose effect is under that replay's floor (`REPLAY_MINUTES_CUT_PCT` in `plugins/anomaly/anomaly_loop/bench.py`) merges instead on a direct measure declared before the merge, and after the merge calibrate declares its calendar guard, an ADR-0002 experiment, plus a manual check: one Blocker or High found later in code a small-diff ticket merged means revert ([ADR-0047](adr/0047-a-measured-lever-merges-on-a-direct-measure.md)); a cost lever, one meant to cut dollars, not minutes, runs no A/B and merges after calibrate declares an experiment on `model-weighted tokens per dispatch <agent>` for the agent it changes, and a new agent also gets a pass line against a baseline counted once before the merge ([ADR-0048](adr/0048-a-cost-lever-merges-on-a-declared-dispatch-metric.md)).
+**Model roles and host capabilities.** `models.<host>:` (with bare `models:` aliasing `models.claude:`, and fallback hosts merging `models.<host>:` over `models.generic:`) maps each role to a host-valid model string. On `claude`, `codex`, and `generic`, a role value is `<model>` or `<model> <effort>` (`MODEL_EFFORTS` in `plugins/anomaly/anomaly_loop/constants.py`, e.g. `review: opus high`); on `antigravity`, valid values are `VALID_MODELS` in `plugins/anomaly/anomaly_loop/hosts/antigravity/__init__.py`. Any value rejected by `host.valid_model()` stops `ports` with one `anomaly:` line naming the file, key, role, and hint. Without the key, defaults come from each host's `ROLE_DEFAULTS` in `plugins/anomaly/anomaly_loop/hosts/<host>/__init__.py` (Claude derives them from `MODEL_ROLES` in `plugins/anomaly/anomaly_loop/constants.py`; Antigravity uses its tier names; Codex and Generic default to `default`). A repository's override file may set `models` or `models.<host>:` too: a role it sets wins over the profile's role and prints `[override]`, the others keep the profile's (see the override file below). `review_code`, `review_feature` and `review_security` are optional per-lens roles: one left out takes the value of `review` and prints the source of `review` too (`[profile]` when the profile sets only `review`). `review_combined`, the role of `anomaly:code` in combined mode, left out takes the value and source of `review_code` instead (`MODEL_FALLBACKS` in `plugins/anomaly/anomaly_loop/constants.py`). A model or effort change is a measured experiment ([ADR-0018](adr/0018-model-changes-are-measured-experiments.md)); a lever meant to make builds faster or cheaper first passes an A/B replay (see Replay bench, [ADR-0040](adr/0040-a-lever-passes-an-ab-replay-before-it-lands.md)); a lever whose effect is under that replay's floor (`REPLAY_MINUTES_CUT_PCT` in `plugins/anomaly/anomaly_loop/bench_replay.py`) merges instead on a direct measure declared before the merge, and after the merge calibrate declares its calendar guard, an ADR-0002 experiment, plus a manual check: one Blocker or High found later in code a small-diff ticket merged means revert ([ADR-0047](adr/0047-a-measured-lever-merges-on-a-direct-measure.md)); a cost lever, one meant to cut dollars, not minutes, runs no A/B and merges after calibrate declares an experiment on `model-weighted tokens per dispatch <agent>` for the agent it changes, and a new agent also gets a pass line against a baseline counted once before the merge ([ADR-0048](adr/0048-a-cost-lever-merges-on-a-declared-dispatch-metric.md)).
 On `claude`, `ports` warns (`host.env_warnings`) when `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` (the profile's models have no effect) or `CLAUDE_CODE_EFFORT_LEVEL` (the profile's efforts have no effect) is set, and when `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is an integer below `MIN_SPAWN_DEPTH` (`plugins/anomaly/anomaly_loop/constants.py`): that turns off the build runner, which dispatches subagents of its own, so conduct builds each ticket inline (non-Claude hosts emit no Claude env warnings).
 `ports` also prints two host capability lines (`host subagent_resume = true|false [<host>]` and `host nested_subagents = true|false [<host>]`), which orchestration skills (`build`, `review`, `conduct`) read to gate warm subagent resume and `runner` dispatch.
 A dispatch passes the model string (or `<model>` + `<effort>`) to the active host's subagent API.
@@ -428,7 +428,7 @@ changes it; a fetch does not), else `main`. A blank or placeholder value counts 
 forward slashes); a trailing `/` matches everything under that folder. The `risk` command adds
 them to its core patterns. The core patterns have no data-access area (SQL and migration files
 already match the `input parsing and execution` area,
-`plugins/anomaly/anomaly_loop/constants.py:367`); a repo with scoped data
+`plugins/anomaly/anomaly_loop/constants.py:368`); a repo with scoped data
 adds its own data-access globs through `risk_patterns`. `cumulative` mode runs the security
 lens whether or not `risk` matches (`plugins/anomaly/skills/review/SKILL.md:31`).
 
@@ -504,7 +504,7 @@ budget eval_month_usd = 75 [core default]
 ```
 
 `ports --for <stage>` prints only the `port` and `model` lines the stage uses, in the same shape, from
-`STAGE_PORTS` in [`plugins/anomaly/anomaly_loop/ports.py`](../plugins/anomaly/anomaly_loop/ports.py). It omits `host` capability lines, so skills that gate on `host subagent_resume` or `host nested_subagents` (`build`, `review`, `conduct`) run plain `anomaly ports` instead. An
+`STAGE_PORTS` in [`plugins/anomaly/anomaly_loop/ports_cli.py`](../plugins/anomaly/anomaly_loop/ports_cli.py). It omits `host` capability lines, so skills that gate on `host subagent_resume` or `host nested_subagents` (`build`, `review`, `conduct`) run plain `anomaly ports` instead. An
 unknown stage exits 2 with one `anomaly:` line that names the known stages. A test checks each
 stage's entry against the backticked port and role names in the top-level `*.md` files of the
 stage's skill folder, side files included (`plugins/anomaly/tests/test_ports.py`, `NOT_MENTIONS` for
@@ -576,7 +576,7 @@ Everything under `home`:
 | `addenda/<skill>.md`, `addenda/agents/<agent>.md` | optional: your extra rules for one skill or agent of this plugin, at most 5 lines, written by `calibrate fix --addendum` (format below) |
 | `bench-runs.jsonl` | the bench history: one row per run of one set, written by `bench run` (`BENCH_RUNS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; row keys under [Bench run](#bench-run)) |
 | `bench-skill-runs.jsonl` | the history of the eval cases: one row per run of `bench skill` (`BENCH_SKILL_RUNS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; row keys under [Skill bench](#skill-bench)) |
-| `REPLAY_RECORD_FILE`, `REPLAY_ARM_RECORD_FILE`, `REPLAY_REVIEW_FILE` (`anomaly_loop/bench.py`) | a bench home only: the run records of `bench replay` and a review answer it refused (see Replay bench) |
+| `REPLAY_RECORD_FILE`, `REPLAY_ARM_RECORD_FILE`, `REPLAY_REVIEW_FILE` (`anomaly_loop/bench_replay.py`) | a bench home only: the run records of `bench replay` and a review answer it refused (see Replay bench) |
 | `raised-findings.jsonl` | one row without text per finding line of the reviewer reports, written by `raised collect` for every user; a repeated finding gives no row (`RAISED_FINDINGS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see raised, [ADR-0099](adr/0099-every-raised-finding-is-recorded-in-home-from-reviewer-transcripts.md), [ADR-0106](adr/0106-a-raised-finding-is-stored-by-default-without-its-text.md)) |
 | `raised-text.jsonl` | the path, line, problem and fix of a stored finding, by its id. `raised collect` writes it for new findings only with `finding_text: on`; with any value it moves the text of rows an older version stored into it. `raised forget-text --write` removes it (`RAISED_TEXT_FILE`; [ADR-0106](adr/0106-a-raised-finding-is-stored-by-default-without-its-text.md)) |
 | `finding-labels.jsonl` | one row per label of a raised finding, a `cause` or an `origin` from a model or from a hand; a row is only appended, and only `raised label --relabel-other` drops a model `other` cause (`RAISED_LABELS_FILE`; [ADR-0100](adr/0100-a-raised-finding-gets-one-cause-and-one-origin-label-from-closed-lists.md)) |
@@ -733,8 +733,8 @@ read as `claude`. Every row must carry the 6 mandatory core fields (`host`, `ses
 `last_ts`, `wall_min`, `active_min`); malformed rows missing any core field are dropped on scan,
 and unobserved host capabilities are written as `None` (never `0` or `{}`). Nothing goes to a
 model, and a row holds only counts, normalized shapes and identifiers, never the text of your work.
-On a host without a transcript importer (`antigravity`, `codex`, `generic`), `measure` skips cleanly and reports that the host lacks a transcript importer (silent with `--quiet`; [`metrics.py:296`](../plugins/anomaly/anomaly_loop/metrics.py#L296), inside `run_measure`, [`metrics.py:288`](../plugins/anomaly/anomaly_loop/metrics.py#L288)).
-Under a denied home it skips too and prints `measure: skipped, home is read-only; the session-start hook measures` (nothing with `--quiet`; [`metrics.py:306`](../plugins/anomaly/anomaly_loop/metrics.py#L306)); the skill reports it as no failure.
+On a host without a transcript importer (`antigravity`, `codex`, `generic`), `measure` skips cleanly and reports that the host lacks a transcript importer (silent with `--quiet`; [`metrics.py:272`](../plugins/anomaly/anomaly_loop/metrics.py#L272), inside `run_measure`, [`metrics.py:264`](../plugins/anomaly/anomaly_loop/metrics.py#L264)).
+Under a denied home it skips too and prints `measure: skipped, home is read-only; the session-start hook measures` (nothing with `--quiet`; [`metrics.py:282`](../plugins/anomaly/anomaly_loop/metrics.py#L282)); the skill reports it as no failure.
 The scan is incremental; `measure --full` rereads everything (also needed after `ticket_key`
 changes). The skill is `anomaly:measure`; run it first on hosts with an importer, because the
 digest and `calibrate` read these rows (`calibrate` runs it for you).
@@ -872,14 +872,14 @@ last `anomaly:` line of a failed result is `anomaly: [Errno N]` (it stays for ol
 `observe apply` batch whose write was denied after the probe); the new one, a `saved later:` line, which counts only when the
 same Bash command holds the matching call (`worklog add`, `build close` or `review close` for `work unit`; `lens tally add` or a close bundle for
 `lens tally`; `lens tally sum` for `lens sum`; `observe apply` for `observe batch`). A call both rules match is rebuilt once. A saved line is checked against its call: a `work unit` row must have the feature, stage, ticket and session of the call, an `observe batch` path must be the call's own `--file` (a bare file name also takes its path in the data folder), and a `lens sum` session must pass the name check and have tally runs; a line that fails is a failed record, and a result that shows the written row (`work unit:`) is not read for `work unit` lines. A batch with no earlier Write is rebuilt from the session's tally lines when its path is the lens batch file of the data folder (the one `lens tally sum` wrote); any other path with no Write is a failed record. Two known limits of the new rule: the saved `work unit` lines are numbered in line order, not matched to their calls, and all the `lens tally` lines of one Bash command go to its first tally call. The plugin runs it with `measure` at session start and
-resume, neither waiting for the other (see The weekly nudge for the hook groups). What counts as a denied call, which fields a
-row gets, the dedupe, the lock, the commit and the skip of transcripts unchanged since the last good run (their sizes and mtimes are kept in the data folder, never committed) are in the docstring of
-[`backfill.py`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py). That module holds the Claude logic (transcript reading, row rebuild) and returns its lines as data; the command module `plugins/anomaly/anomaly_loop/backfill.py` keeps the arguments and all the printing. The reasons are in
+resume, neither waiting for the other (see The weekly nudge for the hook groups). What counts as a denied call, which fields a row gets and the dedupe of the rows are in the docstring of
+[`backfill_rows.py`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill_rows.py); the lock, the commit and the skip of transcripts unchanged since the last good run (their sizes and mtimes are kept in the data folder, never committed) are in the docstring of
+[`backfill.py`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py). `backfill.py` holds the Claude logic (the run; transcript reading and row rebuild are in `backfill_rows.py` beside it) and returns its lines as data; the command module `plugins/anomaly/anomaly_loop/backfill.py` keeps the arguments and all the printing. The reasons are in
 [ADR-0061](adr/0061-sandboxed-records-backfill-from-transcripts.md). `--projects` sets the
 transcript root, as for `measure`. `--quiet` prints nothing on success. `--status` prints the
 last runs' counts and marks the failed records as seen (it prints the lines before it takes the lock; while a run holds the lock it adds `backfill: a backfill is running` and marks nothing); its output and the nudge line that reads
 the same status are under The weekly nudge. The lens tally of a denied close is rebuilt too,
-in the data folder (from its `--item` and `--severity` or model-pick arguments, each `call` id once; a `severity` key that is malformed or fails the sum check is dropped and the counts are rebuilt without it, [`backfill.py` docstring](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py)) and summed into home's lens file. The first run stores its time as `since` in the status file, and no run rebuilds a denied call whose transcript entry is older than it (rows lost or written by hand before the update cannot be told apart); the status also keeps the call ids of the observe batches applied, and a run skips a known id. The status also keeps `unshown` (`BACKFILL_STATUS_FILE` in `constants.py`): the count of records rebuilt that the start message has not shown yet. A run adds the rows it appended and the batches it applied to it ([`backfill.py:1032`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L1032)); the nudge shows it as the saved count (see The weekly nudge). Rows appended before a run fails are not added: the run keeps its failure ([`keep_failure`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L1035)) and shows the failed line, so those rows are never shown as saved.
+in the data folder (from its `--item` and `--severity` or model-pick arguments, each `call` id once; a `severity` key that is malformed or fails the sum check is dropped and the counts are rebuilt without it, [`backfill.py` docstring](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py)) and summed into home's lens file. The first run stores its time as `since` in the status file, and no run rebuilds a denied call whose transcript entry is older than it (rows lost or written by hand before the update cannot be told apart); the status also keeps the call ids of the observe batches applied, and a run skips a known id. The status also keeps `unshown` (`BACKFILL_STATUS_FILE` in `constants.py`): the count of records rebuilt that the start message has not shown yet. A run adds the rows it appended and the batches it applied to it ([`backfill.py:514`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L514)); the nudge shows it as the saved count (see The weekly nudge). Rows appended before a run fails are not added: the run keeps its failure ([`keep_failure`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L517)) and shows the failed line, so those rows are never shown as saved.
 
 `backfill --repair-sessions` moves the `work-units.jsonl` rows stored under a random session id to the
 session whose transcript holds the call with that `--session`. It is a dry run unless `--write` is given;
@@ -902,7 +902,7 @@ that is not a valid session id (`privacy.is_identifier`,
 exits 0), writes a backup copy of `work-units.jsonl` next to it, rewrites only the `session` of the
 mapped rows, and commits the file in one commit; the backup is not committed. The name of the backup
 is owned by `repair_backup_path` in
-[`backfill.py`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py), the repair by `repair_plan` and
+[`backfill_repair.py`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill_repair.py), the repair by `repair_plan` and
 `write_repair` there. It is the one case where `work-units.jsonl` rows are rewritten
 ([`worklog.py`](../plugins/anomaly/anomaly_loop/worklog.py) states the exception).
 
@@ -989,8 +989,8 @@ anomaly observe apply [--home <dir>] --file <batch.json | -> [--lower]
 ### The digest: trends
 
 `digest` opens with direction, filtered to the active `context.host` so sessions from different AI
-runtimes are never pooled together (`trends.py`, `alarm.py`, and `verdict.py` read `context.metrics_rows`,
-which filters by `context.host`; `metrics.row_host` normalizes legacy rows without `host` as `claude`,
+runtimes are never pooled together (`trends.py` and `verdict_metrics.py`, and `alarm.py` through both, read `context.metrics_rows`,
+which filters by `context.host`; `records_lines.row_host` normalizes legacy rows without `host` as `claude`,
 and unobserved `None` capability fields are skipped). The ticket sides of `fix rounds per ticket`
 and the digest's `- fix rounds` line read `work-units.jsonl` with no host filter; Eval spend reads
 the rows of every host. Eight sections
@@ -1031,9 +1031,9 @@ computed from files, at no model cost:
   (`anomaly_loop/constants.py`) days against the same number of days before, under `## Per merged ticket: last 14 days vs the 14
   before (n = merged tickets)`. A work unit belongs to the window of the day its last `build` line
   ended; the units of a window are pooled (their dollars, elapsed minutes and merged tickets each
-  added up, then divided), by the rules of `worklog.cost_line` (`worklog.read_report`). The elapsed
+  added up, then divided), by the rules of `unit_report.cost_line` (`unit_report.read_report`). The elapsed
   minutes pool every unit of the window, and their n is all its merged tickets. The dollars pool
-  only the units whose sessions are all measured and priced (`worklog.is_priced`), so their n is the
+  only the units whose sessions are all measured and priced (`unit_report.is_priced`), so their n is the
   merged tickets of those units; a session with lines in two units of one window adds its dollars
   once.
   Each window names the units it left out:
@@ -1235,9 +1235,9 @@ at most once per ISO week, and claim their own week marker (the file `BENCH_STAL
 At every start, whatever the week (except a `clear` or `compact` start, which leaves the backfill line out), it first adds a backfill line from the status `backfill` keeps in home
 (the file `BACKFILL_STATUS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`): `anomaly: backfill failed: <reason>` after a failed run or commit; else, while there are any, `anomaly: backfill saved <n> records from sandboxed sessions` (`<n>` is `unshown` in the status: the records rebuilt that no start has shown yet), `anomaly: backfill found <m> failed
 records it could not rebuild — run backfill --status` (`<m>` counts only the failed records not yet marked as seen by `backfill --status`), or both in one line, `anomaly: backfill saved <n> records from sandboxed sessions; <m> failed records it could not rebuild — run backfill --status`
-([`nudge_text`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L793));
+([`nudge_text`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L274));
 nothing when no record is unshown or failed. A start that prints a saved line then marks it shown with
-[`mark_shown`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L811), which the nudge calls in its own `try` ([`nudge.py:213`](../plugins/anomaly/anomaly_loop/nudge.py#L213)):
+[`mark_shown`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L292), which the nudge calls in its own `try` ([`nudge.py:213`](../plugins/anomaly/anomaly_loop/nudge.py#L213)):
 it takes the backfill lock with no wait, lowers `unshown` by the shown count, and writes and commits the status in home. While another run holds the lock it writes nothing, and the same line shows again at the next start; where the write is denied the line is still printed. After a failed run `mark_shown` does nothing. `backfill --status` prints `backfilled: <n> rows from sandboxed sessions` and
 `backfill: <m> failed records not rebuilt` (only the failure line, `backfill: last run failed: <reason>`, after a
 failed run); where its write of the seen mark is denied it then prints the `run in your own terminal:` line and exits 0.
@@ -1262,7 +1262,7 @@ context) and `hookSpecificOutput` (`additionalContext: "anomaly session: <sessio
 JSON on stdin holds a valid `session_id`, then on a second line the plugin read rule, `READ_RULE` in
 [`hooks.py`](../plugins/anomaly/anomaly_loop/hosts/claude/hooks.py)); hosts without `hooks` emit `{"systemMessage": line}` when
 a line exists. The hook gets `home` and `data` from `ANOMALY_HOME` / `CLAUDE_PLUGIN_OPTION_HOME` and
-`ANOMALY_DATA` (or OS defaults). On `claude`, when `CLAUDE_PLUGIN_OPTION_HOME` is set and not an unfilled `${...}` placeholder, `ANOMALY_HOME` is not and `CLAUDE_ENV_FILE` is set, it appends `export ANOMALY_HOME=<shell-quoted option home>` to that file (the hook appends it again on `clear` and `compact`; a probe showed that a `clear` starts a new env file), so later Bash calls resolve the same `home` ([ADR-0071](adr/0071-session-start-hook-exports-anomaly-home.md)); a failed write changes neither the output nor the exit code 0. It starts `python` from the `PATH` without a
+`ANOMALY_DATA` (or OS defaults). On `claude`, when `CLAUDE_PLUGIN_OPTION_HOME` is set and not an unfilled `${...}` placeholder, `ANOMALY_HOME` is not and `CLAUDE_ENV_FILE` is set, it appends `export ANOMALY_HOME=<shell-quoted option home>` to that file (the hook appends it again on `clear` and `compact`; a probe showed that a `clear` starts a new env file), so later Bash calls resolve the same `home` ([ADR-0119](adr/0119-session-start-hook-exports-anomaly-home.md)); a failed write changes neither the output nor the exit code 0. It starts `python` from the `PATH` without a
 shell. On a system where the command is only `python3`, change all seven `command` values (the nudge,
 the `measure`, `backfill` and `raised collect` runs, the subagent Bash check, the session-name hook and the subagent-note hook) in `plugins/anomaly/hooks/hooks.json`.
 
@@ -1379,8 +1379,8 @@ Marks on a problem:
 - `fix home: addenda/<skill>.md` (or `addenda/agents/<agent>.md`): only with no plugin checkout,
   for a target that is one skill or agent of this plugin. The fix is one line in that addenda
   file, written with `fix --addendum`. `fix home: none, measure takes no addenda` means that skill
-  takes none. `fix home: none, not one skill or agent of the plugin` (`calibrate.NO_PART` in
-  `anomaly_loop/calibrate.py`) marks a plugin target that is not a single skill or agent of this
+  takes none. `fix home: none, not one skill or agent of the plugin` (`calibrate_common.NO_PART` in
+  `anomaly_loop/calibrate_common.py`) marks a plugin target that is not a single skill or agent of this
   plugin (plugin code/docs, or an `anomaly:<name>` target whose name is no skill or agent): there
   is no addenda file to fix.
 
@@ -1437,7 +1437,7 @@ guard must be a quality signal: `rework sightings`, `late-catch sightings` or `i
 `declare` refuses a second `--metric` or `--guard`, a missing guard, any other guard, an unknown
 metric name, a guard equal to the metric, a win, a closed anomaly, and an anomaly whose experiment
 is still running (its fix recorded and its result blank or `inconclusive`). It also refuses any new
-experiment while more than `OVERDUE_LIMIT` (in `anomaly_loop/calibrate.py`) experiments have a fix
+experiment while more than `OVERDUE_LIMIT` (in `anomaly_loop/calibrate_declare.py`) experiments have a fix
 recorded, a check date on or before today and no result (`records.is_due`, by date only, not the
 session trigger of Due), or are `inconclusive` with a moved check date on or before today (waiting
 on `decide`), and names that count and the limit: verify or decide them first. A batch counts once,
@@ -1468,12 +1468,12 @@ why none can go>'` is given. The text passes the privacy checks and is logged as
 <text>` under `## Addenda log`, in every member of a batch. A ref that names no commit of the
 plugin checkout (a file, or a commit of another repository), or no plugin checkout at all, has no
 diff to count: the check is skipped and `fix` prints the `BUDGET_SKIPPED` line
-(`check_skill_budget` in `anomaly_loop/calibrate.py`).
+(`check_skill_budget` in `anomaly_loop/calibrate_declare.py`).
 
 **A batch experiment** ([ADR-0031](adr/0031-one-experiment-per-calibrate-batch.md)). `declare`
 with several `--signature` values declares one experiment for the whole batch: each anomaly is
 checked as a single `declare` checks it, then gets the same block with one new `batch: <id>`
-(`new_batch_id` in `anomaly_loop/calibrate.py`), and the `declared:` line names them all and ends
+(`new_batch_id` in `anomaly_loop/calibrate_declare.py`), and the `declared:` line names them all and ends
 with `· batch <id>`. Options left out take the first signature's draft; `declare` refuses a later
 anomaly whose undeclared draft differs from that one in a value the command line leaves out, and a
 declare that names only part of a batch whose experiment has no result yet. `fix` with any
@@ -1481,7 +1481,7 @@ member's signature records the same `fixed_by` and the status `fixed` in every m
 (`records.batch_members`), and a second `fix` is refused, so the batch's changes land as one ref.
 `verify` with any member judges the batch once: the primary metric over the sessions since the
 fix (`fix rounds per ticket` over tickets, see Verdict), and for `sightings since the fix`, and the
-fix-day sightings, those of every anomaly holding the batch id, a closed one too (`own_sightings` in `anomaly_loop/verdict.py`, through
+fix-day sightings, those of every anomaly holding the batch id, a closed one too (`own_sightings` in `anomaly_loop/verdict_metrics.py`, through
 `records.same_batch_id`). The result goes into every member, and a `revert` reopens each. `decide`
 writes your result into every member, once each one is due and beyond the numbers. Experiments due
 lists each member; one `verify` covers them all. A member closed as `wontfix` or `stale` (`close`,
@@ -1532,8 +1532,8 @@ matter). Fewer is better for all of them.
 | `weighted tokens`, `active minutes`, `denials` | the trend metrics of one session, compared as medians over the sessions |
 | `interrupts` | the trend metric of one session, compared as the mean per session: it is 0 in nearly every session, so its median would never move |
 | `weighted tokens without security` | a session's weighted tokens less those of `anomaly:security` and of the agent that holds the security lens (the agent of a `reviewers.security` line), both when they differ, in the row's `tokens_by_agent`; a row without those entries keeps its whole weighted tokens, and ports that cannot be read stop the metric, compared as medians. For a switch-over, which adds the security reviewer as new coverage ([ADR-0013](adr/0013-switch-over-compares-skills.md)). Not a digest trend; read like weighted tokens, with active minutes beside it |
-| `active minutes per merged ticket` | a session's active minutes divided by the distinct merged tickets of the work-unit `build` lines it wrote, compared as medians; the count is `worklog.merged_tickets`, and the metric is `minutes_per_ticket` in `anomaly_loop/verdict.py`. A session with no merged ticket has no value: it is skipped, never read as 0. Not a digest trend |
-| `fix rounds per ticket` | the mean number of passes of fixing review findings per merged ticket: the `fix_rounds` of the ticket's `build` line with the latest `ended` (`worklog.merged_counts`). Its sides hold tickets, not sessions, with their own limits (see Verdict) and their own due rule (see Due). A ticket with no count is left out and counted, never read as 0. It takes no skill. Not a digest trend |
+| `active minutes per merged ticket` | a session's active minutes divided by the distinct merged tickets of the work-unit `build` lines it wrote, compared as medians; the count is `unit_report.merged_tickets`, and the metric is `minutes_per_ticket` in `anomaly_loop/verdict_metrics.py`. A session with no merged ticket has no value: it is skipped, never read as 0. Not a digest trend |
+| `fix rounds per ticket` | the mean number of passes of fixing review findings per merged ticket: the `fix_rounds` of the ticket's `build` line with the latest `ended` (`unit_report.merged_counts`). Its sides hold tickets, not sessions, with their own limits (see Verdict) and their own due rule (see Due). A ticket with no count is left out and counted, never read as 0. It takes no skill. Not a digest trend |
 | `sightings since the fix` | the anomaly's own sightings; for a batch experiment, those of every member, a closed one too. As the primary metric (a rare-event metric, for a fix that moves no number) it is judged by whether the anomaly came back, not as a rate (see Verdict) |
 | `<category> sightings`, for example `rework sightings` or `late-catch sightings` | sightings of problems in that category, per session. As a guard, `rework sightings` and `late-catch sightings` are watched by the quality alarm, not judged by `verify` |
 | `model-weighted tokens per dispatch <agent>`, for example `model-weighted tokens per dispatch anomaly:facts` | a session's `model_weighted_by_agent` entry for that agent divided by its dispatch count (`subagents.by_type`), compared as medians. Each API call's weighted tokens are multiplied by its model's factor, so a cheaper model shows as a saving (see measure). The agent name is the one `tokens_by_agent` uses and keeps its case. A session with no dispatch of the agent, with a call of it on a model with no factor, or with a spawn without `.meta.json` (`skipped_spawns` above 0: its dispatch count would be short) has no value: it is skipped, never read as 0, and `verify` counts the second and third kind on a line each (a session of both is counted as the third). Read like weighted tokens, with active minutes beside it |
@@ -1563,7 +1563,7 @@ the fix`. A switch-over is due only after 20 sessions on its after side, session
 ran the new skill and no other build skill; its check date alone never makes it due. An
 `inconclusive` experiment is due again when its moved
 check date comes, for your decision. A draft without a fix is never due. The digest, the nudge
-and `calibrate verify` all use this one rule (`trends.experiment_due`).
+and `calibrate verify` all use this one rule (`due.experiment_due`).
 
 **Verdict.** `verify` compares the 28 days before the fix day with the days after it, up to
 today (a switch-over splits by skill instead, see above). The fix day itself is in neither
@@ -1683,7 +1683,7 @@ judged guard (steps 1 to 5 above and ADR-0053). The digest reads the watched gua
 or the full guard name) reverts an experiment that a firing alarm line names, whatever its result
 and whether or not it is due. It is refused for a category that is not a watched guard, for any
 `--result` but `revert`, and when no firing line of that guard names the experiment or a member of
-its batch (`firing_alarm` in `anomaly_loop/calibrate.py`). The revert goes into every member of a
+its batch (`firing_alarm` in `anomaly_loop/calibrate_verdict.py`). The revert goes into every member of a
 batch, and the reason is `reverted by the user on the <guard> alarm (<kind>); it was <old result>; ADR-0054`, with
 `pending` as the old result when it has none.
 
@@ -1801,14 +1801,14 @@ anomaly assess record [--home <dir>] --slug <slug> (--source <link | text | key 
 
 ### raised
 
-`raised` (`plugins/anomaly/anomaly_loop/raised.py`) records every finding a reviewer raised and the labels of those findings. Each finding is stored for every user without its text; the text is saved only with `finding_text: on` (see Profile, [ADR-0106](adr/0106-a-raised-finding-is-stored-by-default-without-its-text.md)). `raised batch` and `raised hand-sample` need the text, so with the key not on they print `raised: off (set finding_text: on in the profile)` and stop; `raised forget-text` is refused while the key is `on`; the other actions run with any value. A reviewer can name the cause at the end of its finding line (which agents do: see [Benchmark](#benchmark), [ADR-0107](adr/0107-the-reviewer-names-the-cause-of-each-finding.md)). A **cause** and an **origin** label each take one value of a closed list, `RAISED_CAUSES` and `RAISED_ORIGINS` in `plugins/anomaly/anomaly_loop/constants.py` ([ADR-0100](adr/0100-a-raised-finding-gets-one-cause-and-one-origin-label-from-closed-lists.md)). The files are in Data layout; the two project files are in [formats.md](../plugins/anomaly/docs/formats.md).
+`raised` (shared parts in `plugins/anomaly/anomaly_loop/raised.py`; parser in `raised_cli.py`, `collect` in `raised_rows.py`, `label`, `batch`, `hand-sample` and `hand-apply` in `raised_label.py`, `report` and `forget-text` in `raised_report.py`) records every finding a reviewer raised and the labels of those findings. Each finding is stored for every user without its text; the text is saved only with `finding_text: on` (see Profile, [ADR-0106](adr/0106-a-raised-finding-is-stored-by-default-without-its-text.md)). `raised batch` and `raised hand-sample` need the text, so with the key not on they print `raised: off (set finding_text: on in the profile)` and stop; `raised forget-text` is refused while the key is `on`; the other actions run with any value. A reviewer can name the cause at the end of its finding line (which agents do: see [Benchmark](#benchmark), [ADR-0107](adr/0107-the-reviewer-names-the-cause-of-each-finding.md)). A **cause** and an **origin** label each take one value of a closed list, `RAISED_CAUSES` and `RAISED_ORIGINS` in `plugins/anomaly/anomaly_loop/constants.py` ([ADR-0100](adr/0100-a-raised-finding-gets-one-cause-and-one-origin-label-from-closed-lists.md)). The files are in Data layout; the two project files are in [formats.md](../plugins/anomaly/docs/formats.md).
 
 - `raised collect [--projects <dir>] [--quiet]`: reads the changed reviewer transcripts through the host's transcript importer and adds one row without text per new finding line to `raised-findings.jsonl` (a repeated finding gives none), with the reviewer's cause when the line names one of `RAISED_CAUSES`. With `finding_text: on` it also adds the text to `raised-text.jsonl`, except for a line the privacy check refuses. A stored row of an older version that holds its text is first split over the two files, with the key off too; no row is deleted. A line of `raised-findings.jsonl` that is no JSON object is dropped when collect writes that file again, which it does to add rows, update an outcome or split such a stored row. It also moves the valid lines of the pending label files of the projects it knows to `finding-labels.jsonl`. It holds `raised.lock`, prints counts only, and skips (with one line, nothing under `--quiet`) when home is read-only or another run holds the lock. On Claude Code an async `SessionStart` (`startup|resume`) hook in `plugins/anomaly/hooks/hooks.json` runs it with `--quiet`. `--projects` is the transcript root (default: `ANOMALY_PROJECTS`, then the projects default of `paths.py`); a missing transcript root exits 2 with `transcript folder not found`, except under `--quiet`, which reads no transcript and still moves the pending lines. It moves only the pending lines whose finding is stored; the rest stay in the file.
 - `raised label --file <file> --model <name> [--relabel-other]`: stores the label lines of a file (`-` is standard input), as the labeller prints them, as model rows. A line is skipped when it is no label line, its finding is unknown, or the finding already has a model label of that kind. `--relabel-other` lets a cause label replace a stored model cause of `other`. With a read-only home the rows go to the project's `.anomaly/raised/pending-labels.jsonl`; when the current folder has no `.anomaly` folder, the command is refused (exit 2) and writes nothing.
-- `raised batch <cause|origin> --out <path> [--limit <n>]`: writes the stored findings that have their text and no model label of that kind, for a labeller: one file for a cause, a new or empty folder of ticket packets and the origin rules for an origin. A cause batch leaves out a finding with a reviewer cause unless it has a hand label of the cause. It needs `finding_text: on`. Findings (for an origin, tickets) with a hand label of that kind come first; the rest are drawn from the whole file in a fixed mixed order (`raised.sample_order`), not oldest first, and a ticket's count of findings does not move it ([ADR-0105](adr/0105-label-batches-are-a-simple-random-sample-by-hash.md)). It prints the count. `--limit` defaults to `RAISED_CAUSE_BATCH_LIMIT` or `RAISED_ORIGIN_BATCH_LIMIT` in `constants.py`.
+- `raised batch <cause|origin> --out <path> [--limit <n>]`: writes the stored findings that have their text and no model label of that kind, for a labeller: one file for a cause, a new or empty folder of ticket packets and the origin rules for an origin. A cause batch leaves out a finding with a reviewer cause unless it has a hand label of the cause. It needs `finding_text: on`. Findings (for an origin, tickets) with a hand label of that kind come first; the rest are drawn from the whole file in a fixed mixed order (`raised_label.sample_order`), not oldest first, and a ticket's count of findings does not move it ([ADR-0105](adr/0105-label-batches-are-a-simple-random-sample-by-hash.md)). It prints the count. `--limit` defaults to `RAISED_CAUSE_BATCH_LIMIT` or `RAISED_ORIGIN_BATCH_LIMIT` in `constants.py`.
 - `raised hand-sample`: writes `.anomaly/raised/hand-labels.md` with a sample of stored findings that have their text, a ticket file and no hand label, for the owner to fill in; findings with a reviewer cause come first, each group in the same mixed order, and the file does not show that cause. It refuses to replace a file that exists. It needs `finding_text: on`.
 - `raised hand-apply`: stores the filled `hand-labels.md` as hand rows; a block counts only with both `cause:` and `origin:` filled and an id that is a stored finding (else it is skipped); a block that names a field twice refuses the whole file. For a cause, a hand label wins over the reviewer's cause, which wins over a label of the label agent; for an origin, a hand label wins over a model label.
-- `raised report`: prints counts only: the rows by lens, severity, round and outcome, the labels by cause and origin, the share of `other`, how many causes the reviewer, the label agent and the owner's hand gave, the agreement of the hand labels with the reviewer's causes and with the label agent's (two lines), and the agreement of hand and model origin labels. A `labels unchecked` line stays until the hand check of `CHECKED_ROWS` and `CHECKED_PERCENT` in `raised.py` is met: one for the origin, and for the cause one each for the reviewer and the label agent when that one gave a cause. It also prints the tickets of each cause and origin with their cost, marked as a link and not a proof, and the subagent seconds. While `finding_text` is not `on` and home holds finding text, it ends with a reminder line that starts `text stored:` and names `raised forget-text`; when that text cannot be read, the line is `text stored: unknown, it could not be read: <error>` and the counts are still printed. With no stored rows it prints `raised report: no rows`, and that reminder line when it applies. The cause and origin counts cover findings that have a label or a reviewer cause only, and labels stored before the mixed order of `raised batch` (v0.12.0 and older) lean to the oldest sessions.
+- `raised report`: prints counts only: the rows by lens, severity, round and outcome, the labels by cause and origin, the share of `other`, how many causes the reviewer, the label agent and the owner's hand gave, the agreement of the hand labels with the reviewer's causes and with the label agent's (two lines), and the agreement of hand and model origin labels. A `labels unchecked` line stays until the hand check of `CHECKED_ROWS` and `CHECKED_PERCENT` in `raised_report.py` is met: one for the origin, and for the cause one each for the reviewer and the label agent when that one gave a cause. It also prints the tickets of each cause and origin with their cost, marked as a link and not a proof, and the subagent seconds. While `finding_text` is not `on` and home holds finding text, it ends with a reminder line that starts `text stored:` and names `raised forget-text`; when that text cannot be read, the line is `text stored: unknown, it could not be read: <error>` and the counts are still printed. With no stored rows it prints `raised report: no rows`, and that reminder line when it applies. The cause and origin counts cover findings that have a label or a reviewer cause only, and labels stored before the mixed order of `raised batch` (v0.12.0 and older) lean to the oldest sessions.
 - `raised forget-text [--write]`: prints how many findings have their text in home and how many of those have no cause from any giver. With `--write` it removes the text: it removes `raised-text.jsonl` and the temporary files a stopped write leaves, and rewrites without text any row that still holds it. A line of `raised-findings.jsonl` that is no JSON object can hold text, so it counts as stored text (0 in the count) and `--write` deletes it for good. The rows without text and the labels stay. It is refused (exit 2) while `finding_text` is `on`, and with `--write` also when `raised.lock` is still held after the wait or home cannot be written; it prints `forget-text: no text stored` when home holds none. A project's `.anomaly/raised/hand-labels.md` also holds problem text, and `forget-text` does not touch it. The files `raised batch --out` writes also hold problem text, and `forget-text` does not touch them.
 
 ## The fork lane
@@ -1972,7 +1972,7 @@ anomaly ticket amend      <file> [--after AC-n|D-n|T-n] '<text>'...
   it, so the dated lines stay in order. Under an `AC-n` it is indented like those lines (not at all
   when it has none); under a `D-n` or `T-n` it is always indented by two spaces and goes below the
   indented `Amended` lines only: a flat `Amended` line ends the block, so the new line goes above
-  it (the block is what `ticket.copied_blocks` copies). An id matches whole (`AC-1` is not the line of `AC-10`),
+  it (the block is what `ticket_lines.copied_blocks` copies). An id matches whole (`AC-1` is not the line of `AC-10`),
   and the first match outside a fenced code block is used. The text must be one line and pass the
   privacy check (no email address, credential, URL with a query, pasted program output or long
   opaque identifier). It has no length limit, because real `Amended` lines are long. An id that is
@@ -1981,7 +1981,7 @@ anomaly ticket amend      <file> [--after AC-n|D-n|T-n] '<text>'...
 - `ticket amend` with several texts writes one `Amended` line per text, in the given order; with
   `--after`, each goes below the one before it. Every text is checked before the one write, so one
   refused text writes none, and the error names it as `note <n>` (`run_amend` in
-  `anomaly_loop/ticket.py`).
+  `anomaly_loop/ticket_cli.py`).
 
 ## Frontier
 
@@ -2029,7 +2029,7 @@ anomaly frontier <work unit folder>
 
 `conduct.wave_lines` builds the **stop report**: where a work unit stands,
 in six lines, reading the unit's tickets like `frontier`, the conflict lines from `log.md` and the
-cost from `worklog.cost_line` (`worklog.read_report`), writing nothing. Conduct step 13 prints those
+cost from `unit_report.cost_line` (`unit_report.read_report`), writing nothing. Conduct step 13 prints those
 lines from the `report` field of `conduct next` at each stop, and on `report_error` runs
 `worklog add`, then `conduct next` again.
 
@@ -2055,7 +2055,7 @@ conflict fixes: 0 of 1 merged tickets
   of it.
 - `conflict fixes`: `<m>` is the `done` tickets and `<n>` those of them that `log.md` names in a line
   of stage `conduct` whose text is exactly `conflict <NN-slug>`; each ticket counts once.
-- `cost` is `worklog.cost_line(worklog.read_report(home, unit))` for the unit. The work-unit key is
+- `cost` is `unit_report.cost_line(unit_report.read_report(home, unit))` for the unit. The work-unit key is
   the name of the folder, as in `worklog add`. A unit with no work-unit line returns `"report": null`
   and `"report_error"` set to `conduct.NO_LINES_ERROR` in `conduct next`. Its merged tickets come from the
   `build` lines of the work log, not from `Status:`, so `done` and the merged tickets of the cost
@@ -2130,7 +2130,7 @@ anomaly conduct next <work unit folder> --json [--context <k>] [--running <NN,NN
   the step reads it too.
 - `clear_rule` (`missing`) is the last key of every action's object on `claude` when no allow rule of the
   repo's local settings file `.claude/settings.local.json` matches `mcp__ccd_session_mgmt__clear_session`,
-  the tool a Claude session is cleared with (`conduct.clear_rule` delegating via `scans.clear_rule` to `hosts/claude/settings_scan.py`); with a matching rule, or on any non-Claude host (`getattr(active_host, 'settings_scan', None) is None`), `clear_rule` is omitted (`{}`). The repo is the folder that holds the unit's `.anomaly/` folder (`progress.start_folder`).
+  the tool a Claude session is cleared with (`conduct.clear_rule` delegating via `scans.clear_rule` to `hosts/claude/settings_scan.py`); with a matching rule, or on any non-Claude host (`getattr(active_host, 'settings_scan', None) is None`), `clear_rule` is omitted (`{}`). The repo is the folder that holds the unit's `.anomaly/` folder (`units.start_folder`).
   On `claude`, a rule matches as `hosts/claude/settings_scan.py:allows_mcp_tool` reads it: the tool name, the server name
   `mcp__ccd_session_mgmt`, or a pattern with `*` after the literal prefix `mcp__ccd_session_mgmt__`
   that matches the whole tool name; a glob with no literal server prefix, such as `mcp__*` or `*`,
@@ -2148,7 +2148,7 @@ anomaly conduct next <work unit folder> --json [--context <k>] [--running <NN,NN
   check, so a deleted branch is not stale; else `done` when the
   local tip `refs/heads/<branch>` of the branch on the `Ready:` line equals its sha, else `finish`:
   the tip moved, the branch is missing or there is no line; a moved tip or a missing branch adds
-  `ready: stale`, and a line with a sha but no branch is no line, as `mr.ready_of` reads it); again with
+  `ready: stale`, and a line with a sha but no branch is no line, as `mr_state.ready_of` reads it); again with
   none running, every ticket left waiting for a person (`ready-for-human`, `needs-info`, `wontfix`) with that line on
   its tip (`done`; with the line off its tip, the frontier question below adds `ready: stale`). With no MR to mark ready (the `mr` port on its core default, or no `origin`),
   ship's ready step still runs `mr ready`, which writes the `Ready:` line alone, so `done` comes
@@ -2160,7 +2160,7 @@ anomaly conduct next <work unit folder> --json [--context <k>] [--running <NN,NN
   no nested agents) minus the running tickets. The
   startable tickets (the `start` entries of `frontier.classify`) that `--running` does not name are taken
   while a place is free, the one with the longest chain of unfinished tickets behind it first
-  (`conduct.chain_lengths`: the length of the chain, not the number of tickets that wait), and on a tie the
+  (`graph.chain_lengths`: the length of the chain, not the number of tickets that wait), and on a tie the
   lower number. One that shares a helper with a running or already chosen
   ticket is left out. One with no touched path is chosen only when nothing runs and nothing is chosen
   yet, and then nothing else is; while a running ticket has no touched path, nothing starts.
@@ -2171,11 +2171,11 @@ anomaly conduct next <work unit folder> --json [--context <k>] [--running <NN,NN
   `Touches:`; each waiting ticket with its `frontier` line; `no ticket left to start` when every ticket
   is done or running.
 - A ticket's touched paths are the file paths of its `Touches:` line (`ticket.touched_paths`): a word
-  outside brackets that looks like a file (`seams.looks_like_file`: a `/`, or a lowercase extension, as in `a.py`,
+  outside brackets that looks like a file (`ticket.looks_like_file`: a `/`, or a lowercase extension, as in `a.py`,
   `main.c` or `.gitignore`; not `e.g` or `v1.2`), or a backticked word that starts with a capital (`Makefile`). A bracketed note is never read for paths. The helper rule is per `seams.md`
-  line (`conduct.shared_helpers`): two tickets share a helper when each touches an owner file of one line,
+  line (`seams.shared_helpers`): two tickets share a helper when each touches an owner file of one line,
   the same file or two; a shared file that is no owner file does not count. A touched path is an owner by
-  `conduct.same_path`, in either order: equal, one the `/`-bounded end of the other (`loop/ports.py`, `plugins/x/loop/ports.py`), or a folder and a path under it. The ledger lines are read with the `seams` readers.
+  `seams.same_path`, in either order: equal, one the `/`-bounded end of the other (`loop/ports.py`, `plugins/x/loop/ports.py`), or a folder and a path under it. The ledger lines are read with the `seams` readers.
 - A stop set to `ask` turns its automatic choice into `ask_user` with `stop` naming it: `context_stop`
   turns the `fresh_session` of `--context` into the question (not that of the `log.md` line, written
   after the choice). The names, the defaults and the check of the values belong to
@@ -2344,7 +2344,7 @@ The keys come in this order. `schema` is first, so a reader checks it before it 
 - `mr`: `{"link", "reviewed", "verified"}`, the values of the `MR:`, `Reviewed:` and `Verified:`
   lines of `mr.md`. Each is null when its line is absent or has no value. `mr` itself is null when
   `mr.md` cannot be read; a unit with no `mr.md` gives the object with three nulls.
-- `cost`: `{"weighted_tokens", "merged", "build_minutes"}` of `worklog.read_report`, the numbers
+- `cost`: `{"weighted_tokens", "merged", "build_minutes"}` of `unit_report.read_report`, the numbers
   behind the stop report's `cost:` line: the weighted tokens of the measured sessions of the unit (a float, such
   as `3000.0`), the number of merged tickets, and the minutes of all its `build` lines (a line
   without both times adds 0). Null when the unit has no work-unit line, or when `work-units.jsonl`
@@ -2375,7 +2375,7 @@ A ticket object has these keys, in this order:
 - `verified`: true when the ticket has a `Verified:` line with a value, else false.
 - `green`: true when the ticket has a `Green:` line with a value, else false.
 - `build_minutes`: the minutes of the `build` lines of this ticket in `work-units.jsonl` that have
-  both times, added up (`worklog.minutes_of`). Null when none has both, and when `cost` is null.
+  both times, added up (`unit_report.minutes_of`). Null when none has both, and when `cost` is null.
 - `high`: the `High` count of the `Metrics:` line. Null when the line or the count is absent.
 - `fix_rounds`: the `fix rounds` count of the same line. Null when absent.
 
@@ -2401,7 +2401,7 @@ commit subjects of the branch, so the `ship` skill never writes it by hand (bodi
 ADR-0007). It writes the file and prints its path; it does not create or update the MR.
 
 ```
-anomaly mr body <work unit folder | ad-hoc ticket> [--draft] [--docs-gate '<text>'] [--repo <dir>] [--home <dir>]
+anomaly mr body <work unit folder | ad-hoc ticket> [--draft] [--title '<text>'] [--docs-gate '<text>'] [--repo <dir>] [--home <dir>]
 ```
 
 - The file starts with `Title: <type>(<key>): <summary>` and a blank line, then the body in markdown
@@ -2416,15 +2416,20 @@ anomaly mr body <work unit folder | ad-hoc ticket> [--draft] [--docs-gate '<text
   shares; when the keyed tickets have different keys it is the unit folder name. A key of
   `no-ticket` counts as no key, and a unit with no key at all gets `no-ticket`. `<summary>` is the
   first heading of the AC file or the title of the ad-hoc ticket. The summary is cut at a word so
-  the whole title is under 70 characters; a summary with no word left after the cut is an error.
-  The AC file is `stories.md` (ADR-0011), as in `frontier`.
+  the whole title is under `TITLE_MAX_CHARS` characters (a first word that does not fit is cut inside); a title with
+  no summary left is an error.
+  The AC file is `stories.md` (ADR-0011), as in `frontier`. `--title '<text>'` (one line) is the
+  summary in place of that heading or title, for this call only: it is not stored, so the next
+  `mr body` call needs it again. When the cut removes text of the summary, a `--title` one too, not
+  only spaces or marks at its end (`TITLE_END_MARKS`), the file is written and one `note:` line on
+  standard error says so (`CUT_NOTE`; all three names are in [`mr_body.py`](../plugins/anomaly/anomaly_loop/mr_body.py)).
 - **Work unit sections.** Each is left out when it has no facts, and they come in this order. Only the
   tickets with `Status: done` count as merged.
   - Why: the `Why:` line of the AC file, its first letter a capital (the rest as written).
   - What changed: one line per merged ticket, from its title (a merge subject names only its
     branch, so it adds nothing to What changed; How to review lists each one).
   - Acceptance criteria: `n of m covered`, where m is the AC lines of the AC file and n those that a
-    merged ticket's `Covers:` names (`check.uncovered_acs`, the rule `frontier` uses); the missing ids
+    merged ticket's `Covers:` names (`check_stories.uncovered_acs`, the rule `frontier` uses); the missing ids
     follow as `missing: AC-4`. An AC that only `wontfix` tickets cover is withdrawn: it is left out of
     `n of m` and named as `withdrawn with wontfix tickets: AC-5`. An AC that only `ready-for-human` tickets with a `Proof:` line cover counts as covered and is named `by manual proof: AC-23`, before the missing ids.
   - Accepted by owner: each line of `held.md` (written by `held add` and `held close`) that ends
@@ -2439,14 +2444,16 @@ anomaly mr body <work unit folder | ad-hoc ticket> [--draft] [--docs-gate '<text
     `- D-n: Breaking: ...` (see `plugins/anomaly/docs/formats.md`); for the numbered form the fact stops before its
     `Why:` or `Source:`. Then each `Breaking:` line of `finish.md` that `decisions.md` does not already list.
   - Tested: the `full suites`, `type-checks`, `reviewer passes` and `High` counts of the merged tickets'
-    `Metrics:` lines, summed (`ticket.metric_counts` reads them; a ticket built under `conduct`
+    `Metrics:` lines, summed (`ticket_write.metric_counts` reads them; a ticket built under `conduct`
     records `full suites 0`); then `- Full verify at the finish: passed on <sha>`, the `Verified:` value
-    of `mr.md`, left out when `mr.md` has no such value (`mr.tested_lines`); `Docs gate: <text>` when
-    `--docs-gate '<text>'` is given (one line, checked for private content); and `no CI ran` when the
-    `ci` port is on its core default.
+    of `mr.md`, left out when `mr.md` has no such value (`mr_body.tested_lines`); and `Docs gate: <text>` when
+    `--docs-gate '<text>'` is given (one line, checked for private content).
   - How to review: the line `Review the commits one at a time, in order:`, then one
     `- <subject>` line per commit (merge or not) on the first-parent chain of the current branch that
-    is not on the base, oldest first (`mr.review_subjects`). The base is the local ref `origin/<repo base>`
+    is not on the base, oldest first (`mr_body.review_subjects`). Equal lines in a row are one line that ends
+    ` (<n> merges)` when every commit of the row is a merge, else ` (<n> commits)`; equal lines with
+    another line between them stay apart, and a subject the body drops is not counted and does not
+    separate a row (`mr_body.review_lines`). The base is the local ref `origin/<repo base>`
     when it exists (no fetch), else the repo base. The line adds no commit id of its own. It is left out when there
     is no such commit. When neither names a commit, the body is an error naming How to review and the base.
 - `--draft` writes a two-line body: the Why, then `Work in progress`. With no Why, the draft is the one
@@ -2459,7 +2466,7 @@ anomaly mr body <work unit folder | ad-hoc ticket> [--draft] [--docs-gate '<text
   `--docs-gate` is refused, since the body has no Tested section.
 - The body keeps the commit ids its facts hold, and has no table row and no attribution line: a `|`
   becomes `/`, and a fact that starts with `Co-Authored-By:` or `Generated with` is dropped. A body of
-  any size is written without a warning ([`mr.py`](../plugins/anomaly/anomaly_loop/mr.py), `plain`).
+  any size is written without a warning ([`mr_body.py`](../plugins/anomaly/anomaly_loop/mr_body.py), `plain`).
 - Facts come only from the ticket files, the AC file, `decisions.md`, `finish.md` and the merge
   commit subjects of the branch, or, for an ad-hoc ticket, the subjects of its non-merge commits;
   the diff is never read. A `finish.md` that is a symlink or a hard link is refused, as `mr finish` refuses it.
@@ -2467,6 +2474,8 @@ anomaly mr body <work unit folder | ad-hoc ticket> [--draft] [--docs-gate '<text
   an email address, a credential, pasted program output, a long opaque identifier). A problem is
   an error (exit 2) that names the section it is in, and no file is written. `mr put` runs the same
   check on the title and body of the file before any tool call, since the file can be edited by hand.
+  The whole `--title` text is checked before the cut, so private content in the part that is cut off
+  is refused too.
 
 ## MR
 
@@ -2495,7 +2504,7 @@ anomaly mr cleanup  [<work unit folder>] [--repo <dir>] [--home <dir>]
   any call. `gh` is called only through
   `anomaly_loop/gh.py` and `glab` through `anomaly_loop/glab.py`, with argument lists and no shell.
   The body reaches `gh` on its standard input (`--body-file -` for `gh pr create`, `-F body=@-` for the
-  REST call `gh api -X PATCH repos/<project>/pulls/<number>` that replaces a body, since `gh pr edit`
+  REST call `gh api -X PATCH repos/<project>/pulls/<number>` that replaces the title and body, since `gh pr edit`
   fails on gh 2.46 with the deprecated Projects classic query) and `glab api` as one argument; a write
   is tried once, and a failed call prints the tool's message (exit 2; see **A blocked `glab`** below).
   TODO(VK, revisit 2027-01-15): verify mr put, ready and show against a live gitlab.com project
@@ -2503,9 +2512,12 @@ anomaly mr cleanup  [<work unit folder>] [--repo <dir>] [--home <dir>]
   `<name>.mr-body.md` of an ad-hoc ticket) and the body from the lines after the blank line that follows
   it; a missing file says to run `mr body` first. With no `MR:` line in the MR file it opens a draft MR
   from the current branch to the repo base (`ports` prints it as `repo base`) and writes the link as
-  the `MR:` line. With an `MR:` line it replaces the body of that MR; the title and the draft state stay.
+  the `MR:` line. With an `MR:` line it replaces the title and the body of that MR in one call, each time,
+  so a repeated `put` sends the same again; the draft state stays. On GitLab one exact `Draft: ` mark is
+  taken off the title of the file, and the sent title gets the mark only while the MR is a draft
+  (`update_mr` in [`glab.py`](../plugins/anomaly/anomaly_loop/glab.py)).
   It prints the link. It refuses the body file when its title or a line has a privacy problem (see MR body).
-- **The MR link check.** Before `put` replaces a body and before `ready` acts, the CLI views the MR
+- **The MR link check.** Before `put` replaces the title and body and before `ready` acts, the CLI views the MR
   that the origin project has under the number of the `MR:` link. It refuses (exit 2, no change)
   when that MR has another link than the line, which is the case for a link of another project, or
   when its source branch is not the current branch. `view_mr` of both adapters returns the source
@@ -2946,7 +2958,7 @@ and prints the result. The frozen tickets, the snapshots and the bench home stay
 repository. It dispatches through the
 active host's plug-5 `ReplayRunner` (`host.replay`, currently `hosts/claude/replay.py`); hosts with
 `host.replay is None` (any non-Claude host) are refused before any scratch repository is created
-([`bench.py:1196`](../plugins/anomaly/anomaly_loop/bench.py#L1196), exit 2).
+([`bench_replay.py:484`](../plugins/anomaly/anomaly_loop/bench_replay.py#L484), exit 2).
 
 ```
 anomaly bench replay <config.json> [--over-cap]
@@ -2955,7 +2967,7 @@ anomaly bench replay <config.json> [--over-cap]
 Before its first run, a replay checks your eval cap; `--over-cap` runs it past the cap (see Eval cap
 under [Ports and the repo layer](#ports-and-the-repo-layer)).
 
-The config is a JSON object with every key of `REPLAY_FIELDS` (`anomaly_loop/bench.py`) and exactly one of
+The config is a JSON object with every key of `REPLAY_FIELDS` (`anomaly_loop/bench_replay.py`) and exactly one of
 `tickets` and `stories` (a config with neither or both is refused, before any repository is made):
 
 - `source`: the root folder of the source git repository; `start`: the commit the run starts from.
@@ -3014,7 +3026,7 @@ each checked like the keys above, before any repository is made:
   run, numbers above 0; `spike_flag_limits_login`: `true` or `false`, whether `--max-budget-usd`
   limits the login the runs use.
 - `judge` (optional): which minutes the result judges, `ticket_minutes` (the default) or
-  `run_minutes` (`REPLAY_JUDGES` in `plugins/anomaly/anomaly_loop/bench.py`); any other value is
+  `run_minutes` (`REPLAY_JUDGES` in `plugins/anomaly/anomaly_loop/bench_replay.py`); any other value is
   refused naming both.
 
 `max_budget_usd` is still required and checked in an A/B config, but the runs do not use it: the
@@ -3059,12 +3071,12 @@ review's cost is not in the run's dollars. The record of each run is `REPLAY_ARM
 one per arm and run, and adds `run_minutes` (the minutes from the run's `start` to its `end`; null
 when either is missing) and `minutes_per_ticket` (the elapsed minutes per merged ticket of the
 `build` lines of the run's session and the config's `unit` in the home's `work-units.jsonl`, as
-`worklog.elapsed_per_merged` / `worklog.unit_report` compute them; null when the session is unknown or merged no ticket),
+`unit_report.elapsed_per_merged` / `unit_report.unit_report` compute them; null when the session is unknown or merged no ticket),
 `review_capped` (true when the review's budget cap or wall-time limit ended it), `blocker` and
 `high` (null when a capped review left no text; its answer is then not read, and the command
 goes on). The hidden test command of an A/B run gets the run's wall-time limit when
 `spike_flag_limits_login` is `false`, and a limit of `REPLAY_TEST_MINUTES` when it is `true` (the
-run then has no wall-time limit; `run_replay` in `anomaly_loop/bench.py`). It starts in a new
+run then has no wall-time limit; `run_replay` in `anomaly_loop/bench_replay.py`). It starts in a new
 session (elsewhere than Windows) and has its process tree killed when the limit ends it; its
 counts are then null. After the last run the command prints the result line
 and exits 0 whatever the result.
@@ -3102,8 +3114,8 @@ count that is null adds none to B's sum.
 
 `bench skill` runs a case twice, first with the plugin and then without it, scores both runs with
 text checks and prints the difference, the **plugin delta**
-([ADR-0112](adr/0112-our-own-command-compares-a-skill-with-and-without-the-plugin.md); the code is
-[`bench_skill.py`](../plugins/anomaly/anomaly_loop/bench_skill.py)).
+([ADR-0112](adr/0112-our-own-command-compares-a-skill-with-and-without-the-plugin.md); the command and its runs are in
+[`bench_skill.py`](../plugins/anomaly/anomaly_loop/bench_skill.py), the reading and scoring of a case in [`bench_case.py`](../plugins/anomaly/anomaly_loop/bench_case.py)).
 
 ```
 anomaly bench skill [<case> | --all] [--runs N] [--max-total-usd N] [--max-minutes N]
@@ -3341,7 +3353,7 @@ anomaly held close <work unit folder> <n> (--fixed <sha> | --dropped <reason> | 
 ```
 
 `held add` appends one line to the unit's `held.md` and refuses a line twice; `--ask` is needed with `--kind ask` and refused with `fix`, and `Medium` goes only with `ask`; `held close` ends the n-th
-line, and refuses a line that already has an ending, except an old `open:` ending, replaced once. Only these two commands write
+line, and refuses a line that already has an ending, with two exceptions: an old `open:` ending is replaced once, and `--fixed` replaces an owner's answer (`accepted:` or `later:`, `ANSWERED` in [`held.py`](../plugins/anomaly/anomaly_loop/held.py)). A `fixed` or `dropped:` ending stays final. Only these two commands write
 `held.md`; its line shape is in [formats.md](../plugins/anomaly/docs/formats.md) (the `held.md` section).
 
 ```
@@ -3499,9 +3511,9 @@ anomaly seams add       <ledger> --name <name> --owner <owner file> --replaces <
   `ticket gate`. A `Reviewed:`, `Green:` or `Verified:` line ends with `; fix: ticket reviewed <ticket> <sha>`,
   `; fix: ticket green <ticket> <sha>` (with neither line, `… or ticket verified <ticket> <sha>`) or `; fix: ticket verified <ticket> <sha>`, a `Red:` line for a path not in the red commit with
   `; fix: ticket red <ticket> <sha> <paths>`, and a `Test:` line with no `Red-changed:` line with
-  `; fix: ticket red <ticket> --changed '<reason>'` (`check.fix_suffix`); the command ends with
-  ` --repo <path>` when the check got `--repo` (`check.repo_option`), except the `ticket red … --changed`
-  command, which takes no `--repo` (check.py:173). An error (a missing ticket, a
+  `; fix: ticket red <ticket> --changed '<reason>'` (`check_merge.fix_suffix`); the command ends with
+  ` --repo <path>` when the check got `--repo` (`check_merge.repo_option`), except the `ticket red … --changed`
+  command, which takes no `--repo` (check_merge.py:149). An error (a missing ticket, a
   `--head` or `--onto` that is not a commit) is one `anomaly:` line
   and exit 2. Nothing is written except the index's file stats and the objects git may add when it repeats a
   merge: `git update-index --refresh` runs first, so a file that is dirty by its stat only (a line-ending change, a touched file)
@@ -3520,7 +3532,7 @@ anomaly seams add       <ledger> --name <name> --owner <owner file> --replaces <
   or `docs` (`- [ ] AC-n [look]:`; an untagged copy counts as `behaviour`, `ticket.ac_kinds`) needs no
   `Red:` line: it passes with a `Proof:` line (`ticket proof`) for each of `look` and `measure` that its
   ACs use, `Proof: look wave <n>` counting as `look`; a `docs` AC needs none. A missing one fails as one
-  `Proof:` line naming it (`check.proof_problem`). A ticket with a `behaviour` AC, or no AC checkbox,
+  `Proof:` line naming it (`check_merge.proof_problem`). A ticket with a `behaviour` AC, or no AC checkbox,
   still fails on `Red:`, `Proof:` lines or not. The `Proof:` check runs for every ticket with a `look` or
   `measure` AC, also one with a `Red:` or `Red-changed:` line: a `behaviour` and `measure` ticket needs its
   `Proof: measure` line too.
@@ -3566,15 +3578,15 @@ anomaly seams add       <ledger> --name <name> --owner <owner file> --replaces <
   a `Reference:` line whose file or `values:` file is not in the unit folder, and a
   `Reference:` line that no AC and no Out of
   scope line with an owner names (the line number or file is named; the rules are
-  `references_errors` and `named_reference_errors` in `plugins/anomaly/anomaly_loop/check.py`,
+  `references_errors` and `named_reference_errors` in `plugins/anomaly/anomaly_loop/check_stories.py`,
   the line shapes are in [`formats.md`](../plugins/anomaly/docs/formats.md)).
   Only the first `— owner:` starts the owner; it ends at the first `. Why:` or
   `. Source:`; a plain `owner:` elsewhere is ignored. Warnings, never a failure: `stories.md` over
   6 KB, `decisions.md` over 8 KB, and a bad cite in a `- D-<n>:` line of `decisions.md` (a
   `path:NN` whose file is not under the repo root, or has fewer lines, or the line is 0; a backticked quote right
-  before the cite that is not within `CITE_QUOTE_LINES` (in `anomaly_loop/check.py`) lines of it; a bare `:NN` is read against the last path cite
+  before the cite that is not within `CITE_QUOTE_LINES` (in `anomaly_loop/check_stories.py`) lines of it; a bare `:NN` is read against the last path cite
   before it; a line that names a commit hash and an indented `Amended` line are skipped), printed
-  as `warning:` lines; the rule is `decisions_cite_warnings` in `anomaly_loop/check.py`. Exit 1 on any error, 0 otherwise (a
+  as `warning:` lines; the rule is `decisions_cite_warnings` in `anomaly_loop/check_stories.py`. Exit 1 on any error, 0 otherwise (a
   clean run prints `stories check passed for <folder>`); a folder that is not there is one
   `anomaly:` line and exit 2.
   A missing `stories.md` is an error line; a missing `decisions.md` or `log.md` is read as empty.
@@ -3595,16 +3607,16 @@ anomaly seams add       <ledger> --name <name> --owner <owner file> --replaces <
   bare one such as `example.com:8080` is; a path right after `@`, such as `@check.py:42`, or in a
   URL path right after the host (no port), such as `https://host/x/check.py:42`, is skipped too); an
   AC that names a `reference/<file>` or `explore/<file>` path that is not a file of the unit
-  folder, as in `check stories` (`named_reference_errors` in `plugins/anomaly/anomaly_loop/check.py`);
+  folder, as in `check stories` (`named_reference_errors` in `plugins/anomaly/anomaly_loop/check_stories.py`);
   it does not read `references.md`.
   Warnings: a ticket over 5 KB, not counting its copied `D-n`, `T-n` and AC blocks with their
-  `Amended` lines (`ticket.copied_blocks`; `SLICE_WARN_BYTES` in `anomaly_loop/check.py`); a ticket
+  `Amended` lines (`ticket_lines.copied_blocks`; `SLICE_WARN_BYTES` in `anomaly_loop/check_slice.py`); a ticket
   whose `Touches:` names `README.md` or the glossary file with no `docs` AC in its `Covers:` (the
   `glossary_file` profile key; `CONTEXT.md` when unset or a
   placeholder, `GLOSSARY_FILE_CORE` in `anomaly_loop/constants.py`); a ticket whose `Size:` line is missing,
   not in the shape of [`formats.md`](../plugins/anomaly/docs/formats.md), or a number outside the band (`SIZE_MIN`/`SIZE_MAX` in
-  `anomaly_loop/check.py`, ADR-0092) with no reason
-  (`size_warnings` in `anomaly_loop/check.py`; none for a `ready-for-human` ticket or one whose covered ACs are all
+  `anomaly_loop/check_slice.py`, ADR-0092) with no reason
+  (`size_warnings` in `anomaly_loop/check_slice.py`; none for a `ready-for-human` ticket or one whose covered ACs are all
   `docs` or `look`). Exit codes and the `warning:` prefix as for `check stories`. With no
   error it prints, after the `warning:` lines, the plan, tickets of any status: `at the start: <NN, NN>`
   (the tickets with no blocker); one line per set of blockers (`after 01: 03, 04`,
@@ -3631,7 +3643,7 @@ anomaly seams add       <ledger> --name <name> --owner <owner file> --replaces <
   `--agent`), and it fails open: input that is not JSON, no `tool_input.command` and any error are an
   allow with no output. Input with no `agent_id` or that is not JSON is
   allowed by `scripts/anomaly.py:10` importing `anomaly_loop.hosts.claude.hooks` before any command module loads (`reads_subagent_bash` and `hook_text` in
-  `anomaly_loop/hosts/claude/hooks.py`, the one owner of that test, which `anomaly_loop/subagent_gate.py` reads through `reads`); other input is read once and
+  `anomaly_loop/hosts/claude/hooks.py`, the one owner of that test, which `subagent_bash` there also asks before it reads the command); other input is read once and
   passed on to the check. An unclosed quote ends the scan of the command, but a write before it still
   counts: `echo x > f 'oops` and a heredoc whose body holds an apostrophe are denied, `echo "a > b`
   is allowed. The exit code is always 0. A `tee`, `sed`,
@@ -3710,12 +3722,12 @@ anomaly ci log   <commit|ref> [--pipeline] [--project <group/project>] [--repo <
 - Accepted risk: `ci log` prints the failure lines as the job wrote them, with nothing redacted,
   so a job that prints a secret shows it to the session. The prompt redaction of `measure` does
   not fit: it masks mixed-case paths and everything after the words token or password, which is
-  what a failure line names. Keep secrets out of job logs (masked CI variables). Owner: VK ·
-  revisit 2026-12-01.
+  what a failure line names. Keep secrets out of job logs (masked CI variables). Owner:
+  VK.
 - Accepted risk: an `install`, `verify` or `codegen` command the repository documents itself
   (`CLAUDE.md`, `AGENTS.md`, a `package.json` script, a `Makefile` target) still wins over the
   frozen guess (VK D3), and it is read from the checkout, which the reviewed branch can change:
-  a branch can rewrite the command `build` then runs. Owner: VK · revisit 2026-12-01.
+  a branch can rewrite the command `build` then runs. Owner: VK.
 - A job that is not active and is not allowed to fail must have succeeded or been skipped. A
   failed, canceled or blocked (manual) job without `allow_failure` makes the pipeline red. A
   blocking manual job with no job working (`pending`, `running`, `preparing` or
@@ -3835,7 +3847,7 @@ each close and sums after the close when its caller said "last review: yes".
   accepted / (accepted + rejected) and ignore `revised`.
 - `--serious <n>` counts the accepted Blocker and High findings, so it too is at most `--accepted`
   (the two optional counts and their check are `PART_OF_ACCEPTED` and `check_part_of_accepted` in
-  `anomaly_loop/records.py`). It is stored, summed and compared like `revised`, and each added count
+  `anomaly_loop/records_lines.py`). It is stored, summed and compared like `revised`, and each added count
   is named on the `tally:` line (`, revised <n>`, `, serious <n>`, and `, severity first [B, H, M, L, N] fix [B, H, M, L, N]` when the call passed `--severity` for that lens). The digest prints it per lens
   (see The digest: flags).
 - `--severity <lens>:<first|fix>:<B>,<H>,<M>,<L>,<N>` splits the findings of one lens in one round
@@ -3875,7 +3887,7 @@ each close and sums after the close when its caller said "last review: yes".
 ### worklog
 
 ```
-anomaly worklog start <key> <stage> [--home <dir>] [--data <dir>] [--host <host>] [--ticket <NN>]
+anomaly worklog start <key> <stage> [--home <dir>] [--data <dir>] [--host <host>] [--ticket <NN>] [--session <id>]
 anomaly worklog add [--home <dir>] --feature <key> --stage <stage> [--session <id>] [--data <dir>] [--docs <folder>] [--ticket <NN>] [--mode <mode>] [--lenses <lens=agent[,...]>] [--fix-rounds <n>] [--changed-lines <n>]
 anomaly worklog name <key> <stage> [--ticket <NN>] [--home <dir>] [--data <dir>] [--host <host>]
 ```
@@ -3890,7 +3902,7 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   like every identifier the loop stores ([ADR-0003](adr/0003-privacy-refuses-not-redacts.md)), so a value
   cannot add a line or a separator. Earlier lines are not rewritten by `worklog add`
   (only `backfill --repair-sessions --write` changes the `session` of a row, see backfill); a run that is repeated adds
-  its line again, because the file records runs. `--lenses` adds the optional `lenses` field (the agent of each swapped review lens; the shape is in the `worklog.py` docstring and `records.check_lenses`); `review close` passes it. When `--session` is omitted, `records.require_session`
+  its line again, because the file records runs. `--lenses` adds the optional `lenses` field (the agent of each swapped review lens; the shape is in the `worklog.py` docstring and `records_lines.check_lenses`); `review close` passes it. When `--session` is omitted, `records.require_session`
   resolves it as the `session` row of the shared options table does, in [`paths.py`](../plugins/anomaly/anomaly_loop/paths.py) (and exits 2 if unset).
 - It prints `work unit: <feature> <stage>` and one `commit:` line. When `home` is inside a git
   repository only `work-units.jsonl` is committed, as
@@ -3903,9 +3915,11 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   POSIX, it prints `start: <key> <stage> not recorded (data folder is read-only); this row gets no
   start time` instead and goes on, exit 0; native Windows and any other error keep `anomaly: <message>`,
   exit 2), then the **asking rule** as one `asking:` line (`ASKING_LINE` in
-  `anomaly_loop/worklog.py`; ADR-0052), then `session: <uuid>` when no session env var is set, then
+  `anomaly_loop/worklog.py`; ADR-0052), then `session: <uuid>` when neither `--session` nor a session env var gives an id (a
+  `--session` value is checked as an identifier before the start is recorded, exit 2 and nothing written;
+  an empty value or an unfilled `${...}` counts as not given; the value is not stored), then
   any `host.hooks.start_notes(stage)` lines (on `claude`, `START_NOTES_BY_STAGE` in
-  `hosts/claude/hooks.py:27-31` emits `host note (claude):` guidance for `build`, `review`, and
+  `hosts/claude/hooks.py:26-30` emits `host note (claude):` guidance for `build`, `review`, and
   `conduct`: `build` and `review` route subagent answers through `SubagentHandback` and follow-ups/resumes
   via `SendMessage`, while `conduct` routes subagent/runner answers through `SubagentHandback` and
   relays `waiting: <agent ids> <why>` via `SendMessage` to that runner; the `conduct` note also names
@@ -3921,7 +3935,7 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   output and exits 0. A data folder inside home is refused by `add` as well as by `start`, and no
   line is written.
 - `worklog start` also prints the **session name** as one line, `session name: <key> · <stage>`,
-  between the `asking:` line and the `session:` line. On stage `build` with `--ticket <NN>` the name
+  after the `asking:` line and before the `session:` line, when there is one. On stage `build` with `--ticket <NN>` the name
   ends with ` · <NN>`. The line starts with `SESSION_NAME_PREFIX` and the parts are joined with
   `SESSION_NAME_SEPARATOR` (both in `plugins/anomaly/anomaly_loop/constants.py`). It is printed only
   while the profile key `session_names` is not `off` (`session_names` in
@@ -3958,17 +3972,17 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
 - The new fields only add. A line written before them (`feature`, `stage`, `session`, `date`)
   stays as it is, and no field is renamed. The reasons are in
   [ADR-0012](adr/0012-work-unit-lines-carry-times-and-rounds.md).
-- `worklog.read_report`, `worklog.cost_line`, and `worklog.elapsed_minutes` compute unit cost,
-  merged-ticket counts (`worklog.merged_tickets`), and elapsed minutes per merged ticket for
+- `unit_report.read_report`, `unit_report.cost_line`, and `unit_report.elapsed_minutes` compute unit cost,
+  merged-ticket counts (`unit_report.merged_tickets`), and elapsed minutes per merged ticket for
   `conduct next`, `progress`, and `digest` (`Per merged ticket`): joining `work-units.jsonl` with
   `metrics.jsonl` by session id, treating ad-hoc units (no ticket number) as 1 merged ticket per
-  `build` line, summing list-price dollars over priced sessions (`worklog.is_priced`, where
+  `build` line, summing list-price dollars over priced sessions (`unit_report.is_priced`, where
   `cost_usd.total` is present and `unpriced_calls_by_model` is empty), and subtracting gaps over
   `ELAPSED_GAP_MINUTES` (`anomaly_loop/constants.py`) with no `build` line open (see Stop report and
   Progress; there is no separate CLI report action). The digest pools the dollars and the user's
   numbers (`worklog.USER_NUMBERS`) by one rule for leaving a unit out (`worklog.pool_unit`) and prints
   them in one shape (`worklog.pooled_text`). The digest's `- fix rounds` line, and `calibrate verify`
-  and the due rule for `fix rounds per ticket`, read merged tickets by `worklog.merged_counts`.
+  and the due rule for `fix rounds per ticket`, read merged tickets by `unit_report.merged_counts`.
 
 ### log
 
@@ -4073,15 +4087,15 @@ The record commands `worklog add`, `lens tally add`, `lens tally sum` and `obser
 | `lens tally sum` | `saved later: lens sum <session>`, the session as it is; no batch path is printed, so no `observe apply` follows |
 | `observe apply` | `saved later: observe batch <absolute path of the batch file>`, made absolute without following symlinks |
 
-A saved-later line is no failure, and the command is never run again outside the sandbox: `backfill` rebuilds the record from the transcript at the next session start (see backfill). A non-denial errno keeps `anomaly: [Errno N]` and exit 2 in every caller, `assess` and `calibrate` included (`denied.require_writable` and `saved_later` raise it again); so does `observe apply --file -`, which leaves no file to run later, and so does `observe apply --lower`, because a replay of the saved batch without `--lower` would lose the lowering (`run_apply` in [`observe.py`](../plugins/anomaly/anomaly_loop/observe.py)). An `observe apply` write that is denied after the probe passed also keeps `anomaly: [Errno N]` and exit 2, and the Errno rule of backfill completes the batch. `measure` prints `measure: skipped, home is read-only; the session-start hook measures` and exits 0 when the probe of its files or its lock is denied, and nothing with `--quiet` ([`metrics.py:306`](../plugins/anomaly/anomaly_loop/metrics.py#L306)).
+A saved-later line is no failure, and the command is never run again outside the sandbox: `backfill` rebuilds the record from the transcript at the next session start (see backfill). A non-denial errno keeps `anomaly: [Errno N]` and exit 2 in every caller, `assess` and `calibrate` included (`denied.require_writable` and `saved_later` raise it again); so does `observe apply --file -`, which leaves no file to run later, and so does `observe apply --lower`, because a replay of the saved batch without `--lower` would lose the lowering (`run_apply` in [`observe.py`](../plugins/anomaly/anomaly_loop/observe.py)). An `observe apply` write that is denied after the probe passed also keeps `anomaly: [Errno N]` and exit 2, and the Errno rule of backfill completes the batch. `measure` prints `measure: skipped, home is read-only; the session-start hook measures` and exits 0 when the probe of its files or its lock is denied, and nothing with `--quiet` ([`metrics.py:282`](../plugins/anomaly/anomaly_loop/metrics.py#L282)).
 
 ## Bundle commands
 
 ```
-anomaly build  start <ticket> --feature <key> [--ticket <NN>] [--repo <dir>]
+anomaly build  start <ticket> --feature <key> [--ticket <NN>] [--session <id>] [--repo <dir>]
 anomaly build  verify <ticket> <sha> [--green] --integration <ref> [--repo <dir>]
 anomaly build  close <ticket> --feature <key> --session <id> --branch <branch> [--merge <ref>] [--open <text>] [--ac <AC-n>]... [--suites <n>] [--type-checks <n>] [--reviewer-passes <n>] [--high <n>] [--fix-rounds <n>] [--changed-lines <n>] [--model-pick-accepted <n> --model-pick-rejected <n>] [--ticket <NN>] [--docs <folder>] [--repo <dir>]
-anomaly review start --feature <key> [--range <A..B>] [--ticket <NN>] [--repo <dir>]
+anomaly review start --feature <key> [--range <A..B>] [--ticket <NN>] [--session <id>] [--repo <dir>]
 anomaly review close --feature <key> --session <id> [--mode <mode>] [--ticket <NN>] [--reviewed <ticket> <head>] [--item <lens:accepted:rejected[:revised[:serious]]>]... [--severity <lens:first|fix:B,H,M,L,N>]... [--of <review>] [--repo <dir>]
 ```
 
@@ -4096,7 +4110,7 @@ their own output and exit codes; a bundle copies none of their logic. All output
 | `build verify` | `ticket verified <ticket> <sha>` (`ticket green <ticket> <sha>` with `--green`), `ci log <integration>` |
 | `build close` | `ticket result`, `lens tally add --lens model_pick` only when both `--model-pick-accepted` and `--model-pick-rejected` are given, `lens tally add --lens model_pick_wide` only when both `--model-pick-wide-accepted` and `--model-pick-wide-rejected` are given, `worklog add --stage build` (with the `--fix-rounds` given to `build close` and the changed lines of the ticket's `Metrics:` line, when there are any; it can warn, see [worklog](#worklog)) |
 | `review start` | `worklog start <key> review`, `risk <range>` only with `--range`, `ports` |
-| `review close` | first resolves the ports, and refuses, writing nothing, when they do not resolve; then `ticket reviewed` only with `--reviewed`, `worklog add --stage review` (with `--lenses` only when `ports` prints a `reviewers.<lens>` line, see `swapped_lenses` in [`bundle.py`](../plugins/anomaly/anomaly_loop/bundle.py)), then one `lens tally add` with one `--item` per item, each `--severity` as given and the `--review` mark (from `lens.review_mark`, when it gives one: a `--ticket`, or a `--mode`), only when `--item` is given |
+| `review close` | first resolves the ports (for a bare `--reviewed` number it finds the ticket before that and uses the ticket's repository), and refuses, writing nothing, when they do not resolve; then `ticket reviewed` only with `--reviewed`, `worklog add --stage review` (with `--lenses` only when `ports` prints a `reviewers.<lens>` line, see `swapped_lenses` in [`bundle.py`](../plugins/anomaly/anomaly_loop/bundle.py)), then one `lens tally add` with one `--item` per item, each `--severity` as given and the `--review` mark (from `lens.review_mark`, when it gives one: a `--ticket`, or a `--mode`), only when `--item` is given |
 
 A bundle stops at the first step that exits nonzero, runs no later step, prints
 `anomaly: <bundle> stopped at <step> (exit <code>)` on stderr and exits with that code. A step that
@@ -4104,7 +4118,16 @@ raises an error counts as exit 2, with the same `anomaly: <message>` line as whe
 `ticket result`'s options reach it as given. `build start`, `build close`, `review start` and
 `review close` take an optional `--ticket <NN>`, and `build close` an optional `--docs <folder>`;
 they go to `worklog start` and `worklog add`, which check them, and without `--ticket` those calls
-run without it. `build close` refuses one model_pick or one model_pick_wide count given alone, and `review close` refuses
+run without it. `build start` and `review start` also take an optional `--session <id>`, check it before
+the first step (a refusal is one `anomaly:` line with exit 2 and no `stopped at` line) and pass it to
+`worklog start` (see [worklog](#worklog)). `--reviewed` of `review close` also takes a bare ticket number
+`NN`: the one `tickets/NN-*.md` file in `.anomaly/<feature>/` of the main checkout of the repository that
+`--repo` names, else the one of the working folder, so it works from a linked worktree too and the unit of
+the working folder is not read. A folder inside `.anomaly/` counts as the folder that holds `.anomaly/`
+(`units.start_folder`), and `ticket reviewed` gets the repository found this way as `--repo`. Before any step, so nothing is written, it refuses a `--feature` that is
+not one plain word or holds `:`, a folder outside a repository, and no such file or more than one (naming the folder and the
+number). `<unit folder>/NN` and a full path reach `ticket reviewed` as given (`reviewed_ticket` in
+[`bundle.py`](../plugins/anomaly/anomaly_loop/bundle.py)). `build close` refuses one model_pick or one model_pick_wide count given alone, and `review close` refuses
 a malformed `--item`, and a `--mode delta` close with `--item` and no `--ticket` and no `--of`
 (`anomaly: review close: a --mode delta close with --item and no --ticket needs --of spec|tickets|cumulative|combined`), before any step runs; `--of` names the review such a close belongs to (its values are `OF_CHOICES` in [`bundle.py`](../plugins/anomaly/anomaly_loop/bundle.py)), and the mark is built by `lens.review_mark`; so do `build close` for a malformed `--ticket` or a `--docs` that is not a folder, and `review close` for a bad `--mode` or a malformed `--ticket`. `review close` also refuses a `--severity` that `severity_by_lens` in `anomaly_loop/lens.py` refuses (the same refusals as `lens tally add`, see lens tally) before any step runs, so a refusal writes no `Reviewed:` line and no worklog row.
 
@@ -4156,6 +4179,7 @@ its name.
 - `doctor`: check the install: version, python, home and profile.md keys, saving no file; the sandbox fence card is `preflight`
 - `raised collect|label|batch|hand-sample|hand-apply|report|forget-text`: collect raised findings, store their labels in home and batch them for a labeller and sample and apply hand labels and print counts of the rows, labels and tickets and remove the stored finding text
 - `roadmap check`: read the roadmap table of .anomaly/roadmap.md
+- `trace`: write the recorded stages of a work unit as one OTLP JSON trace file
 
 Errors, including a usage error such as an unknown command or a missing option, print as one
 line starting with `anomaly:` and exit with status 2.
@@ -4175,7 +4199,7 @@ or `A...B` (a range that does not resolve is an error, exit 2); it only decides 
 are marked, not what is scanned. Today is the command's clock.
 
 The first line is `adr folder: <folder>`, the ADR folder the scan reads, resolved by
-`check.adr_folder_path` (for example `adr folder: docs/adr`). A port value that names no folder of
+`check_stories.adr_folder_path` (for example `adr folder: docs/adr`). A port value that names no folder of
 the repo (a URL, `..`) reads as `docs/adr`, and the line shows it. The docs agent gets this line,
 not the raw `ports` value.
 
@@ -4213,7 +4237,7 @@ decision.
   first) and either holds a `/` or is a bare file name ending in `.md`, `.py`, `.json`, `.toml`,
   `.yml`, `.yaml`, `.sh` or `.txt`; or the target of a markdown link that is relative (a URL, an
   anchor and a `#fragment` are skipped). A claim that climbs out of the repo (`..`; refused by
-  `check.relative_parts`) cannot be checked against it and is skipped. Fenced code blocks are not read. A git ref such as
+  `check_stories.relative_parts`) cannot be checked against it and is skipped. Fenced code blocks are not read. A git ref such as
   `origin/main` also looks like a claim: this is a known limit.
 
 The scan covers the files git tracks (`git ls-files`, read at the working folder, so an
@@ -4357,15 +4381,11 @@ under `plugins/anomaly/docs/`). They pass while those files do not exist. Once t
   (`tests/test_hosts.py`, `tests/test_host_cmd.py`).
 - `rule_sentences` (`plugins/anomaly/tests/test_cli.py`) splits doc text on bullet, numbered-step, and
   paragraph boundaries so steps use short plain-English sentences.
-- No pipeline text holds a command shape that a deny rule of your Claude Code settings matches.
-  The rules are read when the test runs via `hosts/claude/settings_scan.py` (delegated from
-  `scans.py`), from the user settings (`~/.claude/settings.json`, and `settings.local.json` beside
-  it if present; honoring `CLAUDE_CONFIG_DIR`) and the managed settings file of the platform
-  (`C:\Program Files\ClaudeCode\managed-settings.json`,
-  `/Library/Application Support/ClaudeCode/managed-settings.json`,
-  `/etc/claude-code/managed-settings.json`; the last two are documented but unverified, not
-  tried), and the test is skipped when none can be read. Project settings files are not read. A
-  failure names the rule and the `file:line`, never the text.
+- No pipeline text holds a command shape that a deny rule of a fixed sample matches. The test
+  (`tests/test_pipeline_files.py`) writes the rules of `RULES` into a temporary settings file and
+  reads them back with `settings_files` and `deny_rules` of `hosts/claude/settings_scan.py`
+  (delegated from `scans.py`). It never reads the settings of the machine. A failure names the rule
+  and the `file:line`, never the text.
 - No pipeline text runs inline code (`node -e`, `sh -c`, `bash -c`), pipes output into an
   interpreter or writes a file with a shell heredoc.
 - No plugin file edits a settings file or prints an allow rule: the plugin never changes your
@@ -4415,6 +4435,8 @@ Design decisions and their reasons are recorded as ADRs in `docs/adr/`:
 [0097](adr/0097-under-conduct-a-fixable-low-or-nit-is-fixed-at-the-ticket-again.md) under conduct a fixable Low or Nit is fixed at the ticket again,
 [0098](adr/0098-fixed-findings-are-recorded-in-findings-md-for-later-briefs.md) fixed findings are recorded in findings.md for later briefs.
 
+The numbers 0045, 0060 and 0104 have no ADR: 0045 was taken out again before its branch merged, 0060 is on a branch that was never merged (its design gave way to [0061](adr/0061-sandboxed-records-backfill-from-transcripts.md)), and 0104 was drafted for a change that was not built.
+
 ## The decide skill
 
 `anomaly:decide` recommends one option for a choice with open options, stress-tested by the
@@ -4431,3 +4453,194 @@ the why is [ADR-0103](adr/0103-the-roadmap-is-flat-rows-in-one-table-file.md).
 
 `anomaly:roadmap` is the skill for daily work with that file. The rules are in
 [SKILL.md](../plugins/anomaly/skills/roadmap/SKILL.md).
+
+## The trace command
+
+`anomaly trace <unit>` writes a **unit trace**: the timeline of one work unit. A **trace** is a tree of
+timed **steps** (viewers call a step a "span"). Each step has a name, a start, an end and some fields.
+Here the steps are the unit, its tickets, their stages and the agent runs. An **agent run** is one piece
+of work of a subagent, a helper that the main session starts. A new message to an agent that has already
+answered something, even while it still works, starts a new run. A run step is named by agent type and
+number, such as `anomaly:code #1`. The number counts the runs of that type below one ticket, or outside
+all tickets, in the order of their start. The command builds the trace after the work, from
+`work-units.jsonl` and the session transcripts. The code is
+[`unit_trace.py`](../plugins/anomaly/anomaly_loop/unit_trace.py); the why is
+[ADR-0123](adr/0123-a-unit-trace-is-built-after-the-work.md).
+
+### Call and options
+
+`anomaly trace <unit> [--calls] [--send [address]]`
+
+- `--calls` adds each model call and each tool call as a step, below its agent run, or below its stage
+  for a call of the main session.
+- `--send` also posts the trace to a viewer on this computer. The address is optional; the default is
+  `http://localhost:4318`.
+
+Write the unit name first: `anomaly trace <unit> --calls --send`. In `--send <unit>` the name is taken
+as the address, and the command ends with a usage error.
+
+An address is `http://` with `localhost`, `127.0.0.1` or `[::1]`, with an optional port and one optional
+final `/`. An address without a port means port 80, not 4318. All other addresses are refused. No proxy
+is used and no redirect is followed
+([ADR-0124](adr/0124-a-unit-trace-is-sent-only-to-this-computer.md)). The steps go in groups of
+`GROUP_SIZE`, one group after the other, and each group has `TIMEOUT_SECONDS`
+([`trace_send.py`](../plugins/anomaly/anomaly_loop/trace_send.py)). After a failed group, no other group
+is sent.
+
+### The file
+
+The trace is saved as `traces/<unit>.json` in the data folder, before any send. The format is OTLP JSON,
+the JSON form of the OpenTelemetry protocol. The trace id comes from everything the trace holds. The
+same data gives the same ids. Changed data, or adding `--calls`, gives another trace id.
+
+Transcripts are deleted after about 30 days. A trace of an old unit cannot be built again in full after
+that, and a new run replaces the full file with one that has less. Copy the file if you want to keep it.
+
+### Steps
+
+- The unit is the top step. Below it is a step for each ticket that has a stage or an agent run to show.
+- A stage step comes from one line of `work-units.jsonl`, below its ticket, or below the unit when the
+  line names no ticket. A line with no readable end time gives no step.
+- An agent run goes to the ticket that the first message of its agent names, else the message of the
+  agent above it. It is below the shortest stage of this unit, and of that ticket, that holds its start.
+  A reviewer run can only be in a `review` stage, and other runs only in other stages. A run that no
+  stage holds is directly below its ticket or the unit. A fix run (see below) is the exception: it is
+  below its fix round only, so the stage totals do not include it.
+- A run that names another unit is left out. So is a run with no ticket and no stage in a session that
+  also has lines of another unit. One exception: a reviewer run with no ticket path that starts inside
+  a stage of this unit, but inside no `review` stage of it, is directly under the unit.
+- A ticket also has **fix round** steps beside its stages: the fix runs after a review. So does a unit
+  whose lines name no ticket and have no review of a plan. `FIX_AGENTS` in `unit_trace.py` and the
+  `implementer` port name the fix agents. A fix round also holds the runs that a fix run started.
+- With no fix run between two reviews, the round is **estimated**: it is the gap between them. It can
+  include time when the user was away.
+
+Stage times are whole local minutes. So at the change to winter time, when one hour occurs twice, a
+stage can be shown one hour off. Agent runs and calls have the times of the transcript. `--calls` does
+not change the times of the steps above the calls, so a call can end after its stage.
+
+### Printed lines
+
+```
+trace <unit>: 3 tickets, 22 stages, 28 subagents · at least $41.20
+file: <data>/traces/<unit>.json
+sent: http://localhost:4318 · trace id <trace id>
+estimated: 1 fix round
+missing: transcripts of 1 of 2 sessions; their stages have no subagents
+```
+
+- A count of 1 uses the singular. `subagents` counts agents, not runs.
+- The dollars are list prices. They read `at least $41.20` when a transcript is missing or a model call
+  has no price, else `$41.20`. The ` · $…` part is left out when no transcript of the unit can be read.
+- A call of the main session counts only inside a stage of this unit. It counts for one stage only: the
+  shortest stage of its session that holds it, of any unit.
+- `sent:` comes only with `--send`, after a send that worked. `estimated:` and `missing:` come only when
+  there is something to say.
+- When a send fails, `estimated:` and `missing:` are printed before the error line.
+
+Each error below ends the command with exit code 2:
+
+| Error line | Meaning |
+|---|---|
+| `anomaly: trace: no recorded stages for <unit>` | the unit has no stage line that can be shown; no file is written |
+| `anomaly: trace: unit must be one word of letters, digits and . _ : - (at most <n> characters), with no spaces or line breaks`, or `anomaly: trace: unit must not hold ":" because it is part of a file name` | the unit name is not one plain word, or it holds a `:`; no file is written |
+| `anomaly: trace: --send takes only an address on this computer` | the address is refused before anything is read or written |
+| `anomaly: trace: <address> does not answer; the file is saved` | no full answer came |
+| `anomaly: trace: <address> refused the data: <reason>; the file is saved` | the viewer said no |
+
+`<reason>` is `status <code>` or `<n> steps rejected`. The error text of the viewer follows after `: `
+when it sends one.
+
+### Fields
+
+| Field | Step | Holds |
+|---|---|---|
+| `anomaly.unit` | unit | the unit name |
+| `anomaly.ticket` | ticket | the ticket number |
+| `anomaly.stage` | stage | the stage name |
+| `anomaly.no_start` | stage | `true` when the line has no readable start; the step then lasts its end minute |
+| `anomaly.estimated` | fix round | `true` for an estimated round |
+| `anomaly.input_tokens`, `anomaly.output_tokens`, `anomaly.cache_read_tokens` | unit, ticket, stage, fix round | token totals of the model calls below |
+| `gen_ai.operation.name` | agent run, model call, tool call | `invoke_agent`, `chat` or `execute_tool` |
+| `gen_ai.agent.name`, `gen_ai.agent.id` | agent run | the agent type; the id, the same for all runs of one agent |
+| `gen_ai.request.model` | agent run, model call | the model (of the first call of a run) |
+| `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_read.input_tokens` | agent run, model call | token counts |
+| `gen_ai.tool.name` | tool call | the tool name |
+| `anomaly.cost_usd` | all but tool calls | list-price dollars of the priced calls |
+
+Input tokens include the cached ones. A step with no model call below it has no token fields, and a step
+with no priced call has no `anomaly.cost_usd`. With `--calls`, a tool that adds `gen_ai.usage.*` over all
+steps counts the calls inside agent runs twice, because an agent run holds the sum of its calls. The
+`gen_ai.*` names are OpenTelemetry names that can still change. A trace never holds prompts, commands,
+file paths, session titles or agent descriptions.
+
+### Open a trace in Jaeger
+
+Jaeger is a free viewer for traces ([download](https://www.jaegertracing.io/download/)). Start it so
+that it listens only on this computer:
+
+```
+jaeger.exe --set=extensions.jaeger_query.http.endpoint=127.0.0.1:16686 --set=extensions.jaeger_query.grpc.endpoint=127.0.0.1:16685
+```
+
+The default start of Jaeger 2.23.0 opens the web page and the API to the network, where others could
+read unit names.
+
+1. Run `anomaly trace <unit> --calls --send`.
+2. Open `http://127.0.0.1:16686/trace/<trace id>`, with the id from the `sent:` line.
+
+The query API is under `/api/v3`: `GET http://127.0.0.1:16686/api/v3/traces/<trace id>`. A 404 right
+after the send means "not yet". Jaeger keeps traces in memory, so send again after a restart. A second
+send of the same data uses the same ids. A viewer may then show a step twice; Jaeger 2.23.0 did not in
+a test. Jaeger can add a warning to a step with no length, and to a step that ends after the step above
+it.
+
+### Live export of Claude Code
+
+Claude Code can also send its own traces while it works. This shows one prompt in detail, as it runs.
+It cannot give one trace for each unit: it starts a new trace for each prompt and knows no unit or
+ticket ([ADR-0123](adr/0123-a-unit-trace-is-built-after-the-work.md)). Its settings are described at
+https://code.claude.com/docs/en/monitoring-usage.
+
+**Every step holds the email and account ids of the user by default, so send it only to a viewer on this
+computer.** The field names are `user.email`, `user.account_id`, `user.account_uuid`, `user.id`,
+`organization.id` and `process.owner`.
+
+Put these settings in the `env` block of the user's `settings.json`, then start a new session:
+
+```json
+"env": {
+  "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
+  "CLAUDE_CODE_ENHANCED_TELEMETRY_BETA": "1",
+  "OTEL_TRACES_EXPORTER": "otlp",
+  "OTEL_METRICS_EXPORTER": "none",
+  "OTEL_LOGS_EXPORTER": "none",
+  "OTEL_EXPORTER_OTLP_TRACES_PROTOCOL": "http/protobuf",
+  "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "http://127.0.0.1:4318/v1/traces"
+}
+```
+
+To turn the export off, remove these lines.
+
+Tried once, on 2026-12-28: Claude Code 2.1.358 in the desktop app on Windows (Code tab, local session),
+service version `20.3155.2`, with one prompt that needed one command.
+
+What worked:
+
+- Jaeger got the traces. The service name is `claude-code-desktop`; a search for `claude-code` found
+  nothing.
+- The prompt made a trace of 7 steps: `claude_code.interaction` on top, below it 3
+  `claude_code.llm_request` and 1 `claude_code.tool`, which has `claude_code.tool.blocked_on_user` and
+  `claude_code.tool.execution` below it.
+- The prompt text was `<REDACTED>`. No field held the command text or the tool output.
+- `claude_code.llm_request` has `gen_ai.usage.*` fields and `cost_usd`.
+
+What did not work:
+
+- The one prompt gave 2 traces: the second one had a single `claude_code.llm_request` and no step above
+  it. So one session is not one trace.
+- No field names a unit or a ticket.
+
+Not tested: the terminal CLI, a session that was already running before the change, subagents, more than
+one prompt, gRPC on port 4317, `http/json`, metrics and logs, and settings files of a project (the docs
+say that they ignore the exporter variables).

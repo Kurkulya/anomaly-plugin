@@ -27,14 +27,14 @@ not tracked by git, so the removed lines are printed.
 import re
 from pathlib import Path
 
-from . import files, gitrepo, records, ticket
+from . import files, gitrepo, records, records_lines, ticket, ticket_lines
 from .constants import SEAM_BULLET, SEAM_REPLACES, TICKET_FIELD_SEPARATOR, TICKET_NUMBER_DIGITS
 from .files import RecordError
 
 BACKTICKED = re.compile(r'`([^`]+)`')
 NAME = re.compile(r'[A-Za-z_][\w.]*')
-FILE_EXTENSION = re.compile(r'(?:[\w\-]{2}\.[a-z]|\.[a-z]{2})[a-z0-9]*$')   # `main.c`, `a.py`, `.gitignore`; not `e.g`
 PENDING = 'pending verdict'
+SEAMS_FILE = 'seams.md'   # the seam ledger of a unit
 
 
 # ---------- reading a line ----------
@@ -53,18 +53,10 @@ def path_before(change):
     return change.old_path if change.status == 'R' else change.path
 
 
-def looks_like_file(span):
-    """True when a backticked part is a file path: it holds a `/`, or ends in a lowercase file extension that
-    starts with a letter and has two letters or follows two characters (`a.py`, `notes.md`, `main.c`, `.gitignore`;
-    not `constants.LIMIT`, `e.g` or `v1.2`). `ticket.touched_paths` uses it too. The narrowing is meant: in
-    `owner_groups` a later span such as `v1.2`, `e.g` or `a.c` is a name of the path before it, not an owner path."""
-    return '/' in span or FILE_EXTENSION.search(span) is not None
-
-
 def owner_groups(field):
     """The owner paths of a line, each with the names listed for it: a list of (path, start of the path
     in the field, names). A path is the bare first word, the first backticked part, or a later backticked
-    part outside parentheses that looks like a file (see `looks_like_file`); its names are the backticked
+    part outside parentheses that looks like a file (see `ticket.looks_like_file`); its names are the backticked
     parts inside the parentheses that follow it and any other backticked part outside parentheses, each
     cut to its leading identifier (`resolve(home)` gives resolve, `RepoLayer.risk_patterns` gives
     risk_patterns)."""
@@ -78,7 +70,7 @@ def owner_groups(field):
         between = field[pos:found.start()]
         depth = max(0, depth + between.count('(') - between.count(')'))
         pos = found.end()
-        if depth == 0 and (not groups or looks_like_file(found.group(1))):
+        if depth == 0 and (not groups or ticket.looks_like_file(found.group(1))):
             groups.append((found.group(1), found.start(1), []))
             continue
         name = NAME.match(found.group(1))
@@ -94,6 +86,40 @@ def has_name(text, name):
 
 def names_path(owner, path):
     return bool(owner) and (path == owner or path.endswith('/' + owner))
+
+
+# ---------- shared helpers ----------
+
+def ledger_owners(folder):
+    """[(seam name, owner paths)] of each line of the unit's seam ledger, read with `read_ledger`, `line_fields` and
+    `owner_groups`; none when the unit has no ledger."""
+    text = read_ledger(Path(folder) / SEAMS_FILE, missing_ok=True)
+    found = []
+    for body, _ in ticket_lines.split_lines(text):
+        fields = line_fields(body)
+        if fields:
+            found.append((fields[0], [owner for owner, _, _ in owner_groups(fields[1])]))
+    return found
+
+
+def same_path(one, two):
+    """True when two paths may be one file: equal, one a `/`-bounded end of the other (`loop/ports.py` and
+    `plugins/x/loop/ports.py`), or one a folder the other is under (`skills/build/` and `skills/build/SKILL.md`);
+    in either order."""
+    short, long = sorted((one.rstrip('/'), two.rstrip('/')), key=len)
+    return bool(short) and (short == long or long.endswith('/' + short) or long.startswith(short + '/'))
+
+
+def touched_owners(owners, touched):
+    """The owner paths of a ledger line that one of the touched paths is (same_path, either direction)."""
+    return [owner for owner in owners if any(same_path(owner, path) for path in touched)]
+
+
+def shared_helpers(touched, other_touched, ledger):
+    """The names of the seam lines whose owner files both lists of touched paths touch (the same file or two), in
+    ledger order. A shared path that is no owner file does not count."""
+    return [name for name, owners in ledger
+            if touched_owners(owners, touched) and touched_owners(owners, other_touched)]
 
 
 # ---------- prune ----------
@@ -151,7 +177,7 @@ def judge(body, changes, content_at):
 
 def prune(text, changes, content_at):
     """(new text, one report line per ledger line the merge made stale)."""
-    lines, kept, report = ticket.split_lines(text), ticket.Lines(), []
+    lines, kept, report = ticket_lines.split_lines(text), ticket_lines.Lines(), []
     kept.bom = lines.bom
     for body, end in lines:
         verdict = judge(body, changes, content_at)
@@ -162,7 +188,7 @@ def prune(text, changes, content_at):
         report.append(f'{verb}: {detail}: {body}')
         if new_body is not None:
             kept.append([new_body, end])
-    return ticket.join_lines(kept), report
+    return ticket_lines.join_lines(kept), report
 
 
 # ---------- add ----------
@@ -174,7 +200,7 @@ def ledger_line(name, owner, replaces, number):
         if TICKET_FIELD_SEPARATOR in value:
             raise RecordError(f'the {label} cannot hold "{TICKET_FIELD_SEPARATOR.strip()}" between spaces: {value}')
         fields.append(value)
-    records.check_ticket_number('the ticket', number)
+    records_lines.check_ticket_number('the ticket', number)
     name, owner, replaces = fields
     return (f'{SEAM_BULLET}{name}{TICKET_FIELD_SEPARATOR}{owner}{TICKET_FIELD_SEPARATOR}'
             f'{SEAM_REPLACES} {replaces} (ticket {number})')
@@ -182,14 +208,14 @@ def ledger_line(name, owner, replaces, number):
 
 def append_line(text, line):
     """(new text, True) with the line as the last line; (text, False) when the same line is already there."""
-    lines = ticket.split_lines(text)
+    lines = ticket_lines.split_lines(text)
     if any(body == line for body, _ in lines):
         return text, False
     if lines:
-        ticket.insert_after(lines, len(lines) - 1, line)
+        ticket_lines.insert_after(lines, len(lines) - 1, line)
     else:
         lines.append([line, '\n'])
-    return ticket.join_lines(lines), True
+    return ticket_lines.join_lines(lines), True
 
 
 # ---------- the command line ----------

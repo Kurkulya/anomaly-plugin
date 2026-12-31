@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from anomaly_loop import constants, permutation, records, trends, verdict
+from anomaly_loop import constants, permutation, records, records_lines, trends, verdict, verdict_metrics
 from tests.fixtures import context, metrics_row, write_anomaly_with, write_text, write_experiment_anomaly, write_metrics_rows
 from tests.test_calibrate import FIX, CalibrateCase, build_lines, spread, units
 
@@ -37,7 +37,7 @@ def dispatch_row(session, dispatches, model_weighted, agent='anomaly:facts', unk
 
 class RegistryTest(unittest.TestCase):
     def test_the_trend_metrics_and_the_sighting_metrics_are_registered(self):
-        names = verdict.METRIC_NAMES
+        names = verdict_metrics.METRIC_NAMES
         for name in ('weighted tokens', 'active minutes', 'interrupts', 'denials', 'sightings since the fix',
                      'rework sightings', 'late-catch sightings'):
             self.assertIn(name, names)
@@ -47,7 +47,7 @@ class RegistryTest(unittest.TestCase):
 
     def test_the_metric_list_is_exactly_the_current_names_so_a_new_name_fails_it(self):
         """AC-14: the calibrate experiment metrics gain no name for dollars or elapsed minutes (D-7)."""
-        names = list(verdict.METRIC_NAMES)
+        names = list(verdict_metrics.METRIC_NAMES)
         self.assertIn('fix rounds per ticket', names)
         names.remove('fix rounds per ticket')   # its place in the list is free
         self.assertEqual(
@@ -62,7 +62,7 @@ class RegistryTest(unittest.TestCase):
                     'anomaly:security': {'weighted': 300.0}, 'anomaly:code': {'weighted': 200.0}}),
                 metrics_row('s2', '2026-10-01', weighted=900.0, tokens_by_agent={}),
                 metrics_row('s3', '2026-10-01', weighted=800.0)]
-        found = verdict.resolve_metric('weighted tokens without security').read(None, None, rows, None)
+        found = verdict_metrics.resolve_metric('weighted tokens without security').read(None, None, rows, None)
         self.assertEqual((found.values, found.value), ((700.0, 900.0, 800.0), 800.0))
 
     def test_weighted_tokens_without_security_leave_out_the_agent_that_holds_the_security_lens_in_the_contexts_home(self):
@@ -72,16 +72,18 @@ class RegistryTest(unittest.TestCase):
             write_text(home / 'profile.md', '---\nreviewers:\n  security: org-sec\n---\n')
             rows = [metrics_row('s1', '2026-10-01', weighted=1000.0, tokens_by_agent={
                 'anomaly:security': {'weighted': 300.0}, 'org-sec': {'weighted': 150.0}})]
-            found = verdict.resolve_metric('weighted tokens without security').read(context(home), None, rows, None)
+            found = verdict_metrics.resolve_metric('weighted tokens without security').read(
+                context(home), None, rows, None)
         self.assertEqual(found.values, (550.0,))
 
     def test_weighted_tokens_without_security_stop_when_the_ports_cannot_be_resolved(self):
         """An unreadable ports error from ports.resolve is not caught: it stops the metric, with no guessed agent."""
         rows = [metrics_row('s1', '2026-10-01', weighted=1000.0, tokens_by_agent={
             'anomaly:security': {'weighted': 300.0}, 'org-sec': {'weighted': 150.0}})]
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(verdict.ports, 'resolve', side_effect=OSError('unreadable')):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(verdict_metrics.ports, 'resolve',
+                                                                    side_effect=OSError('unreadable')):
             with self.assertRaises(OSError):
-                verdict.resolve_metric('weighted tokens without security').read(
+                verdict_metrics.resolve_metric('weighted tokens without security').read(
                     context(Path(tmp).resolve() / 'home'), None, rows, None)
 
     def test_weighted_tokens_without_security_leave_out_the_core_security_reviewer_when_the_reviewers_block_has_no_security_line(self):
@@ -91,7 +93,8 @@ class RegistryTest(unittest.TestCase):
             write_text(home / 'profile.md', '---\nreviewers:\n  code: org-code\n---\n')
             rows = [metrics_row('s1', '2026-10-01', weighted=1000.0, tokens_by_agent={
                 'anomaly:security': {'weighted': 300.0}, 'org-code': {'weighted': 150.0}})]
-            found = verdict.resolve_metric('weighted tokens without security').read(context(home), None, rows, None)
+            found = verdict_metrics.resolve_metric('weighted tokens without security').read(
+                context(home), None, rows, None)
         self.assertEqual(found.values, (700.0,))
 
     def test_weighted_tokens_without_security_treats_none_agent_table_or_bucket_as_unobserved(self):
@@ -101,7 +104,7 @@ class RegistryTest(unittest.TestCase):
             metrics_row('s3', '2026-10-01', weighted=1000.0, tokens_by_agent={'anomaly:security': {'weighted': None}}),
             metrics_row('s4', '2026-10-01', weighted=1000.0, tokens_by_agent={'anomaly:security': {'weighted': 250.0}}),
         ]
-        found = verdict.resolve_metric('weighted tokens without security').read(None, None, rows, None)
+        found = verdict_metrics.resolve_metric('weighted tokens without security').read(None, None, rows, None)
         self.assertEqual((found.values, found.value), ((750.0,), 750.0))
 
     def test_model_weighted_tokens_per_dispatch_resolves_for_any_agent_name_and_divides_by_its_dispatches(self):
@@ -109,7 +112,7 @@ class RegistryTest(unittest.TestCase):
             with self.subTest(agent=agent):
                 rows = [dispatch_row('s1', 4, 800.0, agent, other=(3, 9999.0)),
                         dispatch_row('s2', 2, 900.0, agent)]
-                found = verdict.resolve_metric(f'{PER_DISPATCH} {agent}')
+                found = verdict_metrics.resolve_metric(f'{PER_DISPATCH} {agent}')
                 self.assertEqual(found.name, f'{PER_DISPATCH} {agent}')   # the agent's case is kept
                 self.assertEqual(found.read(None, None, rows, None).values, (200.0, 450.0))
 
@@ -117,32 +120,32 @@ class RegistryTest(unittest.TestCase):
         rows = [dispatch_row('s1', 2, 400.0),
                 dispatch_row('s2', 1, 50.0, agent='anomaly:code'),
                 metrics_row('s3', '2026-10-01')]
-        found = verdict.resolve_metric(f'{PER_DISPATCH} anomaly:facts').read(None, None, rows, None)
+        found = verdict_metrics.resolve_metric(f'{PER_DISPATCH} anomaly:facts').read(None, None, rows, None)
         self.assertEqual(found.values, (200.0,))
 
     def test_a_session_with_a_call_of_the_agent_on_a_model_with_no_factor_has_no_value(self):
         rows = [dispatch_row('s1', 2, 400.0),
                 dispatch_row('s2', 2, 400.0, unknown_models={'anomaly:facts': 1}),
                 dispatch_row('s3', 2, 600.0, other=(1, 5.0), unknown_models={'other': 1})]   # another agent's call
-        found = verdict.resolve_metric(f'{PER_DISPATCH} anomaly:facts').read(None, None, rows, None)
+        found = verdict_metrics.resolve_metric(f'{PER_DISPATCH} anomaly:facts').read(None, None, rows, None)
         self.assertEqual(found.values, (200.0, 300.0))
 
     def test_a_session_with_a_spawn_without_meta_has_no_value_since_its_calls_count_but_not_its_dispatch(self):
         short = {**dispatch_row('s2', 2, 400.0), 'skipped_spawns': 1}   # its dispatch is counted as `unknown`
         rows = [dispatch_row('s1', 2, 400.0), short, {**dispatch_row('s3', 2, 600.0), 'skipped_spawns': 0}]
-        found = verdict.resolve_metric(f'{PER_DISPATCH} anomaly:facts').read(None, None, rows, None)
+        found = verdict_metrics.resolve_metric(f'{PER_DISPATCH} anomaly:facts').read(None, None, rows, None)
         self.assertEqual(found.values, (200.0, 300.0))
 
     def test_a_name_resolves_without_regard_to_case_or_outer_spaces(self):
-        self.assertEqual(verdict.resolve_metric('  Active Minutes ').name, 'active minutes')
-        self.assertEqual(verdict.resolve_metric('  Model-Weighted Tokens Per Dispatch anomaly:facts ').name,
+        self.assertEqual(verdict_metrics.resolve_metric('  Active Minutes ').name, 'active minutes')
+        self.assertEqual(verdict_metrics.resolve_metric('  Model-Weighted Tokens Per Dispatch anomaly:facts ').name,
                          f'{PER_DISPATCH} anomaly:facts')   # the prefix is read in any case, the agent keeps its own
 
     def test_an_unknown_or_double_name_is_a_clear_error_that_lists_the_known_ones(self):
         for name in ('active minutes per build session', 'active minutes, weighted tokens', '',
                      f'{PER_DISPATCH} a b', f'{PER_DISPATCH} <agent>'):
             with self.assertRaises(records.RecordError) as caught:
-                verdict.resolve_metric(name)
+                verdict_metrics.resolve_metric(name)
             self.assertIn('unknown metric', str(caught.exception))
             self.assertIn('weighted tokens', str(caught.exception))
 
@@ -153,7 +156,7 @@ class SightingRateTest(CalibrateCase):
     def read(self, lines, rows, kind='build'):
         """The window Sample of the registered `sightings since the fix`, for an anomaly with `lines`."""
         anomaly = SimpleNamespace(sightings=lines, experiment=SimpleNamespace(kind=kind, skill=''))
-        return verdict.REGISTRY[verdict.SIGHTINGS_SINCE_FIX].read(self.ctx(), anomaly, rows, self.DAYS)
+        return verdict_metrics.REGISTRY[verdict_metrics.SIGHTINGS_SINCE_FIX].read(self.ctx(), anomaly, rows, self.DAYS)
 
     def rate(self, lines, kind='build'):
         rows = [metrics_row('b1', '2026-09-02', skills=['implement']), metrics_row('b2', '2026-09-03', skills=['implement'])]
@@ -198,11 +201,11 @@ PER_TICKET = 'active minutes per merged ticket'   # AC-31
 
 class MinutesPerTicketTest(CalibrateCase):
     def build_line(self, session, stage='build', ticket=None, ended='2026-10-01 10:40', feature='feat-a'):
-        records.append_work_unit(self.home, records.work_unit_record(
+        records_lines.append_work_unit(self.home, records_lines.work_unit_record(
             feature, stage, session, '2026-10-01', ended=ended, ticket=ticket))
 
     def values(self, rows):
-        return verdict.resolve_metric(PER_TICKET).read(self.ctx(), None, rows, None)
+        return verdict_metrics.resolve_metric(PER_TICKET).read(self.ctx(), None, rows, None)
 
     def test_a_session_value_is_its_active_minutes_divided_by_its_distinct_merged_tickets(self):
         rows = [metrics_row('s1', '2026-10-01', active_min=60.0),
@@ -216,7 +219,7 @@ class MinutesPerTicketTest(CalibrateCase):
         self.build_line('s2', stage='review', ticket='01')
         for ticket in ('01', '02', '03', '04'):        # another session's lines are not s1's
             self.build_line('other-session', ticket=ticket)
-        found = verdict.resolve_metric(PER_TICKET).read(self.ctx(), None, rows, None)
+        found = verdict_metrics.resolve_metric(PER_TICKET).read(self.ctx(), None, rows, None)
         self.assertEqual(found.values, (20.0,))        # s2 and s3 (no line at all) are left out, not 0
 
     def test_a_repeated_build_line_counts_once_and_the_same_number_in_another_unit_counts_apart(self):
@@ -244,9 +247,9 @@ class MinutesPerTicketTest(CalibrateCase):
         self.assertEqual((found.values, found.value), ((20.0, 60.0, 30.0), 30.0))   # the mean would be 36.7
 
     def test_the_metric_is_declared_as_a_primary_with_the_late_catch_guard(self):
-        self.assertEqual(verdict.experiment_metrics('slow-check', PER_TICKET, 'late-catch sightings'),
+        self.assertEqual(verdict_metrics.experiment_metrics('slow-check', PER_TICKET, 'late-catch sightings'),
                          (PER_TICKET, 'late-catch sightings'))
-        self.assertTrue(verdict.resolve_metric(PER_TICKET).per_session)   # so declare gives no backlog warning
+        self.assertTrue(verdict_metrics.resolve_metric(PER_TICKET).per_session)   # so declare gives no backlog warning
 
 
 # ---------- the verdict ----------

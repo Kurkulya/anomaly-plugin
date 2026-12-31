@@ -9,7 +9,7 @@ import shlex
 import sys
 from pathlib import Path
 
-from . import files, preflight
+from . import files
 
 DENIED_ERRNOS = (errno.EPERM, errno.EACCES, errno.EROFS)   # 1, 13, 30: Linux sandbox writes fail with EROFS, which PermissionError does not cover
 ENTRY = Path(__file__).resolve().parent.parent / 'scripts' / 'anomaly.py'
@@ -46,14 +46,14 @@ def saved_later(error, kind, records):
 
 
 def require_writable(targets):
-    """Probe the folder of every path in `targets` (preflight.writable, the owner of the write probe) before a
+    """Probe the folder of every path in `targets` (files.writable, the owner of the write probe) before a
     command writes the first one; a denied folder raises the EACCES that `routed` answers with the terminal line, so a
     command that writes several files writes none of them. A probe error that is not a denial (not errno 1, 13 or 30)
     keeps its own errno (strict); a denied probe, or a probe answer of False, raises EACCES naming the target. A
     target that already exists must also be writable itself (os.access)."""
     for target in targets:
         try:
-            probed = preflight.writable(Path(target).parent, strict=True)
+            probed = files.writable(Path(target).parent, strict=True)
         except OSError as error:
             if is_denied(error):
                 raise PermissionError(errno.EACCES, 'not writable', str(target)) from error

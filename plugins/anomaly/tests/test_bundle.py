@@ -2,6 +2,7 @@
 its steps in a fixed order, stops at the first step that exits nonzero, and runs the optional parts only when
 their arguments are given. Each test sets up the way the tests of its steps do (test_ticket, test_worklog,
 test_lens, test_ports, test_risk, test_ci). The steps alone are covered by those tests (AC-5)."""
+import contextlib
 import json
 import re
 import tempfile
@@ -10,8 +11,8 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import records
-from tests.fixtures import SID, GitFixture, denied_writes, run_cli, write_text
+from anomaly_loop import records_lines
+from tests.fixtures import SID, GitFixture, assert_cli_error, denied_writes, run_cli, write_text
 from tests.test_ticket import TICKET_TEXT
 
 STARTED_TEXT = TICKET_TEXT.replace('Status: ready-for-agent',
@@ -200,8 +201,8 @@ class BuildCloseTest(BundleCase):
         and another review mode; the line is written and the exit code is 0 either way."""
         for feature, ticket, mode in (('unit', '02', 'delta'), ('unit', '02', 'delta'), ('other', '02', 'delta'),
                                       ('unit', '03', 'delta'), ('unit', '02', 'ticket')):
-            records.append_work_unit(self.home, records.work_unit_record(feature, 'review', SID, '2026-10-04',
-                                                                         ticket=ticket, mode=mode))
+            records_lines.append_work_unit(self.home, records_lines.work_unit_record(
+                feature, 'review', SID, '2026-10-04', ticket=ticket, mode=mode))
         for case, flags in (('equal', ('--fix-rounds', '2')), ('not given', ())):
             with self.subTest(case=case):
                 code, out, err = self.close('--ticket', '02', *flags)
@@ -213,8 +214,8 @@ class BuildCloseTest(BundleCase):
             self.assertIn('warning: --fix-rounds 1 is lower than the 2 delta reviews logged for this ticket', out + err)
             self.assertEqual([row['stage'] for row in self.jsonl(self.home, 'work-units.jsonl')].count('build'), 3)
         for feature in ('solo', 'solo', 'unit', 'unit'):
-            records.append_work_unit(self.home, records.work_unit_record(feature, 'review', SID, '2026-10-04',
-                                                                         mode='delta'))
+            records_lines.append_work_unit(self.home, records_lines.work_unit_record(
+                feature, 'review', SID, '2026-10-04', mode='delta'))
         with self.subTest(case='no ticket, a unit with no ticket number on any line'):
             code, out, err = self.close('--feature', 'solo', '--fix-rounds', '1')
             self.assertEqual(code, 0, (out, err))
@@ -352,6 +353,98 @@ class ReviewCloseTest(BundleCase):
                           for row in self.jsonl(self.data, 'lens-tally.jsonl')], [('code', 2, 1), ('feature', 1, 0)])
         logged, tallied = self.positions(out, 'work unit: unit review', 'tally: code')
         self.assertLess(logged, tallied)
+
+    def unit_ticket(self, unit='unit', name='02-ticket-commands.md'):
+        """A ticket file of the unit in the main checkout of the fixture repository."""
+        path = self.repo.root / '.anomaly' / unit / 'tickets' / name
+        write_text(path, TICKET_TEXT)
+        return path
+
+    def close_bare(self, repo=None, feature='unit'):
+        """`review close --reviewed 02`, with `--repo` only when `repo` is given."""
+        return run_cli('review', 'close', '--feature', feature, '--session', SID, '--mode', 'ticket',
+                       '--reviewed', '02', self.second, '--item', 'code:1:0', '--home', str(self.home),
+                       '--data', str(self.data), *([] if repo is None else ['--repo', str(repo)]))
+
+    def assert_refused_and_nothing_written(self, result, tickets, *fragments):
+        assert_cli_error(self, result, *fragments)
+        for path in tickets:
+            self.assertEqual(path.read_bytes().decode('utf-8'), TICKET_TEXT)
+        self.assertEqual(self.jsonl(self.home, 'work-units.jsonl'), [])
+        self.assertEqual(self.jsonl(self.data, 'lens-tally.jsonl'), [])
+
+    def test_a_bare_number_writes_the_ticket_of_the_feature_in_the_main_checkout_from_any_of_its_folders(self):
+        path = self.unit_ticket()
+        sub = self.repo.root / 'sub'
+        sub.mkdir()
+        linked = self.root / 'linked'
+        self.repo.git('worktree', 'add', '-q', '-b', 'side', str(linked))
+        for case, repo, cwd in (('--repo the checkout', self.repo.root, self.root),
+                                ('--repo a folder of it', sub, self.root),
+                                ('--repo a linked worktree', linked, self.root),
+                                ('working folder a folder of it', None, sub),
+                                ('working folder a linked worktree', None, linked)):
+            with self.subTest(case=case):
+                write_text(path, TICKET_TEXT)
+                with contextlib.chdir(cwd):
+                    code, out, err = self.close_bare(repo)
+                self.assertEqual((code, err), (0, ''), out)
+                self.assertIn(f'\nReviewed: {self.second}\n', path.read_bytes().decode('utf-8'))
+
+    def test_for_a_bare_number_the_feature_wins_over_the_unit_of_the_working_folder(self):
+        here = self.unit_ticket('unit-a')
+        named = self.unit_ticket('unit-b')
+        self.repo.write('.git/info/exclude', '.anomaly/\n')
+        with contextlib.chdir(here.parents[1]):
+            code, out, err = self.close_bare(feature='unit-b')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertIn(f'\nReviewed: {self.second}\n', named.read_bytes().decode('utf-8'))
+        self.assertEqual(here.read_bytes().decode('utf-8'), TICKET_TEXT)
+
+    def test_for_a_bare_number_from_inside_a_unit_folder_the_lenses_come_from_the_repo_override(self):
+        write_text(self.home / 'repos' / 'demo.md', '---\nreviewers:\n  security: org-sec\n---\n')
+        here = self.unit_ticket()
+        self.repo.write('.git/info/exclude', '.anomaly/\n')
+        with contextlib.chdir(here.parents[1]):
+            code, out, err = self.close_bare()
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual([row.get('lenses') for row in self.jsonl(self.home, 'work-units.jsonl')],
+                         ['security=org-sec'])
+
+    def test_a_bare_number_with_no_ticket_file_or_two_names_the_folder_and_writes_nothing(self):
+        folder = self.repo.root / '.anomaly' / 'unit'
+        for case, names in (('no ticket file', ()), ('two ticket files', ('02-one.md', '02-two.md'))):
+            with self.subTest(case=case):
+                tickets = [self.unit_ticket(name=name) for name in names]
+                result = self.close_bare(self.repo.root)
+                self.assert_refused_and_nothing_written(result, tickets, str(folder))
+                self.assertIn('02', result[2].replace(str(folder), ''))
+
+    def test_a_bare_number_outside_a_repository_is_refused_and_writes_nothing(self):
+        outside = self.root / 'outside'
+        path = outside / '.anomaly' / 'unit' / 'tickets' / '02-ticket-commands.md'
+        write_text(path, TICKET_TEXT)
+        for case, repo, cwd in (('--repo', outside, self.root), ('working folder', None, outside)):
+            with self.subTest(case=case):
+                with contextlib.chdir(cwd):
+                    result = self.close_bare(repo)
+                self.assert_refused_and_nothing_written(result, [path], 'git repository')
+
+    def test_a_feature_that_is_not_one_word_is_refused_for_a_bare_number_before_any_write(self):
+        path = self.repo.root / 'other' / 'tickets' / '02-ticket-commands.md'
+        write_text(path, TICKET_TEXT)
+        (self.repo.root / '.anomaly').mkdir()
+        for feature, fragment in (('../other', 'feature'), ('D:x', 'feature must not hold ":"')):
+            with self.subTest(feature=feature):
+                result = self.close_bare(self.repo.root, feature=feature)
+                self.assert_refused_and_nothing_written(result, [path], fragment)
+
+    def test_a_unit_folder_and_number_names_that_folders_ticket_whatever_the_feature_is(self):
+        self.write_ticket()
+        code, out, err = self.close('--feature', 'another', '--reviewed', str(self.ticket.parents[1] / '02'),
+                                    self.second)
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertIn(f'\nReviewed: {self.second}\n', self.read_ticket())
 
     def marks(self):
         return [row.get('review') for row in self.jsonl(self.data, 'lens-tally.jsonl')]
@@ -503,6 +596,25 @@ class BundleSessionAndHostTest(BundleCase):
                 code, out, err = run_cli(*argv, *self.options(), environ={'ANOMALY_SESSION_ID': SID})
                 self.assertEqual((code, err), (0, ''), out)
                 self.assertFalse([line for line in out.splitlines() if line.startswith('session:')], out)
+            with self.subTest(bundle=label, case='option'):
+                code, out, err = run_cli(*argv, '--session', SID, *self.options(), environ={})
+                self.assertEqual((code, err), (0, ''), out)
+                self.assertFalse([line for line in out.splitlines() if line.startswith('session:')], out)
+            with self.subTest(bundle=label, case='unfilled_option'):
+                code, out, err = run_cli(*argv, '--session', '${CLAUDE_SESSION_ID}', *self.options(), environ={})
+                self.assertEqual((code, err), (0, ''), out)
+                self.assertEqual(len([line for line in out.splitlines() if line.startswith('session: ')]), 1, out)
+
+    def test_build_start_and_review_start_refuse_a_session_that_is_not_one_word_before_their_first_step(self):
+        path = self.write_ticket()
+        for label, argv in (('build start', ('build', 'start', path, '--feature', 'unit')),
+                            ('review start', ('review', 'start', '--feature', 'unit'))):
+            with self.subTest(bundle=label):
+                result = run_cli(*argv, '--session', 'two words', *self.options())
+                assert_cli_error(self, result, 'session')
+                self.assertNotIn('unrecognized', result[2])
+                self.assertEqual(result[1], '')
+                self.assertEqual(self.jsonl(self.data, 'worklog-starts.jsonl'), [])
 
     def test_build_close_falls_back_to_session_env_when_omitted_or_unfilled_and_errors_without_session(self):
         for case, extra, environ, expected in (

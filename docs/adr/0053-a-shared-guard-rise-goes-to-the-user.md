@@ -1,10 +1,10 @@
 # ADR-0053: A guard rise shared with other experiments goes to the user
 
-Status: Proposed; amends ADR-0009 (the guard step of its verdict order); its peer rule is superseded by ADR-0054 for `rework sightings` and `late-catch sightings` · Date: 2026-10-29 · Owner: VK · Revisit-by: 2026-12-01
+Status: Accepted; amends ADR-0009 (the guard step of its verdict order); its peer rule is superseded by ADR-0054 for `rework sightings` and `late-catch sightings` · Date: 2026-10-29 · Owner: VK
 
 Decision: when an experiment's guard is worse and one or more other experiments outside its batch, of the same kind or of no kind, have a fix day from its fix day to today, `verify` does not revert on the guard. A rare-event primary whose anomaly came back still reverts, and so do worse active minutes or a worse primary. Otherwise the result is `inconclusive`, the reason names the first 2 peers, counts the rest and ends with `shared-guard rule, ADR-0053`, and the check date is set to today, so the user decides at once. `calibrate verify --again` judges a result that `verify` wrote once more.
 Why: on 2026-10-29 the guard reverted 8 of 8 experiments fixed on 2026-10-21 with 0 recurrences, each with 19 peers; every build fix day from 2026-10-20 to 2026-10-24 reads the same rise, so it belongs to the period, not to one fix.
-Revisit: when 3 shared-guard decisions in a row go the same way, or 2026-12-01.
+Revisit: when 3 shared `interrupts` decisions in a row go the same way.
 
 ## Context
 
@@ -58,19 +58,20 @@ makes an experiment not due, and `decide` refuses while the numbers can judge.
   a user decision most of the time. A period alarm in the digest may fit the sighting guard better.
   Owner: VK · revisit 2026-12-01.
 - [ ] A kind-less peer, or one whose change cannot touch the guard's sessions, still counts as a
-  peer. Owner: VK · revisit 2026-12-01.
+  peer. Owner: VK.
 - [ ] Changes that are not experiments are never peers, so a lone experiment can still be reverted
-  by a rise they caused. Owner: VK · revisit 2026-12-01.
+  by a rise they caused. Owner: VK.
 - [ ] A shared `inconclusive` counts as overdue for `declare`'s limit (ADR-0031) until the user
-  decides. Owner: VK · revisit 2026-12-01.
+  decides. Owner: VK.
 
 ## Revisit
 
-After 3 shared-guard decisions, or 2026-12-01: should the sighting guard move to a period alarm in
-the digest instead?
+When 3 shared `interrupts` decisions in a row go the same way.
 
 ## Sources
 
 `calibrate verify` of the 8 experiments on 2026-10-29 and a read-only re-run of `verdict.verdict`
 on the same home; `verdict.judge`, `calibrate.run_verify`, `calibrate.run_decide` and
 `trends.experiment_due` at 46b0fe0.
+
+Amended 2026-12-27: the risk that most guard rises go to the user is gone for the sighting guards: the quality alarm of ADR-0054 watches them, and `verify` no longer judges them.

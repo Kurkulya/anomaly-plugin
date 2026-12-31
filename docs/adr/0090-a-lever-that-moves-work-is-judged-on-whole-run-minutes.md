@@ -1,10 +1,10 @@
 # ADR-0090: A lever that moves work or changes the ticket count is judged on whole-run minutes
 
-Status: Proposed; extends ADR-0040, replaces nothing; for this unit an exception to ADR-0043 (a plain change and a lever in one work unit) · Date: 2026-12-10 · Owner: VK · Revisit-by: 2027-03-10
+Status: Accepted; extends ADR-0040, replaces nothing; for this unit an exception to ADR-0043 (a plain change and a lever in one work unit) · Date: 2026-12-10 · Owner: VK
 
 Decision: an A/B replay config may name the number its result is judged on. `judge: run_minutes` judges each run by the minutes from its start to its end; without the key the result is judged on elapsed minutes per merged ticket, as ADR-0040 set it. The 15% cut and every other pass condition stay. A lever that moves work out of the `build` stage or changes how many tickets a unit has is judged on `run_minutes`. The bench change and the two levers that need it ship as one work unit.
 Why: elapsed minutes per merged ticket count only `build` lines and divide by merged tickets. A lever that moves fixes to the finish then looks faster for free, and a lever that makes fewer, larger tickets can never pass.
-Revisit: after the first two results judged on `run_minutes`; when a run's start-to-end time proves too noisy to see a 15% cut; or 2027-03-10.
+Revisit: after the first two results judged on `run_minutes`; or when a run's start-to-end time proves too noisy to see a 15% cut.
 
 ## Context
 
@@ -31,14 +31,14 @@ ADR-0040 merges a lever only on an A/B `pass`: each B run at least 15% below the
 
 ## Accepted risks
 
-- [ ] A whole-unit run is longer and costs more than a ticket replay; one comparison is 4 whole-unit runs. Owner: VK · revisit 2027-03-10.
-- [ ] No replay had run conduct through its finish when this was written. Owner: VK · revisit 2027-03-10.
-- [ ] Start-to-end time includes waits that are not work (a rate limit, a slow tool); 2 runs per arm may not separate that from a 15% cut. Owner: VK · revisit 2027-03-10.
-- [ ] In one work unit, a lever that fails its A/B holds back the other until it is taken off the branch. Owner: VK · revisit 2027-03-10.
+- [ ] A whole-unit run is longer and costs more than a ticket replay; one comparison is 4 whole-unit runs. Owner: VK.
+- [ ] No replay had run conduct through its finish when this was written. Owner: VK.
+- [ ] Start-to-end time includes waits that are not work (a rate limit, a slow tool); 2 runs per arm may not separate that from a 15% cut. Owner: VK.
+- [ ] In one work unit, a lever that fails its A/B holds back the other until it is taken off the branch. Owner: VK.
 
 ## Revisit
 
-After the first two results judged on `run_minutes`; when start-to-end time proves too noisy; or 2027-03-10.
+After the first two results judged on `run_minutes`; or when start-to-end time proves too noisy.
 
 ## Sources
 

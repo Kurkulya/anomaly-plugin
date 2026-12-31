@@ -1,10 +1,10 @@
-# ADR-0071: The session-start hook exports ANOMALY_HOME to Bash calls
+# ADR-0119: The session-start hook exports ANOMALY_HOME to Bash calls
 
-Status: Proposed · Date: 2026-12-07 · Owner: VK · Revisit-by: 2027-03-07
+Status: Accepted · Date: 2026-12-07 · Owner: VK
 
 Decision: on Claude, the `nudge` hook appends `export ANOMALY_HOME=<shell-quoted option home>` to the file named by `CLAUDE_ENV_FILE` when the plugin `home` option is set and `ANOMALY_HOME` is not, so every later Bash call of the session resolves the same home as the hooks. Skill text keeps the bare `anomaly <cmd>` (ADR-0055). A person probes the route once before it ships in a release; if a sandboxed Bash call does not receive the export, the route is dropped and the upgrade notice tells each custom-home user to set `ANOMALY_HOME` by hand.
 Why: Claude Code gives the plugin option to hook processes only (`CLAUDE_PLUGIN_OPTION_HOME`), so since v0.2.0 a custom home splits: hooks write to it, skills read `~/.claude/anomaly`. v0.1.0 avoided this by passing `--home '${user_config.home}'` in every skill line, which ADR-0055 removed. The hooks docs say `CLAUDE_ENV_FILE` "is available for SessionStart, Setup, CwdChanged, and FileChanged hooks" and "Each Bash command runs the file's contents as shell code before the command itself".
-Revisit: when the probe fails; when Claude Code documents plugin options for Bash calls, or `CLAUDE_ENV_FILE` for plugin hooks or under the sandbox; or 2027-03-07.
+Revisit: when the probe fails; or when Claude Code documents plugin options for Bash calls, or `CLAUDE_ENV_FILE` for plugin hooks or under the sandbox.
 
 ## Context
 
@@ -30,12 +30,12 @@ At `b77a63d8`, `resolve_home` reads `--home`, `ANOMALY_HOME`, `CLAUDE_PLUGIN_OPT
 
 ## Accepted risks
 
-- [ ] Plugin hooks getting `CLAUDE_ENV_FILE`, and sandboxed Bash calls running its exports, are not documented; the probe checks one machine (Linux, WSL) only. Owner: VK · revisit 2027-03-07.
-- [ ] The env file is a Claude-only route that a Claude Code change could stop without a sign; the hook still writes the export then, so neither the notice nor `doctor` reports it, and the user meets an empty profile in skills again. Owner: VK · revisit 2027-03-07.
+- [ ] Plugin hooks getting `CLAUDE_ENV_FILE`, and sandboxed Bash calls running its exports, are not documented; the probe checks one machine (Linux, WSL) only. Owner: VK.
+- [ ] The env file is a Claude-only route that a Claude Code change could stop without a sign; the hook still writes the export then, so neither the notice nor `doctor` reports it, and the user meets an empty profile in skills again. Owner: VK.
 
 ## Revisit
 
-When the probe fails, when Claude Code documents plugin options or the env file for Bash calls under the sandbox, or 2027-03-07.
+When the probe fails, or when Claude Code documents plugin options or the env file for Bash calls under the sandbox.
 
 ## Sources
 

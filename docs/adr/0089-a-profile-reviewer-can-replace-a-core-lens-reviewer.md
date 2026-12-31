@@ -1,10 +1,10 @@
 # ADR-0089: A profile reviewer can replace the core reviewer of one lens
 
-Status: Proposed; partly supersedes ADR-0007 (the one fixed mode "add" of the `reviewers` port); ships as a plain change though ADR-0043 calls a change to which agent runs a lever (owner's call, see Accepted risks) · Date: 2026-12-10 · Owner: VK · Revisit-by: 2027-03-10
+Status: Accepted; partly supersedes ADR-0007 (the one fixed mode "add" of the `reviewers` port); ships as a plain change though ADR-0043 calls a change to which agent runs a lever (owner's call, see Accepted risks) · Date: 2026-12-10 · Owner: VK
 
 Decision: a `<lens>: <agent>` line under `reviewers:` (a lens adapter) runs that agent in place of the core reviewer of the lens in ticket, delta and cumulative mode. Only `code` and `security` can be named; `anomaly:feature` always holds the feature lens, and combined mode always dispatches the core `anomaly:code`, never a code lens adapter (a security agent still joins on a `risk` match). An entry with no lens name is still added beside the core reviewers. `ports` prints each lens adapter as `port reviewers.<lens> = <agent>`; the tally counts it under its lens name.
 Why: the `reviewers` port only adds. One team's profile lists 2 reviewers, so its build sessions ran 5 reviewer kinds per ticket, and reviewers took 541 active minutes against 135 for implementers over 10 measured build sessions (user, 2026-12-10). A team with its own code or security reviewer pays for two reviewers of the same lens.
-Revisit: when a team needs a feature lens adapter, when a lens adapter misses a Blocker or High that the core reviewer of its lens would have caught, or 2027-03-10.
+Revisit: when a team needs a feature lens adapter, or when a lens adapter misses a Blocker or High that the core reviewer of its lens would have caught.
 
 ## Context
 
@@ -37,15 +37,15 @@ Replacing per lens removes the second reviewer of one lens and keeps the other l
 
 ## Accepted risks
 
-- [ ] A lens adapter follows its own instructions; no code can check that it does its lens's duties (ADR-0007 accepted risk on org agents). Owner: VK · revisit 2027-03-10.
-- [ ] A team's own code rules do not reach a combined-mode diff (up to 40 lines in 2 files) until the cumulative review; the way around is the repo's conventions docs, which `anomaly:code` loads in every mode. Owner: VK · revisit 2027-03-10.
-- [ ] A core agent and a lens adapter share one lens name, so a tally cannot tell them apart. Owner: VK · revisit 2027-03-10.
-- [ ] `weighted tokens without security` reads today's `reviewers` port for old rows, so a row from a time or repo with another security agent is judged with today's. Owner: VK · revisit 2027-03-10.
-- [ ] The review skill text changes for every review, though it changes no dispatch without a lens line; ADR-0043 calls a skill edit that changes what the model does a lever, and this unit is sorted as plain on the user's call (2026-12-10). Owner: VK · revisit 2027-03-10.
+- [ ] A lens adapter follows its own instructions; no code can check that it does its lens's duties (ADR-0007 accepted risk on org agents). Owner: VK.
+- [ ] A team's own code rules do not reach a combined-mode diff (up to 40 lines in 2 files) until the cumulative review; the way around is the repo's conventions docs, which `anomaly:code` loads in every mode. Owner: VK.
+- [ ] A core agent and a lens adapter share one lens name, so a tally cannot tell them apart. Owner: VK.
+- [ ] `weighted tokens without security` reads today's `reviewers` port for old rows, so a row from a time or repo with another security agent is judged with today's. Owner: VK.
+- [ ] The review skill text changes for every review, though it changes no dispatch without a lens line; ADR-0043 calls a skill edit that changes what the model does a lever, and this unit is sorted as plain on the user's call (2026-12-10). Owner: VK.
 
 ## Revisit
 
-When a team needs a feature lens adapter, when a lens adapter misses a Blocker or High that the core reviewer of its lens would have caught, or 2027-03-10.
+When a team needs a feature lens adapter, or when a lens adapter misses a Blocker or High that the core reviewer of its lens would have caught.
 
 ## Sources
 

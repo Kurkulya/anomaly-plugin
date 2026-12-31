@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, cli, constants, privacy, worklog
+from anomaly_loop import addenda, cli, constants, privacy, unit_report, worklog
 from tests.fixtures import (NOW, SID, GitFixture, assert_cli_error, denied_writes, metrics_row, run_cli, value_in,
                             write_experiment_anomaly, write_metrics_rows, write_text)
 
@@ -393,7 +393,7 @@ class StartTest(WorklogCase):
         """`worklog.run_start` with the data-folder write raising `error` and `sys.platform` as `platform`;
         returns (exit code, stdout lines)."""
         args = argparse.Namespace(home=str(self.home), data=str(self.data), key='workflow-build', stage='build',
-                                  ticket=None, host=None, now=EARLIER)
+                                  ticket=None, host=None, session=None, now=EARLIER)
         out = io.StringIO()
         with mock.patch('anomaly_loop.worklog.files.append_line', side_effect=error), \
                 mock.patch('sys.platform', platform), contextlib.redirect_stdout(out):
@@ -704,7 +704,8 @@ def number_in(text, number):
 
 
 class ReportCase(WorklogCase):
-    """Shared fixture for `worklog.read_report` / `worklog.cost_line` (used by `conduct next`, `progress`, and `digest`).
+    """Shared fixture for `unit_report.read_report` / `unit_report.cost_line` (used by `conduct next`, `progress`, and
+    `digest`).
 
     The fixture unit `track-f` has three merged tickets (a `build` line each: 01, 02, 03), a ticket that was only
     reviewed (04, so not merged), five sessions and three lines without a start. Session values: alpha 900,
@@ -748,7 +749,7 @@ class ReportCase(WorklogCase):
         write_metrics_rows(self.home, rows + [metrics_row('sess-zulu', self.DAY, weighted=7777.0)])
 
     def read_unit(self, unit=None):
-        return worklog.read_report(self.home, unit or self.UNIT)
+        return unit_report.read_report(self.home, unit or self.UNIT)
 
 
 class ReportTest(ReportCase):
@@ -759,7 +760,7 @@ class ReportTest(ReportCase):
         self.assertEqual((report.unit, report.merged, len(report.held)), (self.UNIT, 3, 5))
         self.assertEqual(report.build_minutes, 120)
         self.assertEqual(report.spans.count(None), 3)
-        cost = worklog.cost_line(report)
+        cost = unit_report.cost_line(report)
         # 3000 in all (900 + 600 + 1200 + 300), 1000 per merged ticket, 120 minutes in all, 40 per ticket
         for number in (3000, 1000, 40):
             self.assertTrue(number_in(cost, number), (number, cost))
@@ -769,12 +770,12 @@ class ReportTest(ReportCase):
         self.write_files(weighted={key: value for key, value in self.WEIGHTED.items() if key != 'sess-echo'})
         report = self.read_unit()
         self.assertEqual(len(report.unmeasured), 2)
-        cost = worklog.cost_line(report)
+        cost = unit_report.cost_line(report)
         self.assertTrue(number_in(cost, 2700) and number_in(cost, 900), cost)
 
     def test_a_unit_with_no_lines_raises_no_unit_lines_naming_the_units_that_exist(self):
         self.write_files()
-        with self.assertRaises(worklog.NoUnitLines) as caught:
+        with self.assertRaises(unit_report.NoUnitLines) as caught:
             self.read_unit('no-such-unit')
         self.assertIn(self.UNIT, str(caught.exception))
         self.assertIn('other-unit', str(caught.exception))
@@ -784,7 +785,7 @@ class ReportTest(ReportCase):
             self.line('interview', 'sess-alpha', '08:20', started='08:00', feature='review-only'),
             self.line('review', 'sess-alpha', '08:50', started='08:30', ticket='04', mode='ticket',
                       feature='review-only')])
-        cost = worklog.cost_line(self.read_unit('review-only'))
+        cost = unit_report.cost_line(self.read_unit('review-only'))
         self.assertIsNone(re.search(r'\bper\b.*ticket', cost, re.I))
 
     def test_a_build_line_without_a_ticket_is_the_one_merged_ticket_of_an_ad_hoc_unit(self):
@@ -796,7 +797,7 @@ class ReportTest(ReportCase):
         report = self.read_unit(unit)
         self.assertTrue(report.adhoc)
         self.assertEqual((report.merged, len(report.held), report.build_minutes), (1, 2, 47))
-        cost = worklog.cost_line(report)
+        cost = unit_report.cost_line(report)
         self.assertEqual(cost.count('per merged ticket'), 4, cost)   # tokens, minutes, dollars, elapsed
         self.assertTrue(number_in(cost, 2034) and number_in(cost, 47), cost)
 
@@ -833,7 +834,7 @@ class ElapsedAndDollarsTest(ReportCase):
     def test_elapsed_minutes_run_from_the_first_start_to_the_last_end_minus_the_gaps_over_30_minutes(self):
         """AC-9: 45 per merged ticket, not the 47.5 of the summed build minutes, which stay on the line."""
         self.write_span(self.span_lines())
-        cost = worklog.cost_line(self.read_unit(self.SPAN))
+        cost = unit_report.cost_line(self.read_unit(self.SPAN))
         self.assertTrue(value_in(cost, '45'), cost)
         self.assertTrue(value_in(cost, '47.5'), cost)
 
@@ -841,13 +842,13 @@ class ElapsedAndDollarsTest(ReportCase):
         """AC-10: a late line of ticket 01 with no start, ended 14:10 (10 minutes after the last real end),
         would make the span 310 minus 120 and the elapsed 47.5 if it counted."""
         self.write_span(self.span_lines([self.line('build', 'sess-a', '14:10', ticket='01', feature=self.SPAN)]))
-        cost = worklog.cost_line(self.read_unit(self.SPAN))
+        cost = unit_report.cost_line(self.read_unit(self.SPAN))
         self.assertTrue(value_in(cost, '45'), cost)
 
     def test_the_cost_line_adds_dollars_and_elapsed_minutes_per_merged_ticket_after_its_existing_parts(self):
         """AC-11"""
         self.write_span(self.span_lines())
-        cost = worklog.cost_line(self.read_unit(self.SPAN))
+        cost = unit_report.cost_line(self.read_unit(self.SPAN))
         self.assertTrue(cost.startswith(self.EXISTING), cost)
         added = cost[len(self.EXISTING):]
         self.assertTrue(value_in(added, '2.5'), cost)
@@ -865,7 +866,7 @@ class ElapsedAndDollarsTest(ReportCase):
             with self.subTest(dollars=dollars):
                 self.write_span(self.span_lines(), unpriced=unpriced, unpriced_calls=unpriced_calls,
                                 unmeasured=unmeasured)
-                cost = worklog.cost_line(self.read_unit(self.SPAN))
+                cost = unit_report.cost_line(self.read_unit(self.SPAN))
                 self.assertTrue(cost.endswith(f', list-price dollars per merged ticket {dollars}, '
                                               'elapsed minutes per merged ticket 45.0'), cost)
 
@@ -974,6 +975,23 @@ class SessionFallbackTest(WorklogCase):
                 self.assertEqual((code, err), (0, ''), out)
                 self.assertFalse([line for line in out.splitlines() if line.startswith('session:')], out)
 
+        for case, value, expected in (('given', SID, 0), ('empty', '', 1), ('unfilled', '${CLAUDE_SESSION_ID}', 1)):
+            with self.subTest(option=case):
+                code, out, err = run_cli('worklog', 'start', 'feat-a', 'build', '--session', value,
+                                         '--home', str(self.home), '--data', str(self.data), environ={}, now=EARLIER)
+                self.assertEqual((code, err), (0, ''), out)
+                self.assertEqual(len([line for line in out.splitlines() if line.startswith('session: ')]), expected, out)
+
+    def test_worklog_start_refuses_a_session_that_is_not_one_word_before_it_records_the_start(self):
+        for value in ('two words', 'sess\nnext', '../other'):
+            with self.subTest(value=value):
+                result = run_cli('worklog', 'start', 'feat-a', 'build', '--session', value,
+                                 '--home', str(self.home), '--data', str(self.data), environ={}, now=EARLIER)
+                assert_cli_error(self, result, 'session')
+                self.assertNotIn('unrecognized', result[2])
+                self.assertEqual(result[1], '')
+                self.assertFalse(self.data.exists())
+
 
 class ReviewStartNotesTest(WorklogCase):
     """Ticket 08 (Amended 2026-12-01 approved decision): `worklog start <key> review` prints Claude's
@@ -1014,14 +1032,14 @@ class ReportHostIsolationTest(ReportCase):
         write_metrics_rows(self.home, [valid, bad_blank, bad_spaces, bad_type, bad_none])
         for host in (None, 'claude'):
             with self.subTest(host=host):
-                report = worklog.read_report(self.home, self.UNIT, host=host)
+                report = unit_report.read_report(self.home, self.UNIT, host=host)
                 self.assertEqual(report.weighted, 500.0)
                 self.assertEqual(report.dollars, 2.0)
                 self.assertEqual(report.unmeasured, [])
 
         # If only invalid-host rows exist for the session, it counts as unmeasured even when host=None.
         write_metrics_rows(self.home, [bad_blank, bad_spaces, bad_type, bad_none])
-        report = worklog.read_report(self.home, self.UNIT, host=None)
+        report = unit_report.read_report(self.home, self.UNIT, host=None)
         self.assertEqual(report.weighted, 0.0)
         self.assertEqual(report.unmeasured, ['sess-alpha'])
 
@@ -1035,9 +1053,9 @@ class ReportHostIsolationTest(ReportCase):
         ag_row = metrics_row('shared-sess', self.DAY, host='antigravity', weighted=222.0, cost_usd={'total': 4.0})
         write_metrics_rows(self.home, [claude_row, ag_row])
 
-        self.assertEqual(worklog.read_report(self.home, self.UNIT, host='claude').weighted, 111.0)
-        self.assertEqual(worklog.read_report(self.home, self.UNIT, host='antigravity').weighted, 222.0)
-        codex_report = worklog.read_report(self.home, self.UNIT, host='codex')
+        self.assertEqual(unit_report.read_report(self.home, self.UNIT, host='claude').weighted, 111.0)
+        self.assertEqual(unit_report.read_report(self.home, self.UNIT, host='antigravity').weighted, 222.0)
+        codex_report = unit_report.read_report(self.home, self.UNIT, host='codex')
         self.assertEqual(codex_report.weighted, 0.0)
         self.assertEqual(codex_report.unmeasured, ['shared-sess'])
 

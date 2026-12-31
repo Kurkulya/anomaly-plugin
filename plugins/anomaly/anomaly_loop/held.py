@@ -1,12 +1,13 @@
 """`held add` and `held close`: the held findings of a work unit, one line each in `held.md` (written only by these
 commands). A review that holds a finding back adds a line with its kind, `fix` or `ask` (an `ask` line also carries
 its reason); the finish ends each line with `fixed <sha>`, `dropped: <reason>`, `accepted: <reason>` or
-`later: <text>`. An old line has no kind, and an old `open: <reason>` ending may be replaced once. Both commands write
+`later: <text>`. An old line has no kind, and an old `open: <reason>` ending may be replaced once. `held close
+--fixed` may also replace an `accepted:` or `later:` ending; a `fixed` or `dropped:` ending stays. Both commands write
 nothing when a check fails."""
 import re
 from pathlib import Path
 
-from . import files, privacy, records, ticket
+from . import files, mr_state, privacy, records, ticket_lines
 from .files import RecordError
 
 HELD_FILE = 'held.md'
@@ -16,6 +17,7 @@ FINISH_TICKET = 'finish'
 KINDS = ('fix', 'ask')
 ENDING = re.compile(r' · (?:fixed .+|dropped: .+|accepted: .+|later: .+|open: .+)$')   # what `held close` appends, and the old `open:`
 OLD_OPEN = ' · open: '
+ANSWERED = (' · accepted: ', ' · later: ')   # the endings of an owner's answer
 
 
 def register(commands, common):
@@ -46,11 +48,10 @@ def register(commands, common):
 
 
 def require_folder(target, command):
-    from . import mr   # mr imports held at module level, so held imports it here
     if not Path(target).is_dir():
         raise RecordError(f'{command}: {target} is not a work-unit folder that exists')
     try:
-        mr.locate(target)
+        mr_state.locate(target)
     except RecordError as error:
         raise RecordError(f'{command}: {error}') from None
     return Path(target) / HELD_FILE
@@ -83,10 +84,10 @@ def run_add(args, environ):
         raise RecordError(f'held add: the line ends in an ending ({found.group().strip()}), which only '
                           'held close writes')
     files.check_single_link(path, 'held add')
-    present = ticket.split_lines(files.read_input(path, keep_bom=True)) if path.is_file() else []
+    present = ticket_lines.split_lines(files.read_input(path, keep_bom=True)) if path.is_file() else []
     if any(ENDING.sub('', body) == line for body, _ in present):
         raise RecordError(f'held add: {HELD_FILE} already holds the line for: {fields["problem"]}')
-    ending = ticket.line_ending(present)
+    ending = ticket_lines.line_ending(present)
     separator = ending if present and not present[-1][1] else ''
     files.append_single_link(path, separator + line + ending, 'held add')
     print(path)
@@ -105,18 +106,19 @@ def run_close(args, environ):
     if text is None:
         raise RecordError('held close: one of --fixed, --dropped, --accepted or --later is required')
     files.check_single_link(path, 'held close')
-    present = ticket.split_lines(files.read_input(path, keep_bom=True)) if path.is_file() else []
+    present = ticket_lines.split_lines(files.read_input(path, keep_bom=True)) if path.is_file() else []
     if not 1 <= args.number <= len(present):
         raise RecordError(f'held close: {HELD_FILE} has no line {args.number} ({len(present)} lines)')
     if not present[args.number - 1][0].strip():
         raise RecordError(f'held close: line {args.number} of {HELD_FILE} is blank, not a held finding')
     found = ENDING.search(present[args.number - 1][0])
-    if found and not found.group().startswith(OLD_OPEN):
+    replaced = (OLD_OPEN, *ANSWERED) if args.fixed is not None else OLD_OPEN
+    if found and not found.group().startswith(replaced):
         raise RecordError(f'held close: line {args.number} of {HELD_FILE} already has an ending')
     if found:
         present[args.number - 1][0] = present[args.number - 1][0][:found.start()]
     present[args.number - 1][0] += text
-    files.write_text_single_link(path, ticket.join_lines(present), 'held close')
+    files.write_text_single_link(path, ticket_lines.join_lines(present), 'held close')
     print(path)
     return 0
 
@@ -172,8 +174,8 @@ def answered_findings(lines):
     found = []
     for body, _ in lines:
         ending = ENDING.search(body)
-        answer = ending.group().removeprefix(' · ') if ending else ''
-        if answer.startswith(('accepted: ', 'later: ')):
+        if ending and ending.group().startswith(ANSWERED):
+            answer = ending.group().removeprefix(' · ')
             text = body[:ending.start()]
             match = LINE.fullmatch(text)
             if match:

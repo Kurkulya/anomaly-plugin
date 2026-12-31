@@ -1,10 +1,10 @@
 # ADR-0034: Build runs in a build runner, and the default agents get short tool lists
 
-Status: Proposed · Date: 2026-10-23 · Owner: VK · Revisit-by: 2027-01-23
+Status: Accepted · Date: 2026-10-23 · Owner: VK
 
 Decision: conduct dispatches one build runner per ticket, the plugin agent `anomaly:runner` on a new model role `orchestrate` (core default opus), which runs `anomaly:build` through the Skill tool and hands back a close summary of at most 12 lines, a `stop: <question>` or a `waiting: <agent ids> <why>`. The core defaults of the `implementer` and `test_writer` ports become the plugin agents `anomaly:implement` and `anomaly:test-writer`. All three agent files list only the tools their steps need.
 Why: one ticket's build, run in the conduct window, filled about 200k of context, so conduct handed off after one or two tickets (35 sightings across three anomalies). A `general-purpose` subagent starts at 64k to 69k tokens of context; an agent with three tools starts at about 16k.
-Revisit: when a build runner fills its own window on a single ticket, when Claude Code changes subagent nesting or hand-back rules, or 2027-01-23.
+Revisit: when a build runner fills its own window on a single ticket, or when Claude Code changes subagent nesting or hand-back rules.
 
 ## Context
 
@@ -31,9 +31,9 @@ Conduct then holds one short summary per ticket, plus any late hand-back it rela
 
 ## Accepted risks
 
-- [ ] A heavy ticket can fill a runner's own window; build's resume rules let a new runner continue. Owner: VK · Revisit: 2027-01-23.
-- [ ] A tool missing from an agent's list blocks a step; a live probe of each agent file runs before the MR is ready. Owner: VK · Revisit: 2027-01-23.
-- [ ] A repository whose `command verify` holds `tee` or a file redirect cannot verify inside a runner; the hook's deny reason names the cause. Owner: VK · Revisit: 2027-01-23.
+- [ ] A heavy ticket can fill a runner's own window; build's resume rules let a new runner continue. Owner: VK.
+- [ ] A tool missing from an agent's list blocks a step; a live probe of each agent file runs before the MR is ready. Owner: VK.
+- [ ] A repository whose `command verify` holds `tee` or a file redirect cannot verify inside a runner; the hook's deny reason names the cause. Owner: VK.
 
 ## Sources
 
@@ -41,3 +41,5 @@ Conduct then holds one short summary per ticket, plus any late hand-back it rela
 - `plugins/anomaly/anomaly_loop/check.py:864-916` at 6a95e19 (the shapes the hook denies).
 - code.claude.com/docs/en/sub-agents (nesting depth, tools withheld from subagents; a background nested subagent "reports to your main conversation if it outlasts the spawning subagent").
 - The 2026-10-24 conduct run of a two-fix-round ticket: both implementer hand-backs reached the main session after the runner's run had ended; the delta-round reviewers, which finished while the runner still ran, reached the runner.
+
+Amended 2026-12-27: the subagent shell-write check exempts no agent, `anomaly:survey` included, and survey has no Bash (`plugins/anomaly/anomaly_loop/shell.py`, `plugins/anomaly/agents/survey.md`). There are no waves: every runner that conduct dispatches stops before Merge (`plugins/anomaly/skills/conduct/SKILL.md`). The inline fallback also applies on `host nested_subagents = false`, and with `writable: worktrees — no` there is no inline fallback: conduct stops and asks (`plugins/anomaly/skills/conduct/RUNNER.md`).

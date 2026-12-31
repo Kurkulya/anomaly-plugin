@@ -1,10 +1,10 @@
 # ADR-0116: The backlog has a limit that offers closings and never refuses
 
-Status: Proposed; extends ADR-0032 (problems seen more than once, and a second offer) and ADR-0004 (a new part of the weekly message) · Date: 2026-12-26 · Owner: VK · Revisit-by: 2027-03-26
+Status: Accepted; extends ADR-0032 (problems seen more than once, and a second offer) and ADR-0004 (a new part of the weekly message) · Date: 2026-12-26 · Owner: VK
 
 Decision: the backlog should hold at most 150 active problems. Above that, `calibrate plan` offers the problems with the lowest score that are quiet for more than 14 days, and the weekly start message names the excess. A problem seen 2 or more times is offered as `stale` after more than 60 quiet days, whatever the size of the backlog. Nothing is refused and nothing closes without the user's yes.
 Why: the backlog only grew. ADR-0032 offers only problems seen once, so a repeated problem that went quiet stayed forever.
-Revisit: when more than one closed problem in five comes back within a month, when the backlog stays over the limit for four weeks, or 2027-03-26.
+Revisit: when more than one closed problem in five comes back within a month, or when the backlog stays over the limit for four weeks.
 
 ## Context
 
@@ -26,9 +26,9 @@ ADR-0032 offers problems seen once for closing after 21 quiet days. On 2026-12-2
 
 ## Accepted risks
 
-- [ ] The numbers 150, 60 and 14 are guesses, not measured values. Owner: VK · revisit 2027-03-26.
-- [ ] Quiet days can mean that the plugin was used less. Counting sessions since the last sighting would remove this. Owner: VK · revisit 2027-03-26.
-- [ ] The user can ignore the offer, so the backlog can stay over the limit. Owner: VK · revisit 2027-03-26.
+- [ ] The numbers 150, 60 and 14 are guesses, not measured values. Owner: VK.
+- [ ] Quiet days can mean that the plugin was used less. Counting sessions since the last sighting would remove this. Owner: VK.
+- [ ] The user can ignore the offer, so the backlog can stay over the limit. Owner: VK.
 
 ## Sources
 

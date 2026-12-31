@@ -1,10 +1,10 @@
 # ADR-0065: Remove the `anomaly:pilot` skill
 
-Status: Accepted · Date: 2026-12-06 · Owner: VK · Revisit-by: 2027-06-06
+Status: Accepted · Date: 2026-12-06 · Owner: VK
 
 Decision: the plugin no longer ships `anomaly:pilot`; this supersedes ADR-0036 (the pilot session) and ADR-0037 (the pilot skill names the local settings file). The Claude host declares no `extra_skills_dirs`, and the unattended shell recipe in the reference stays as the way to run a unit with no one watching.
 Why: Claude Code loads plugin skills only from `skills/`, and the branch had moved the pilot to `plugins/anomaly/hosts/claude/skills/pilot/`, where a marketplace install never loads it; v0.2.0 would have lost the skill with no error.
-Revisit: when Claude Code loads plugin skills from a path the manifest declares and a Claude-only skill is wanted again, or 2027-06-06.
+Revisit: when Claude Code loads plugin skills from a path the manifest declares and a Claude-only skill is wanted again.
 
 ## Context
 

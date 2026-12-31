@@ -137,7 +137,7 @@ def _install_skill_dir(
             content = transform_markdown(text, packaging) if rel == Path('SKILL.md') else text
             _write_atomic_bytes(dst_file, content.encode('utf-8'), target_root, target_resolved)
         else:
-            _write_atomic_bytes(dst_file, src_file.read_bytes(), target_root, target_resolved)
+            _write_atomic_bytes(dst_file, files.read_bytes(src_file), target_root, target_resolved)
         written.append(dst_file)
     return written
 

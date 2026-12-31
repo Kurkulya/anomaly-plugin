@@ -1,10 +1,10 @@
 # ADR-0026: `measure` runs on a start hook and before the conduct report, under a lock in home
 
-Status: Proposed; partly supersedes ADR-0001 (the throwaway metrics.lock lives in home); partly superseded by ADR-0061 (`measure` moves to a `startup|resume` group of its own) · Date: 2026-10-12 · Owner: VK · Revisit-by: 2027-01-12
+Status: Accepted; partly supersedes ADR-0001 (the throwaway metrics.lock lives in home); partly superseded by ADR-0061 (`measure` moves to a `startup|resume` group of its own) · Date: 2026-10-12 · Owner: VK
 
 Decision: the plugin adds a third hook: an async `SessionStart` handler with matcher `startup` runs `anomaly.py measure --quiet`, beside the ADR-0004 nudge, and the conduct skill runs `measure --quiet` once before `conduct status`; every run holds a lock file `metrics.lock` in home.
 Why: the cost line of `conduct status` read 0 weighted tokens until someone ran `measure`; one run later it read 17,329,129. `conduct status` leaves sessions without a metrics row out of the sum and says nothing (`worklog.read_report`).
-Revisit: when the side pane needs fresher numbers than session start gives, when Claude Code changes async hook delivery, or 2027-01-12.
+Revisit: when the side pane needs fresher numbers than session start gives, or when Claude Code changes async hook delivery.
 
 ## Context
 
@@ -31,11 +31,13 @@ A start hook costs no model tokens and no wait, because it is async and quiet. T
 
 ## Accepted risks
 
-- [ ] After a killed run (`claude -p` exit), other runs skip `measure` for up to 10 min; during those 10 min conduct step 13 waits 30 s before it skips. Owner: VK · Revisit: 2027-01-12.
-- [ ] A `--full` run longer than 10 min can lose its lock to a second run. Owner: VK · Revisit: 2027-01-12.
-- [ ] Two runs that both find the same stale lock (left by a killed run) can both take it over and write together; each removes only a lock that still holds its own token. Owner: VK · Revisit: 2027-01-12.
-- [ ] A passing error (on Windows, the rename onto `metrics.jsonl` fails while another process has it open, such as the nudge, `conduct status` or the side pane's `progress` poll) makes a hook run exit 2 (the hooks docs do not say who sees an async hook's stderr), maybe leaving a `<name>.tmp`; that hook run writes nothing that time, and the next run catches up. Owner: VK · Revisit: 2027-01-12.
-- [ ] A conduct run that skips or fails leaves the cost line stale, and nothing says so. Owner: VK · Revisit: 2027-01-12.
-- [ ] The hook keeps its own scan state in its data folder, so its first run rereads every transcript. Owner: VK · Revisit: 2026-11-12.
-- [ ] With a configured non-default home, the hook writes rows and its lock there, while conduct reads the default home (the ADR-0001 split). Owner: VK · Revisit: 2026-11-15.
-- [ ] Python starts at every session start with the plugin on, also in `claude -p` runs that kill it at exit. Owner: VK · Revisit: 2027-01-12.
+- [ ] After a killed run (`claude -p` exit), other runs skip `measure` for up to 10 min; during those 10 min conduct step 13 waits 30 s before it skips. Owner: VK.
+- [ ] A `--full` run longer than 10 min can lose its lock to a second run. Owner: VK.
+- [ ] Two runs that both find the same stale lock (left by a killed run) can both take it over and write together; each removes only a lock that still holds its own token. Owner: VK.
+- [ ] A passing error (on Windows, the rename onto `metrics.jsonl` fails while another process has it open, such as the nudge, `conduct status` or the side pane's `progress` poll) makes a hook run exit 2 (the hooks docs do not say who sees an async hook's stderr), maybe leaving a `<name>.tmp`; that hook run writes nothing that time, and the next run catches up. Owner: VK.
+- [ ] A conduct run that skips or fails leaves the cost line stale, and nothing says so. Owner: VK.
+- [ ] The hook keeps its own scan state in its data folder, so its first run rereads every transcript. Owner: VK.
+- [ ] With a configured non-default home, the hook writes rows and its lock there, while conduct reads the default home (the ADR-0001 split). Owner: VK.
+- [ ] Python starts at every session start with the plugin on, also in `claude -p` runs that kill it at exit. Owner: VK.
+
+Amended 2026-12-27: the hook group that runs `measure --quiet` has the matcher `startup|resume` and also runs `backfill` and `raised collect` (`plugins/anomaly/hooks/hooks.json`). Conduct runs `measure --quiet` at its Report step, before `conduct next` (`plugins/anomaly/skills/conduct/SKILL.md`). The `conduct status` command is removed (`VERSION_TABLE` in `plugins/anomaly/anomaly_loop/upgrade.py`).

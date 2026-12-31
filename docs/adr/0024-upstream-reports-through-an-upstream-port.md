@@ -1,10 +1,10 @@
 # ADR-0024: Upstream reports go through a new `upstream` port, and a checkout never reports
 
-Status: Superseded by ADR-0055 · Date: 2026-10-11 · Owner: VK · Revisit-by: 2027-01-11
+Status: Superseded by ADR-0055 · Date: 2026-10-11 · Owner: VK
 
 Decision: an installed-copy user can send the plugin's owner a defect report (a fault, no experiment) or a tuning report (an addenda line whose verdict is `keep` or `unproven`, with its result). A new `upstream` port carries it. The core default writes the GitHub issue text to a file and prints a search link. The `gh` adapter searches, then adds a +1 comment or creates the GitHub issue, each in a second run after the user's yes. A GitHub issue title carries `[anomaly:<skill or agent>] <signature>`, or the path from the plugin root for a plugin-code target. When `plugin_repo` resolves to a checkout, the commands refuse and the fix goes through an MR.
 Why: the owner never learns what the plugin gets wrong for other users, because all data stays in their home (ADR-0001). A port keeps `issue_source` read-only (ADR-0007), and the checkout test keeps the owner and fork users on the MR path.
-Revisit: at the first real GitHub issue traffic from users, when the +1 match proves wrong more than once, or 2027-01-11.
+Revisit: at the first real GitHub issue traffic from users, or when the +1 match proves wrong more than once.
 
 ## Context
 
@@ -33,6 +33,6 @@ The port pattern gives users without `gh` a paste path, and a second run makes e
 
 ## Accepted risks
 
-- [ ] The marketplace record is a Claude Code file, so the repository lookup is not agent-neutral. Owner: VK · Revisit: 2027-01-11.
-- [ ] A model-proposed match can be wrong, and the user's yes is the only check. Owner: VK · Revisit: 2027-01-11.
-- [ ] A fork user with a checkout cannot send a defect report through the CLI and must use a PR. Owner: VK · Revisit: 2027-01-11.
+- [ ] The marketplace record is a Claude Code file, so the repository lookup is not agent-neutral. Owner: VK.
+- [ ] A model-proposed match can be wrong, and the user's yes is the only check. Owner: VK.
+- [ ] A fork user with a checkout cannot send a defect report through the CLI and must use a PR. Owner: VK.

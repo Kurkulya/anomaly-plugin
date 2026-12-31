@@ -20,11 +20,11 @@ object is schema 1; its keys, in this order:
   tickets     one object per ticket, in ticket order: slug, title, status, blocked_by (`NN` list), kind (`done`, or
               the frontier kind), reason (the frontier line without its `<NN-slug>: ` prefix; null for done), red,
               reviewed, verified and green (the line is there with a value), build_minutes (the minutes of the ticket's
-              timed `build` lines, worklog.minutes_of; null when none is timed), high and fix_rounds (the
-              `Metrics:` counts, ticket.metric_counts; null when absent)
+              timed `build` lines, unit_report.minutes_of; null when none is timed), high and fix_rounds (the
+              `Metrics:` counts, ticket_write.metric_counts; null when absent)
   mr          {link, reviewed, verified}: the `MR:`, `Reviewed:` and `Verified:` values of `mr.md`
-              (mr.read_state), each null when absent; null when `mr.md` cannot be read
-  cost        {weighted_tokens, merged, build_minutes} of worklog.read_report; null when the unit has no
+              (mr_state.read_state), each null when absent; null when `mr.md` cannot be read
+  cost        {weighted_tokens, merged, build_minutes} of unit_report.read_report; null when the unit has no
               work-unit line, or `work-units.jsonl` or `metrics.jsonl` is not UTF-8
   warnings    one text per ticket that cannot be loaded or classified; that ticket is left out; one text per file
               that cannot be read (`log.md`, `mr.md`, or a ticket or `log.md` the pick reads, which the pick then
@@ -33,23 +33,25 @@ object is schema 1; its keys, in this order:
               when several units match the branch, one text that names the units not picked; an unfilled `--home`
               placeholder notice comes first (stdout holds only the JSON)
 
-A `--unit` value that check.unit_folders gives no folder for (a name with no unit folder, `adhoc`, `.`, `..`, a
+A `--unit` value that check_stories.unit_folders gives no folder for (a name with no unit folder, `adhoc`, `.`, `..`, a
 path other than `.anomaly/<name>`) prints only `schema`, `unit` (null) and `warnings`; so do no `.anomaly/`
 folder or one that cannot be listed, no unit picked, a `--repo` that is not a folder, a working folder that is
 gone and a git call that fails, each with a warning. Every case exits 0; only bad arguments exit 2. The work-unit
-lines are read only through worklog.read_report (ADR-0014). Nothing is written and nothing leaves the machine. The
-JSON is `json.dumps` with its default arguments: one line, ASCII escapes.
+lines are read only through unit_report.read_report (ADR-0014). Nothing is written and nothing leaves the machine.
+The JSON is `json.dumps` with its default arguments: one line, ASCII escapes.
 """
 import json
 import re
 from pathlib import Path
 
-from . import check, conduct, files, frontier, gitrepo, log, mr, paths, ports, profile, records, ticket, worklog
+from . import (check_stories, conduct, files, frontier, gitrepo, log, mr_state, paths, ports, profile, records_lines,
+               ticket_lines, ticket_write)
 from .constants import TICKET_ADHOC_DIR, WORKLOG_BUILD_STAGE
 from .files import RecordError
+from .unit_report import NoUnitLines, minutes_of, read_report
+from .units import TICKETS_DIR, UNITS_DIR, is_adhoc, start_folder
 
 SCHEMA = 1
-UNITS_DIR = TICKET_ADHOC_DIR.parent   # `.anomaly`: the folder that holds the work-unit folders (ADR-0011)
 PICKED_BY_OPTION, PICKED_BY_BRANCH, PICKED_BY_NEWEST_LOG = 'unit-option', 'branch', 'newest-log'
 BRANCH_PORT, SLUG = 'branch', '<slug>'
 PLACEHOLDER = re.compile(r'<[^<>]*>')
@@ -72,7 +74,7 @@ def ticket_minutes(report, number):
     """The minutes of the ticket's timed `build` lines, or None when none is timed (or there is no report)."""
     if report is None:
         return None
-    spans = [worklog.minutes_of(row) for row in report.rows
+    spans = [minutes_of(row) for row in report.rows
              if row.get('stage') == WORKLOG_BUILD_STAGE and row.get('ticket') == number]
     timed = [span for span in spans if span is not None]
     return sum(timed) if timed else None
@@ -80,7 +82,7 @@ def ticket_minutes(report, number):
 
 def ticket_entry(path, parsed, entry, report):
     """The JSON object of one ticket; `entry` is its frontier Entry, None for a done ticket."""
-    counts = ticket.metric_counts(parsed)
+    counts = ticket_write.metric_counts(parsed)
     return {
         'slug': path.stem,
         'title': parsed.title,
@@ -100,11 +102,11 @@ def ticket_entry(path, parsed, entry, report):
 
 def last_stage(rows):
     """{name, ended} of the work-unit line with the newest `ended` (the text sorts in time order), the later line
-    winning a tie; a line whose `ended` is not such a time (records.is_ticket_time) is skipped; None when no line
+    winning a tie; a line whose `ended` is not such a time (records_lines.is_ticket_time) is skipped; None when no line
     has one."""
     newest = None
     for row in rows:
-        if records.is_ticket_time(row.get('ended')) and (newest is None or row['ended'] >= newest['ended']):
+        if records_lines.is_ticket_time(row.get('ended')) and (newest is None or row['ended'] >= newest['ended']):
             newest = row
     return None if newest is None else {'name': newest.get('stage'), 'ended': newest['ended']}
 
@@ -118,11 +120,12 @@ def warn_unreadable_log(folder, warnings):
 
 
 def unit_report(home, unit, warnings, host=None):
-    """The worklog.read_report of the unit, or None when it has no work-unit line (read_report raises NoUnitLines)
-    or a file it reads is not UTF-8 (a text in `warnings` names it; a file it cannot open reads as missing)."""
+    """The unit_report.read_report of the unit, or None when it has no work-unit line (read_report raises
+    NoUnitLines) or a file it reads is not UTF-8 (a text in `warnings` names it; a file it cannot open reads as
+    missing)."""
     try:
-        return worklog.read_report(home, unit, host=host)
-    except worklog.NoUnitLines:
+        return read_report(home, unit, host=host)
+    except NoUnitLines:
         return None
     except READ_ERRORS as error:
         warnings.append(f'the work-unit lines cannot be read, stage and cost show null: {error}')
@@ -130,16 +133,16 @@ def unit_report(home, unit, warnings, host=None):
 
 
 def mr_gate(folder, warnings):
-    """{link, reviewed, verified}: the `MR:` value of the unit's mr.md (mr.read_state) and the shas of its
-    `Reviewed:` and `Verified:` lines (mr.gate_sha), each None when absent; None
+    """{link, reviewed, verified}: the `MR:` value of the unit's mr.md (mr_state.read_state) and the shas of its
+    `Reviewed:` and `Verified:` lines (mr_state.gate_sha), each None when absent; None
     when mr.md cannot be read (then a text in `warnings` names it)."""
     try:
-        state = mr.read_state(folder / mr.STATE_FILE)
+        state = mr_state.read_state(folder / mr_state.STATE_FILE)
     except READ_ERRORS as error:
-        warnings.append(f'{mr.STATE_FILE} cannot be read, mr shows null: {error}')
+        warnings.append(f'{mr_state.STATE_FILE} cannot be read, mr shows null: {error}')
         return None
-    return {'link': state.get(mr.MR_LABEL), 'reviewed': mr.gate_sha(state, mr.REVIEWED_LABEL),
-            'verified': mr.gate_sha(state, mr.VERIFIED_LABEL)}
+    return {'link': state.get(mr_state.MR_LABEL), 'reviewed': mr_state.gate_sha(state, mr_state.REVIEWED_LABEL),
+            'verified': mr_state.gate_sha(state, mr_state.VERIFIED_LABEL)}
 
 
 def build(folder, home, picked_by, host=None):
@@ -171,21 +174,12 @@ def build(folder, home, picked_by, host=None):
     }
 
 
-def start_folder(folder):
-    """The folder the repository is looked up from: the folder that holds the nearest `.anomaly/` folder above
-    `folder` (git ignores the excluded `.anomaly/`, so gitrepo.find_repo finds no repository inside it), else
-    `folder`."""
-    resolved = folder.resolve()
-    inside = next((parent for parent in (resolved, *resolved.parents) if parent.name == UNITS_DIR.name), None)
-    return folder if inside is None else inside.parent
-
-
 def unit_folders(root):
     """The work-unit folders of `root/.anomaly`, in name order; `adhoc` holds light-path tickets, not one unit."""
     units = root / UNITS_DIR
     if not units.is_dir():
         return []
-    return [path for path in sorted(units.iterdir()) if path.is_dir() and not check.is_adhoc(path)]
+    return [path for path in sorted(units.iterdir()) if path.is_dir() and not is_adhoc(path)]
 
 
 def newest_log_time(folder, warnings):
@@ -201,14 +195,14 @@ def newest_log_time(folder, warnings):
 def has_base(folder, branch, warnings):
     """True when a ticket of the unit has a `Base:` value equal to `branch`; a ticket that cannot be read gives no
     match and a text in `warnings` that names it."""
-    for path in frontier.ticket_paths(folder / check.TICKETS_DIR):
+    for path in frontier.ticket_paths(folder / TICKETS_DIR):
         try:
             text = files.read_input(path)
         except READ_ERRORS as error:
-            warnings.append(f'{folder.name}/{check.TICKETS_DIR}/{path.name} cannot be read, the unit pick left it '
+            warnings.append(f'{folder.name}/{TICKETS_DIR}/{path.name} cannot be read, the unit pick left it '
                             f'out: {error}')
             continue
-        if ticket.value_of(ticket.split_lines(text), 'Base') == branch:
+        if ticket_lines.value_of(ticket_lines.split_lines(text), 'Base') == branch:
             return True
     return False
 
@@ -221,7 +215,7 @@ def slug_branch(pattern, unit):
 
 def is_unfinished(folder):
     """True when the unit has no ticket, or a ticket not done, or one that cannot be loaded or classified."""
-    if not frontier.ticket_paths(folder / check.TICKETS_DIR):
+    if not frontier.ticket_paths(folder / TICKETS_DIR):
         return True
     _, entries, warnings = frontier.read_tolerant(folder)
     return bool(entries or warnings)
@@ -284,11 +278,11 @@ def picked_report(root, branch, home, host=None):
 
 
 def named_report(root, unit, home, host=None):
-    """The report of the unit that `--unit` names, the folder check.unit_folders gives for it; a name it gives none
-    for (no such folder, `adhoc`, `..`, an absolute path) gives `unit` null and a warning."""
-    folders = check.unit_folders(root, unit)
+    """The report of the unit that `--unit` names, the folder check_stories.unit_folders gives for it; a name it gives
+    none for (no such folder, `adhoc`, `..`, an absolute path) gives `unit` null and a warning."""
+    folders = check_stories.unit_folders(root, unit)
     if not folders:
-        why = f' ({TICKET_ADHOC_DIR.name} is not a unit)' if check.is_adhoc(Path(unit)) else ''
+        why = f' ({TICKET_ADHOC_DIR.name} is not a unit)' if is_adhoc(Path(unit)) else ''
         return unit_null([f'no work unit {unit}: no work-unit folder of that name in {root / UNITS_DIR}{why}'])
     return build(folders[0], home, PICKED_BY_OPTION, host=host)
 
@@ -303,7 +297,7 @@ def located_report(repo_option, unit, home, host=None, environ=None):
         start = start_folder(Path(repo_option) if repo_option else Path.cwd())
         repo = gitrepo.find_repo(start)
         root = gitrepo.shared_root(start, repo)
-        branch = '' if repo is None or unit is not None else mr.current_branch(repo)
+        branch = '' if repo is None or unit is not None else mr_state.current_branch(repo)
     except (gitrepo.GitError, OSError) as error:
         return unit_null([f'no work unit: {error}'])
     env = {} if environ is None else environ

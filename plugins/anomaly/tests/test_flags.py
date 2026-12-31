@@ -7,7 +7,8 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import calibrate, constants, digest, flags, gitrepo, hosts, metrics, records, repeats
+from anomaly_loop import (calibrate_plan, constants, digest, flags, gitrepo, hosts, metrics, records_lines, repeats,
+                          scans)
 from anomaly_loop.hosts.base import PackagingSpec
 from tests import test_metrics
 from tests.fixtures import (GitFixture, SharedRepoMixin, anomaly_text, assistant, context, metrics_row, run_cli, ts,
@@ -247,8 +248,8 @@ class TargetOwnersTest(FlagsCase):
         ctx = self.make(plugin_root=plugin)
         repo = (self.checkout.root, plugin)
         for qualifier in ('demo', 'Demo', 'DEMO'):
-            self.assertTrue(flags.names_this_plugin(ctx, qualifier, repo), qualifier)
-        self.assertFalse(flags.names_this_plugin(ctx, 'other', repo))
+            self.assertTrue(scans.names_this_plugin(ctx, qualifier, repo), qualifier)
+        self.assertFalse(scans.names_this_plugin(ctx, 'other', repo))
 
     def test_needs_rework_uses_both_rules(self):
         plugin = self.plugin_checkout()
@@ -339,7 +340,7 @@ class StaleTest(FlagsCase):
         self.assertEqual(flags.stale(self.context)[1:],
                          ['- old-valid: seen once, last on 2026-06-01 (125 days ago); offer stale'])
         with mock.patch.object(flags, 'BACKLOG_LIMIT', 0):
-            lines = calibrate.backlog_lines(self.context)
+            lines = calibrate_plan.backlog_lines(self.context)
         self.assertTrue(lines[1].startswith('backlog: 4 open problems'), lines[1])
         self.assertEqual(lines[2:], ['- recent-valid: score 1, last on 2026-09-19 (15 days ago); offer stale'])
 
@@ -424,7 +425,7 @@ class LensRatesTest(FlagsCase):
     shared_repo = True
 
     def add(self, session, lens, accepted, rejected, day='2026-10-01'):
-        records.append_lens(self.home, records.lens_record(session, day, lens, accepted, rejected))
+        records_lines.append_lens(self.home, records_lines.lens_record(session, day, lens, accepted, rejected))
 
     def test_accept_rate_per_lens_over_all_lines_most_findings_first(self):
         """AC-70: the security lens gets its own rate line, like code and feature."""
@@ -442,8 +443,8 @@ class LensRatesTest(FlagsCase):
         """AC-38, D-31: lines without `serious` count in the accept rate but not in the serious figure."""
         self.add('s1', 'code', 3, 1)
         for session, accepted, serious in (('s2', 4, 1), ('s3', 2, 2)):
-            records.append_lens(self.home, dict(records.lens_record(session, '2026-10-01', 'code', accepted, 0),
-                                                serious=serious))
+            records_lines.append_lens(self.home, dict(
+                records_lines.lens_record(session, '2026-10-01', 'code', accepted, 0), serious=serious))
         self.add('s4', 'security', 1, 1)
         code_line, security_line = flags.lens_rates(self.context)[1:]
         self.assertTrue(code_line.startswith('- code: 9 of 10 accepted (90%) in 3 sessions'), code_line)
@@ -465,7 +466,8 @@ class LensRatesTest(FlagsCase):
         """A lens line whose accepted count is the sum of the ten severity counts (D-22); `severity` overrides the key."""
         total = sum(first) + sum(fix)
         key = {'first': first, 'fix': fix} if severity is None else severity
-        records.append_lens(self.home, dict(records.lens_record(session, '2026-10-01', lens, total, 0), severity=key))
+        records_lines.append_lens(self.home, dict(records_lines.lens_record(session, '2026-10-01', lens, total, 0),
+                                                  severity=key))
 
     def lines_by_lens(self):
         return {line.split(':')[0][2:]: line for line in flags.lens_rates(self.context)[1:]}
@@ -477,7 +479,8 @@ class LensRatesTest(FlagsCase):
         self.add_severity('s3', 'feature', [0, 0, 0, 0, 0], [0, 1, 0, 1, 0])
         self.add_severity('s4', 'security', [0, 0, 0, 0, 0], [1, 0, 0, 0, 2])
         self.add_severity('s5', 'plan', [0, 0, 0, 0, 0], [0, 0, 0, 0, 1])
-        records.append_lens(self.home, dict(records.lens_record('s6', '2026-10-01', 'code', 2, 0), serious=1))
+        records_lines.append_lens(self.home, dict(records_lines.lens_record('s6', '2026-10-01', 'code', 2, 0),
+                                                  serious=1))
         lines = self.lines_by_lens()
         self.assertTrue(lines['code'].endswith(
             '; 1 serious of 2 accepted; fix rounds: 3 of 4 Low/Nit (75%) in 2 sessions'), lines['code'])
@@ -509,8 +512,8 @@ class LensRatesTest(FlagsCase):
         """AC-20, AC-13: a malformed key counts as absent; the line's other counts still sum."""
         self.add('s1', 'code', 3, 1)
         self.add_severity('s2', 'security', [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], severity={'first': [1, 0, 0, 0, 0]})
-        records.append_lens(self.home, dict(records.lens_record('s3', '2026-10-01', 'security', 2, 0),
-                                            severity={'first': [1, 0, 0, 0, 0], 'fix': [0, 0, 0, 0, 0]}))
+        records_lines.append_lens(self.home, dict(records_lines.lens_record('s3', '2026-10-01', 'security', 2, 0),
+                                                  severity={'first': [1, 0, 0, 0, 0], 'fix': [0, 0, 0, 0, 0]}))
         self.assertEqual(flags.lens_rates(self.context), [
             '## Lenses', '- code: 3 of 4 accepted (75%) in 1 session',
             '- security: 2 of 2 accepted (100%) in 2 sessions'])
@@ -799,7 +802,7 @@ class DigestWiringTest(FlagsCase):
 
     def test_the_digest_command_prints_the_flag_sections(self):
         write_anomaly_with(self.home, 'old-one', last_seen='2026-08-04')
-        records.append_lens(self.home, records.lens_record('s1', '2026-10-01', 'code-review', 1, 1))
+        records_lines.append_lens(self.home, records_lines.lens_record('s1', '2026-10-01', 'code-review', 1, 1))
         code, out, err = run_cli('digest', '--home', str(self.home), '--user-config', str(self.root / 'uc'),
                                  '--plugin-root', str(self.root / 'plug'))
         self.assertEqual((code, err), (0, ''))

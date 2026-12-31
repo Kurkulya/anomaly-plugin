@@ -77,11 +77,14 @@ work → measure → observe ("retro") → calibrate (weekly)
 | `anomaly:calibrate` | The weekly review: ranks the backlog and fixes one batch as an experiment. |
 | `anomaly:assess` | Judges a new link or idea against your recorded evidence. |
 | `anomaly:findings` | Labels raised review findings with a cause and an origin when their text is saved (`finding_text: on`), then names the weak points of the pipeline. |
-| `anomaly:setup` | Fills your profile, with a plain-words key card for each key. |
 
 **Audits and decisions**: `anomaly:architecture` audits a repo, `anomaly:tests` finds tests you can
 cut, `anomaly:research` compares options with sources, and `anomaly:decide` gives one
 stress-tested recommendation.
+
+**One work unit as a trace**: `anomaly trace <unit>` writes the stages and agent runs of one
+work unit to a trace file, and can send it to a trace viewer on your computer. See
+[the trace command](docs/reference.md#the-trace-command).
 
 ## Start
 

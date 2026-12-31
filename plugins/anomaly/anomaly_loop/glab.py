@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 from urllib.parse import quote
 
-from . import constants
+from . import constants, denied
 
 # What a failed call says when the network, not the request, is at fault (timeouts, resets, DNS,
 # TLS, and the gateway statuses). Unverified against glab's own wording: a failure it does not
@@ -93,7 +93,6 @@ def run(*args, environ=None):
     except FileNotFoundError:
         raise CiError('glab is not installed or not on PATH') from None
     except OSError as error:
-        from . import denied      # here: it loads command modules, which every CLI call would then pay for
         kind = CiDenied if denied.is_denied(error) else CiError
         raise kind(f'cannot run glab: {error}') from None
 
@@ -191,9 +190,12 @@ def create_mr(project, title, body, source, target, environ=None):
     return answer['web_url']
 
 
-def update_mr(project, number, body, environ=None):
-    """Replace the description of merge request `number`."""
-    send(mr_path(project, number), [('description', body)], method='PUT', environ=environ)
+def update_mr(project, number, title, body, draft, environ=None):
+    """Replace the title and description of merge request `number` in one call; with `draft` (its state now)
+    DRAFT_PREFIX stands before the title, and one exact DRAFT_PREFIX that the title already has is taken off first."""
+    title = title.removeprefix(DRAFT_PREFIX)
+    send(mr_path(project, number), [('title', DRAFT_PREFIX + title if draft else title), ('description', body)],
+         method='PUT', environ=environ)
 
 
 def ready_mr(project, number, environ=None):

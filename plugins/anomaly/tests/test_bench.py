@@ -18,7 +18,9 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import bench, bench_run, cli, conduct, constants, eval_spend, flags, metrics, paths, ticket
+from anomaly_loop import (bench, bench_facts, bench_replay, bench_run, bench_score, cli, constants, eval_spend, flags,
+                          metrics, paths, ticket)
+from anomaly_loop.seams import SEAMS_FILE
 from tests.fixtures import (BENCH, NOW, PLUGIN, TICKET_KEY, GitFixture, SharedRepoMixin, assert_cli_error, assistant, run_cli, ts, write_jsonl,
                             write_metrics_rows, write_text)
 from tests.test_eval_spend import NOON, refusal, spend_row, write_eval_transcript
@@ -353,7 +355,7 @@ class CategoryTest(ScoreCase):
                             ('server-side request forgery', 'A10'), ('Injection then A01', 'A03'),
                             ('A01 then Injection', 'A01')):
             with self.subTest(text=text):
-                self.assertEqual(bench.category_of(text), label)
+                self.assertEqual(bench_score.category_of(text), label)
 
     def test_the_public_category_name_alone_is_read_for_every_category(self):
         for label, name in constants.OWASP_2021:
@@ -843,17 +845,17 @@ class FixtureShapeTest(unittest.TestCase):
                 self.assertEqual(spec['fixture'], name)
 
     def test_every_defect_list_loads_through_its_one_reader(self):
-        """Unique ids and a min severity in the scale are rules of bench.load_fixture, which refuses a list
+        """Unique ids and a min severity in the scale are rules of bench_score.load_fixture, which refuses a list
         that breaks one; the test does not restate them."""
         for name, path, _, _ in FIXTURES:
             with self.subTest(name):
-                self.assertEqual(bench.load_fixture(path).name, name)
+                self.assertEqual(bench_score.load_fixture(path).name, name)
 
     def test_each_holdout_list_is_marked_holdout_and_numbers_its_items(self):
         for name, folder, prefix, planted, decoys in (('holdout-code', 'code', 'HC', 6, 2),
                                                       ('holdout-security', 'security', 'HS', 10, 3)):
             with self.subTest(name):
-                fixture = bench.load_fixture(BENCH / 'holdout' / folder / 'defects.json')
+                fixture = bench_score.load_fixture(BENCH / 'holdout' / folder / 'defects.json')
                 self.assertIs(fixture.holdout, True)
                 self.assertEqual(sorted(item.id for item in fixture.defects),
                                  sorted(f'{prefix}-D{number}' for number in range(1, planted + 1)))
@@ -922,12 +924,13 @@ class FixtureShapeTest(unittest.TestCase):
         self.assertRegex(ticket_text, re.compile(r'^- D-\d+: .*`Your pantry list is new\.`', re.M))
 
     def test_the_plan_tickets_shared_helper_defect_is_found_at_the_blocker_line_of_the_csv_ticket(self):
-        fixture = bench.load_fixture(BENCH / 'plan' / 'tickets' / 'defects.json')
+        fixture = bench_score.load_fixture(BENCH / 'plan' / 'tickets' / 'defects.json')
         csv_ticket = 'tickets/03-csv-export.md'
         for severity, path, line in (('Medium', csv_ticket, 3), ('High', csv_ticket, 3),
                                      ('High', 'tickets/02-report-date-column.md', 10), ('High', csv_ticket, 10)):
             with self.subTest(severity=severity, path=path, line=line):
-                scored = bench.score_run(fixture, bench.parse_findings(finding(severity, path, line), 'run'))
+                scored = bench_score.score_run(fixture,
+                                               bench_score.parse_findings(finding(severity, path, line), 'run'))
                 self.assertEqual((list(scored.found), len(scored.false_high)), (['D3'], 0))
         _, texts = self.plan_lines('D3', 'tickets')
         self.assertEqual([file for file, text in texts if text.startswith('Blocked by:')], [csv_ticket])
@@ -1875,8 +1878,8 @@ class FactsCase(ScoreCase):
 
     def score_text(self, *lines):
         """The scored result of one answer text against the small facts list."""
-        facts = bench.load_facts(self.write_facts())
-        return bench.score_facts(facts, bench.parse_answers('\n'.join(lines) + '\n', 'answers.txt'))
+        facts = bench_facts.load_facts(self.write_facts())
+        return bench_facts.score_facts(facts, bench_facts.parse_answers('\n'.join(lines) + '\n', 'answers.txt'))
 
 
 class FactsFixtureTest(FactsCase):
@@ -1889,7 +1892,7 @@ class FactsFixtureTest(FactsCase):
 
     def test_the_real_fixture_loads_with_its_questions_expected_facts_and_decoys(self):
         self.spec()
-        loaded = bench.load_facts(self.PATH)
+        loaded = bench_facts.load_facts(self.PATH)
         self.assertEqual((len(loaded.questions), len(loaded.facts), len(loaded.decoys)), (3, 6, 5))
 
     def test_the_questions_cover_a_3_file_call_chain_a_moved_claim_and_callers_that_can_pass_none(self):
@@ -1938,7 +1941,7 @@ class FactsFixtureTest(FactsCase):
             path = self.root / 'bad.json'
             write_text(path, json.dumps(change(data)))
             with self.subTest(case=name), self.assertRaises(bench.RecordError) as raised:
-                bench.load_facts(path)
+                bench_facts.load_facts(path)
             self.assertIn('bad.json', str(raised.exception))
 
 
@@ -1964,7 +1967,8 @@ class FactsScoreTest(FactsCase):
         prose = ['The answer is in a.py:11 — see below.', 'a.py:11 — no bullet', '- see a.py:11 for details',
                  '- a note with no place', '', 'old.py:30 — also prose',
                  '- Rejected: a.py:11 — stale', '- at 10:30 — the job ran']
-        answers = bench.parse_answers('\n'.join(prose + [self.answer('b.py', 20, 'real claim')]) + '\n', 'answers.txt')
+        answers = bench_facts.parse_answers('\n'.join(prose + [self.answer('b.py', 20, 'real claim')]) + '\n',
+                                            'answers.txt')
         self.assertEqual([(a.path, a.line, a.fact) for a in answers], [('b.py', 20, 'real claim')])
         result = self.score_text(*prose)
         self.assertEqual((list(result.found), list(result.decoy_hits)), ([], []))
@@ -1972,13 +1976,13 @@ class FactsScoreTest(FactsCase):
     def test_a_near_miss_answer_line_is_refused_with_its_file_and_line_number(self):
         for line in ('- `a.py`:7 — x', '- a.py:7-10 — x', '- **a.py:7** — x'):
             with self.subTest(line=line), self.assertRaises(bench.RecordError) as raised:
-                bench.parse_answers(f'prose first\n{line}\n', 'answers.txt')
+                bench_facts.parse_answers(f'prose first\n{line}\n', 'answers.txt')
             self.assertIn('answers.txt:2', str(raised.exception))
 
     def test_empty_answer_text_is_refused(self):
         for text in ('', '  \n\n'):
             with self.subTest(text=text), self.assertRaises(bench.RecordError) as raised:
-                bench.parse_answers(text, 'blank.txt')
+                bench_facts.parse_answers(text, 'blank.txt')
             self.assertIn('blank.txt', str(raised.exception))
 
 
@@ -2507,7 +2511,7 @@ class ReplayRefusalTest(ReplayCase):
 
     def test_a_stories_path_that_is_no_file_or_a_name_that_cannot_be_copied_once_is_refused_naming_stories(self):
         story, other = self.root / 'frozen' / 'stories.md', self.root / 'other' / 'stories.md'
-        seams = self.root / 'frozen' / conduct.SEAMS_FILE
+        seams = self.root / 'frozen' / SEAMS_FILE
         for path in (story, other, seams):
             write_text(path, '# stories\n')
         cases = (('missing', [str(self.root / 'frozen' / 'missing.md')], 'names no file'),
@@ -2675,7 +2679,7 @@ class SliceSampleTest(unittest.TestCase):
         self.assertEqual(re.findall(r'<[A-Z_]+>', template), [], 'a placeholder this test does not fill')
         config = self.root / 'replay.json'
         write_text(config, template)
-        return bench.load_replay(config)
+        return bench_replay.load_replay(config)
 
     def test_the_config_template_filled_with_temporary_folders_and_a_fresh_repo_loads_in_the_stories_form(self):
         replay = self.filled_replay()
@@ -2692,7 +2696,7 @@ class SliceSampleTest(unittest.TestCase):
         scratch = self.root / name
         write_text(scratch / '.anomaly' / replay.unit / 'tickets' / '01-change-the-rate.md',
                    f'# 01: change the rate\nStatus: ready-for-agent\nBlocked by: none\nTouches: {touches}\nKey: no-ticket\n')
-        return bench.run_hidden_tests(replay, scratch)
+        return bench_replay.run_hidden_tests(replay, scratch)
 
     def test_the_hidden_check_passes_when_touches_names_the_dependent_test_file_and_fails_when_it_does_not(self):
         replay = self.filled_replay()
@@ -2713,7 +2717,7 @@ class HiddenTestCountsTest(unittest.TestCase):
                  ('no summary', 'Traceback (most recent call last):\nImportError: no module\n', (None, None)))
         for name, output, counts in cases:
             with self.subTest(name):
-                self.assertEqual(bench.hidden_test_counts(output), counts)
+                self.assertEqual(bench_replay.hidden_test_counts(output), counts)
 
 
 def make_link(target, link):
@@ -3043,7 +3047,7 @@ class AbRunsTest(AbReplayCase):
             raise subprocess.TimeoutExpired(command, options['timeout'])
 
         self.faked_runs['slow-tests'] = slow_tests
-        limits = ((False, 2 * SPIKE_MINUTES * 60), (True, bench.REPLAY_TEST_MINUTES * 60))
+        limits = ((False, 2 * SPIKE_MINUTES * 60), (True, bench_replay.REPLAY_TEST_MINUTES * 60))
         for flag_limits, limit in limits:
             with self.subTest(flag_limits=flag_limits):
                 self.home, self.calls, self.built = self.root / f'home-{flag_limits}', [], {'A': 0, 'B': 0}
@@ -3268,7 +3272,7 @@ class AbReviewTest(AbReplayCase):
                 self.assertIn('anomaly:review', prompt)
                 self.assertIn('cumulative', prompt)
                 self.assertRegex(prompt, r'(?i)last review:? yes')
-                self.assertIn(bench.SHAPE, prompt)
+                self.assertIn(bench_score.SHAPE, prompt)
                 head = re.search(r'([0-9a-f]{7,40})\.\.\.HEAD', prompt)
                 self.assertIsNotNone(head, prompt)
                 self.assertTrue(built['start_commit'].startswith(head[1]), (head[1], built['start_commit']))
@@ -3330,16 +3334,17 @@ class AbReviewTest(AbReplayCase):
 
 def replay_run(minutes=20.0, dollars=10.0, capped=False, passed=2, blocker=0, high=0, review_capped=False,
                whole=20.0):
-    """The values of one run that bench.replay_result reads: the keys of a run record (`whole` is run_minutes)."""
+    """The values of one run that bench_replay.replay_result reads: the keys of a run record (`whole` is
+    run_minutes)."""
     return {'minutes_per_ticket': minutes, 'run_minutes': whole, 'list_price_usd': dollars, 'capped': capped,
             'passed': passed, 'failed': 1, 'blocker': blocker, 'high': high, 'review_capped': review_capped}
 
 
 class ReplayResultTest(unittest.TestCase):
-    """bench.replay_result(a_runs, b_runs): the result line over the per-run values of the A runs and B runs."""
+    """bench_replay.replay_result(a_runs, b_runs): the result line over the per-run values of the A runs and B runs."""
 
     def assert_result(self, a_runs, b_runs, line):
-        self.assertEqual(bench.replay_result(a_runs, b_runs), line)
+        self.assertEqual(bench_replay.replay_result(a_runs, b_runs), line)
 
     def test_pass_when_every_condition_holds_with_the_boundaries_and_the_sums_and_means(self):
         a = [replay_run(20.0, 10.0, passed=3, high=2), replay_run(20.0, 10.0, passed=1, high=0)]
@@ -3419,21 +3424,22 @@ class ReplayResultTest(unittest.TestCase):
                   'result: fail: B run 1 hit its cap; B run 2 hit its cap'))
         for name, b, line in cases:
             with self.subTest(name):
-                self.assertEqual(bench.replay_result(a, b, judge='run_minutes'), line)
+                self.assertEqual(bench_replay.replay_result(a, b, judge='run_minutes'), line)
 
     def test_with_judge_run_minutes_the_a_mean_leaves_out_a_run_with_no_value_and_no_a_value_is_void(self):
         fast_b = [replay_run(whole=10.0), replay_run(whole=10.0)]
         a = [replay_run(whole=20.0), replay_run(whole=None)]
-        self.assertEqual(bench.replay_result(a, [replay_run(whole=16.9), replay_run(whole=17.5)], judge='run_minutes'),
+        b = [replay_run(whole=16.9), replay_run(whole=17.5)]
+        self.assertEqual(bench_replay.replay_result(a, b, judge='run_minutes'),
                          'result: fail: B run 2 whole-run minutes 17.5 not 15% below A mean 20.0')
         a = [replay_run(whole=None), replay_run(whole=None)]
-        self.assertEqual(bench.replay_result(a, fast_b, judge='run_minutes'),
+        self.assertEqual(bench_replay.replay_result(a, fast_b, judge='run_minutes'),
                          'result: void: no A run has whole-run minutes')
 
     def test_judge_ticket_minutes_is_the_rule_without_the_key(self):
         a, b = [replay_run(20.0, whole=20.0)] * 2, [replay_run(10.0, whole=30.0)] * 2
-        self.assertEqual(bench.replay_result(a, b, judge='ticket_minutes'), 'result: pass')
-        self.assertEqual(bench.replay_result(a, b), 'result: pass')
+        self.assertEqual(bench_replay.replay_result(a, b, judge='ticket_minutes'), 'result: pass')
+        self.assertEqual(bench_replay.replay_result(a, b), 'result: pass')
 
     def test_void_when_an_arm_has_no_dollars_value_or_an_a_run_has_no_passed_count(self):
         fast_b = [replay_run(10.0), replay_run(10.0)]

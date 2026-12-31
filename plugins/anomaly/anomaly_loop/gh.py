@@ -64,13 +64,14 @@ def create_mr(project, title, body, source, target, environ=None):
     return links[-1]
 
 
-def update_mr(project, number, body, environ=None):
-    """Replace the body of pull request `number`, through the REST API. `gh pr edit` is not used: on gh 2.46 it fails
-    on the deprecated Projects classic GraphQL query, which the REST call does not make. `-F body=@-` reads the body
-    from standard input."""
+def update_mr(project, number, title, body, draft, environ=None):
+    """Replace the title and body of pull request `number` in one call, through the REST API. `gh pr edit` is not
+    used: on gh 2.46 it fails on the deprecated Projects classic GraphQL query, which the REST call does not make.
+    `-f` sends the title as text (`-F` would turn `true` into another type and read a file for `@...`); `-F body=@-`
+    reads the body from standard input. `draft` is not used: the draft state of a pull request is not in its title."""
     check_project(project)
-    call('api', '--hostname', HOST, '-X', 'PATCH', f'repos/{project}/pulls/{number}', '-F', 'body=@-',
-         environ=environ, input=body)
+    call('api', '--hostname', HOST, '-X', 'PATCH', f'repos/{project}/pulls/{number}', '-f', f'title={title}',
+         '-F', 'body=@-', environ=environ, input=body)
 
 
 def ready_mr(project, number, environ=None):

@@ -1,10 +1,10 @@
 # ADR-0098: The findings fixed at a ticket are recorded in `findings.md`, and later briefs of the unit carry them
 
-Status: Proposed; a findings lever of ADR-0095; replaces none · Date: 2026-12-18 · Owner: VK · Revisit-by: 2027-03-17
+Status: Accepted; a findings lever of ADR-0095; replaces none · Date: 2026-12-18 · Owner: VK
 
 Decision: after each fix round at a ticket, a delta round's fix included, build runs `anomaly finding add` once for each Medium, Low or Nit finding the round fixed; the command appends one line `- <ticket> · <severity> · <lens> · <path>:<line> — <problem>` to the unit's `findings.md`. The implementer, fixer and test-writer briefs carry the output of `anomaly finding list <unit> --limit 15` (Medium lines first, then the newest) as findings not to repeat, and leave the line out when there is none. The finish fix round writes no line.
 Why: one defect comes back across the tickets of one unit (an unindexed lookup 11 times, work after the commit 4 times, in the audit of 2026-12-17), and no later brief sees what an earlier ticket's review fixed. Only `held.md` keeps a finding's text today, and a fixed Medium is never held. A fixed pick rule in the CLI can be tested; a model's pick cannot.
-Revisit: when the metric of ADR-0095 for this lever (repeats of one defect across the tickets of a unit) ends "cannot tell" twice; when reviewer findings become checked records (roadmap row P3-02); or 2027-03-17.
+Revisit: when the metric of ADR-0095 for this lever (repeats of one defect across the tickets of a unit) ends "cannot tell" twice; or when reviewer findings become checked records (roadmap row P3-02).
 
 ## Context
 
@@ -31,5 +31,5 @@ Revisit: when the metric of ADR-0095 for this lever (repeats of one defect acros
 
 ## Accepted risks
 
-- [ ] One defect repeated many times can fill the 15 lines, because the CLI cannot tell that two lines mean the same thing. Owner: VK · revisit 2027-03-01 (roadmap row P3-02).
-- [ ] The metric is counted by hand from `findings.md` and `held.md` (ADR-0095). Owner: VK · revisit 2027-03-17.
+- [ ] One defect repeated many times can fill the 15 lines, because the CLI cannot tell that two lines mean the same thing. Owner: VK (roadmap row P3-02).
+- [ ] The metric is counted by hand from `findings.md` and `held.md` (ADR-0095). Owner: VK.

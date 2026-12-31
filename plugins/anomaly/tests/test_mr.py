@@ -27,7 +27,7 @@ from datetime import date
 from pathlib import Path, PurePosixPath
 from unittest import mock
 
-from anomaly_loop import denied, glab, held, mr
+from anomaly_loop import denied, glab, held, mr, mr_body
 from anomaly_loop.files import RecordError
 from tests.fixtures import GitFixture, assert_cli_error, posix_terminal, run_cli, write_text
 from tests.test_check import slice_ticket
@@ -56,6 +56,8 @@ MAIN_MERGE = 'chore: merge main into the integration branch'
 SIDE_MERGE = 'chore: merge the side work'
 INNER_MERGE = 'chore: merge the inner work'   # a merge on the side branch, reached only through a second parent
 PLAIN_COMMIT = 'chore: plain commit on the integration branch'
+CUT_NOTE = "note: the title was cut; give a shorter one with --title '<text>'\n"   # all of stderr when a title is cut
+SHORT_TITLE = 'Show the widget list'
 
 
 def sections(body):
@@ -225,7 +227,7 @@ class BodyTest(UnitCase):
         tested = ' '.join(found['tested'])
         self.assertIn('type-checks 2', tested)   # 1 on each of the two merged tickets
         self.assertEqual(found['how to review'], [HOW_TO_REVIEW, *(f'- {subject}' for subject in TICKET_MERGES)])
-        self.assertIn('no CI ran', body)
+        self.assertNotIn('- no CI ran', body.splitlines())
 
     def test_an_ac_covered_only_by_a_wontfix_ticket_is_withdrawn_not_missing(self):
         """AC-4 is covered only by a wontfix ticket: out of `n of m`, named as withdrawn; AC-5 has no ticket: missing."""
@@ -268,6 +270,45 @@ class BodyTest(UnitCase):
         _, body = self.body_of(folder)
         self.assertEqual(sections(body)['how to review'],
                          [HOW_TO_REVIEW, *(f'- {subject}' for subject in (*TICKET_MERGES, PLAIN_COMMIT))], body)
+
+    def test_how_to_review_counts_equal_merge_subjects_in_a_row_on_one_line(self):
+        """A subject that occurs once has no count; equal subjects with another between them stay apart."""
+        pair, three, other = 'chore: merge the fixes', 'chore: merge the more fixes', 'chore: merge the last work'
+        folder = self.unit()
+        for name, subject in (('a', pair), ('b', pair), ('c', three), ('d', three), ('e', three), ('f', other),
+                              ('g', pair)):
+            self.side_merge(name, subject)
+        _, body = self.body_of(folder)
+        self.assertEqual(sections(body)['how to review'],
+                         [HOW_TO_REVIEW, *(f'- {subject}' for subject in TICKET_MERGES), f'- {pair} (2 merges)',
+                          f'- {three} (3 merges)', f'- {other}', f'- {pair}'], body)
+
+    def test_how_to_review_counts_commits_when_a_commit_of_the_row_is_not_a_merge(self):
+        mixed, direct = 'chore: merge the mixed work', 'chore: direct work'
+        folder = self.unit()
+        self.side_merge('a', mixed)
+        self.commit_file('b', mixed)
+        self.side_merge('c', mixed)
+        self.commit_file('d', direct)
+        self.commit_file('e', direct)
+        _, body = self.body_of(folder)
+        self.assertEqual(sections(body)['how to review'],
+                         [HOW_TO_REVIEW, *(f'- {subject}' for subject in TICKET_MERGES), f'- {mixed} (3 commits)',
+                          f'- {direct} (2 commits)'], body)
+
+    def test_how_to_review_joins_rows_by_the_printed_text_and_skips_a_dropped_subject(self):
+        """A dropped attribution subject neither separates two equal lines nor is counted; `|` prints as `/`."""
+        dropped_between, printed_alike = 'chore: merge the fixes', 'chore: merge a/b'
+        folder = self.unit()
+        self.side_merge('a', dropped_between)
+        self.commit_file('b', 'Generated with Some Tool')
+        self.side_merge('c', dropped_between)
+        self.side_merge('d', 'chore: merge a|b')
+        self.side_merge('e', printed_alike)
+        _, body = self.body_of(folder)
+        self.assertEqual(sections(body)['how to review'],
+                         [HOW_TO_REVIEW, *(f'- {subject}' for subject in TICKET_MERGES),
+                          f'- {dropped_between} (2 merges)', f'- {printed_alike} (2 merges)'], body)
 
     def test_how_to_review_lists_the_one_plain_commit_when_the_range_holds_no_merge_commit(self):
         """AC-14: the base is moved onto the ticket merges and one plain commit follows them."""
@@ -324,11 +365,11 @@ class BodyTest(UnitCase):
         for name in ('why', 'what changed', 'acceptance criteria', 'tested'):
             self.assertTrue(found.get(name), (name, body))
 
-    def test_no_ci_ran_is_left_out_when_the_ci_port_is_set(self):
-        """AC-33: the words belong to the core default of the `ci` port."""
+    def test_no_ci_ran_is_never_written_with_a_ci_adapter(self):
+        """The `ci` port names an adapter."""
         write_text(self.home / 'profile.md', '---\nci: some-ci-tool\n---\n')
         _, body = self.body_of(self.unit())
-        self.assertNotIn('no CI ran', body)
+        self.assertNotIn('- no CI ran', body.splitlines())
 
     def test_draft_writes_the_why_then_work_in_progress(self):
         """AC-34."""
@@ -462,6 +503,16 @@ class BodyTest(UnitCase):
                                                     '- file unanswered one (finish)'], body)
         self.assertNotIn('held fixed one', body)
         self.assertNotIn('held dropped one', body)
+        for number in ('1', '2'):   # the accepted line and the later line, fixed after the answer
+            code, out, err = run_cli('held', 'close', str(folder), number, '--fixed', 'abc1234', '--home', str(self.home))
+            self.assertEqual((code, err), (0, ''), out)
+        _, body = self.body_of(folder)
+        self.assertCountEqual(sections(body)['accepted by owner'], [
+            '- finish accepted one — accepted: fine (finish)',
+            '- file accepted one — accepted: fine (finish)',
+            '- file later one — later: me, 2026-12-20 redo (finish)'], body)
+        self.assertNotIn('held accepted one', body)
+        self.assertNotIn('held later one', body)
 
     def test_with_no_answered_line_the_accepted_by_owner_section_is_absent(self):
         """AC-24."""
@@ -669,6 +720,7 @@ class BodyTest(UnitCase):
         breaking = [f'change number {n} that every caller of the widget api has to absorb before it upgrades'
                     for n in range(30)]
         folder = self.unit(breaking=breaking)
+        self.set_heading(folder, SHORT_TITLE)
         out, err = self.make(folder)
         self.assertGreater((folder / 'mr-body.md').stat().st_size, 2560)
         self.assertEqual(Path(out.strip()), folder / 'mr-body.md')
@@ -676,9 +728,64 @@ class BodyTest(UnitCase):
 
     def test_the_title_is_type_key_summary_and_under_70_characters(self):
         """AC-36: a long heading, Why and ticket title force a cut."""
-        title, _ = self.body_of(self.unit(long_text=True))
+        folder = self.unit(long_text=True)
+        _, err = self.make(folder)
+        title, _ = self.read(folder / 'mr-body.md')
         self.assertRegex(title, rf'^[a-z]+\({re.escape(KEY)}\): \S')
         self.assertLess(len(title), 70, title)
+        self.assertEqual(err, CUT_NOTE)
+
+    def set_heading(self, folder, heading):
+        """Replace the first heading of the AC file of a unit."""
+        stories = folder / 'stories.md'
+        lines = stories.read_text(encoding='utf-8').split('\n')
+        write_text(stories, '\n'.join([f'# {heading}', *lines[1:]]))
+
+    def test_the_cut_note_is_printed_when_text_is_cut_and_not_when_only_end_marks_or_nothing_is_removed(self):
+        """`feat(ABC-7): ` leaves 56 characters for the summary."""
+        full = 'x' * 56
+        folder = self.unit()
+        for heading, summary, note in (('x' * 80, full, CUT_NOTE),
+                                       (full, full, ''),
+                                       (f'{full};', full, ''),
+                                       (f'{full} —', full, ''),
+                                       (f'{SHORT_TITLE}:', SHORT_TITLE, '')):
+            with self.subTest(heading=heading):
+                self.set_heading(folder, heading)
+                _, err = self.make(folder)
+                title, _ = self.read(folder / 'mr-body.md')
+                self.assertEqual((title, err), (f'feat({KEY}): {summary}', note))
+
+    def test_the_title_option_is_the_summary_of_the_title_in_the_full_body_and_in_a_draft(self):
+        folder = self.unit()
+        for flags in ((), ('--draft',)):
+            with self.subTest(flags=flags):
+                _, err = self.make(folder, *flags, '--title', SHORT_TITLE)
+                title, _ = self.read(folder / 'mr-body.md')
+                self.assertEqual((title, err), (f'feat({KEY}): {SHORT_TITLE}', ''))
+
+    def test_a_title_option_that_is_too_long_is_cut_at_a_word_and_the_note_is_printed(self):
+        folder = self.unit()
+        _, err = self.make(folder, '--title', 'Show every reader the widget list and keep the rows in the same order')
+        title, _ = self.read(folder / 'mr-body.md')
+        self.assertEqual((title, err), (f'feat({KEY}): Show every reader the widget list and keep the rows in', CUT_NOTE))
+
+    def test_an_empty_multi_line_or_private_title_option_is_refused_and_the_body_file_stays(self):
+        """The last text holds its email address in the part a cut would drop."""
+        folder = self.unit()
+        self.make(folder, '--title', SHORT_TITLE)
+        before = (folder / 'mr-body.md').read_bytes()
+        for text in ('', f'{SHORT_TITLE}\nto every reader', PRIVACY_PROBLEMS[0],
+                     f'Show the widget list to every reader of the long report page, {PRIVACY_PROBLEMS[0]}'):
+            with self.subTest(text=text):
+                assert_cli_error(self, self.run_body(folder, '--title', text), 'title')
+                self.assertEqual((folder / 'mr-body.md').read_bytes(), before)
+
+    def test_a_body_call_without_the_title_option_uses_the_heading_again(self):
+        folder = self.unit()
+        self.make(folder, '--title', SHORT_TITLE)
+        title, _ = self.body_of(folder)
+        self.assertEqual(title, f'feat({KEY}): Make the widget list reliable and show it to every')
 
     def assert_title_key(self, keys, expected):
         """Dogfood finding 2: tickets 01, 02 and 03 carry the key lines `keys`; the title holds `expected`."""
@@ -733,20 +840,20 @@ class FactTest(unittest.TestCase):
         """AC-36."""
         for text in ('Co-Authored-By: Helper <helper@example.invalid>', 'Generated with Some Tool', '  generated with x'):
             with self.subTest(text=text):
-                self.assertEqual(mr.plain(text), '')
+                self.assertEqual(mr_body.plain(text), '')
 
     def test_plain_keeps_a_commit_id_and_still_turns_a_pipe_into_a_slash_and_folds_to_one_line(self):
         """AC-16 (D-6): ids come back as written; a count of digits stays too."""
         for text in ('merged in at 1a2b3c4; the docs pass follows', 'docs pass (merge 1a2b3c4 and 9f8e7d6)',
                      'raise the limit to 10000000 rows', 'call init() first'):
             with self.subTest(text=text):
-                self.assertEqual(mr.plain(text), text)
-        self.assertEqual(mr.plain('fixed in 1a2b3c4 | a|b\n  today'), 'fixed in 1a2b3c4 / a/b today')
+                self.assertEqual(mr_body.plain(text), text)
+        self.assertEqual(mr_body.plain('fixed in 1a2b3c4 | a|b\n  today'), 'fixed in 1a2b3c4 / a/b today')
 
     def test_a_summary_that_is_only_punctuation_has_no_title(self):
         """AC-36."""
         with self.assertRaises(RecordError):
-            mr.title_line('feat', KEY, '---')
+            mr_body.title_line('feat', KEY, '---')
 
 
 class AdhocCase(MrCase):
@@ -827,10 +934,16 @@ class AdhocBodyTest(AdhocCase):
                                  '--repo', str(self.repo.root), '--home', str(self.home))
         self.assertEqual((code, err), (0, ''))
         other = Path(out.strip())
-        self.make(other)
+        _, err = self.make(other)
         title, _ = self.read(other.with_name(other.stem + '.mr-body.md'))
         self.assertRegex(title, r'^[a-z]+\([^)\s]+\): \S')
         self.assertLess(len(title), 70, title)
+        self.assertEqual(err, CUT_NOTE)
+
+    def test_the_title_option_is_the_summary_of_the_light_path_title(self):
+        self.make(self.ticket, '--title', SHORT_TITLE)
+        title, _ = self.read(self.body_file())
+        self.assertEqual(title, f'fix(no-ticket): {SHORT_TITLE}')
 
     def test_the_light_path_title_takes_its_type_from_the_branch_prefix(self):
         """AC-36: branch `fix/widget-list`, a ticket with no key line."""
@@ -942,6 +1055,7 @@ class FakeMrGlab(FakeGlab):
         self.source = None   # the source branch of the MR a view answers (`source_branch`); PutSetup sets the current branch
         self.ready_answer = json.dumps({'data': {'mergeRequestSetDraft': {'errors': []}}})   # the GraphQL answer
         self.merge_status, self.has_conflicts = 'mergeable', False   # `detailed_merge_status` and `has_conflicts` of a view
+        self.draft = True   # the `draft` field of a view
 
     def run(self, *args, environ=None, **kwargs):
         self.calls.append(args)
@@ -954,7 +1068,7 @@ class FakeMrGlab(FakeGlab):
             return finished('glab', args, self.ready_answer)
         if args[:1] == ('api',) or kind == 'show':
             return finished('glab', args, json.dumps({'web_url': LINKS['glab'], 'iid': 7, 'state': 'opened',
-                                                      'draft': True, 'source_branch': self.source,
+                                                      'draft': self.draft, 'source_branch': self.source,
                                                       'detailed_merge_status': self.merge_status,
                                                       'has_conflicts': self.has_conflicts}))
         return finished('glab', args, LINKS['glab'] + '\n' if kind in ('create', 'update') else '')
@@ -1051,15 +1165,34 @@ class PutTests:
         self.assertIn(PROJECT_PATH, text.replace('%2F', '/'))
         self.assertEqual(self.mr_md_lines(folder / 'mr.md'), [f'MR: {self.link}'])
 
-    def test_put_updates_the_body_and_creates_nothing_when_mr_md_has_an_mr_line(self):
-        """AC-42."""
+    def test_put_updates_the_title_and_body_in_one_call_and_creates_nothing_when_mr_md_has_an_mr_line(self):
+        """AC-42; a second put sends the same again."""
         folder = self.unit(link=self.link)
-        code, out, err = self.run_mr('put', folder)
-        self.assertEqual(code, 0, (out, err))
+        for _ in range(2):
+            code, out, err = self.run_mr('put', folder)
+            self.assertEqual(code, 0, (out, err))
         self.assertEqual(self.calls('create'), [])
         updates = self.calls('update')
-        self.assertTrue(updates, self.fake.records)
-        self.assertTrue(any(MR_BODY_LINE in call.text and 'Title:' not in call.text for call in updates), updates)
+        self.assertEqual(len(updates), 2, self.fake.records)
+        self.assertEqual(updates[0], updates[1])
+        for part in (MR_TITLE, MR_BODY_LINE):
+            self.assertIn(part, updates[0].text)
+        self.assertNotIn('Title:', updates[0].text)
+        self.assertEqual(self.mr_md_lines(folder / 'mr.md'), [f'MR: {self.link}'])
+
+    def test_a_refused_update_of_the_title_and_body_prints_the_tool_message_after_one_try(self):
+        folder = self.unit(link=self.link)
+        answer = self.fake.run
+
+        def refuse_update(*args, **kwargs):
+            self.fake.failure = TOOL_FAILURE if classify(args) == 'update' else None
+            return answer(*args, **kwargs)
+        with mock.patch(f'anomaly_loop.{self.ADAPTER}.run', refuse_update):
+            result = self.run_mr('put', folder)
+        assert_cli_error(self, result, TOOL_FAILURE)
+        updates = self.calls('update')
+        self.assertEqual(len(updates), 1, self.fake.records)
+        self.assertIn(MR_TITLE, updates[0].text)
         self.assertEqual(self.mr_md_lines(folder / 'mr.md'), [f'MR: {self.link}'])
 
     def test_ready_marks_the_mr_of_mr_md_ready_and_writes_the_tip_as_a_ready_line(self):
@@ -1225,6 +1358,15 @@ class GhPutTest(PutTests, PutSetup, MrCase):
 
 class GlabPutTest(PutTests, PutSetup, MrCase):
     ADAPTER = 'glab'
+
+    def test_put_starts_the_sent_title_with_draft_only_while_the_mr_is_a_draft(self):
+        folder = self.unit(link=self.link)
+        for draft, sent in ((True, f'Draft: {MR_TITLE}'), (False, MR_TITLE)):
+            with self.subTest(draft=draft):
+                self.glab.draft = draft
+                code, out, err = self.run_mr('put', folder)
+                self.assertEqual(code, 0, (out, err))
+                self.assertIn(f'title={sent}', self.calls('update')[-1].args)
 
     def test_show_names_the_missing_detailed_merge_status_in_the_mergeable_line(self):
         """D-41 Amended: an answer with no `detailed_merge_status` prints the reason after `unknown`."""

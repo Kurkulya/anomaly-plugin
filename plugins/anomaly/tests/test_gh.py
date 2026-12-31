@@ -26,16 +26,21 @@ class GhTest(unittest.TestCase):
         self.assertEqual(run.call_args.kwargs['input'], 'line one\nline two')
         self.assertFalse(run.call_args.kwargs.get('shell'))
 
-    def test_a_body_is_replaced_through_the_rest_api_with_the_body_on_standard_input(self):
-        """gh 2.46 `gh pr edit` fails on the deprecated Projects classic query; the REST call does not use it."""
-        with mock.patch('subprocess.run', return_value=done('{}')) as run:
-            gh.update_mr('owner/repo', 7, 'line one\nline two')
-        command = run.call_args.args[0]
-        self.assertEqual(command, ['gh', 'api', '--hostname', 'github.com', '-X', 'PATCH', 'repos/owner/repo/pulls/7',
-                                   '-F', 'body=@-'])
-        self.assertNotIn('line one\nline two', command)
-        self.assertEqual(run.call_args.kwargs['input'], 'line one\nline two')
-        self.assertFalse(run.call_args.kwargs.get('shell'))
+    def test_a_title_and_body_are_replaced_through_the_rest_api_with_the_body_on_standard_input(self):
+        """gh 2.46 `gh pr edit` fails on the deprecated Projects classic query; the REST call does not use it.
+        `-f` keeps a title as text, where `-F` would turn `true` into another type and read a file for `@...`."""
+        for title in ('feat(K-1): a title', 'true', '@notes.md'):
+            with self.subTest(title=title):
+                with mock.patch('subprocess.run', return_value=done('{}')) as run:
+                    gh.update_mr('owner/repo', 7, title, 'line one\nline two', True)
+                command = run.call_args.args[0]
+                self.assertEqual(command[:7], ['gh', 'api', '--hostname', 'github.com', '-X', 'PATCH',
+                                               'repos/owner/repo/pulls/7'])
+                self.assertCountEqual(zip(command[7::2], command[8::2]),
+                                      [('-f', f'title={title}'), ('-F', 'body=@-')])
+                self.assertEqual(len(command), 11, command)
+                self.assertEqual(run.call_args.kwargs['input'], 'line one\nline two')
+                self.assertFalse(run.call_args.kwargs.get('shell'))
 
     def test_a_failed_call_is_one_error_with_the_message_of_the_tool_and_is_not_repeated(self):
         with mock.patch('subprocess.run', return_value=done(code=1, stderr='HTTP 502: bad gateway')) as run:
@@ -46,7 +51,7 @@ class GhTest(unittest.TestCase):
     def test_a_missing_tool_is_an_error_that_says_so(self):
         with mock.patch('subprocess.run', side_effect=FileNotFoundError()):
             with self.assertRaisesRegex(gh.GhError, 'not installed'):
-                gh.update_mr('owner/repo', 7, 'body')
+                gh.update_mr('owner/repo', 7, 'title', 'body', False)
 
     def test_view_reads_the_link_state_and_draft_flag_and_refuses_another_shape(self):
         answer = ('{"url": "%s", "state": "OPEN", "isDraft": true, "headRefName": "feat/x", "mergeable": "MERGEABLE"}'

@@ -19,7 +19,7 @@ The stop report (`wave_lines`, included in `conduct next`'s `report` field) is, 
                                        `--running` ones; the three counts add up to the tickets
   next: <ticket>, ...                  the startable tickets (the `start` entries of frontier.classify) that
                                        `--running` does not name
-  cost: ...                            the unit cost line (worklog.cost_line)
+  cost: ...                            the unit cost line (unit_report.cost_line)
   conflict fixes: <n> of <m> merged tickets
                                        m: the done tickets; n: those of them that log.md names (conflict_fixes)
 
@@ -27,15 +27,17 @@ The names and the count of a group are `0` and no names when it is empty; `next`
 start. The ticket rules are the ones `frontier` uses (frontier.read); a ticket that frontier reports as an error
 (no `Blocked by:` line, a blocker with no ticket file) ends the command with exit 2 and prints no line. The work
 unit key of the cost line is the name of the folder, as in `worklog add`; a unit with no work-unit line has no cost
-line (`worklog.NoUnitLines`).
+line (`unit_report.NoUnitLines`).
 """
 import argparse
 import json
 import sys
 from pathlib import Path
 
-from . import check, files, frontier, gitrepo, log, mr, paths, ports, profile, records, scans, seams, ticket, worklog
+from . import (files, frontier, gitrepo, log, mr_state, paths, ports, profile, records, records_lines, scans, seams,
+               ticket, unit_report, units)
 from .constants import TICKET_STATUS_DONE, USER_STOP_VALUES, USER_STOPS
+from .graph import chain_lengths
 
 LABELS = ('done', 'failed', 'open', 'next', 'cost', 'conflict fixes')   # the order of the lines
 SCHEMA = 2
@@ -51,7 +53,6 @@ if CONTEXT_STOP not in dict(USER_STOPS):   # a rename in constants.USER_STOPS fa
 IN_PROGRESS_STOP, FRONTIER_STOP = 'in_progress', 'frontier'   # the other stops it names: no user stop covers them,
 RED_TIP_STOP, STOPPED_STOP = 'red_tip', 'stopped'             # nor these
 _, ASK = USER_STOP_VALUES   # unpacked, so the words keep one owner (constants.py); a changed length fails here
-SEAMS_FILE = 'seams.md'   # the seam ledger of a unit (seams.py)
 READY_FIELD, STALE = 'ready', 'stale'   # the field of a `finish` whose mr.md Ready line is not its branch's tip (D-56)
 
 
@@ -79,17 +80,17 @@ def register(commands, common):
 
 
 def merged_option(text):
-    """The argparse type of `--merged`: one ticket number (records.is_ticket_number)."""
-    if not records.is_ticket_number(text):
+    """The argparse type of `--merged`: one ticket number (records_lines.is_ticket_number)."""
+    if not records_lines.is_ticket_number(text):
         raise argparse.ArgumentTypeError(f'a ticket number (NN), got: {text}')
     return text
 
 
 def running_option(text):
-    """The argparse type of `--running` and `--stopped`: ticket numbers (records.is_ticket_number) with `,` between
-    them, each once."""
+    """The argparse type of `--running` and `--stopped`: ticket numbers (records_lines.is_ticket_number) with `,`
+    between them, each once."""
     numbers = text.split(',')
-    if not all(map(records.is_ticket_number, numbers)):
+    if not all(map(records_lines.is_ticket_number, numbers)):
         raise argparse.ArgumentTypeError(f'ticket numbers (NN) with commas between them, got: {text}')
     return tuple(dict.fromkeys(numbers))
 
@@ -101,7 +102,7 @@ def counted(names):
 
 def ticket_number(name):
     """The `NN` that opens a ticket's file name or `NN-slug` stem."""
-    return check.TICKET_NUMBER.match(name).group(1)
+    return units.TICKET_NUMBER.match(name).group(1)
 
 
 def wave_counts(tickets, entries, running=(), stopped=()):
@@ -159,7 +160,7 @@ def wave_lines(folder, home, host=None, environ=None, running=(), stopped=()):
     fixed = sum(parsed.status == TICKET_STATUS_DONE and path.stem in conflicts for path, parsed in tickets)
     env = {} if environ is None else environ
     host_name = paths.resolve_host(host, env, profile.default_host(profile.load_profile(home)))
-    cost = worklog.cost_line(worklog.read_report(home, folder.resolve().name, host=host_name))
+    cost = unit_report.cost_line(unit_report.read_report(home, folder.resolve().name, host=host_name))
     return [f'{LABELS[0]}: {counts["done"]}',
             f'{LABELS[1]}: {counted(counts["failed"])}',
             f'{LABELS[2]}: {counted(counts["open"])}',
@@ -168,55 +169,12 @@ def wave_lines(folder, home, host=None, environ=None, running=(), stopped=()):
             f'{LABELS[5]}: {fixed} of {counts["done"]} merged tickets']
 
 
-def ledger_owners(folder):
-    """[(seam name, owner paths)] of each line of the unit's seam ledger, read with the seams.py readers; none when
-    the unit has no ledger."""
-    text = seams.read_ledger(Path(folder) / SEAMS_FILE, missing_ok=True)
-    found = []
-    for body, _ in ticket.split_lines(text):
-        fields = seams.line_fields(body)
-        if fields:
-            found.append((fields[0], [owner for owner, _, _ in seams.owner_groups(fields[1])]))
-    return found
-
-
-def same_path(one, two):
-    """True when two paths may be one file: equal, one a `/`-bounded end of the other (`loop/ports.py` and
-    `plugins/x/loop/ports.py`), or one a folder the other is under (`skills/build/` and `skills/build/SKILL.md`);
-    in either order."""
-    short, long = sorted((one.rstrip('/'), two.rstrip('/')), key=len)
-    return bool(short) and (short == long or long.endswith('/' + short) or long.startswith(short + '/'))
-
-
-def touched_owners(owners, touched):
-    """The owner paths of a ledger line that one of the touched paths is (same_path, either direction)."""
-    return [owner for owner in owners if any(same_path(owner, path) for path in touched)]
-
-
-def shared_helpers(touched, other_touched, ledger):
-    """The names of the seam lines whose owner files both lists of touched paths touch (the same file or two), in
-    ledger order. A shared path that is no owner file does not count."""
-    return [name for name, owners in ledger
-            if touched_owners(owners, touched) and touched_owners(owners, other_touched)]
-
-
-def chain_lengths(blockers):
-    """{number: the length of the longest chain of unfinished tickets behind it}; `blockers` maps the number of each
-    unfinished ticket to its blockers. The rounds are bounded by the number of tickets, so a blocker cycle ends."""
-    lengths = dict.fromkeys(blockers, 0)
-    for _ in blockers:
-        for number, waits_on in blockers.items():
-            for blocker in waits_on:
-                if blocker in lengths:
-                    lengths[blocker] = max(lengths[blocker], lengths[number] + 1)
-    return lengths
-
-
 def start_picks(startable, running, places, ledger):
     """(chosen, held): the startable tickets to start now beside the running ones, and why each held one cannot.
     Both lists are [(stem, touched paths)], `startable` in the order to take them and `running` in ticket order;
     `places` is what the ticket limit leaves free. A ticket is chosen, in that order, while a place is free and it
-    shares no helper (shared_helpers) with a running or chosen ticket. One with no touched path is chosen only when nothing runs or is chosen, and then nothing else is;
+    shares no helper (seams.shared_helpers) with a running or chosen ticket. One with no touched path is chosen only
+    when nothing runs or is chosen, and then nothing else is;
     while a running one has no touched path nothing is chosen. `held` names those causes, not the lack of a place."""
     held = [f'{stem} is running and lists no path in Touches:, so nothing starts beside it'
             for stem, touched in running if not touched]
@@ -227,7 +185,7 @@ def start_picks(startable, running, places, ledger):
             held.append(f'{stem} lists no path in Touches:, so it starts only alone')
             continue
         shared = [f'{stem} shares the helper of seam "{name}" with {other}'
-                  for other, theirs in beside for name in shared_helpers(touched, theirs, ledger)]
+                  for other, theirs in beside for name in seams.shared_helpers(touched, theirs, ledger)]
         held += shared
         if not shared and len(chosen) < places and all(theirs for _, theirs in beside):
             chosen.append((stem, touched))
@@ -240,9 +198,10 @@ def question(stop, reason, **more):
 
 
 def ready_on_tip(folder, repo):
-    """For the unit's mr.md `Ready: <sha> <branch>` line (`mr ready`, mr.ready_of): True when its sha is the local tip
-    of that branch in `repo`, False when it is not (a moved tip or a missing branch), None with no such line."""
-    ready = mr.ready_of(mr.read_state(folder / mr.STATE_FILE))
+    """For the unit's mr.md `Ready: <sha> <branch>` line (`mr ready`, mr_state.ready_of): True when its sha is the
+    local tip of that branch in `repo`, False when it is not (a moved tip or a missing branch), None with no such
+    line."""
+    ready = mr_state.ready_of(mr_state.read_state(folder / mr_state.STATE_FILE))
     if ready is None:
         return None
     sha, branch = ready
@@ -284,13 +243,13 @@ def step_object(folder, repo, home, context, running=(), host=None, environ=None
     numbers = {path: ticket_number(path.name) for path, _ in tickets}
     unknown = [number for number in running if number not in numbers.values()]
     if unknown:
-        raise files.RecordError(f'--running {", ".join(unknown)}: no ticket file in {folder / check.TICKETS_DIR}')
+        raise files.RecordError(f'--running {", ".join(unknown)}: no ticket file in {folder / units.TICKETS_DIR}')
     not_running = [number for number in stopped if number not in running]
     if not_running:
         raise files.RecordError(f'--stopped {", ".join(not_running)}: not in --running')
     if merged is not None and not any(numbers[path] == merged and parsed.status == TICKET_STATUS_DONE
                                       for path, parsed in tickets):
-        raise files.RecordError(f'--merged {merged}: not the number of a done ticket in {folder / check.TICKETS_DIR}')
+        raise files.RecordError(f'--merged {merged}: not the number of a done ticket in {folder / units.TICKETS_DIR}')
     resolution = ports.checked(ports.resolve(home, repo, host=host, environ=environ))
     stops = {name: setting.value for name, setting in resolution.user_stops.items()}
     if red:
@@ -325,14 +284,15 @@ def step_object(folder, repo, home, context, running=(), host=None, environ=None
     if not named and all(entry.kind == frontier.WAITING and parsed[entry.path].status in ticket.WAITS_FOR_PERSON
                          for entry in entries):   # every ticket is done, or the ones left wait for a person
         settled = f'{folder.resolve().name}: every ticket is done{" or waits for a person" if entries else ""}'
-        state = mr.read_state(folder / mr.STATE_FILE)
-        line = mr.ready_of(state)   # a Merged line counts only for the Ready value it was written for
-        if line is not None and state.get(mr.MERGED_LABEL) == ' '.join(line):
-            return {'schema': SCHEMA, 'action': DONE, 'reason': f'{settled} and the {mr.STATE_FILE} has a Merged line'}
+        state = mr_state.read_state(folder / mr_state.STATE_FILE)
+        line = mr_state.ready_of(state)   # a Merged line counts only for the Ready value it was written for
+        if line is not None and state.get(mr_state.MERGED_LABEL) == ' '.join(line):
+            return {'schema': SCHEMA, 'action': DONE,
+                    'reason': f'{settled} and the {mr_state.STATE_FILE} has a Merged line'}
         ready = ready_on_tip(folder, repo)
         if ready:
             return {'schema': SCHEMA, 'action': DONE,
-                    'reason': f'{settled} and the {mr.STATE_FILE} Ready line names the branch tip'}
+                    'reason': f'{settled} and the {mr_state.STATE_FILE} Ready line names the branch tip'}
         stale = {} if ready is None else {READY_FIELD: STALE}
         if not entries:
             return {'schema': SCHEMA, 'action': FINISH, 'reason': settled, **stale}
@@ -343,7 +303,7 @@ def step_object(folder, repo, home, context, running=(), host=None, environ=None
     nested = resolution.host.capabilities.nested_subagents
     places = (1 if inline or not nested else int(resolution.parallel_tickets.value)) - len(named)
     chosen, held = start_picks(startable, [(entry.path.stem, parsed[entry.path].touches) for entry in named],
-                               0 if halted else places, ledger_owners(folder))   # a stopped ticket starts nothing
+                               0 if halted else places, seams.ledger_owners(folder))   # a stopped ticket starts nothing
     if chosen:
         return {'schema': SCHEMA, 'action': START,
                 'reason': f'{len(chosen)} of {len(startable)} startable tickets start now',
@@ -372,21 +332,20 @@ NO_LINES_ERROR = 'no lines for work unit'   # `report_error` of `conduct next` w
 
 def next_step(folder, home, context, running=(), host=None, environ=None, stopped=(), red=False, inline=False,
               merged=None):
-    """The object `conduct next` prints for the unit folder: its step_object, read with the repo progress.start_folder
+    """The object `conduct next` prints for the unit folder: its step_object, read with the repo units.start_folder
     finds, then `report` (the wave_lines of the unit; with no worklog line for it `report` is None and `report_error`
     follows it, D-29; with a file the report cannot read as UTF-8, `report_error` holds the error text), then
     `merged_line` (see merged_line) when `merged` is a ticket number, and then clear_rule's field as the last key
     (D-13)."""
-    from . import progress   # a lazy import: progress.py imports this module at its top
     folder = Path(folder)
-    repo = progress.start_folder(folder)
+    repo = units.start_folder(folder)
     env = {} if environ is None else environ
     host_name = paths.resolve_host(host, env, profile.default_host(profile.load_profile(home)))
     step = step_object(folder, repo, home, context, running, host=host_name, environ=env, stopped=stopped, red=red,
                        inline=inline, merged=merged)
     try:
         report = {'report': wave_lines(folder, home, host=host_name, environ=env, running=running, stopped=stopped)}
-    except worklog.NoUnitLines:
+    except unit_report.NoUnitLines:
         report = {'report': None, 'report_error': NO_LINES_ERROR}
     except files.RecordError as error:   # NoUnitLines is a RecordError, so it stays above; a file that is not UTF-8
         report = {'report': None, 'report_error': str(error)}

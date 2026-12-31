@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, cli, conduct, constants, frontmatter, gitrepo, lens, mr, paths, raised, records, repolayer, upgrade, worklog
+from anomaly_loop import addenda, cli, conduct, constants, frontmatter, gitrepo, lens, mr_body, paths, raised_report, records, repolayer, upgrade, worklog
 from tests.fixtures import NOW, PLUGIN, SID, assert_cli_error, assistant, run_cli, ts, user, write_jsonl
 from tests.test_pipeline_files import ALLOWED_TOOLS_SKILLS, refused
 
@@ -1000,12 +1000,12 @@ class PlanningDocsTest(unittest.TestCase):
                 self.assertTrue((self.DOCS_DIR / name).is_file(), f'docs/{name} is missing')
 
     def test_the_formats_doc_holds_the_finish_file_labels_of_the_code(self):
-        """AC-18: the finish.md section names each label of `mr.FINISH_LABELS` and `mr finish`."""
+        """AC-18: the finish.md section names each label of `mr_body.FINISH_LABELS` and `mr finish`."""
         text = self.doc_text(self.FORMATS)
         parts = text.split('## finish.md', 1)   # mr-body-finish-results ticket 05, AC-18: the finish file's shape
         self.assertEqual(len(parts), 2, 'formats.md has no "## finish.md" section')
         section = parts[1].split('\n## ', 1)[0]
-        for label in mr.FINISH_LABELS.values():
+        for label in mr_body.FINISH_LABELS.values():
             with self.subTest(finish_label=label):
                 self.assertIn(f'{label}:', section)
         self.assertIn('mr finish', section)
@@ -1482,7 +1482,7 @@ class InterviewSkillTest(unittest.TestCase):
                            r'\bpage[- ]type\b', r'\bheight\b[^.]*\bfrom the page\b|\bread\w*\b[^.]*\bheight\b[^.]*\bpage\b')
 
     def test_claude_design_gives_each_png_reference_line_the_exact_values_text_into_the_canvas_folder(self):
-        """check stories finds a values file only through the exact `; values: <path>` text (check.REFERENCE_VALUES)."""
+        """check stories finds a values file only through the exact `; values: <path>` text (check_stories.REFERENCE_VALUES)."""
         self.claude_design('no block of the claude-design source profile gives a PNG Reference: line with the exact "; values: reference/canvas/..." text',
                            r'Reference:[^;\n]*\.png\b[^;\n]*; values: reference/canvas/\S+')
 
@@ -2046,8 +2046,8 @@ class ShipSkillTest(unittest.TestCase):
         self.assertIsNone(self.TICKET_KEY.search(example), 'a ticket key')
         self.assertIsNone(re.search(r'https?://|@\w|\b[0-9a-f]{7,40}\b', example), 'a link, a mention or a commit id')
         self.assertIsNotNone(self.DOMAIN_WORDS.search(example), 'no word of a made-up everyday domain')
-        self.assertRegex(example, rf'(?m)^{re.escape(mr.HOW_TO_REVIEW_LINE)}\n- \S',
-                         'How to review is not the line of mr.HOW_TO_REVIEW_LINE followed by `- <subject>` lines '
+        self.assertRegex(example, rf'(?m)^{re.escape(mr_body.HOW_TO_REVIEW_LINE)}\n- \S',
+                         'How to review is not the line of mr_body.HOW_TO_REVIEW_LINE followed by `- <subject>` lines '
                          '(mr-body-finish-results ticket 05, AC-18)')
 
     def sentences(self):
@@ -4951,7 +4951,7 @@ class FindingsSkillTest(unittest.TestCase):
                       'tickets <cause|origin> <value>', 'subagent seconds <type>'):
             with self.subTest(shape=shape):
                 self.assertIn(shape, text)
-        self.assertIn(raised.LINK_LINE, text)
+        self.assertIn(raised_report.LINK_LINE, text)
 
     def test_the_skill_says_what_is_saved_and_names_the_text_stored_line_with_its_remove_command_as_no_weak_point(self):
         self.one_sentence([r'^text stored: N findings', r'raised forget-text --write', r'\bnot a weak point\b'],

@@ -1,10 +1,10 @@
 # ADR-0028: A finish file holds the finish results for the MR body
 
-Status: Proposed; extends the files of a work unit folder (ADR-0011), as ADR-0017 does · Date: 2026-10-21 · Owner: VK · Revisit-by: 2027-01-21
+Status: Accepted; extends the files of a work unit folder (ADR-0011), as ADR-0017 does · Date: 2026-10-21 · Owner: VK
 
 Decision: a work unit folder may hold `finish.md`, written only by `mr finish <work unit folder> --open '<item>' --breaking '<item>'`, one `Open: <item>` or `Breaking: <item>` line per item, appended, with no line written twice. `mr body` lists its `Open:` lines in Still open as `- <item> (finish)` and its `Breaking:` lines in Breaking changes. How to review lists the subjects of the first-parent merge commits on `<base>..HEAD` instead of the merged tickets.
 Why: the finish fix branch has no ticket file, and `mr body` read items only from done tickets, so in 3 runs the ready MR body missed what the finish left open, a break the user approved during the finish, and the finish and main merges, and was fixed by hand. One file with one CLI writer is the ADR-0017 pattern; the merge list comes from git because a merge of main is done by hand and no record would hold it.
-Revisit: when the finish needs to close or edit a line it wrote, when a second writer of `finish.md` is proposed, or 2027-01-21.
+Revisit: when the finish needs to close or edit a line it wrote, or when a second writer of `finish.md` is proposed.
 
 ## Context
 
@@ -31,9 +31,9 @@ The body must be true at the ready gate without a hand edit. A file that the CLI
 
 ## Accepted risks
 
-- [ ] A finish item cannot be removed or edited once written; a wrong line is fixed by hand in `finish.md`. Owner: VK · Revisit: 2027-01-21.
-- [ ] How to review is right only when `--repo` is at the integration tip, which ship and conduct state but `mr body` does not check. Owner: VK · Revisit: 2027-01-21.
-- [ ] A merge subject with a privacy problem makes `mr body` refuse the whole body, and a subject already pushed can only be fixed by rewriting history. Owner: VK · Revisit: 2027-01-21.
+- [ ] A finish item cannot be removed or edited once written; a wrong line is fixed by hand in `finish.md`. Owner: VK.
+- [ ] How to review is right only when `--repo` is at the integration tip, which ship and conduct state but `mr body` does not check. Owner: VK.
+- [ ] A merge subject with a privacy problem makes `mr body` refuse the whole body, and a subject already pushed can only be fixed by rewriting history. Owner: VK.
 
 ## Sources
 

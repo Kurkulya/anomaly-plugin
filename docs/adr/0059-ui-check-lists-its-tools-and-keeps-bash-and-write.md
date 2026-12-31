@@ -1,10 +1,10 @@
 # ADR-0059: ui-check lists its tools and keeps Bash and Write
 
-Status: Proposed; partly supersedes ADR-0055 (the ui-check half of its line "Separate untrusted web/page reads from `Bash` and `Write`") · Date: 2026-12-01 · Owner: VK · Revisit-by: 2027-03-01
+Status: Accepted; partly supersedes ADR-0055 (the ui-check half of its line "Separate untrusted web/page reads from `Bash` and `Write`") · Date: 2026-12-01 · Owner: VK
 
 Decision: `agents/ui-check.md` gets an explicit `tools:` allowlist: `Read, Write, Bash, Skill, mcp__Claude_Browser__*, mcp__playwright__*, mcp__claude-in-chrome__*`. Every other tool and MCP server (chat, tracker, email connectors) is left out. Bash and Write stay, because the brief needs them.
 Why: today ui-check sets only `disallowedTools: Edit, NotebookEdit`, so it "Inherits every tool available to subagents" (code.claude.com/docs/en/sub-agents.md), including every connector, while it reads untrusted pages. The connectors are the real reach of a hostile page. Removing Bash and Write instead would break the brief, which copies screenshots with `cp` and writes report files.
-Revisit: when the ui_check brief no longer needs `cp`, when a host offers a sandboxed file-write tool, or 2027-03-01.
+Revisit: when the ui_check brief no longer needs `cp`, or when a host offers a sandboxed file-write tool.
 
 ## Context
 
@@ -28,14 +28,14 @@ An allowlist closes the connector reach that a page could use, which is the hole
 
 ## Accepted risks
 
-- [ ] A page the agent reads can still steer Bash and Write, as ADR-0048 accepted — owner: VK, revisit 2027-03-01
-- [ ] A user whose browser runs under another MCP server name gets no browser tools until the list or a host mapping adds it — owner: VK, revisit 2027-03-01
+- [ ] A page the agent reads can still steer Bash and Write, as ADR-0048 accepted — owner: VK
+- [ ] A user whose browser runs under another MCP server name gets no browser tools until the list or a host mapping adds it — owner: VK
 - [x] Checked 2026-12-02 at commit `4151a757`: a headless dispatch of the agent with the explicit `tools:` list still had the hand-back tool; its tools were Read, Write, Bash, Skill, playwright and SubagentHandback, with no connectors — owner: VK
-- [ ] The merge with `feat/ai-independent-core` conflicts on this file and must keep this list — owner: VK, revisit 2027-03-01
+- [ ] The merge with `feat/ai-independent-core` conflicts on this file and must keep this list — owner: VK
 
 ## Revisit
 
-When the brief drops `cp`, when ADR-0055's host install maps agent tools per host, or 2027-03-01.
+When the brief drops `cp`, or when ADR-0055's host install maps agent tools per host.
 
 ## Sources
 

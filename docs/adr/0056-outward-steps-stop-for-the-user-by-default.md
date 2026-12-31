@@ -1,10 +1,10 @@
 # ADR-0056: Outward steps stop for the user by default
 
-Status: Proposed · Date: 2026-12-01 · Owner: VK · Revisit-by: 2027-03-01
+Status: Accepted · Date: 2026-12-01 · Owner: VK
 
 Decision: a new user stop `outward_confirm`, default `ask`, guards every outward step. Before the first push of a unit, conduct and ship show the branch name and the commit subjects and wait for a yes; later pushes of the same unit do not stop. Before `mr put` and before `mr ready`, ship shows the exact MR title and body and waits for a yes. `outward_confirm: auto` skips all three stops.
 Why: many teams require that a person sees the exact text before anything is posted on their behalf. Without the stop, conduct and pilot cannot be used under such a rule. The existing user-stop mechanism (ADR-0035) gives validation, `ports` output and an off switch for free.
-Revisit: when pilot users report the stops as noise, or 2027-03-01.
+Revisit: when pilot users report the stops as noise.
 
 ## Context
 
@@ -30,13 +30,13 @@ The default meets the strictest common rule out of the box; a user who does not 
 
 ## Accepted risks
 
-- [ ] A pilot-driven conduct run pauses up to 3 times per unit until the user sets `auto` — owner: VK, revisit 2027-03-01
-- [ ] Later pushes of a unit add commits with no new yes — owner: VK, revisit 2027-03-01
-- [ ] The first branch upload of a unit is guarded by skill text only: it sends only the branch, but the pushed branch is visible to repo readers and can start CI on the pushed code, and deleting the branch does not undo that; `mr put` and `mr ready` are CLI-gated with `--confirmed` — owner: VK, revisit 2027-03-01
+- [ ] A pilot-driven conduct run pauses up to 3 times per unit until the user sets `auto` — owner: VK
+- [ ] Later pushes of a unit add commits with no new yes — owner: VK
+- [ ] The first branch upload of a unit is guarded by skill text only: it sends only the branch, but the pushed branch is visible to repo readers and can start CI on the pushed code, and deleting the branch does not undo that; `mr put` and `mr ready` are CLI-gated with `--confirmed` — owner: VK
 
 ## Revisit
 
-When pilot users report the stops as noise, when a host offers its own approval step for pushes, or 2027-03-01.
+When pilot users report the stops as noise, or when a host offers its own approval step for pushes.
 
 ## Sources
 

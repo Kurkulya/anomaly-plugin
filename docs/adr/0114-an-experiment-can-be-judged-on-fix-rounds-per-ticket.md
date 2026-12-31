@@ -1,10 +1,10 @@
 # ADR-0114: An experiment can be judged on fix rounds per ticket
 
-Status: Proposed; extends ADR-0002 (a new metric) and ADR-0009 (its sample and due rule for this metric only) · Date: 2026-12-25 · Owner: VK · Revisit-by: 2027-03-25
+Status: Accepted; extends ADR-0002 (a new metric) and ADR-0009 (its sample and due rule for this metric only) · Date: 2026-12-25 · Owner: VK
 
 Decision: `fix rounds per ticket` is an experiment metric: the mean fix-round count of the merged tickets, typed at `build close` and stored in home. The permutation test shuffles whole work units, not tickets. An experiment on it is due after 40 counted tickets of 5 or more units, or at its check date, and needs 20 tickets and 5 units on each side. The reviewer benchmark score is no metric: it is a check before the merge of a change to reviewer or review text.
 Why: in an analysis of the backlog in December 2026, 82 % of the unfixed problems were not seen again either, so a count of sightings cannot show that a fix worked. Nearly every ticket has a fix-round count, and fix rounds go with cost.
-Revisit: after the first three verdicts on this metric; when a typed count is found wrong; when a change to reviewer text merges without the benchmark; or 2027-03-25.
+Revisit: after the first three verdicts on this metric; when a typed count is found wrong; or when a change to reviewer text merges without the benchmark.
 
 ## Context
 
@@ -35,14 +35,14 @@ ADR-0002 gives each experiment one metric. Most experiments used `sightings sinc
 
 ## Accepted risks
 
-- [ ] The model types the count; `build close` only warns when it is lower than the log. Owner: VK · revisit 2027-03-25.
-- [ ] A real cut under about 30 % is often missed. Owner: VK · revisit 2027-03-25.
-- [ ] The benchmark rule is text that a model can skip, and it does not cover build or spec text. Owner: VK · revisit 2027-03-25.
-- [ ] A rule that limits fix rounds directly moves this metric by its own design. Owner: VK · revisit 2027-03-25.
+- [ ] The model types the count; `build close` only warns when it is lower than the log. Owner: VK.
+- [ ] A real cut under about 30 % is often missed. Owner: VK.
+- [ ] The benchmark rule is text that a model can skip, and it does not cover build or spec text. Owner: VK.
+- [ ] A rule that limits fix rounds directly moves this metric by its own design. Owner: VK.
 
 ## Revisit
 
-After the first three verdicts on this metric, or 2027-03-25.
+After the first three verdicts on this metric.
 
 ## Sources
 

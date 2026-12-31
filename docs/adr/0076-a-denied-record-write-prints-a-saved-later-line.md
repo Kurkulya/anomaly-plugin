@@ -1,10 +1,10 @@
 # ADR-0076: A record write the sandbox denies prints a saved-later line and exits 0
 
-Status: Proposed; partly supersedes ADR-0061 (what counts as a denied call, and the rule that a close bundle stopped by a denied write is no stop) · Date: 2026-12-07 · Owner: VK · Revisit-by: 2027-03-07
+Status: Accepted; partly supersedes ADR-0061 (what counts as a denied call, and the rule that a close bundle stopped by a denied write is no stop) · Date: 2026-12-07 · Owner: VK
 
 Decision: under a Bash sandbox, `worklog add`, `lens tally add`, `lens tally sum` and `observe apply` answer a denied write (errno 1, 13 or 30, never on native Windows) with one line `saved later: <kind> <record>` and exit 0. `backfill` rebuilds a record from that line, whatever the `is_error` flag of the result, when the same Bash command holds the matching `anomaly` call. The old `anomaly: [Errno N]` match stays beside it. The start message says once how many records were saved. Home stays out of the sandbox `allowWrite` list.
 Why: the `anomaly: [Errno 30]` line with exit 2 stopped every close bundle and is the sign on which Claude Code reruns a command outside the sandbox, for a log line. A run on 2026-12-07 at `33b69ef0` printed `anomaly: [Errno 30] Read-only file system: '<home>/work-units.jsonl'` with exit 2 for `worklog add`. Backfill matched only failed results, so a calm exit 0 needs a new match rule in the same change.
-Revisit: when Claude Code documents a plugin folder writable inside the sandbox (ADR-0061's revisit); when no transcript older than this change is left to rebuild (drop the `[Errno N]` rule); or 2027-03-07.
+Revisit: when Claude Code documents a plugin folder writable inside the sandbox (ADR-0061's revisit); or when no transcript older than this change is left to rebuild (drop the `[Errno N]` rule).
 
 ## Context
 
@@ -36,9 +36,9 @@ ADR-0061 made the `backfill` hook rebuild denied records from session transcript
 
 ## Accepted risks
 
-- [ ] The saved count shows one session start late, since `backfill` runs in the background beside the nudge. Owner: VK · Revisit: 2027-03-07.
-- [ ] A saved-later line is trusted from the session's own tool result, as the `[Errno N]` line was (ADR-0061); the record checks and the checks of ADR-0003 stay the boundary. Owner: VK · Revisit: 2027-03-07.
-- [ ] Two match rules live side by side until the old one is dropped. Owner: VK · Revisit: 2027-03-07.
+- [ ] The saved count shows one session start late, since `backfill` runs in the background beside the nudge. Owner: VK.
+- [ ] A saved-later line is trusted from the session's own tool result, as the `[Errno N]` line was (ADR-0061); the record checks and the checks of ADR-0003 stay the boundary. Owner: VK.
+- [ ] Two match rules live side by side until the old one is dropped. Owner: VK.
 
 ## Sources
 

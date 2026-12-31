@@ -1,10 +1,10 @@
 # ADR-0036: A pilot session drives a unit's conduct sessions
 
-Status: Proposed; partly supersedes ADR-0017 (the writers of `mr.md`) and ADR-0035 (the four actions of `conduct next`) · Date: 2026-10-23 · Owner: VK · Revisit-by: 2027-01-23
+Status: Superseded by ADR-0065 (the pilot session); the `done` action of `conduct next` and the `Ready:` line that `mr ready` writes stay in force; partly supersedes ADR-0017 (the writers of `mr.md`) and ADR-0035 (the four actions of `conduct next`) · Date: 2026-10-23 · Owner: VK
 
 Decision: a new skill `anomaly:pilot`, started on the user's request in the desktop app, starts a conduct session for the unit with a wake on its turn end and runs `conduct next --json` at each wake. On `fresh_session` it clears the conduct session and sends it the kickoff text; on `ask_user` it waits while the user answers in the conduct session; on `done` it reports. A refused start or clear falls back to the fresh-session card; without session tools it says it needs the desktop app and stops. A shell recipe in the reference covers unattended runs with `claude --bg`, with no code.
 Why: even with build runners, a large unit may pass the context line, and each fresh session needed one click and a copied kickoff text.
-Revisit: when the app documents a limit on chained starts, when build runners leave no unit with a context handoff for a month, or 2027-01-23.
+Revisit: when the app documents a limit on chained starts, or when build runners leave no unit with a context handoff for a month.
 
 ## Context
 
@@ -28,12 +28,12 @@ A probe in the desktop app showed: a session starts a child with no click on the
 
 ## Accepted risks
 
-- [ ] The limit on chained starts from side events is not documented; a long unit may hit it and fall back to one click. Owner: VK · Revisit: 2027-01-23.
-- [ ] A run without clicks needs the user to type `/anomaly:pilot <unit>` in the pilot session: a pilot session that another session started cannot start the conduct session. Owner: VK · Revisit: 2027-01-23.
-- [ ] A run without clicks needs a permission allow rule for `mcp__ccd_session_mgmt__clear_session`: in the default permission mode every clear asks the user, and in auto mode the classifier blocked it. Where the rule applies, every call of that tool runs with no prompt, not only the pilot's. Owner: VK · Revisit: 2027-01-23.
-- [ ] A run without clicks needs the conduct session not open on screen: the app refuses to clear a session the user has open, and the pilot falls back to the fresh-session card. Owner: VK · Revisit: 2027-01-23.
-- [ ] Under `context_stop: ask`, choosing a fresh session goes straight to conduct's step 16 and writes no `fresh session` line, so the pilot never sees `fresh_session`. Owner: VK · Revisit: 2027-01-23.
-- [ ] Any writer with CLI access can add the `conduct: fresh session` log line and cause one clear of the conduct session per new `at`; the once-per-`at` guard limits it to one clear per line. Owner: VK · Revisit: 2027-01-23.
+- [ ] The limit on chained starts from side events is not documented; a long unit may hit it and fall back to one click. Owner: VK.
+- [ ] A run without clicks needs the user to type `/anomaly:pilot <unit>` in the pilot session: a pilot session that another session started cannot start the conduct session. Owner: VK.
+- [ ] A run without clicks needs a permission allow rule for `mcp__ccd_session_mgmt__clear_session`: in the default permission mode every clear asks the user, and in auto mode the classifier blocked it. Where the rule applies, every call of that tool runs with no prompt, not only the pilot's. Owner: VK.
+- [ ] A run without clicks needs the conduct session not open on screen: the app refuses to clear a session the user has open, and the pilot falls back to the fresh-session card. Owner: VK.
+- [ ] Under `context_stop: ask`, choosing a fresh session goes straight to conduct's step 16 and writes no `fresh session` line, so the pilot never sees `fresh_session`. Owner: VK.
+- [ ] Any writer with CLI access can add the `conduct: fresh session` log line and cause one clear of the conduct session per new `at`; the once-per-`at` guard limits it to one clear per line. Owner: VK.
 
 ## Sources
 

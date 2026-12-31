@@ -1,10 +1,10 @@
 # ADR-0021: A later lens apply in a session replaces that session's line
 
-Status: Proposed; supersedes the ADR-0019 Decision sentence that a lens counts once per session · Date: 2026-10-11 · Owner: VK · Revisit-by: 2027-01-11
+Status: Accepted; supersedes the ADR-0019 Decision sentence that a lens counts once per session · Date: 2026-10-11 · Owner: VK
 
 Decision: `observe apply` keeps one line per session and lens in `lenses.jsonl`, and a later record for the same session and lens replaces that line in place when none of its values is smaller and at least one is larger. Equal totals write nothing; any smaller value is refused.
 Why: `lens tally sum` writes the session's cumulative totals, so the newest sum is the true count. Skipping it lost the counts of every review after the first apply in 7 multi-ticket sessions (anomaly lens-counts-lost-after-first-apply).
-Revisit: when a second reader of `lenses.jsonl` needs the history of a session's sums, or 2027-01-11.
+Revisit: when a second reader of `lenses.jsonl` needs the history of a session's sums.
 
 ## Context
 
@@ -29,5 +29,5 @@ The newest cumulative sum is the session's true count, and replacing keeps one l
 
 ## Accepted risks
 
-- [ ] `lenses.jsonl` is no longer append-only; a crash during the whole-file write is covered by the atomic replace only. Owner: VK · Revisit: 2027-01-11.
-- [ ] The rule assumes one apply at a time: the window from reading `lenses.jsonl` to the rename is not locked, and the write goes through a fixed temporary file name (`files.write_text`), so two applies at once can lose one replace. Owner: VK · Revisit: 2027-01-11.
+- [ ] `lenses.jsonl` is no longer append-only; a crash during the whole-file write is covered by the atomic replace only. Owner: VK.
+- [ ] The rule assumes one apply at a time: the window from reading `lenses.jsonl` to the rename is not locked, and the write goes through a fixed temporary file name (`files.write_text`), so two applies at once can lose one replace. Owner: VK.

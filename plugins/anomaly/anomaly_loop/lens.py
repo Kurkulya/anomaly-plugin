@@ -44,7 +44,7 @@ under its lens, `code` or `security`, never its adapter name, read from the `rev
 """
 import argparse
 
-from . import denied, files, paths, ports, privacy, records
+from . import denied, files, paths, ports, privacy, records, records_lines
 from .constants import FINDING_SEVERITIES, LENS_BATCH_FILE, LENS_TALLY_FILE, REVIEWERS_KEY
 from .files import RecordError
 
@@ -54,7 +54,7 @@ PLAN_LENS = 'plan'   # the plan-gate reviewer (`anomaly:plan`) is no port review
 INTERVIEW_LENS = 'interview'   # the interview's recommendations (accepted, rejected, revised) are no port reviewer's, so this lens is always allowed too
 MODEL_PICK_LENS = 'model_pick'   # build's verdict on an `implement` ticket's model pick (accepted, rejected) is no port reviewer's either
 MODEL_PICK_WIDE_LENS = 'model_pick_wide'   # the same verdict on an `implement_wide` ticket, kept apart from `model_pick`
-OPTIONAL_COUNTS = tuple(records.PART_OF_ACCEPTED)   # revised and serious, each a subset of accepted, stored only when passed
+OPTIONAL_COUNTS = tuple(records_lines.PART_OF_ACCEPTED)   # revised, serious: subsets of accepted, stored only when passed
 SEVERITY_ROUNDS = ('first', 'fix')   # the two rounds of a line's `severity` key, in the order stored
 NO_SEVERITY_LENSES = (INTERVIEW_LENS, MODEL_PICK_LENS, MODEL_PICK_WIDE_LENS)   # only reviewer lenses rank findings by severity (ADR-0087)
 
@@ -308,7 +308,7 @@ def tally_runs(home, session, runs, review=None, severity=None):
         text = f'tally: {name} accepted {accepted}, rejected {rejected}'
         for key, count in zip(OPTIONAL_COUNTS, optional):
             if count is not None:
-                records.check_part_of_accepted(LABEL, accepted, count, key)
+                records_lines.check_part_of_accepted(LABEL, accepted, count, key)
                 line[key] = count
                 text += f', {key} {count}'
         if name in by_lens:

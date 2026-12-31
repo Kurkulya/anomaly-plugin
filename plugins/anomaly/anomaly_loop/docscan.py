@@ -5,8 +5,8 @@ records, an ADR claim the code has moved away from) are the docs agent's, not th
 
   docs scan <range> [--repo DIR] [--home DIR]    print the findings, one line each; nothing is written
 
-The first line is `adr folder: <folder>`, the folder the scan reads (check.adr_folder_path), so a port value that
-names no folder of the repo, which reads as `docs/adr`, is not silent.
+The first line is `adr folder: <folder>`, the folder the scan reads (check_stories.adr_folder_path), so a port
+value that names no folder of the repo, which reads as `docs/adr`, is not silent.
 
 The range is `A..B` or `A...B` (resolved through risk.resolve_range); it only decides which findings are
 marked. The scan itself reads the working folder, not the range. Four kinds of finding, each with the
@@ -15,8 +15,8 @@ repository-relative `path:line`:
 - `adr-overdue`: an ADR whose revisit date is before today. The date is the `Revisit-by:` field of the status
   line; an ADR with no such field uses its `Revisit:` front-block line (a line that starts with `Revisit:`
   above the first `## ` heading) when that line holds a date. An ADR whose status starts with `Superseded`
-  is left out. The ADRs are `NNNN-*.md` in the folder of the `adr_folder` port (check.adr_folder_path, so a
-  value outside the repo gives docs/adr) and in the adr/ of every unit folder (check.ADR_GLOBS).
+  is left out. The ADRs are `NNNN-*.md` in the folder of the `adr_folder` port (check_stories.adr_folder_path, so
+  a value outside the repo gives docs/adr) and in the adr/ of every unit folder (check_stories.ADR_GLOBS).
 - `todo-unkeyed`: in any tracked text file, a deferral note (the word in DEFERRAL_WORD) that is not followed at
   once by the key `(<owner>, revisit YYYY-MM-DD)`. It counts only as the first word of a comment (after `#`,
   `//`, `--`, `/*` or `<!--`), of a line (after spaces or `> ` quote marks) or of a list item (`- `, `* `,
@@ -24,14 +24,14 @@ repository-relative `path:line`:
   nor is the word followed by `(<`. A key whose date is not a real date counts as no key. `todo-overdue`: a
   key with a real date before today, wherever it stands in the line.
 - `dead-path`: in a tracked `CLAUDE.md` or `AGENTS.md` (constants.INSTRUCTION_FILES), a path claim that is not live. It is live when it is at or under a unit
-  home folder (check.OWNER_HOME_DIRS: `.anomaly`; local work units, so a clone has none), or exists
+  home folder (units.OWNER_HOME_DIRS: `.anomaly`; local work units, so a clone has none), or exists
   beside that file or at the repo root, or when git ignores it (an ignored folder, such as a local work-unit folder, exists
   in one checkout only, so it is live on or off disk), or when a tracked file or folder is the claim or ends
   with `/<claim>`. A claim is a backticked word with no
   space or glob or placeholder character (a trailing `:12` or `:12-20` is cut off) that holds a `/` or is a
   bare file name with one of the extensions in BARE_FILE, or the target of a markdown link that is not a URL
   or an anchor. Fenced code blocks are not read. A ref such as `origin/main` is a claim (a known limit). A claim
-  that climbs out of the repo (`..`, check.relative_parts) cannot be checked against it and is left out.
+  that climbs out of the repo (`..`, check_stories.relative_parts) cannot be checked against it and is left out.
 
 A finding in a file the range changes ends with ` [touched]`. The command exits 1 when any finding is marked,
 else 0. Today is the CLI clock (args.today).
@@ -40,7 +40,7 @@ import re
 from datetime import date
 from typing import NamedTuple
 
-from . import check, constants, gitrepo, paths, ports, risk
+from . import check_stories, constants, gitrepo, paths, ports, risk, units
 from .files import RecordError, read_input
 from .records import is_date
 
@@ -103,13 +103,14 @@ def deferral_findings(path, lines, today):
     findings = []
     for number, line in enumerate(lines, 1):
         for word in DEFERRAL.finditer(line):   # a key with a real date is read wherever it stands
-            key = check.TODO_KEY.match(line, word.start())
+            key = check_stories.TODO_KEY.match(line, word.start())
             if key is not None and is_date(key[1]) and date.fromisoformat(key[1]) < today:
                 findings.append(Finding(path, number, TODO_OVERDUE, f'revisit date {key[1]} has passed'))
         for found in POSITIONED.finditer(line):   # a note without one counts only where a note is written
-            key = check.TODO_KEY.match(line, found.start('word'))
+            key = check_stories.TODO_KEY.match(line, found.start('word'))
             if (key is None or not is_date(key[1])) and not line.startswith(PLACEHOLDER_KEY, found.end('word')):
-                findings.append(Finding(path, number, TODO_UNKEYED, f'no owner and revisit date: {check.TODO_KEY_SHAPE}'))
+                shape = check_stories.TODO_KEY_SHAPE
+                findings.append(Finding(path, number, TODO_UNKEYED, f'no owner and revisit date: {shape}'))
     return findings
 
 
@@ -145,7 +146,7 @@ def is_ignored(repo, full, is_folder):
 
 
 def exists(repo, folder, tracked, target):
-    """True when `target` is live: it is at or under a unit home folder (check.OWNER_HOME_DIRS), or it is beside the
+    """True when `target` is live: it is at or under a unit home folder (units.OWNER_HOME_DIRS), or it is beside the
     file (in `folder`) or at the repo root, or git ignores it (a local folder is in one checkout only, so a clone
     must not report it), or a tracked path is the claim or ends with it, or a tracked path is the claim plus an
     extension or the claim plus `/index` and an extension (a module name such as `./bootstrap`). A claim with no
@@ -153,7 +154,7 @@ def exists(repo, folder, tracked, target):
     rule name such as `acme/no-raw-fetch`, not a path."""
     clean = target.removeprefix('./').rstrip('/')
     first = clean.split('/', 1)[0]
-    if first in check.OWNER_HOME_DIRS:
+    if first in units.OWNER_HOME_DIRS:
         return True   # a local work-unit folder: a clone has none of them
     try:
         if any((base / clean).exists() or is_ignored(repo, base / clean, target.endswith('/'))
@@ -180,7 +181,7 @@ def dead_path_findings(repo, path, lines, tracked):
         elif not fenced:
             findings += [Finding(path, number, DEAD_PATH, f'{target} does not exist')
                          for target in path_claims(line)
-                         if check.relative_parts(target) and not exists(repo, folder, tracked, target)]
+                         if check_stories.relative_parts(target) and not exists(repo, folder, tracked, target)]
     return findings
 
 
@@ -199,7 +200,7 @@ def read_lines(repo, path):
 def adr_paths(repo, adr_folder):
     """The ADR files, repository-relative: `NNNN-*.md` in the ADR folder and in the adr/ of every unit folder."""
     return {found.relative_to(repo).as_posix()
-            for pattern in check.adr_globs(ADR_NUMBER, adr_folder) for found in repo.glob(pattern)}
+            for pattern in check_stories.adr_globs(ADR_NUMBER, adr_folder) for found in repo.glob(pattern)}
 
 
 def scan(repo, adr_folder, today):
@@ -238,7 +239,7 @@ def run_scan(args, environ):
     adr_folder = ports.adr_folder(home, repo)
     findings = scan(repo, adr_folder, args.today)
     marked = [finding.path in touched for finding in findings]
-    print(f'adr folder: {check.adr_folder_path(adr_folder)}')
+    print(f'adr folder: {check_stories.adr_folder_path(adr_folder)}')
     for finding, is_touched in zip(findings, marked):
         print(f'{finding.path}:{finding.line}: {finding.kind}: {finding.detail}{TOUCHED if is_touched else ""}')
     print(f'docs scan: {len(findings)} finding{"" if len(findings) == 1 else "s"}, {sum(marked)} in files the range changes'

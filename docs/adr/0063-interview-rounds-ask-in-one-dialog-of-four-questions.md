@@ -1,10 +1,10 @@
 # ADR-0063: Interview rounds ask in one dialog of at most four questions
 
-Status: Proposed; partly superseded by ADR-0067 (the round dialog, the question and option caps, the confirm dialog) · Date: 2026-12-06 · Owner: VK · Revisit-by: 2027-03-06
+Status: Accepted; partly superseded by ADR-0067 (the round dialog, the question and option caps, the confirm dialog) · Date: 2026-12-06 · Owner: VK
 
 Decision: a round asks at most 4 questions (was 8), hard-to-reverse first. After the round's text, one AskUserQuestion dialog asks them, with the pick first as "(Recommended)". Each question is a compact card, and a summary table opens the round. Sentences have at most 20 words. This does not supersede ADR-0052: its labels `What this is about` and `Why I need you` stay.
 Why: the AskUserQuestion dialog takes at most 4 questions, 2 to 4 options each, and labels of at most 5 words. An 8-question round cannot fit one dialog. Long cards hid the pick, and the user could not tell what a question was about.
-Revisit: when a round needs more than 4 questions often, or the dialog limits change; or 2027-03-06.
+Revisit: when the user often asks what a question card means.
 
 ## Context
 
@@ -35,13 +35,13 @@ ADR-0052 made every decision open with what it is about and why the user's call 
 
 ## Accepted risks
 
-- [ ] A round with more than 4 open questions needs a second round. Owner: VK · revisit 2027-03-06.
-- [ ] A question with a `Better way` has at most 3 normal options. Owner: VK · revisit 2027-03-06.
-- [ ] The 20-word limit is a judgement the model applies; no check counts words. Owner: VK · revisit 2027-03-06.
+- [ ] A round with more than 4 open questions needs a second round. Owner: VK.
+- [ ] A question with a `Better way` has at most 3 normal options. Owner: VK.
+- [ ] The 20-word limit is a judgement the model applies; no check counts words. Owner: VK.
 
 ## Revisit
 
-When a round needs more than 4 questions often, or the dialog limits change; or 2027-03-06.
+When the user often asks what a question card means.
 
 ## Sources
 

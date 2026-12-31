@@ -1,10 +1,10 @@
 # ADR-0040: A pipeline lever passes an A/B replay before it lands
 
-Status: Proposed; extends ADR-0002 and ADR-0018 (bench first), replaces neither; extended by ADR-0090 (the minutes a replay judges on); one exception in ADR-0093 (the review-economy levers, judged on real runs); one exception in ADR-0107 (the reviewer cause, judged on the review benchmarks) · Date: 2026-10-24 · Owner: VK · Revisit-by: 2027-01-24
+Status: Accepted; extends ADR-0002 and ADR-0018 (bench first), replaces neither; extended by ADR-0090 (the minutes a replay judges on); one exception in ADR-0093 (the review-economy levers, judged on real runs); one exception in ADR-0107 (the reviewer cause, judged on the review benchmarks) · Date: 2026-10-24 · Owner: VK
 
 Decision: a pipeline lever (a change meant to make builds faster or cheaper) merges only after it passes an A/B replay: the same frozen tickets built headless by plugin snapshot A (today) and B (with the lever), 2 runs each, judged by a rule written before the runs. The calendar experiment of ADR-0002 still runs after the merge, and its `revert` still reverts.
 Why: ADR-0009's own power table gives a real -30% cut `keep` only 22% of the time at 20 sessions, and the 43 experiment records in home on 2026-10-24 hold 0 `keep` (21 `unproven`, 18 not yet judged, 3 `inconclusive`, 1 `revert`); on frozen tickets the work is the same in both arms, so the noise of different work is gone.
-Revisit: after the first three A/B results, or 2027-01-24.
+Revisit: after the first three A/B results.
 
 ## Context
 
@@ -29,15 +29,15 @@ Same tickets, same start commit, two snapshots: what differs is the lever. The h
 
 ## Accepted risks
 
-- [ ] The replay and the calendar can disagree; 2 runs per arm cannot see effects under about 15%. Owner: VK · revisit 2027-01-24.
-- [ ] Whether `--max-budget-usd` limits a subscription login is still unchecked: the spike's run (10.09 list-price dollars, 31 minutes) never reached its cap, so an A/B config says the flag does not limit the login and each run also gets the wall-time limit of 2x the spike's minutes (62). Owner: VK · revisit 2026-11-30.
-- [ ] One comparison costs about 12 ticket builds plus 4 reviews. Owner: VK · revisit 2027-01-24.
-- [ ] The auto-mode run gets the operator's full environment; an allowlist of variables may break the claude login on Windows, so none is used. Owner: VK · revisit 2026-11-30.
-- [ ] `CAPPED_SUBTYPE` (`error_max_budget_usd`) is an assumed result subtype the spike could not confirm, since its run never reached the cap; a different subtype would leave a capped run unmarked. Owner: VK · revisit 2026-11-30.
+- [ ] The replay and the calendar can disagree; 2 runs per arm cannot see effects under about 15%. Owner: VK.
+- [ ] Whether `--max-budget-usd` limits a subscription login is still unchecked: the spike's run (10.09 list-price dollars, 31 minutes) never reached its cap, so an A/B config says the flag does not limit the login and each run also gets the wall-time limit of 2x the spike's minutes (62). Owner: VK.
+- [ ] One comparison costs about 12 ticket builds plus 4 reviews. Owner: VK.
+- [ ] The auto-mode run gets the operator's full environment; an allowlist of variables may break the claude login on Windows, so none is used. Owner: VK.
+- [ ] `CAPPED_SUBTYPE` (`error_max_budget_usd`) is an assumed result subtype the spike could not confirm, since its run never reached the cap; a different subtype would leave a capped run unmarked. Owner: VK.
 
 ## Revisit
 
-After the first three A/B results, or 2027-01-24.
+After the first three A/B results.
 
 ## Sources
 

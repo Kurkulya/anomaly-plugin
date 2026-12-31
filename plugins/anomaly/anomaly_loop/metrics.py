@@ -9,77 +9,77 @@ Core fields required on every row in `metrics.jsonl`: `host`, `session_id`, `fir
 `last_ts`, `wall_min`, and `active_min`. Malformed rows missing any core field are dropped
 on scan.
 
-Backward-compatible Claude transcript helpers (`summarize_session`, `list_sessions`,
-`normalize_shape`, `redact`, `MAX_TRIGRAMS`, etc.) are re-exported from
-`anomaly_loop.hosts.claude.transcript`.
+Backward-compatible Claude transcript helpers are re-exported from the
+`anomaly_loop.hosts.claude` modules they are in: `transcript` (`summarize_session`,
+`MAX_TRIGRAMS`, etc.), `transcript_text` (`list_sessions`, `normalize_shape`,
+`redact`, etc.) and `transcript_cost` (`WEIGHTS`, `weighted`, `read_call`, etc.).
 """
 import contextlib
 from collections import Counter
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
-from . import constants, denied, hosts, paths, profile
+from . import constants, denied, hosts, paths, profile, records_lines
 from .constants import METRICS_FILE, METRICS_LOCK_FILE, PROMPT_CACHE_DAYS, PROMPT_CACHE_FILE, STATE_FILE
 from .files import dump, file_lock, load_lines, write_lines
 from .hosts.claude.transcript import (
-    BEARER,
     COMMAND_NAME,
-    CREDENTIAL,
-    EMAIL,
-    HEX_ID,
-    INTERRUPT_PREFIX,
-    LONG_RUN,
     MAX_BRANCHES,
     MAX_SHAPES,
     MAX_TRIGRAMS,
     NOT_PROMPT_PREFIXES,
-    NUMBER,
     PROMPT_CHARS,
     PROMPT_SOURCE_CHARS,
-    SECRET_KEYWORD,
-    SPLIT_FIELDS,
-    SUBSTITUTED_VALUE,
-    URL_QUERY,
-    USAGE_FIELDS,
-    WEIGHTS,
-    WORDY_RUN,
     Accumulator,
     active_seconds,
+    build_row,
+    human_prompt_text,
+    ranked,
+    read_results,
+    read_tool_uses,
+    read_user,
+    scan_file,
+    session_stamp,
+    span_seconds,
+    subagent_summary,
+    summarize_session,
+)
+from .hosts.claude.transcript_cost import (
+    SPLIT_FIELDS,
+    USAGE_FIELDS,
+    WEIGHTS,
     add_bucket,
     bucket_for,
-    build_row,
     call_dollars,
+    long_prompt,
+    model_factor,
+    new_bucket,
+    read_call,
+    weighted,
+    with_weighted,
+)
+from .hosts.claude.transcript_text import (
+    HEX_ID,
+    INTERRUPT_PREFIX,
+    LONG_RUN,
+    NUMBER,
+    SUBSTITUTED_VALUE,
+    WORDY_RUN,
     content_blocks,
     file_stamp,
-    human_prompt_text,
     iter_entries,
     list_sessions,
     load_json,
-    long_prompt,
     meta_path,
-    model_factor,
-    new_bucket,
     normalize_atom,
     normalize_path,
     normalize_shape,
     normalize_word,
-    ranked,
-    read_call,
-    read_results,
-    read_tool_uses,
-    read_user,
     redact,
     result_text,
-    scan_file,
     scrub_runs,
-    session_stamp,
-    span_seconds,
     subagent_files,
-    subagent_summary,
-    summarize_session,
-    weighted,
-    with_weighted,
 )
-from .records import number
+from .records import number, parse_ts
 
 CORE_FIELDS = ('host', 'session_id', 'first_ts', 'last_ts', 'wall_min', 'active_min')
 CORE_TEXT_FIELDS = ('session_id', 'first_ts', 'last_ts')
@@ -88,39 +88,15 @@ CORE_NUMBER_FIELDS = ('wall_min', 'active_min')
 
 # ---------- row validation and host normalization ----------
 
-def parse_ts(value):
-    """Parse an ISO timestamp string into UTC epoch seconds, or None when invalid."""
-    if not isinstance(value, str):
-        return None
-    try:
-        parsed = datetime.fromisoformat(value)
-    except ValueError:
-        return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.timestamp()
-
-
-def row_host(row):
-    """Return the normalized lowercase host name of a metrics row: legacy rows without `host`
-    read as 'claude'; rows with a blank or non-string explicit `host` return None."""
-    if not isinstance(row, dict):
-        return None
-    if 'host' not in row:
-        return paths.DEFAULT_HOST
-    host = row.get('host')
-    return host.strip().lower() if isinstance(host, str) and host.strip() else None
-
-
 def all_host_rows(home):
-    """The metrics rows of `home`, of every host, without those that name no host (row_host)."""
-    return [row for row in load_lines(home / METRICS_FILE) if row_host(row) is not None]
+    """The metrics rows of `home`, of every host, without those that name no host (records_lines.row_host)."""
+    return [row for row in load_lines(home / METRICS_FILE) if records_lines.row_host(row) is not None]
 
 
 def normalize_row(row):
     """Validate the 6 core fields of `row` and return a row with `host` populated (legacy -> 'claude'),
     or None if any core field is missing or malformed."""
-    host = row_host(row)
+    host = records_lines.row_host(row)
     if host is None:
         return None
     for field in CORE_TEXT_FIELDS:
@@ -311,7 +287,7 @@ def run_measure(args, environ):
         return 0
     if args.quiet:
         return 0
-    totals = summarize_rows([r for r in load_lines(out_path) if row_host(r) == host_obj.name])
+    totals = summarize_rows([r for r in load_lines(out_path) if records_lines.row_host(r) == host_obj.name])
     print(f"metrics: processed {result['processed']}, skipped {result['skipped']}, rows {totals['rows']}")
     unreadable = result['unreadable']
     if unreadable:

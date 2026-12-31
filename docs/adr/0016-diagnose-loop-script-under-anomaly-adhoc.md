@@ -1,10 +1,10 @@
 # ADR-0016: diagnose keeps its loop script under `.anomaly/adhoc/` with Write, the one file there the CLI does not write
 
-Status: Proposed; partly supersedes ADR-0011 (a worktree session records adhoc state only through the CLI) · Date: 2026-10-08 · Owner: · Revisit-by: 2026-11-05
+Status: Accepted; partly supersedes ADR-0011 (a worktree session records adhoc state only through the CLI) · Date: 2026-10-08 · Owner: VK
 
 Decision: `diagnose` writes `<main checkout>/.anomaly/adhoc/<key>-repro.<ext>` with the Write tool; the ticket's `Repro:` line runs it by absolute path. It is the only file under `.anomaly/adhoc/` that the CLI does not write, and the one exception to the `build` rule that every `.scratch` or `.anomaly` edit goes through the CLI. In a linked worktree, diagnose stops and asks for the main checkout.
 Why: a later `build` session must run the script, and the diagnose session scratchpad does not outlive the session.
-Revisit: 2026-11-05.
+Revisit: when a CLI action starts to read the script.
 
 ## Context
 
@@ -33,11 +33,11 @@ The script must outlive the diagnose session, stay out of git (`git status` is c
 
 ## Accepted risks
 
-- [ ] No CLI check scans the script for secrets; only the skill's redact rule applies. Owner: · Revisit: 2026-11-05.
+- [ ] No CLI check scans the script for secrets; only the skill's redact rule applies. Owner: VK.
 
 ## Revisit
 
-2026-11-05, or when a CLI action starts to read the script.
+When a CLI action starts to read the script.
 
 ## Sources
 

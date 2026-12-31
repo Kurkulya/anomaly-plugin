@@ -3327,7 +3327,7 @@ only on the next run.
 
 `anomaly:build` takes one ticket through its route (a red acceptance test for a `behaviour` AC, a `ticket proof` for a `look` or `measure` AC;
 [ADR-0029](adr/0029-proof-kinds-pick-the-route.md)) to a reviewed, verified commit merged `--no-ff` into the integration branch.
-It acts only on an explicit request from you or from `conduct`. The rules are in [SKILL.md](../plugins/anomaly/skills/build/SKILL.md); the light path is in the side file [LIGHT-PATH.md](../plugins/anomaly/skills/build/LIGHT-PATH.md).
+It acts only on an explicit request from you or from `conduct`. The rules are in [SKILL.md](../plugins/anomaly/skills/build/SKILL.md); the light path is in the side file [LIGHT-PATH.md](../plugins/anomaly/skills/build/LIGHT-PATH.md); the merge and close steps, except Merge step 3, are in the side file [MERGE-CLOSE.md](../plugins/anomaly/skills/build/MERGE-CLOSE.md).
 With the input line `full verify: at finish` (which `conduct` passes), build runs the touched tests (and step 4's `ui_check` when it applies; with "stop before Merge", the UI check of a `behaviour` ticket runs at its merge turn instead)
 instead of `command verify` and records `Green:` with `build verify --green`; a standalone build and
 the light path run the full verify and record `Verified:`
@@ -4114,7 +4114,7 @@ their own output and exit codes; a bundle copies none of their logic. All output
 
 A bundle stops at the first step that exits nonzero, runs no later step, prints
 `anomaly: <bundle> stopped at <step> (exit <code>)` on stderr and exits with that code. A step that
-raises an error counts as exit 2, with the same `anomaly: <message>` line as when it runs alone. A `build close` or `review close` that stopped after a step that writes is not run again. A denied write at `worklog add` or `lens tally add` no longer stops a bundle: the step prints its `saved later:` line and exits 0 (see Denied writes, [ADR-0076](adr/0076-a-denied-record-write-prints-a-saved-later-line.md)), the skill counts that line as no failure and never runs the command again outside the sandbox. After any other failure, a denied write at `ticket result` or `ticket reviewed` too (a line `anomaly: [Errno N]`), the skill stops and asks (build's [Close](../plugins/anomaly/skills/build/SKILL.md), review's [step 8](../plugins/anomaly/skills/review/SKILL.md)).
+raises an error counts as exit 2, with the same `anomaly: <message>` line as when it runs alone. A `build close` or `review close` that stopped after a step that writes is not run again. A denied write at `worklog add` or `lens tally add` no longer stops a bundle: the step prints its `saved later:` line and exits 0 (see Denied writes, [ADR-0076](adr/0076-a-denied-record-write-prints-a-saved-later-line.md)), the skill counts that line as no failure and never runs the command again outside the sandbox. After any other failure, a denied write at `ticket result` or `ticket reviewed` too (a line `anomaly: [Errno N]`), the skill stops and asks (build's [Close](../plugins/anomaly/skills/build/MERGE-CLOSE.md), review's [step 8](../plugins/anomaly/skills/review/SKILL.md)).
 `ticket result`'s options reach it as given. `build start`, `build close`, `review start` and
 `review close` take an optional `--ticket <NN>`, and `build close` an optional `--docs <folder>`;
 they go to `worklog start` and `worklog add`, which check them, and without `--ticket` those calls

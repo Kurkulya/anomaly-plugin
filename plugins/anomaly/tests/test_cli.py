@@ -5276,8 +5276,7 @@ class MergeCloseSideFileTest(unittest.TestCase):
     actor's list."""
     BUILD = PLUGIN / 'skills' / 'build' / 'SKILL.md'
     SIDE = 'skills/build/MERGE-CLOSE.md'
-    LINK = ('Read [MERGE-CLOSE.md](MERGE-CLOSE.md) before Merge step 1 or Close, also when a resume skips to Close; '
-            'with "stop before Merge", do not read it.')
+    LINK = '](MERGE-CLOSE.md)'
     MOVED = (*(f'{constants.CLI_COMMAND} {command} ' for command in ('seams prune', 'seams add', 'build close', 'lens tally sum', 'observe apply')),
              '1. Run `check pre-merge`.', '2. Run `git merge --no-ff ', '4. If a lockfile changed', '5. Run `git branch -d ',
              '**Close**', '1. Run `seams prune`.', '2. Run `seams add` ', '3. Run `ticket result` ', '4. Add `lens tally add ',
@@ -5301,6 +5300,10 @@ class MergeCloseSideFileTest(unittest.TestCase):
         self.assertEqual(len(links), 1, 'skills/build/SKILL.md has no single line that says when to read MERGE-CLOSE.md')
         self.assertLess(links[0], lines.index(step), 'the MERGE-CLOSE.md line is not at the Merge heading, before step 3')
         self.assertNotIn('**Close**', lines[links[0]])
+        assert_one_sentence(self, rule_sentences(lines[links[0]]),
+                            [r'(?i)\bbefore Merge step 1\b', r'\bClose\b', r'(?i)\bresum', r'(?i)\bstop before Merge\b',
+                             r'(?i)\b(?:do not|never) read\b'],
+                            'the MERGE-CLOSE.md line does not say when to read the file and when not to')
 
     def test_the_side_file_is_on_the_main_list_only_and_the_two_review_files_are_on_the_reviewer_list_only(self):
         merge_close_text(self)

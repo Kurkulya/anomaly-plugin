@@ -11,6 +11,40 @@ A release starts with a pull request that sets the new number in both files and 
 release-only key, whose public half is in `.github/allowed_signers`, and publishes a GitHub
 Release with that section as its notes (ADR-0068).
 
+## v0.22.0 — 2026-12-31
+
+Added:
+
+- `anomaly trace <unit>` writes the timeline of one work unit: its tickets,
+  stages, subagents and fix rounds, with their tokens and list-price
+  dollars. `--calls` adds each model and tool call. The file holds no
+  prompts, commands or file paths. See
+  [ADR-0123](docs/adr/0123-a-unit-trace-is-built-after-the-work.md).
+- `anomaly trace <unit> --send` sends the timeline to a trace viewer, such
+  as Jaeger, on this computer only. See
+  [ADR-0124](docs/adr/0124-a-unit-trace-is-sent-only-to-this-computer.md).
+- The reference has a guide to open a trace in Jaeger, and one for the live
+  export of Claude Code.
+
+Changed:
+
+- The build skill keeps its merge and close steps in a file of their own,
+  `MERGE-CLOSE.md`. A ticket runner no longer loads them. The steps are the
+  same. See
+  [ADR-0117](docs/adr/0117-an-actors-list-holds-only-the-files-it-loads.md).
+- The code of the CLI is split into smaller modules, and tests keep it free
+  of import circles. The commands work as before, with one exception: when
+  the package is installed without its plugin folder, `anomaly bench run`
+  records no plugin version. See
+  [ADR-0125](docs/adr/0125-each-module-has-a-domain-with-allowed-imports.md)
+  and
+  [ADR-0126](docs/adr/0126-modules-have-no-import-circle-a-length-limit-and-listed-direct-calls.md).
+
+Fixed:
+
+- `anomaly backfill` shows the `commit: failed` line again when it cannot
+  commit the review counts it rebuilt.
+
 ## v0.21.0 — 2026-12-28
 
 Breaking changes (action needed):

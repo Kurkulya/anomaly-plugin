@@ -45,4 +45,4 @@ When a ticket is closed with a missing step because the side file was not read; 
 
 ## Sources
 
-ADR-0047, ADR-0050, ADR-0101. User decisions, 2026-12-27. Implementing commits: to be added at this unit's merge.
+ADR-0047, ADR-0050, ADR-0101. User decisions, 2026-12-27. Implementing commit: 6668fc85.

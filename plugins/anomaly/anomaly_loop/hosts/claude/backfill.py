@@ -106,18 +106,18 @@ def rebuilt_tallies(projects, home, data, today, only=None, per=None, scanned=No
                 if runs is None:
                     raise RecordError('lens tally: an argument does not parse')
                 try:
-                    lines, _ = lens.tally_runs(home, session, runs, review, severity)
+                    tallies, _ = lens.tally_runs(home, session, runs, review, severity)
                 except RecordError:   # the severity key never fails the call: rebuild the counts without it (D-19)
-                    lines, _ = lens.tally_runs(home, session, runs, review)
+                    tallies, _ = lens.tally_runs(home, session, runs, review)
             except RecordError:
                 if f'{call_id}#lens' not in entry['failed']:
                     entry['failed'].append(f'{call_id}#lens')
                 continue
             sessions.setdefault(session, entry)
-            if lines and call_id not in done:   # a lens sum call has no runs to write
-                lens.append_tally(data, [{**line, 'call': call_id} for line in lines])
+            if tallies and call_id not in done:   # a lens sum call has no runs to write
+                lens.append_tally(data, [{**line, 'call': call_id} for line in tallies])
                 done.add(call_id)
-                written += len(lines)
+                written += len(tallies)
     for session, entry in sessions.items():
         try:
             batch = lens_batch(data, session, today)

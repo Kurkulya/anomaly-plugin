@@ -1859,6 +1859,8 @@ class SubagentBashVerdictTest(unittest.TestCase):
                         'echo x >| f', 'curl -o f http://host', 'wget -O f http://host'):
             with self.subTest(command=command):
                 self.assert_denied(command)
+
+    def test_the_deny_reason_says_how_to_go_on(self):
         reason = self.assert_denied('git log > log.txt')
         self.assertTrue(reason.endswith(
             ' To read a command\'s output, run it again without the write: the output comes back in the tool '

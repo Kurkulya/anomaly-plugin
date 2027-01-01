@@ -3321,7 +3321,8 @@ class ApprovedRulesInBriefsTest(unittest.TestCase):
 
     def test_the_build_briefs_carry_the_evidence_lines_and_the_tracker_id_line(self):
         """ADR-0095: BRIEFS.md holds the four evidence lines and TEST-WRITER.md its break line; both hold the tracker-id line.
-        Each rule is checked by key words inside one block."""
+        Each of these rules is checked by key words inside one block. BRIEFS.md also ends with the four `Fix round: ` bullets,
+        checked word for word and in order."""
         tracker = ('the tracker id line', (r'\btracker id\b', r'\bADR id\b'))
         wanted = {
             'BRIEFS.md': (
@@ -3340,6 +3341,12 @@ class ApprovedRulesInBriefsTest(unittest.TestCase):
             for rule, patterns in rules:
                 with self.subTest(brief=name, rule=rule):
                     self.assert_sentence(sentences, patterns, f'no block of {name} holds {rule}: {", ".join(patterns)}')
+        self.assertEqual(self.BRIEFS['BRIEFS.md'].read_text(encoding='utf-8').splitlines()[-4:], [
+            '- Fix round: Make the smallest change that fixes the finding. In a comment, docstring, doc or test title, first try to delete or shorten the wrong claim. Add a new claim only when the finding asks for it.',
+            '- Fix round: Write a number of cases, or a word such as "only", "always", "never", "every" or "alone", only after you checked each case in the code. Otherwise leave it out.',
+            '- Fix round: For each test you add or change, look for one wrong version of the code that the test still accepts. When you find one, make the test stricter.',
+            '- Fix round: Before the commit, read your whole diff once as a reviewer would, and correct what you find.',
+        ], 'BRIEFS.md does not end with the four Fix round bullets')
 
     def test_the_three_editing_agents_say_the_dispatch_is_the_go_ahead_to_edit_what_the_brief_names_and_no_more(self):
         """ADR-0095: agents/implement.md, fix.md and test-writer.md each hold, as one bullet under `## How you work`, the
@@ -3685,11 +3692,11 @@ class FreshFixerRoutingTest(unittest.TestCase):
 
     def test_a_fix_round_of_only_low_or_nit_goes_to_a_fresh_fix_agent_on_the_implement_role_and_effort(self):
         """lows-at-ticket: one block names the Low and Nit only round, a fresh anomaly:fix agent, the implement role and effort,
-        and BRIEFS.md's fix-round line; no Review block still sends a Medium to the fresh agent."""
+        and BRIEFS.md's fix-round lines; no Review block still sends a Medium to the fresh agent."""
         assert_one_sentence(self, self.review_sentences(),
                             [r'(?i)\bonly Low or Nit findings\b', r'(?i)\bfresh anomaly:fix\b',
-                             r'\bimplement role\b|\brole\b[^.;]{0,20}\bimplement\b', r'(?i)\beffort\b', r'BRIEFS\.md', r'(?i)\bfix-round line\b'],
-                            'no Review sentence sends a Low or Nit only fix round to a fresh anomaly:fix on the implement role and effort with BRIEFS.md\'s fix-round line')
+                             r'\bimplement role\b|\brole\b[^.;]{0,20}\bimplement\b', r'(?i)\beffort\b', r'BRIEFS\.md', r'(?i)\bfix-round lines\b'],
+                            'no Review sentence sends a Low or Nit only fix round to a fresh anomaly:fix on the implement role and effort with BRIEFS.md\'s fix-round lines')
         self.assertEqual([part for s in self.review_sentences() for part in re.split(r'(?<=\.)\s+', s)
                           if re.search(r'\bMedium, Low,? or Nit\b', part) and 'anomaly:fix' in part], [],
                          'a Review sentence still sends a Medium to the fresh anomaly:fix')
@@ -3975,7 +3982,7 @@ class RuleSentencePinsTest(unittest.TestCase):
 
     def test_the_fix_agent_takes_a_fix_round_of_only_low_or_nit_findings_and_no_file_names_a_medium_for_it(self):
         """lows-at-ticket: the `description` of agents/fix.md, the fourteenth-agent sentence and the `anomaly:fix` row of docs/reference.md
-        name a fix round of only Low or Nit findings and none of them names Medium."""
+        name a fix round of only Low or Nit findings and none of them names Medium; the row also names BRIEFS.md's fix-round lines."""
         agent = (PLUGIN / 'agents' / 'fix.md').read_text(encoding='utf-8')
         description = next(b for b in rule_sentences(agent) if 'description:' in b)
         self.assertRegex(description, r'for a fix round of only Low or Nit findings\.')
@@ -3989,6 +3996,7 @@ class RuleSentencePinsTest(unittest.TestCase):
             self.assertNotRegex(block, r'only Medium')
         row = re.search(r'\| anomaly:fix \|.*?(?=\| anomaly:\w|$)', next(b for b in blocks if '| anomaly:fix |' in b)).group(0)
         self.assertIn('for a review fix round of only Low or Nit findings;', row)
+        self.assertRegex(row, r'\bfix-round lines\b')
         self.assertNotIn('Medium', row)
 
     def test_the_finish_delta_round_lows_and_nits_are_fixed_before_mr_finish_open(self):
@@ -4646,6 +4654,14 @@ class RuleBlocksAndBudgetsTest(unittest.TestCase):
             self.assertEqual(rule_sentences('1. Only step. Second sentence.'), [
                 'Only step. Second sentence.',
             ])
+
+    def test_the_budget_note_names_the_fix_round_stop_unit_with_old_and_new_numbers(self):
+        """One raise entry of the note above ACTOR_BUDGETS names the unit together with the old and new number of both raises."""
+        note = '\n'.join(line for line in Path(__file__).read_text(encoding='utf-8').splitlines() if line.lstrip().startswith('# Raised for'))
+        wanted = ('fix-round-stop', '14837 -> 15561', '8522 -> 9246')
+        entries = re.split(r'(?=Raised for |Lowered )', note)
+        self.assertTrue(any(all(text in entry for text in wanted) for entry in entries),
+                        f'no raise entry of the budget note holds all of: {", ".join(wanted)}')
 
 
 class SkillAndAgentNeutralityTest(unittest.TestCase):

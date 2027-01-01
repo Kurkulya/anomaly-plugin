@@ -29,3 +29,7 @@ Loaded at dispatch of the `implementer` port and of `anomaly:fix` (SKILL.md's Re
 - In the code you add or change, give every query, and every loop over external data, a limit. Map each failure of an external call to an explicit result. Where no AC, `D-n` or `Amended` line states the limit or the result, report it as an open question.
 - Cite no tracker id (`D-n`, `AC-n`, a ticket number) in code or tests; an ADR id is fine.
 - Findings fixed in earlier tickets of this unit; do not repeat them: <the lines of `finding list`>. Fill it from `anomaly finding list <work-unit folder> --limit 15`; leave this line out when the call prints nothing.
+- Fix round: Make the smallest change that fixes the finding. In a comment, docstring, doc or test title, first try to delete or shorten the wrong claim. Add a new claim only when the finding asks for it.
+- Fix round: Write a number of cases, or a word such as "only", "always", "never", "every" or "alone", only after you checked each case in the code. Otherwise leave it out.
+- Fix round: For each test you add or change, look for one wrong version of the code that the test still accepts. When you find one, make the test stricter.
+- Fix round: Before the commit, read your whole diff once as a reviewer would, and correct what you find.

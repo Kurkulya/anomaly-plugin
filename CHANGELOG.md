@@ -11,6 +11,21 @@ A release starts with a pull request that sets the new number in both files and 
 release-only key, whose public half is in `.github/allowed_signers`, and publishes a GitHub
 Release with that section as its notes (ADR-0068).
 
+## v0.23.0 — 2027-01-01
+
+Changed:
+
+- The build skill gives a stricter brief for a fix round after a review. It
+  asks for the smallest change that fixes the finding, for a check of each
+  case before a word such as "only" or "always", for stricter tests, and for
+  one read of the whole diff before the commit. The aim is fewer repeat fix
+  rounds.
+
+Fixed:
+
+- The test suite passes on native Windows, and CI runs it there too. This
+  matters only to people who work on the plugin itself.
+
 ## v0.22.0 — 2026-12-31
 
 Added:

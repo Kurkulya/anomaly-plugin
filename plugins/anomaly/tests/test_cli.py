@@ -3703,11 +3703,12 @@ class FreshFixerRoutingTest(unittest.TestCase):
 
     def test_a_fix_round_with_a_blocker_high_or_medium_open_stays_with_the_same_warm_implementer_or_a_fresh_one_without_resume(self):
         """lows-at-ticket: one block names Blocker, High and Medium and keeps the round with the same warm implementer, a fresh
-        implementer when `host subagent_resume = false`."""
+        implementer when `host subagent_resume = false`; the fix-round lines of BRIEFS.md are included for either one."""
         assert_one_sentence(self, self.review_sentences(),
                             [r'Blocker, High or Medium open', r'(?i)\bsame\b', r'(?i)\bwarm\b', r'(?i)\bimplementer\b',
-                             r'(?i)fresh implementer', r'host subagent_resume = false'],
-                            'no Review sentence keeps a Blocker, High or Medium fix round with the same warm implementer')
+                             r'(?i)fresh implementer', r'host subagent_resume = false',
+                             re.escape('subagent_resume = false), with the fix-round lines of [BRIEFS.md](BRIEFS.md) included, until')],
+                            'no Review sentence keeps a Blocker, High or Medium fix round with the same warm implementer and the fix-round lines')
 
     def test_before_the_merge_build_fixes_the_cheap_low_and_nit_findings_on_the_ticket_branch_and_asks_only_about_decisions(self):
         """AC-29, D-12 row 4, ADR-0066: one sentence names the merge, the cheap Low and Nit findings, the ticket branch, delta-round ones

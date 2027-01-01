@@ -4036,6 +4036,7 @@ deny-rule sources and the `not checked:` lines are in the docstring of
 once at its start and passes the card in each runner brief, the runner passes it into the briefs
 of its working agents, a standalone `anomaly:build` runs it at its start, and `anomaly:setup`
 runs it once to show it. A working agent that a sandbox, a hook or a permission rule blocks
+(except the shell-write refusal, see [The subagent Bash check](#the-subagent-bash-check))
 returns `blocked: <command> — <reason>`, and the runner relays it as `stop: blocked: <command> — <reason>`; decide, research, tests and a standalone `anomaly:build` stop the step on it and show both routes.
 `preflight` answers what an agent may do here and checks nothing of the install; [`doctor`](#doctor) answers whether the install is healthy (version, `python`, home and `profile.md` keys). `preflight` output goes into agent briefs, so it holds no `doctor` line.
 

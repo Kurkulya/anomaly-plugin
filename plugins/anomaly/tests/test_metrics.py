@@ -27,15 +27,13 @@ def without(entry, field):
 class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         self.projects = self.root / 'projects'
         self.proj = self.projects / 'C--Work-demo'
         self.out = self.root / 'home' / 'metrics.jsonl'
         self.state = self.root / 'state' / 'scan.json'
         self.cache = self.root / 'data' / 'cache' / 'prompts.jsonl'
-
-    def tearDown(self):
-        self.tmp.cleanup()
 
     def main_path(self, sid=SID):
         return self.proj / f'{sid}.jsonl'
@@ -480,12 +478,10 @@ class MeasureDeniedHomeTest(Base):
         os.chmod(self.home, 0o555)
         if os.access(self.home, os.W_OK):
             os.chmod(self.home, 0o755)
-            self.tmp.cleanup()
             self.skipTest('this system lets a read-only folder be written')
 
     def tearDown(self):
         os.chmod(self.home, 0o755)
-        super().tearDown()
 
     def measure(self, *extra):
         return run_cli('measure', '--home', str(self.home), '--data', str(self.root / 'data'),
@@ -1257,7 +1253,6 @@ class ScanTest(Base):
         ]
         for case, entries, error_name in cases:
             with self.subTest(case):
-                self.tearDown()
                 self.setUp()
                 self.session([assistant(ts(0), 'm1')])
                 self.session(entries, sid=bad)

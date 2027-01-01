@@ -1278,8 +1278,9 @@ JSON on standard input and, for any subagent (the input has `agent_id`), denies 
 a file through the shell, so the rule of the build briefs (edit files only with Edit or Write) is
 enforced and not only asked, but only for the shell forms listed in The pre-merge check and the
 seam ledger; other file writes, such as `cp` or `mv`, are not checked (the Accepted risks of
-ADR-0022). The deny reason names Write and Edit. The main window is never checked, and the check
-uses no model ([ADR-0022](adr/0022-subagent-bash-write-check.md)).
+ADR-0022). The deny reason names Write and Edit. It also says to run the command again without the
+write to read its output, and that the refusal is not a `blocked:` stop. The main window is never
+checked, and the check uses no model ([ADR-0022](adr/0022-subagent-bash-write-check.md)).
 
 ### The subagent-note hook
 

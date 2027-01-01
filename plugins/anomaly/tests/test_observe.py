@@ -778,8 +778,9 @@ class DeniedApplyTest(ObserveCase):
         """AC-4 (D-3): only the home folder itself is denied (the index, the lens and kind files); the anomaly
         folder below it is writable, and it is not written either."""
         real = files.writable
-        with mock.patch('anomaly_loop.files.writable',
-                        lambda folder, kind='folder', strict=False: Path(folder) != self.home and real(folder, kind, strict)):
+        with mock.patch('sys.platform', 'linux'), \
+                mock.patch('anomaly_loop.files.writable',
+                           lambda folder, kind='folder', strict=False: Path(folder) != self.home and real(folder, kind, strict)):
             code, out, err = self.apply_full()
         self.assertEqual((code, err), (0, ''), out)
         self.assertEqual(self.saved_lines(out), [f'saved later: observe batch {self.batch_path}'])

@@ -2076,6 +2076,7 @@ class ScriptImportsTest(unittest.TestCase):
         self.assertEqual(json.loads(out)['hookSpecificOutput']['permissionDecision'], 'deny')
 
 
+@unittest.skipIf(sys.platform == 'win32', 'Windows cannot start a sh script directly')
 class PluginBinAnomalyTest(unittest.TestCase):
     """`bin/anomaly` as a real subprocess, run from a folder outside the plugin."""
     BIN = PLUGIN / 'bin' / 'anomaly'

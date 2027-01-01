@@ -3,6 +3,7 @@ import os
 import re
 import shlex
 import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path, PurePosixPath
@@ -427,12 +428,13 @@ class ProfileSetTest(unittest.TestCase):
             denied.require_writable([target])
 
     def test_require_writable_passes_a_probe_error_that_is_no_denial_on_with_its_own_errno(self):
-        """AC-7: a folder below a regular file fails the probe with ENOTDIR, which is not routed as a denial."""
+        """AC-7: a folder below a regular file fails the probe with ENOTDIR (ENOENT on Windows), which is not routed as
+        a denial."""
         blocker = self.home / 'a-file'
         blocker.write_text('x', encoding='utf-8')
         with self.assertRaises(OSError) as raised:
             denied.require_writable([blocker / 'home' / 'x.md'])
-        self.assertEqual(raised.exception.errno, errno.ENOTDIR)
+        self.assertEqual(raised.exception.errno, errno.ENOENT if sys.platform == 'win32' else errno.ENOTDIR)
         self.assertFalse(denied.is_sandbox_denied(raised.exception))
 
     def test_require_writable_names_the_target_when_the_probe_is_denied(self):
@@ -443,7 +445,7 @@ class ProfileSetTest(unittest.TestCase):
                 denied.require_writable([target])
         self.assertEqual(raised.exception.errno, errno.EACCES)
         self.assertIn('not writable', str(raised.exception))
-        self.assertIn(str(target), str(raised.exception))
+        self.assertEqual(raised.exception.filename, str(target))
 
     def test_set_refuses_a_bad_key_or_value_with_exit_2_and_a_reason_and_writes_nothing(self):
         """AC-8, D-44."""

@@ -134,7 +134,7 @@ class RunCase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = Path(tmp.name).resolve()
         self.scratch_root = self.root / 'scratch'
         self.scratch_root.mkdir()
         patch = mock.patch.object(tempfile, 'tempdir', str(self.scratch_root))

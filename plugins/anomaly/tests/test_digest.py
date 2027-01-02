@@ -8,8 +8,8 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import (addenda, constants, digest, ideas, index, metrics, ports, profile, records, records_lines,
-                          unit_report, worklog)
+from anomaly_loop import (addenda, constants, digest, gitrepo, ideas, index, metrics, paths, ports, profile, records,
+                          records_lines, unit_report, worklog)
 from tests.fixtures import anomaly_text, context, run_cli, value_in, write_experiment_anomaly, write_text
 
 
@@ -255,7 +255,8 @@ class ElapsedAndDollarsSectionTest(DigestCase):
                                        'org-code': 8.0, 'org-sec': 16.0, 'team-x': 32.0, 'anomaly:plan': 64.0,
                                        'stranger': 128.0}})
         self.assertEqual(worklog.per_ticket_section(self.context)[2], '- review dollars 63.00 (n=1) vs - (n=0)')
-        for error in (OSError('unreadable'), records.RecordError('unreadable')):
+        for error in (OSError('unreadable'), records.RecordError('unreadable'), gitrepo.GitError('unreadable'),
+                      paths.PathError('unreadable')):
             with self.subTest(error=error), mock.patch.object(ports, 'resolve', side_effect=error):
                 self.assertEqual(worklog.per_ticket_section(self.context)[2],
                                  '- review dollars 7.00 (n=1) vs - (n=0)')

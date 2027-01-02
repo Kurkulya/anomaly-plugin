@@ -54,6 +54,9 @@ the same stages and the same number check as `add`. A refused `add` writes nothi
 
 The digest's section (per_ticket_section) pools the list-price dollars and the elapsed minutes per merged ticket of
 the work units, as unit_report.py reads them (display only).
+Right below the list-price dollars it shows the review dollars per merged ticket, the `cost_usd.by_agent` dollars of
+the reviewers (reviewer_names), pooled as the list-price dollars are, and then the median changed lines of the merged
+tickets that have a count (unit_report.merged_counts); a ticket without one is left out and counted (display only).
 The digest also shows the user's minutes, prompts and approvals per merged ticket (`reply_min`, `human_prompts`,
 `approvals` of the rows, ADR-0113; display only). Each pools apart: a unit with a session that has no metrics row or
 lacks that number is left out of that number only, and a session adds it once per window.
@@ -62,13 +65,15 @@ more, from the `fix_rounds` of the `build` line of each ticket that ended last (
 only); a ticket without a count is left out of both numbers, and the line says how many were left out.
 """
 from datetime import datetime
+from statistics import median
 import uuid
 
-from . import (addenda, denied, files, flags, hosts, observe, paths, privacy, profile, records, records_lines, trends,
-               unit_report)
-from .constants import (COMMIT_SCOPE, NO_START_WARNING, REVIEW_MODES, SESSION_NAME_FROM, SESSION_NAME_PREFIX,
-                        SESSION_NAME_SEPARATOR, TICKET_TIME_FORMAT, TREND_WINDOW_DAYS, WORKLOG_BUILD_STAGE,
-                        WORKLOG_LABEL, WORKLOG_REVIEW_STAGE, WORKLOG_START_FILE, WORKLOG_TICKET_STAGES)
+from . import (addenda, denied, files, flags, hosts, observe, paths, ports, privacy, profile, records, records_lines,
+               trends, unit_report)
+from .constants import (COMMIT_SCOPE, NO_START_WARNING, REVIEW_MODES, REVIEWERS_KEY, SESSION_NAME_FROM,
+                        SESSION_NAME_PREFIX, SESSION_NAME_SEPARATOR, TICKET_TIME_FORMAT, TREND_WINDOW_DAYS,
+                        WORKLOG_BUILD_STAGE, WORKLOG_LABEL, WORKLOG_REVIEW_STAGE, WORKLOG_START_FILE,
+                        WORKLOG_TICKET_STAGES)
 from .files import RecordError
 
 TICKET_STAGES = ', '.join(WORKLOG_TICKET_STAGES)
@@ -284,6 +289,26 @@ def priced_dollars(row):
     return unit_report.dollars_of(row) if unit_report.is_priced(row) else None
 
 
+def reviewer_names(home):
+    """The agents whose dollars are review dollars: the core reviewers, a replaced one included, and every agent the
+    `reviewers` port and its lens lines resolved from `home` name; the core ones alone when the ports cannot be read."""
+    core = set(ports.core_default(REVIEWERS_KEY))
+    try:
+        resolution = ports.resolve(home)
+    except (OSError, RecordError):
+        return core
+    return core.union(*(line.values for line in resolution.ports if line.name == REVIEWERS_KEY))
+
+
+def review_dollars(row, reviewers):
+    """The `cost_usd.by_agent` dollars of the agents `reviewers` in a metrics row, or None when it is not priced
+    (priced_dollars) or has no `by_agent` split."""
+    split = row['cost_usd'].get('by_agent') if priced_dollars(row) is not None else None
+    if not isinstance(split, dict):
+        return None
+    return sum(records.number(split.get(agent)) or 0 for agent in reviewers)
+
+
 def empty_pool():
     """One number of one window: its total, the merged tickets of the units it is in, the sessions already added
     and the count of the units left out."""
@@ -303,16 +328,18 @@ def pool_unit(pool, report, measured, read):
 
 
 def per_ticket_section(context):
-    """Digest: list-price dollars, elapsed minutes, the user's minutes, prompts and approvals, and the fix rounds per
-    merged ticket, pooled over the units whose last `build` line ended in the last TREND_WINDOW_DAYS days, against
-    the TREND_WINDOW_DAYS before (display only, ADR-0039 and ADR-0113)."""
+    """Digest: list-price dollars, review dollars, elapsed minutes, the user's minutes, prompts and approvals, and the
+    fix rounds per merged ticket, and the median changed lines of the merged tickets, over the units whose last
+    `build` line ended in the last TREND_WINDOW_DAYS days, against the TREND_WINDOW_DAYS before (display only,
+    ADR-0039 and ADR-0113)."""
     recent_start, previous_start = trends.window_starts(context.today)
     measured = {row.get('session_id'): row for row in context.metrics_rows}
     # recent or not: all merged tickets, their elapsed minutes and unit_report.MergedTicket records, then one pool
-    # (empty_pool) for the dollars and one for each of the user's numbers, by row field
-    pooled = {recent: {'merged': 0, 'elapsed': 0.0, 'tickets': [], 'dollars': empty_pool(),
+    # (empty_pool) each for the list-price and the review dollars and one for each of the user's numbers, by row field
+    pooled = {recent: {'merged': 0, 'elapsed': 0.0, 'tickets': [], 'dollars': empty_pool(), 'review': empty_pool(),
                        **{field: empty_pool() for _, field in USER_NUMBERS}}
               for recent in (True, False)}
+    reviewers = reviewer_names(context.home)
     for unit, rows in unit_report.lines_by_unit(context.home).items():
         ends = [row['ended'] for row in rows
                 if row.get('stage') == WORKLOG_BUILD_STAGE and records_lines.is_ticket_time(row.get('ended'))]
@@ -325,6 +352,7 @@ def per_ticket_section(context):
         totals['elapsed'] += report.elapsed
         totals['tickets'] += unit_report.merged_counts(rows)
         pool_unit(totals['dollars'], report, measured, priced_dollars)
+        pool_unit(totals['review'], report, measured, lambda row: review_dollars(row, reviewers))
         for _, field in USER_NUMBERS:
             pool_unit(totals[field], report, measured, lambda row: records.number(row.get(field)))
     if not pooled[True]['merged'] and not pooled[False]['merged']:
@@ -334,6 +362,10 @@ def per_ticket_section(context):
     # dollars with two decimals and elapsed minutes with one, as unit_report.cost_line; the user's numbers with one
     now, before = (pooled_text(pooled[recent]['dollars'], '{:,.2f}', 'without a price') for recent in (True, False))
     lines.append(f'- list-price dollars {now} vs {before}')
+    now, before = (pooled_text(pooled[recent]['review'], '{:,.2f}', 'without a price') for recent in (True, False))
+    lines.append(f'- review dollars {now} vs {before}')
+    now, before = (changed_lines_text(pooled[recent]['tickets']) for recent in (True, False))
+    lines.append(f'- median changed lines {now} vs {before}')
     now, before = (trends.shown(totals['elapsed'] / totals['merged'] if totals['merged'] else None, '{:,.1f}'.format)
                    + f" (n={totals['merged']})" for totals in (pooled[True], pooled[False]))
     lines.append(f'- elapsed minutes {now} vs {before}')
@@ -365,6 +397,17 @@ def fix_rounds_text(tickets):
     if left_out:
         parts.append(f"{flags.plural(left_out, 'ticket')} without a count left out")
     return f"{text} ({'; '.join(parts)})"
+
+
+def changed_lines_text(tickets):
+    """One window of the digest's median changed lines from its unit_report.MergedTicket records: the median of the
+    tickets with a count and their number as n, then the tickets left out for lack of a count; `none` when none has a
+    count, `-` when there is no ticket."""
+    counts = [ticket.changed_lines for ticket in tickets if ticket.changed_lines is not None]
+    text = f'{median(counts):,.0f}' if counts else 'none' if tickets else '-'
+    without = len(tickets) - len(counts)
+    left_out = f", {flags.plural(without, 'ticket')} without a count left out" if without else ''
+    return f'{text} (n={len(counts)}{left_out})'
 
 
 def pooled_text(pool, number_format, reason):

@@ -80,6 +80,7 @@ TICKET_STAGES = ', '.join(WORKLOG_TICKET_STAGES)
 UNIT_FIELDS = ('feature', 'stage', 'ticket')   # what ties a start to its add
 # the digest's lines of the user's cost per merged ticket, in print order: the label and the metrics row field
 USER_NUMBERS = (('your minutes', 'reply_min'), ('your prompts', 'human_prompts'), ('your approvals', 'approvals'))
+PLAN_REVIEWER = 'anomaly:plan'   # it reviews specs and tickets, no diff: its dollars are no review dollars
 ASKING_LINE = ("asking: before a decision, say what it is about from zero (which part, what it does today, what goes wrong) "
                "and why the user's call is needed; give the reason for your pick in the recommendation; "
                "name a better way when one exists; a fact request needs none.")
@@ -291,13 +292,14 @@ def priced_dollars(row):
 
 def reviewer_names(home):
     """The agents whose dollars are review dollars: the core reviewers, a replaced one included, and every agent the
-    `reviewers` port and its lens lines resolved from `home` name; the core ones alone when the ports cannot be read."""
+    `reviewers` port and its lens lines resolved from `home` name, less the plan reviewer; the core ones alone when the
+    ports cannot be read."""
     core = set(ports.core_default(REVIEWERS_KEY))
     try:
         resolution = ports.resolve(home)
     except (RecordError, OSError, gitrepo.GitError, paths.PathError):
         return core
-    return core.union(*(line.values for line in resolution.ports if line.name == REVIEWERS_KEY))
+    return core.union(*(line.values for line in resolution.ports if line.name == REVIEWERS_KEY)) - {PLAN_REVIEWER}
 
 
 def review_dollars(row, reviewers):

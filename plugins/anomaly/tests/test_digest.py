@@ -8,7 +8,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import (addenda, constants, digest, ideas, index, metrics, profile, records, records_lines,
+from anomaly_loop import (addenda, constants, digest, ideas, index, metrics, ports, profile, records, records_lines,
                           unit_report, worklog)
 from tests.fixtures import anomaly_text, context, run_cli, value_in, write_experiment_anomaly, write_text
 
@@ -127,12 +127,17 @@ class ElapsedAndDollarsSectionTest(DigestCase):
 
     def write_units(self, rows, prices, user_fields=None):
         """`prices` maps a session to its cost_usd total; None writes no cost_usd, a pair (total, calls) a cost_usd
-        with that many calls on a model with no price row. `user_fields` maps a session to more fields of its row."""
+        with that many calls on a model with no price row. A dict in place of the total is the `by_agent` split, and
+        its sum the total. `user_fields` maps a session to more fields of its row."""
         def cost(price):
             if price is None:
                 return {}
             total, calls = price if isinstance(price, tuple) else (price, 0)
-            return {'cost_usd': {'total': total, 'unpriced_calls_by_model': {'claude-opus-4-8': calls} if calls else {}}}
+            split = {}
+            if isinstance(total, dict):
+                total, split = sum(total.values()), {'by_agent': total}
+            return {'cost_usd': {'total': total, **split,
+                                 'unpriced_calls_by_model': {'claude-opus-4-8': calls} if calls else {}}}
         write_text(self.home / 'work-units.jsonl', ''.join(json.dumps(row) + '\n' for row in rows))
         write_text(self.home / 'metrics.jsonl', ''.join(
             json.dumps({'session_id': session, 'weighted': 1.0, **cost(price), **(user_fields or {}).get(session, {}),
@@ -146,8 +151,8 @@ class ElapsedAndDollarsSectionTest(DigestCase):
         """The digest lines below the elapsed minutes, for unpriced sessions with the fields `user_fields`."""
         self.write_units(rows, dict.fromkeys(user_fields), user_fields)
         lines = worklog.per_ticket_section(self.context)
-        self.assertTrue(lines[2].startswith('- elapsed minutes '), lines)
-        return lines[3:]
+        self.assertTrue(lines[4].startswith('- elapsed minutes '), lines)
+        return lines[5:]
 
     def test_both_numbers_per_merged_ticket_are_pooled_per_window_and_older_units_are_left_out(self):
         self.write_units([
@@ -193,19 +198,86 @@ class ElapsedAndDollarsSectionTest(DigestCase):
             self.build('prior', 'q1', '01', '2026-09-10 10:00', '2026-09-10 10:53'),
             self.build('edge-out', 'e2', '01', '2026-09-20 10:00', '2026-09-20 10:33'),
         ], {'r1': 6.0, 'r2': 7.0, 'e1': 3.5, 'g1': 2.0, 'g2': None, 'q1': (9.5, 2), 'e2': None})
-        self.assertEqual(worklog.per_ticket_section(self.context)[1:3], [
+        lines = worklog.per_ticket_section(self.context)
+        self.assertEqual([lines[1], lines[4]], [
             '- list-price dollars 5.50 (n=3, 1 unit without a price left out) '
             'vs none (n=0, 2 units without a price left out)',
             '- elapsed minutes 22.4 (n=5) vs 43.0 (n=2)'])
 
     def test_a_session_whose_lines_belong_to_two_units_of_a_window_adds_its_dollars_once(self):
-        """s1 holds a build line of `alpha` and one of `beta`: 3.0 + 3.0 over 3 tickets is 2.00, not 3.00."""
+        """s1 holds a build line of `alpha` and one of `beta`: 3.0 + 3.0 over 3 tickets is 2.00, not 3.00, and of
+        the review dollars 1.5 + 1.5 over 3 tickets is 1.00, not 1.50."""
         self.write_units([
             self.build('alpha', 's1', '01', '2026-10-01 10:00', '2026-10-01 10:30'),
             self.build('beta', 's1', '01', '2026-10-01 10:30', '2026-10-01 11:00'),
             self.build('beta', 's2', '02', '2026-10-02 10:00', '2026-10-02 10:30'),
-        ], {'s1': 3.0, 's2': 3.0})
-        self.assertEqual(worklog.per_ticket_section(self.context)[1], '- list-price dollars 2.00 (n=3) vs - (n=0)')
+        ], dict.fromkeys(('s1', 's2'), {'anomaly:code': 1.5, 'main': 1.5}))
+        self.assertEqual(worklog.per_ticket_section(self.context)[1:3], [
+            '- list-price dollars 2.00 (n=3) vs - (n=0)',
+            '- review dollars 1.00 (n=3) vs - (n=0)'])
+
+    def test_the_review_dollars_and_the_median_changed_lines_follow_the_list_price_dollars(self):
+        """The plan reviewer, the main loop and the implementer are in the split and are no review dollars."""
+        self.write_units([
+            self.closed('recent', '01', '2026-10-01 10:00', changed_lines=40),
+            self.closed('recent', '02', '2026-10-01 11:00', changed_lines=60),
+            self.closed('prior', '01', '2026-09-10 10:00', changed_lines=7),
+        ], {'recent-01': {'anomaly:code': 1.0, 'anomaly:feature': 2.0, 'anomaly:plan': 8.0, 'main': 4.0},
+            'recent-02': {'anomaly:security': 0.5, 'anomaly:implement': 16.0},
+            'prior-01': {'anomaly:code': 0.25, 'anomaly:feature': 0.5, 'anomaly:security': 1.0, 'main': 2.0}})
+        self.assertEqual(worklog.per_ticket_section(self.context)[1:5], [
+            '- list-price dollars 15.75 (n=2) vs 3.75 (n=1)',
+            '- review dollars 1.75 (n=2) vs 1.75 (n=1)',
+            '- median changed lines 50 (n=2) vs 7 (n=1)',
+            '- elapsed minutes 0.0 (n=2) vs 0.0 (n=1)'])
+
+    def test_review_dollars_leave_out_a_unit_without_a_price_or_a_split_and_count_no_reviewer_as_zero(self):
+        """`mixed` has one session with a split and one with a total only; `unpriced` has a split and a call on a
+        model with no price row."""
+        self.write_units([
+            self.closed('paid', '01', '2026-10-01 10:00'),
+            self.closed('free', '01', '2026-10-01 10:00'),
+            self.closed('mixed', '01', '2026-10-01 10:00'),
+            self.closed('mixed', '02', '2026-10-01 11:00'),
+            self.closed('unpriced', '01', '2026-10-01 10:00'),
+            self.closed('bare', '01', '2026-09-10 10:00'),
+            self.closed('gone', '01', '2026-09-10 10:00'),
+        ], {'paid-01': {'anomaly:code': 3.0}, 'free-01': {'main': 4.0}, 'mixed-01': {'anomaly:code': 50.0},
+            'mixed-02': 5.0, 'unpriced-01': ({'anomaly:code': 70.0}, 2), 'bare-01': 5.0})
+        self.assertEqual(worklog.per_ticket_section(self.context)[2],
+                         '- review dollars 1.50 (n=2, 2 units without a price left out) '
+                         'vs none (n=0, 2 units without a price left out)')
+
+    def test_review_dollars_count_the_reviewers_the_profile_names_beside_the_core_three(self):
+        write_text(self.home / 'profile.md', '---\nreviewers:\n  code: org-code\n  security: org-sec\n  team-x\n---\n')
+        self.write_units([self.closed('alpha', '01', '2026-10-01 10:00')],
+                         {'alpha-01': {'anomaly:code': 1.0, 'anomaly:feature': 2.0, 'anomaly:security': 4.0,
+                                       'org-code': 8.0, 'org-sec': 16.0, 'team-x': 32.0, 'anomaly:plan': 64.0,
+                                       'stranger': 128.0}})
+        self.assertEqual(worklog.per_ticket_section(self.context)[2], '- review dollars 63.00 (n=1) vs - (n=0)')
+        for error in (OSError('unreadable'), records.RecordError('unreadable')):
+            with self.subTest(error=error), mock.patch.object(ports, 'resolve', side_effect=error):
+                self.assertEqual(worklog.per_ticket_section(self.context)[2],
+                                 '- review dollars 7.00 (n=1) vs - (n=0)')
+
+    def test_the_median_changed_lines_are_over_the_tickets_of_each_window_that_have_a_count(self):
+        counted = [self.closed('alpha', '01', '2026-10-01 10:00', changed_lines=10),
+                   self.closed('alpha', '02', '2026-10-01 11:00', changed_lines=500),
+                   self.closed('beta', '01', '2026-10-02 10:00', changed_lines=20)]
+        uncounted = [self.closed('bare', ticket, '2026-10-02 10:00') for ticket in ('01', '02', '03')]
+        older = [self.closed('prior', f'{number:02}', '2026-09-10 10:00', changed_lines=value)
+                 for number, value in enumerate((100, 200, 110, 90), 1)]
+        for rows, now, before in (
+                (counted + older, '20 (n=3)', '105 (n=4)'),
+                (counted + uncounted[:1] + older, '20 (n=3, 1 ticket without a count left out)', '105 (n=4)'),
+                (counted + uncounted + older, '20 (n=3, 3 tickets without a count left out)', '105 (n=4)'),
+                (uncounted + older, 'none (n=0, 3 tickets without a count left out)', '105 (n=4)'),
+                (older, '- (n=0)', '105 (n=4)'),
+                (counted, '20 (n=3)', '- (n=0)')):
+            with self.subTest(now=now, before=before):
+                self.write_units(rows, {})
+                self.assertEqual(worklog.per_ticket_section(self.context)[3],
+                                 f'- median changed lines {now} vs {before}')
 
     def test_your_minutes_prompts_and_approvals_follow_the_elapsed_minutes_pooled_per_window(self):
         """Last window: 76.8 minutes, 11 prompts and 5 approvals over 3 merged tickets of 2 units and 2 sessions;

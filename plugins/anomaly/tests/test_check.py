@@ -1847,6 +1847,7 @@ class SubagentBashVerdictTest(unittest.TestCase):
         self.assertEqual(output['permissionDecision'], 'deny')
         self.assertIn('Write', output['permissionDecisionReason'])
         self.assertIn('Edit', output['permissionDecisionReason'])
+        return output['permissionDecisionReason']
 
     def assert_allowed(self, command, **fields):
         self.assertIsNone(check.subagent_bash(hook_input(command, **fields)), command)
@@ -1858,6 +1859,12 @@ class SubagentBashVerdictTest(unittest.TestCase):
                         'echo x >| f', 'curl -o f http://host', 'wget -O f http://host'):
             with self.subTest(command=command):
                 self.assert_denied(command)
+
+    def test_the_deny_reason_says_how_to_go_on(self):
+        reason = self.assert_denied('git log > log.txt')
+        self.assertTrue(reason.endswith(
+            ' To read a command\'s output, run it again without the write: the output comes back in the tool '
+            'result. This refusal is not a `blocked:` stop.'), reason)
 
     def test_a_stream_copy_or_a_redirect_to_dev_null_is_allowed(self):
         """AC-22 and its Amended line."""

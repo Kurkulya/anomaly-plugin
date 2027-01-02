@@ -34,7 +34,9 @@ ENV_ASSIGNMENT = re.compile(r'[A-Za-z_][A-Za-z0-9_]*=')
 SED_IN_PLACE = re.compile(r'-[A-Za-z]*i|--in-place')
 NO_FILE_TARGETS = ('-', '/dev/null')
 SUBAGENT_BASH_REASON = ('A subagent writes files with the Write and Edit tools, not through the shell ({what}). '
-                        'Use Write to create or replace a file and Edit to change one.')
+                        'Use Write to create or replace a file and Edit to change one. To read a command\'s output, '
+                        'run it again without the write: the output comes back in the tool result. This refusal '
+                        'is not a `blocked:` stop.')
 
 
 def backtick_end(text, index):

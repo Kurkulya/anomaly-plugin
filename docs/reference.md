@@ -1278,8 +1278,9 @@ JSON on standard input and, for any subagent (the input has `agent_id`), denies 
 a file through the shell, so the rule of the build briefs (edit files only with Edit or Write) is
 enforced and not only asked, but only for the shell forms listed in The pre-merge check and the
 seam ledger; other file writes, such as `cp` or `mv`, are not checked (the Accepted risks of
-ADR-0022). The deny reason names Write and Edit. The main window is never checked, and the check
-uses no model ([ADR-0022](adr/0022-subagent-bash-write-check.md)).
+ADR-0022). The deny reason names Write and Edit. It also says to run the command again without the
+write to read its output, and that the refusal is not a `blocked:` stop. The main window is never
+checked, and the check uses no model ([ADR-0022](adr/0022-subagent-bash-write-check.md)).
 
 ### The subagent-note hook
 
@@ -4035,6 +4036,7 @@ deny-rule sources and the `not checked:` lines are in the docstring of
 once at its start and passes the card in each runner brief, the runner passes it into the briefs
 of its working agents, a standalone `anomaly:build` runs it at its start, and `anomaly:setup`
 runs it once to show it. A working agent that a sandbox, a hook or a permission rule blocks
+(except the shell-write refusal, see [The subagent Bash check](#the-subagent-bash-check))
 returns `blocked: <command> — <reason>`, and the runner relays it as `stop: blocked: <command> — <reason>`; decide, research, tests and a standalone `anomaly:build` stop the step on it and show both routes.
 `preflight` answers what an agent may do here and checks nothing of the install; [`doctor`](#doctor) answers whether the install is healthy (version, `python`, home and `profile.md` keys). `preflight` output goes into agent briefs, so it holds no `doctor` line.
 

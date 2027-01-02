@@ -11,6 +11,22 @@ A release starts with a pull request that sets the new number in both files and 
 release-only key, whose public half is in `.github/allowed_signers`, and publishes a GitHub
 Release with that section as its notes (ADR-0068).
 
+## v0.24.0 — 2027-01-02
+
+Added:
+
+- The digest shows two new lines under "Per merged ticket": the review
+  dollars per ticket, and the median changed lines. The size stands beside
+  the cost, because a bigger ticket also costs more to review. The plan
+  reviewer does not count, because it reads specs and tickets, not diffs.
+
+Fixed:
+
+- When the plugin refuses a shell command of a subagent because it writes a
+  file, the message now says how to go on: run the command again without the
+  write. Before, the subagent could stop and wait for you. The plugin still
+  refuses the same commands.
+
 ## v0.23.0 — 2027-01-01
 
 Changed:

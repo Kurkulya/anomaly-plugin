@@ -68,8 +68,8 @@ from datetime import datetime
 from statistics import median
 import uuid
 
-from . import (addenda, denied, files, flags, hosts, observe, paths, ports, privacy, profile, records, records_lines,
-               trends, unit_report)
+from . import (addenda, denied, files, flags, gitrepo, hosts, observe, paths, ports, privacy, profile, records,
+               records_lines, trends, unit_report)
 from .constants import (COMMIT_SCOPE, NO_START_WARNING, REVIEW_MODES, REVIEWERS_KEY, SESSION_NAME_FROM,
                         SESSION_NAME_PREFIX, SESSION_NAME_SEPARATOR, TICKET_TIME_FORMAT, TREND_WINDOW_DAYS,
                         WORKLOG_BUILD_STAGE, WORKLOG_LABEL, WORKLOG_REVIEW_STAGE, WORKLOG_START_FILE,
@@ -295,7 +295,7 @@ def reviewer_names(home):
     core = set(ports.core_default(REVIEWERS_KEY))
     try:
         resolution = ports.resolve(home)
-    except (OSError, RecordError):
+    except (RecordError, OSError, gitrepo.GitError, paths.PathError):
         return core
     return core.union(*(line.values for line in resolution.ports if line.name == REVIEWERS_KEY))
 

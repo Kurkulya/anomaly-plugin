@@ -1026,8 +1026,8 @@ computed from files, at no model cost:
   check date, the first line of the proposed fix and the verdict's reason; then one `earlier:`
   line for each reverted attempt kept under `## Earlier experiments`. It is information only
   and never blocks a new proposal.
-- **Per merged ticket**: list-price dollars, elapsed minutes, the user's minutes, prompts and
-  approvals, and fix rounds per merged ticket, the last `TREND_WINDOW_DAYS`
+- **Per merged ticket**: list-price dollars, review dollars, median changed lines, elapsed minutes,
+  the user's minutes, prompts and approvals, and fix rounds, the last `TREND_WINDOW_DAYS`
   (`anomaly_loop/constants.py`) days against the same number of days before, under `## Per merged ticket: last 14 days vs the 14
   before (n = merged tickets)`. A work unit belongs to the window of the day its last `build` line
   ended; the units of a window are pooled (their dollars, elapsed minutes and merged tickets each
@@ -1044,7 +1044,22 @@ computed from files, at no model cost:
   have two decimals and minutes one, `-` for a window with no merged ticket. The section is left
   out when neither window has a merged ticket. Display only, never an
   experiment metric ([ADR-0039](adr/0039-metrics-price-tokens-at-list-price.md)).
-  Four lines follow. The first three, in this order: `- your minutes`, `- your prompts` and
+  Two lines stand right below the list-price dollars line, before the minutes line, in this order.
+  The first is `- review dollars <last> vs <before>`: the sum of `cost_usd.by_agent` over the reviewers
+  `anomaly:code`, `anomaly:feature` and `anomaly:security`, plus each reviewer the `reviewers` port names,
+  a `<lens>: <agent>` line or an added one. A replaced core reviewer still counts; the plan reviewer
+  never does. When the ports cannot be read, only the three core reviewers count. It pools the same
+  units, windows and sessions as the list-price dollars, with the same shapes and two decimals:
+  `- review dollars 2.60 (n=84, 7 units without a price left out) vs 1.78 (n=61)`. A unit with a session
+  that is not priced or whose `cost_usd` has no `by_agent` split is left out and counted in the same
+  `without a price` text; a priced session with no reviewer in the split counts as 0.
+  The second is `- median changed lines <last> vs <before>`, a whole number over the merged tickets of
+  the window that have a count, from the same `build` line as the fix rounds below:
+  `- median changed lines 313 (n=123) vs 96 (n=122)`. A ticket without a count is left out and counted:
+  `313 (n=122, 1 ticket without a count left out)`; a window where no ticket has a count shows
+  `none (n=0, 3 tickets without a count left out)`, and one with no merged ticket `- (n=0)`. Both lines
+  are for display only, never an experiment metric.
+  Four more lines follow the minutes line. The first three, in this order: `- your minutes`, `- your prompts` and
   `- your approvals`, each `<last> (n=<merged>) vs <before> (n=<merged>)`, from the row fields
   `reply_min`, `human_prompts` and `approvals` (see `measure`;
   [ADR-0113](adr/0113-the-users-cost-is-reply-minutes-prompts-and-approvals.md)). Each is the pooled

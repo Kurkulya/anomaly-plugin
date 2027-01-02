@@ -249,7 +249,9 @@ class ElapsedAndDollarsSectionTest(DigestCase):
                          'vs none (n=0, 2 units without a price left out)')
 
     def test_review_dollars_count_the_reviewers_the_profile_names_beside_the_core_three(self):
-        write_text(self.home / 'profile.md', '---\nreviewers:\n  code: org-code\n  security: org-sec\n  team-x\n---\n')
+        """The plan reviewer stays out, also when the profile lists it."""
+        write_text(self.home / 'profile.md', '---\nreviewers:\n  code: org-code\n  security: org-sec\n  team-x\n'
+                   '  anomaly:plan\n---\n')
         self.write_units([self.closed('alpha', '01', '2026-10-01 10:00')],
                          {'alpha-01': {'anomaly:code': 1.0, 'anomaly:feature': 2.0, 'anomaly:security': 4.0,
                                        'org-code': 8.0, 'org-sec': 16.0, 'team-x': 32.0, 'anomaly:plan': 64.0,

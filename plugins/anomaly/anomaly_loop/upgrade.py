@@ -22,7 +22,7 @@ from . import files, hosts, paths, profile, programs
 from .files import RecordError, write_lines
 from .flags import plural
 
-VERSION = '0.23.0'
+VERSION = '0.24.0'
 
 VERSION_TABLE = {
     '0.2.0': 'removed `worklog report`, `conduct status`, the `upstream` command and port, and the `/anomaly:pilot` skill',
@@ -75,6 +75,8 @@ VERSION_TABLE = {
     '0.22.0': ('the new `anomaly trace` writes one work unit as a timeline, and ticket runners no longer load the '
                'merge and close steps'),
     '0.23.0': 'a stricter brief for the fix rounds after a review',
+    '0.24.0': ('the digest shows review dollars and median changed lines per merged ticket, and a refused shell '
+               'write tells a subagent how to go on'),
 }
 
 DASH = '—'
